@@ -285,9 +285,32 @@ export class Stage3D extends Stage {
   // it makes the 3D pixels one size chunkier. A phone holding 60 fps never trips it.
   trackFps(ft) {
     super.trackFps(ft);
-    if (!this.pixel || !this._size || window.__TBB_TEST__) return; // screenshot scripts run on a slow software GPU
+    if (!this._size || window.__TBB_TEST__) return; // screenshot scripts run on a slow software GPU
     const [w, h, dpr] = this._size, dev = h * Math.min(dpr || 1, 3);
-    if (this.governor.sample(ft, (x) => dev / (this._k0 + x))) this.resize(w, h, dpr);
+    if (this.governor.sample(ft, (x) => dev / (this._k0 + x * this._kStep))) this.resize(w, h, dpr);
+  }
+
+  // What the last frame drew, for the speed readout. Taken right after the main render, because a toy
+  // portrait drawn off screen (renderHead) would otherwise overwrite three.js's counters.
+  noteFrameStats() {
+    const r = this.renderer.info.render;
+    const st = this.frameStats || (this.frameStats = {});
+    st.tris = r.triangles;
+    st.calls = r.calls;
+  }
+
+  // Everything the speed readout shows about the picture: triangles, draw calls, render size, look.
+  speedInfo() {
+    const c = this.glCanvas;
+    return {
+      tris: this.frameStats?.tris ?? 0,
+      calls: this.frameStats?.calls ?? 0,
+      w: c.width,
+      h: c.height,
+      look: this.pixel ? 'retro' : 'sharp',
+      steps: this.governor?.extraK || 0,
+      gl: this.renderer.getContext(),
+    };
   }
 
   // 2D world position of a 3D point (no shake/zoom).
@@ -314,7 +337,11 @@ export class Stage3D extends Stage {
     this.full = s * r;
     this._size = [cssW, cssH, dpr];
     const k0 = this.pixel ? Math.max(1, Math.round((cssH * r) / RETRO_H)) : 1;
-    const k = k0 + (this.pixel ? this.governor?.extraK || 0 : 0);
+    // The safety net works in both looks. Retro steps one whole pixel size chunkier; the sharp look
+    // (the default since Nov 28) steps by half a size, so a slow phone drops from full resolution to
+    // 2/3 of it first, not straight to half. A phone that keeps up never steps at all.
+    this._kStep = this.pixel ? 1 : 0.5;
+    const k = k0 + (this.governor?.extraK || 0) * this._kStep;
     this._k0 = k0;
     this.renderer.setPixelRatio(r / k);
     this.renderer.setSize(cssW, cssH, false);
@@ -420,6 +447,7 @@ export class Stage3D extends Stage {
       this.board.update(t);
       if (!this.lost) this.renderer.render(this.board.scene, this.board.camera);
     } else if (!this.lost) this.renderer.render(this.scene, this.rcam);
+    this.noteFrameStats();
 
     // 2D overlay: effects, words, shields, status
     ctx.setTransform(1, 0, 0, 1, 0, 0);
