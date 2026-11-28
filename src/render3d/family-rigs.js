@@ -152,9 +152,10 @@ export function buildBass(flash) {
     const tired = p.pose === 'tired', happy = p.pose === 'victory';
     body.position.y = tired ? -28 : Math.sin(t / 320) * 5 + (p.headBob || 0);
     body.rotation.z = tired ? -0.35 : happy ? Math.sin(t / 110) * 0.18 : 0;
-    // the classic move: head turns out toward you when he sings
+    // singing: chin up, tail going. (No head-turn toward you: that's the real toy's
+    // signature; his own is Plaque Attack, see render3d/plaque.js.)
     const singing = p.mouth === 'open' || happy;
-    head.rotation.y = singing ? 0.45 : 0;
+    head.rotation.z = singing ? 0.12 : 0;
     tail.rotation.y = Math.sin(t / (singing ? 90 : 200)) * (singing ? 0.55 : 0.3);
     jaw.rotation.z = { open: -0.7, o: -0.45, grit: -0.1, smile: -0.25, flat: -0.05 }[p.mouth || 'smile'] ?? -0.25;
     updEyes(p);

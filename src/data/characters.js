@@ -223,10 +223,11 @@ export const CHARACTERS = {
     moves: [
       { slot: 'quick', id: 'tailFlop', name: 'Tail Flop', icon: 'fin', color: '#C8E63C', anim: 'lunge', word: 'FLOP!' },
       { slot: 'power', id: 'takeMeToTheRiver', name: 'Walk-By Serenade', icon: 'notes', color: '#33AFE4', anim: 'river', word: 'SPLOOSH!' },
-      { slot: 'guard', id: 'wallMount', name: 'Wall Mount', icon: 'plaque', color: '#B57A4A', guard: 'block' },
+      { slot: 'guard', id: 'wallMount', name: 'Wall Mount', icon: 'plaque', color: '#B57A4A', guard: 'block', sfx: 'plaqueSwing' },
       { slot: 'special', id: 'encore', name: 'Fresh Batteries', icon: 'note', color: '#FFC914', power: 1, effect: 'dizzy', hits: 3 },
     ],
     foePattern: ['power', 'quick', 'charge', 'slam'],
+    shieldStyle: 'plaque', // Plaque Attack: he unhooks his wall plaque and swings it round like a shield (render3d/plaque.js)
     art: {
       portrait: { x: 40, y: -40, r: 64 }, // HUD head frame nudge (rig units): x, y, r
       kind: 'procedural', draw: 'bass', model: 'billy-bass', height: 150, yaw: 0.45, // turned toward his foe: a long fish reads best side-on
