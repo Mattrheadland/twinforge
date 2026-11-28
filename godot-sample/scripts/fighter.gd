@@ -49,7 +49,7 @@ func setup(path: String, albedo: Texture2D, normal: Texture2D, emit: Texture2D, 
 	mat.next_pass = ink
 	mesh.material_override = mat
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for b in ["tail", "arm_front", "arm_back", "head"]:
+	for b in ["tail", "arm_front", "arm_back", "head", "lean"]:
 		_spring[b] = {"x": 0.0, "v": 0.0}
 
 func _find(n: Node, cls: String) -> Node:
@@ -83,7 +83,9 @@ func pose(dt: float) -> void:
 	var lean_total := lean - hit_kick * 0.35
 	var sq := squash + breathe
 	scale = Vector3(1.0 - sq * 0.45, 1.0 + sq, 1.0 - sq * 0.45)
-	rotation = Vector3(0.0, (0.0 if facing > 0 else PI), -lean_total + tilt)
+	# body lean rides a stiff spring so swings carry weight and settle
+	var lean_s := _spr("lean", lean_total, 220.0, 20.0, dt)
+	rotation = Vector3(0.0, (0.0 if facing > 0 else PI), -lean_s + tilt)
 	position = Vector3(base_x + offset.x - hit_kick * 0.25 * facing, offset.y, offset.z)
 	var z := Vector3(0, 0, 1)
 	var y := Vector3(0, 1, 0)
@@ -94,9 +96,29 @@ func pose(dt: float) -> void:
 	_rot("arm_back", z, -_spr("arm_back", arm_b + sin(_t * 2.2 + 1.0) * 0.06 * sway, 70.0, 9.0, dt))
 	_rot("tail", y, _spr("tail", tail + sin(_t * 1.7) * 0.10 * sway, 40.0, 5.0, dt))
 	flash = move_toward(flash, 0.0, dt * 4.0)
+	if blob:
+		blob.global_position = Vector3(global_position.x, 0.025, global_position.z)
+		blob.transparency = clamp(abs(tilt) * 0.8 + max(offset.y, 0.0) * 0.6, 0.0, 0.9)
 	mat.set_shader_parameter("flash", flash)
 
 var base_x := 0.0
+var blob: MeshInstance3D
+
+func add_blob(radius: float, tex: Texture2D) -> void:
+	# soft contact shadow for renderers without SSAO (Mobile, web)
+	blob = MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(radius * 2.0, radius * 1.3)
+	blob.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = tex
+	m.albedo_color = Color(0.02, 0.01, 0.04, 0.7)
+	blob.material_override = m
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	blob.top_level = true
+	add_child(blob)
 
 func world_point(local: Vector3) -> Vector3:
 	return global_transform * local

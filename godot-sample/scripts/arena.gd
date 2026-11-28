@@ -32,12 +32,16 @@ func build(world_env: WorldEnvironment) -> void:
 	var fn := FastNoiseLite.new()
 	fn.frequency = 0.02
 	fn.fractal_octaves = 5
-	noise_tex = ImageTexture.create_from_image(fn.get_seamless_image(512, 512))
+	var nimg := fn.get_seamless_image(512, 512)
+	nimg.generate_mipmaps()
+	noise_tex = ImageTexture.create_from_image(nimg)
 	_environment(world_env)
 	_lights()
 	_ground()
 	_backdrop()
 	_trees()
+	if tier != "forward_plus":
+		call_deferred("_fake_shafts")
 	_props()
 	_fireflies()
 	_mist()
@@ -64,14 +68,14 @@ func _environment(we: WorldEnvironment) -> void:
 	env.set_glow_level(1, 1.0)
 	env.set_glow_level(3, 0.6)
 	env.set_glow_level(5, 0.4)
-	env.ssao_enabled = true
+	env.ssao_enabled = tier == "forward_plus"
 	env.ssao_radius = 0.8
 	env.ssao_intensity = 2.2
 	env.ssao_detail = 0.6
-	env.ssil_enabled = true
+	env.ssil_enabled = tier == "forward_plus"
 	env.ssil_intensity = 1.2
 	env.ssr_enabled = false
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = tier == "forward_plus"
 	env.volumetric_fog_density = 0.013
 	env.volumetric_fog_albedo = Color(0.55, 0.6, 0.9)
 	env.volumetric_fog_emission = Color(0.015, 0.02, 0.06)
@@ -82,6 +86,13 @@ func _environment(we: WorldEnvironment) -> void:
 	env.fog_light_color = Color(0.12, 0.16, 0.38)
 	env.fog_density = 0.007
 	env.fog_sky_affect = 0.0
+	if tier != "forward_plus":
+		# no volumetric fog outside Forward+: thicker depth fog plus low height fog
+		env.fog_density = 0.016
+		env.fog_light_color = Color(0.2, 0.24, 0.5)
+		env.fog_height = 0.4
+		env.fog_height_density = 0.35
+		env.fog_aerial_perspective = 0.25
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.18
 	env.adjustment_contrast = 1.1
@@ -131,7 +142,9 @@ func _ground() -> void:
 	var dn := FastNoiseLite.new()
 	dn.noise_type = FastNoiseLite.TYPE_CELLULAR
 	dn.frequency = 0.04
-	var det := ImageTexture.create_from_image(dn.get_seamless_image(512, 512))
+	var dimg := dn.get_seamless_image(512, 512)
+	dimg.generate_mipmaps()
+	var det := ImageTexture.create_from_image(dimg)
 	m.set_shader_parameter("detail_tex", det)
 	g.material_override = m
 	g.position = Vector3(0, 0, -12)
@@ -466,3 +479,44 @@ func flicker(t: float) -> void:
 	for i in lanterns.size():
 		var l := lanterns[i]
 		l.light_energy = 3.2 * (0.9 + 0.08 * sin(t * 13.0 + i * 3.0) + 0.05 * sin(t * 31.0 + i))
+
+
+# ---- light shafts for renderers without volumetric fog (Mobile, web) ----
+var shafts: Array[MeshInstance3D] = []
+func shaft_mat(col: Color, a: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/shaft.gdshader")
+	m.set_shader_parameter("col", col)
+	m.set_shader_parameter("alpha", a)
+	return m
+
+func _fake_shafts() -> void:
+	for l in lanterns:
+		var mi := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.18
+		c.bottom_radius = 1.5
+		c.height = 2.4
+		c.radial_segments = 24
+		c.cap_top = false
+		c.cap_bottom = false
+		mi.mesh = c
+		mi.material_override = shaft_mat(Color(1.0, 0.62, 0.3), 0.5)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = l.position - Vector3(0, 1.2, 0)
+		add_child(mi)
+		shafts.append(mi)
+	# moonbeams slanting down through the canopy
+	var dir := -moon.global_transform.basis.z
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(rng.randf_range(0.6, 1.4), 14.0)
+		mi.mesh = q
+		mi.material_override = shaft_mat(Color(0.55, 0.65, 1.0), rng.randf_range(0.09, 0.15))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var base := Vector3(rng.randf_range(-7.0, 7.0), 0.0, rng.randf_range(-6.0, -2.0))
+		mi.position = base - dir * 7.0
+		mi.look_at_from_position(mi.position, mi.position + Vector3(0, 0, 1), -dir)
+		add_child(mi)
+		shafts.append(mi)

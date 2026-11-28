@@ -9,8 +9,11 @@ var noise_tex: ImageTexture
 var star_tex: ImageTexture
 var font: FontVariation
 
+var lite := false  # Compatibility renderer (web): no particle trails
+
 func setup(a: Arena) -> void:
 	arena = a
+	lite = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	noise_tex = a.noise_tex
 	star_tex = _star_texture()
 	font = FontVariation.new()
@@ -92,7 +95,25 @@ func burst(at: Vector3, o := {}) -> GPUParticles3D:
 		pm.collision_use_scale = true
 	p.process_material = pm
 	var energy: float = o.get("energy", 4.0)
-	if o.get("trail", false):
+	if o.get("trail", false) and lite:
+		# web look: stretched streaks aligned to their velocity stand in for trails
+		pm.particle_flag_align_y = true
+		pm.angle_min = 0.0
+		pm.angle_max = 0.0
+		var sq := QuadMesh.new()
+		var sz: float = o.get("size", 1.0)
+		sq.size = Vector2(0.05 * sz, o.get("speed", 4.0) * o.get("trail_life", 0.12) * 0.9 + 0.08)
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		sm.vertex_color_use_as_albedo = true
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.albedo_texture = arena.soft_dot()
+		sm.albedo_color = Color(energy, energy, energy, 1)
+		sq.material = sm
+		p.draw_pass_1 = sq
+	elif o.get("trail", false):
 		p.trail_enabled = true
 		p.trail_lifetime = o.get("trail_life", 0.12)
 		var rm := RibbonTrailMesh.new()
@@ -266,7 +287,9 @@ func ground_ring(at: Vector3, col: Color, size := 4.0, life := 0.7) -> void:
 	tw.tween_method(func(v): m.set_shader_parameter("alpha", v), 1.0, 0.0, life)
 	_free_later(mi, life + 0.1)
 
-func scorch(at: Vector3, size := 2.4) -> Decal:
+func scorch(at: Vector3, size := 2.4) -> Node3D:
+	if lite:
+		return _scorch_lite(at, size)
 	var d := Decal.new()
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
@@ -293,6 +316,32 @@ func scorch(at: Vector3, size := 2.4) -> Decal:
 	var tw := create_tween()
 	tw.tween_property(d, "emission_energy", 0.0, 3.0)
 	return d
+
+func _scorch_lite(at: Vector3, size: float) -> Node3D:
+	# web look has no decals: a dark ground disc plus a glowing ember disc that cools
+	var root := Node3D.new()
+	root.position = at + Vector3(0, 0.03, 0)
+	add_child(root)
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		var q := PlaneMesh.new()
+		q.size = Vector2(size, size) * (1.0 if k == 0 else 0.75)
+		mi.mesh = q
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = arena.soft_dot(128)
+		if k == 0:
+			m.albedo_color = Color(0.03, 0.02, 0.03, 0.9)
+		else:
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.albedo_color = Color(3.0, 1.0, 0.15, 1.0)
+			create_tween().tween_property(m, "albedo_color", Color(0, 0, 0, 1), 3.0)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = 0.005 * k
+		root.add_child(mi)
+	return root
 
 # ---------- words ----------
 func word(text: String, at: Vector3, col: Color, size := 1.0, life := 1.1) -> Label3D:
@@ -418,8 +467,11 @@ func ghosts(center: Vector3, life := 3.0) -> GPUParticles3D:
 	p.amount = 46
 	p.lifetime = 2.2
 	p.visibility_aabb = AABB(Vector3(-10, -2, -10), Vector3(20, 10, 20))
-	p.trail_enabled = true
-	p.trail_lifetime = 0.45
+	if lite:
+		p.amount = 90
+	else:
+		p.trail_enabled = true
+		p.trail_lifetime = 0.45
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	pm.emission_ring_axis = Vector3.UP
@@ -435,21 +487,27 @@ func ghosts(center: Vector3, life := 3.0) -> GPUParticles3D:
 	pm.turbulence_noise_strength = 0.8
 	pm.color_ramp = _ramp([Color(0.7, 0.4, 1, 0), Color(0.75, 0.5, 1, 1), Color(0.4, 0.2, 0.9, 0)], [0.0, 0.3, 1.0])
 	p.process_material = pm
-	var tm := TubeTrailMesh.new()
-	tm.radius = 0.07
-	tm.radial_steps = 6
-	tm.sections = 6
-	tm.section_length = 0.12
-	tm.curve = _curve([Vector2(0, 0), Vector2(0.8, 1), Vector2(1, 0.6)]).curve
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.vertex_color_use_as_albedo = true
-	m.use_particle_trails = true
-	m.albedo_color = Color(1.8, 0.9, 3.6, 1)
-	tm.material = m
-	p.draw_pass_1 = tm
+	if not lite:
+		var tm := TubeTrailMesh.new()
+		tm.radius = 0.07
+		tm.radial_steps = 6
+		tm.sections = 6
+		tm.section_length = 0.12
+		tm.curve = _curve([Vector2(0, 0), Vector2(0.8, 1), Vector2(1, 0.6)]).curve
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.vertex_color_use_as_albedo = true
+		m.use_particle_trails = true
+		m.albedo_color = Color(1.8, 0.9, 3.6, 1)
+		tm.material = m
+		p.draw_pass_1 = tm
+	if lite:
+		var gq := QuadMesh.new()
+		gq.size = Vector2(0.22, 0.22)
+		gq.material = arena.billboard_mat(Color(0.8, 0.5, 1.0), 3.2, true)
+		p.draw_pass_1 = gq
 	p.position = center
 	add_child(p)
 	p.emitting = true
