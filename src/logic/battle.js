@@ -83,6 +83,18 @@ export const RULES = {
     growing: { pips: 2, perWrong: 1, drain: 1, chargedHit: 46, foePower: 1, foeHp: 1.4 },
     older: { pips: 2, perWrong: 1, drain: 1, chargedHit: 50, foePower: 1.05, foeHp: 1.45 }, // 8–10: real losses are OK
   },
+  // Strike mode (docs/decisions/007-answer-is-the-attack.md): the answer IS the attack.
+  // Only battles created with strike: true use these; every other battle plays as above.
+  //   combo     back-to-back first-try attacks hit harder: 2nd in a row x1.15, 3rd and on x1.3.
+  //             A second try or a shown answer ends the combo (still a full hit, never zero).
+  //             Guard and Jab (quick) leave the combo as it is.
+  //   armor     when the foe charges up it braces (Growing and Older only): normal hits do half
+  //   shatter   ...and a Special breaks the brace: x1.5 damage, the foe is stunned and the
+  //             charged slam never comes. Guard still blocks the slam. That is the 6-10 choice:
+  //             guard it, break it, or chip at it.
+  //   foeHp     extra foe health per pathway: answers hit harder here (combo), so the fight
+  //             keeps enough turns for the choices to matter. Tuned in test/strike.test.mjs.
+  strike: { combo: [1, 1.15, 1.3], armor: 0.5, shatter: 1.5, armorOn: ['growing', 'older'], foeHp: { early: 1.2, growing: 1.15, older: 1.15 } },
 };
 
 // The whole-number hit tables the formula gives (RULES.power / RULES.special, kept for readers and tests).
@@ -122,12 +134,13 @@ export function learningFor(slot) {
 // pathway: the player's learning pathway ('early' | 'growing'); sets the stakes.
 // startEnergy: extra starting energy for a retry hand (logic/outcome.js); capped at RULES.maxEnergy - 1 with the toy's own.
 // guided: the first-session battle (logic/first-session.js): can't be lost, never charges.
-export function createBattle({ heroId, foeId, chars, arenaId = 'bedroom', boss = false, pathway = PATHWAY_DEFAULT, startEnergy = 0, guided = false }) {
+// strike: the answer-is-the-attack fight (RULES.strike); off for every existing battle.
+export function createBattle({ heroId, foeId, chars, arenaId = 'bedroom', boss = false, pathway = PATHWAY_DEFAULT, startEnergy = 0, guided = false, strike = false }) {
   const h = chars[heroId];
   const f = chars[foeId];
   if (!h || !f) throw new Error('unknown character');
   if (!RULES.stakes[pathway]) pathway = PATHWAY_DEFAULT;
-  const foeHp = Math.round(f.maxHp * (boss ? 1.35 : 1) * RULES.stakes[pathway].foeHp * (guided ? GUIDED.foeHp : 1));
+  const foeHp = Math.round(f.maxHp * (boss ? 1.35 : 1) * RULES.stakes[pathway].foeHp * (guided ? GUIDED.foeHp : 1) * (strike ? RULES.strike.foeHp[pathway] || 1 : 1));
   return {
     v: BATTLE_VERSION,
     heroId,
@@ -141,6 +154,7 @@ export function createBattle({ heroId, foeId, chars, arenaId = 'bedroom', boss =
       specialCost: Math.max(1, Math.min(RULES.maxEnergy, (moveFor(h, 'special') || {}).energyCost || RULES.maxEnergy)) },
     boss,
     ...(guided ? { guided: true } : {}),
+    ...(strike ? { strike: true } : {}),
     foe: { hp: foeHp, maxHp: foeHp, charged: false, dizzy: false, step: 0, meter: 0, windup: false, windupFresh: false },
     stats: { indep: 0, hint: 0, support: 0, turns: 0 },
   };
@@ -207,6 +221,40 @@ function chargeMeter(s, quality, ev) {
 // What the HUD draws: pips lit, meter size, and whether the foe is winding up.
 export const meterOf = (s) => ({ meter: s.foe.meter || 0, max: pipsFor(s), windup: !!s.foe.windup });
 
+// Strike mode helpers (RULES.strike).
+const armorOn = (s) => !!s.strike && RULES.strike.armorOn.includes(s.pathway);
+// The buttons a strike fight shows. Early (3-5): Attack, Guard, Special, never more than 3.
+// Growing and Older add Jab (the quick move, no question). Enabled or not is canAct's call.
+export const strikeSlots = (s) => (s && s.pathway === 'early' ? ['power', 'guard', 'special'] : ['power', 'quick', 'guard', 'special']);
+// What the next first-try attack would multiply by (the HUD's combo badge).
+export const comboOf = (s) => {
+  const c = RULES.strike.combo, n = (s && s.hero.combo) || 0;
+  return { streak: n, next: c[Math.min(n + 1, c.length) - 1] };
+};
+
+// Combo and brace for one hero hit in a strike fight. Returns the damage multiplier and
+// the extra fields for the damage event; updates s.hero.combo.
+function strikeMods(s, slot, quality) {
+  if (!s.strike) return { k: 1, extra: {} };
+  const R = RULES.strike;
+  let k = 1;
+  const extra = {};
+  if (slot === 'power' || slot === 'special') {
+    if (quality === 'indep') {
+      const streak = (s.hero.combo || 0) + 1;
+      s.hero.combo = streak;
+      k *= R.combo[Math.min(streak, R.combo.length) - 1];
+      if (streak > 1) extra.combo = streak;
+    } else if (quality === 'hint' || quality === 'support') {
+      s.hero.combo = 0;
+    }
+  }
+  if (s.foe.braced) {
+    if (slot === 'special') { k *= R.shatter; extra.shatter = true; } else { k *= R.armor; extra.armored = true; }
+  }
+  return { k, extra };
+}
+
 function setGuard(s, type, ev, from, move = {}) {
   s.hero.guard = type;
   s.hero.shield = true;
@@ -237,10 +285,12 @@ export function heroAct(s0, action, quality, chars) {
     const streak = s.hero.lastSlot === 'quick' ? (s.hero.quickStreak || 1) + 1 : 1;
     s.hero.quickStreak = streak;
     const read = RULES.quickRead[Math.min(streak, RULES.quickRead.length) - 1];
-    damage(s, 'foe', ((move.quickDmg ?? RULES.quick) + bonus) * read, ev, { kind: 'quick', quality, read: read < 1, streak });
+    const sm = strikeMods(s, slot, quality);
+    damage(s, 'foe', ((move.quickDmg ?? RULES.quick) + bonus) * read * sm.k, ev, { kind: 'quick', quality, read: read < 1, streak, ...sm.extra });
     if (!s.result) gainEnergy(s, move.energyGain ?? RULES.energy.quick, ev, 'hit');
   } else if (slot === 'power') {
-    damage(s, 'foe', Math.max(1, hitFor('power', quality) + ((move.powerDelta || {})[gq] || 0) + bonus), ev, { kind: 'power', quality });
+    const sm = strikeMods(s, slot, quality);
+    damage(s, 'foe', Math.max(1, (hitFor('power', quality) + ((move.powerDelta || {})[gq] || 0) + bonus) * sm.k), ev, { kind: 'power', quality, ...sm.extra });
     const heal = (move.healOn || {})[gq] || 0;
     if (heal && !s.result && s.hero.hp < s.hero.maxHp) {
       const before = s.hero.hp;
@@ -259,10 +309,23 @@ export function heroAct(s0, action, quality, chars) {
     s.hero.energy = Math.max(0, s.hero.energy - cost);
     ev.push({ type: 'energy', gained: -cost, energy: s.hero.energy, reason: 'spent' });
     const sp = move;
-    const dmg = hitFor('special', quality) * (sp.power || 1);
-    damage(s, 'foe', dmg, ev, { kind: 'special', quality, big: true, hits: sp.hits || 1 });
+    const sm = strikeMods(s, slot, quality);
+    const dmg = hitFor('special', quality) * (sp.power || 1) * sm.k;
+    damage(s, 'foe', dmg, ev, { kind: 'special', quality, big: true, hits: sp.hits || 1, ...sm.extra });
+    if (sm.extra.shatter) {
+      // the brace breaks: the foe is stunned and its charged slam never comes
+      s.foe.braced = false;
+      if (!s.result) {
+        const wasCharged = s.foe.charged;
+        s.foe.charged = false;
+        s.foe.dizzy = true;
+        ev.push({ type: 'shatter', target: 'foe', cancelledCharge: wasCharged });
+      }
+    }
     if (!s.result) {
-      if (sp.effect === 'dizzy') {
+      if (sp.effect === 'dizzy' && sm.extra.shatter) {
+        // already stunned by the shatter
+      } else if (sp.effect === 'dizzy') {
         const wasCharged = s.foe.charged;
         s.foe.dizzy = true;
         s.foe.charged = false;
@@ -326,9 +389,17 @@ export function foeAct(s0, chars) {
     s.foe.charged = true;
     s.foe.step++;
     ev.push({ type: 'action', who: 'foe', action: 'charge', move: moveFor(fc, 'special')?.id });
+    if (armorOn(s)) {
+      s.foe.braced = true;
+      ev.push({ type: 'brace', target: 'foe', on: true });
+    }
   } else {
     const slam = intent === 'slam';
     if (slam) s.foe.charged = false;
+    if (slam && s.foe.braced) {
+      s.foe.braced = false;
+      ev.push({ type: 'brace', target: 'foe', on: false });
+    }
     s.foe.step++;
     // skip the pattern's own 'slam' slot after a charge so the cycle stays readable
     const pattern = fc.foePattern || [];
