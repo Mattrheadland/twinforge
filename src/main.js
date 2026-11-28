@@ -226,8 +226,9 @@ class App {
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault());
-    // iOS only lets a page talk after a tap: wake the voice on the first one
-    for (const ev of ['touchend', 'click']) document.addEventListener(ev, unlockSpeech, { once: true, capture: true });
+    // iOS only lets a page talk after a tap: keep trying on taps until the voice has really started
+    // (it used to try once; a first touch that didn't count left the voice off all session)
+    for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, unlockSpeech, { capture: true, passive: true });
   }
 
   applySettings() {

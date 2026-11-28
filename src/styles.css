@@ -447,6 +447,12 @@ html.reduced #tv::after { animation: none; }
 /* ---------- v6: learning challenge types ---------- */
 .ch-card { grid-template-columns: auto; grid-template-areas: "prompt" "body" "opts"; gap: 12px; padding-top: 14px; }
 .ch-prompt { grid-area: prompt; font: 800 15px var(--font); color: #5A4A6A; letter-spacing: 0.3px; }
+.ch-prompt { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.ch-cant-hear { font: 800 12px var(--font); color: #5A4A6A; background: #F3ECFA; border: 2px solid #CBB8DE; border-radius: 999px; padding: 4px 10px; }
+.ch-cant-hear.pressed { transform: translateY(1px); }
+.ch-prompt.revealed { flex-direction: column; gap: 2px; }
+.ch-reveal { font: 900 20px var(--font); color: var(--ink); }
+.ch-nosound { font: 700 11px var(--font); color: #7A6A8A; }
 .ch-body { grid-area: body; display: flex; align-items: center; justify-content: center; }
 .math-row { display: flex; align-items: center; gap: 12px; }
 .math-op { font: 900 56px var(--font); color: var(--ink); }
