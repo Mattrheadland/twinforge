@@ -228,7 +228,7 @@ func _events() -> void:
 			tw.tween_property(g, "scale", Vector3.ONE, 0.5).set_delay(i * 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)
 	at(5.6, func():
-		show_banner("3!  YES!", Color(0.5, 1.0, 0.55), 0.9)
+		show_banner("3!  YES!", Color(0.5, 1.0, 0.55), 0.55)
 		var g = gems[1]
 		var m: StandardMaterial3D = g.get_meta("mat")
 		m.emission = Color(1.0, 0.8, 0.2)
@@ -303,7 +303,7 @@ func _events() -> void:
 	at(11.5, func():
 		shield_mi = fx.shield(rex.global_position + Vector3(0, 1.0, 0), 1.75)
 		var tw := create_tween()
-		tw.tween_method(func(v): shield_mi.material_override.set_shader_parameter("alpha", v), 0.0, 1.0, 0.3)
+		tw.tween_method(func(v): shield_mi.material_override.set_shader_parameter("alpha", v), 0.0, 0.6, 0.3)
 		shield_mi.scale = Vector3.ONE * 0.6
 		create_tween().tween_property(shield_mi, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		fx.word("BATTLE ARMOR!", rex.global_position + Vector3(0.3, 2.5, 0), Color(0.55, 0.85, 1.0), 0.85, 1.0)
@@ -338,7 +338,7 @@ func _events() -> void:
 			tw.tween_callback(r.queue_free)
 	)
 	at(14.2, func():
-		create_tween().tween_method(func(v): shield_mi.material_override.set_shader_parameter("alpha", v), 1.0, 0.0, 0.4)
+		create_tween().tween_method(func(v): shield_mi.material_override.set_shader_parameter("alpha", v), 0.6, 0.0, 0.4)
 		var tw := create_tween().set_parallel(true)
 		tw.tween_method(func(v): arena.sky_mat.set_shader_parameter("tint", v), 1.0, 0.0, 1.6)
 		tw.tween_property(arena.env, "volumetric_fog_albedo", Color(0.55, 0.6, 0.9), 1.6)
@@ -358,10 +358,10 @@ func _events() -> void:
 		hitstop = 3
 		damage("tree", 0.35)
 	)
-	at(17.6, func(): fx.word("CHOMP!", rex.global_position + Vector3(0.8, 2.2, 0), Color(1.0, 0.8, 0.15), 0.8, 0.6))
+	at(17.6, func(): fx.word("CHOMP!", rex.global_position + Vector3(0.8, 1.75, 0), Color(1.0, 0.8, 0.15), 0.8, 0.6))
 	at(18.3, func():
 		var hit := tree_mid() + Vector3(-0.35, 0.2, 0.15)
-		fx.sparks(hit, Color(1.0, 0.85, 0.3), 160)
+		fx.sparks(hit, Color(1.0, 0.85, 0.3), 80)
 		fx.stars(hit, 40)
 		fx.shockwave(hit, cam, 6.0, 0.7)
 		fx.word("CHOMP!", hit + Vector3(0.1, 0.9, 0.5), Color(1.0, 0.85, 0.15), 1.5, 1.3)
@@ -383,7 +383,7 @@ func _events() -> void:
 		fx.confetti(rex.global_position + Vector3(0.5, 0.5, 0.8))
 		fx.stars(rex.global_position + Vector3(0.4, 2.4, 0), 50)
 		show_banner("YOU WIN!", Color(1.0, 0.82, 0.15), 0.0)
-		fx.word("ROAR!", rex.global_position + Vector3(0.9, 2.3, 0), Color(1.0, 0.5, 0.2), 1.0)
+		fx.word("ROAR!", rex.global_position + Vector3(0.9, 1.8, 0), Color(1.0, 0.5, 0.2), 1.0)
 	)
 	at(21.9, func():
 		fx.confetti(Vector3(-5.0, 0.2, 1.5))

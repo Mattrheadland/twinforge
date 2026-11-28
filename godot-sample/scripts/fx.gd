@@ -142,14 +142,14 @@ func dust(at: Vector3, amount := 30) -> void:
 
 func debris(at: Vector3, amount := 24) -> void:
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.08, 0.06, 0.07)
+	bm.size = Vector3(0.06, 0.045, 0.05)
 	bm.material = arena.carved(Color(0.3, 0.2, 0.25), Color(0.45, 0.3, 0.35))
 	burst(at, {"amount": amount, "life": 1.6, "speed": 6.0, "dir": Vector3.UP, "spread": 55.0, "size": 1.4, "mesh": bm, "bounce": true, "spin": 300.0,
 		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0]})
 
 func leaves(at: Vector3, amount := 40) -> void:
 	var q := QuadMesh.new()
-	q.size = Vector2(0.14, 0.09)
+	q.size = Vector2(0.1, 0.065)
 	var m := StandardMaterial3D.new()
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
@@ -161,7 +161,7 @@ func leaves(at: Vector3, amount := 40) -> void:
 
 func confetti(at: Vector3) -> void:
 	var q := QuadMesh.new()
-	q.size = Vector2(0.12, 0.07)
+	q.size = Vector2(0.075, 0.045)
 	var m := StandardMaterial3D.new()
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
@@ -170,7 +170,7 @@ func confetti(at: Vector3) -> void:
 	m.emission_enabled = true
 	m.emission = Color(0.2, 0.2, 0.2)
 	q.material = m
-	burst(at, {"amount": 260, "life": 4.0, "speed": 9.0, "dir": Vector3.UP, "spread": 40.0, "size": 1.0, "mesh": q, "gravity": Vector3(0, -3.0, 0), "damp": 2.2, "turb": 1.2, "spin": 720.0,
+	burst(at, {"amount": 220, "life": 4.0, "speed": 9.0, "dir": Vector3.UP, "spread": 40.0, "size": 1.0, "mesh": q, "gravity": Vector3(0, -3.0, 0), "damp": 2.2, "turb": 1.2, "spin": 720.0,
 		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0], "shape_r": 0.3,
 		"initial_cols": [Color(0.84, 0.15, 0.24), Color(1.0, 0.79, 0.08), Color(0.11, 0.31, 0.85), Color(0.18, 0.62, 0.27), Color(0.42, 0.25, 0.63)], "initial_offs": [0.0, 0.25, 0.5, 0.75, 1.0]})
 
