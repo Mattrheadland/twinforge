@@ -479,7 +479,7 @@ export class Director {
     att.mouth = 'smile';
   }
 
-  // Billy Bass sings, and a river rolls in under the foe (Take Me to the River)
+  // William Bassford sings, and a river rolls in under the foe (Walk-By Serenade)
   async river(att, def, move, onHit) {
     att.mouth = 'open';
     att.eyes = 'happy';
@@ -815,7 +815,7 @@ export class Director {
     await this.lunge(att, def, { power: 1.4, dash: true, onImpact: () => this.finishSpecial(att, def, ev, move.color, 'POUNCE!', applyHit) });
   }
 
-  // Billy Bass: sings an encore; the notes spin the foe around
+  // William Bassford: Fresh Batteries, a second song; the notes spin the foe around
   async spEncore(att, def, move, q, ev, applyHit) {
     await this.chargeUp(att, move.color);
     att.mouth = 'open';
