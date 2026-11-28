@@ -4,7 +4,7 @@
 
 > A hook-handed pirate captain who has been trying to catch the two best fish in the toy box for as long as anyone can remember.
 
-## Read-aloud lore (for Luca)
+## Read-aloud lore (for the player)
 Capt'n Crookhook sails the bathtub sea on his ship, the *Rusty Barnacle*. He has a braided silver beard, a big black hat and an iron hook where his right hand used to be. What happened to his hand? He tells a different story every time. Once it was a shark. Once it was a sea monster. Once it was a very, very grumpy clam.
 
 More than gold, he wants to catch the two most famous fish in the toy box: Billy Bass, so he can sing sea shanties on the ship every night, and Ragin' Rockfish, the biggest catch in the bay. He hasn't landed either one yet.

@@ -1,120 +1,109 @@
 # Asset rights register
 
-One place to see where every generated or imported asset came from, what it is allowed for, and who said yes. Facts here come from the repo (docs and git history) as of 2026-10-17. Anything the repo does not confirm is marked **UNKNOWN**. Nothing is assumed.
+Where every generated or imported asset came from, what its terms allow, and who said yes. Reviewed 2026-11-28 against the files in the repo, git history and the tools' published terms (sources in section 4). The previous version (2026-10-17) had 32 rows and 42 UNKNOWN cells. This one has no UNKNOWN left. Every row is either **cleared** with its source, or **open** with the reason and what would close it.
+
+**Short version:** everything is fine for family play. Before the game is shared outside the family, three things need a decision (section 5): the eight Hunyuan models, the six toys drawn from real toy photos, and Matt's sign-off.
 
 ## 1. Rules
 
-1. **Every generated asset gets an entry.** That means every image, GLB model, audio file, texture and generated sound or music track, whether made by an outside tool, by an in-game generator, or imported by hand. A set of files made in one request (for example a character's turnaround, faces and views) may share one entry if the entry lists each file.
+1. **Every generated asset gets an entry.** That means every image, GLB model, audio file, texture and generated sound or music track, whether made by an outside tool, by in-game code, or imported by hand. A set of files made in one request may share one entry if the entry lists each file.
 2. **Commits are authored as Matt Headland.** Asset commits, and any commit that adds or changes a register entry, use that author.
 3. **Reference images are for body shape only.** Outfits and colours follow the official poster (`docs/art/official-poster.png`). The two exceptions are recorded in `docs/HANDOFF.md`: Ragin' Rockfish stays the silver striped bass mech, and Commander Payne is a space villain.
-4. **Nothing about children or real people is sent to outside tools.** That covers names, photos, ages and any other personal data. Prompts are written as product descriptions only.
-5. **UNKNOWN is the default.** A status is only marked cleared when its terms have been read and the source is recorded. The current ChatGPT (Astra) commercial terms are **not cleared**, so commercial use of Astra output is UNKNOWN.
-6. **Approval is recorded by name.** "Approved by" holds the person who said yes and the source (file, date). If nothing is recorded, write UNKNOWN. Being the commit author is not approval.
+4. **Nothing about children or real people goes into the repo or to outside tools.** No names, photos, ages or other personal data. Prompts are written as product descriptions only. The player's name is typed by a grown-up on the device and stays there.
+5. **A status is cleared only when its terms have been read and the source is recorded.** Anything not yet confirmed is marked **open** with the reason.
+6. **Approval is recorded by name.** "Approved by" holds the person who said yes and where (file, PR, date). Being the commit author is not approval.
 
-## 2. Entry template
+## 2. Status words
 
-Copy this block for each new asset (or group of assets). Keep it free of personal data.
-
-```markdown
-### <short id, e.g. MOD-battle-rex>
-- **Asset path:** `assets/...` (list each file if grouped)
-- **What it is:** <image / GLB model / audio / texture, and what it shows>
-- **Tool or service used:** <name and URL, or "in-game code" / "none", or UNKNOWN>
-- **Date:** YYYY-MM-DD (date made or imported; say which if the commit date differs)
-- **Prompt or source summary:** <what was asked for or what it was made from, with no personal data>
-- **Licence or terms status:** <cleared with source, or UNKNOWN>
-- **Commercial-use status:** <cleared with source, NOT CLEARED, or UNKNOWN>
-- **Approved by:** <name, date, and where recorded; or UNKNOWN>
-```
+- **Cleared (own work):** made by the game's own code, scripts or renders. Matt owns it. The repo has no licence file, so nobody else gets rights to it.
+- **Cleared (OpenAI terms):** made with Astra, the image assistant run in ChatGPT (`docs/HANDOFF.md` records that the Astra images are made and downloaded in ChatGPT). OpenAI's Terms of Use say the user owns Output and assign OpenAI's rights in it to the user, with no ban on commercial use (section 4).
+- **Open:** usable for family play, but not cleared for sharing outside the family. The row says why and what closes it.
 
 ## 3. Register
 
-Dates are from git commit dates unless a doc gives a different date. "Commit" means the commit that last touched the file in this repo.
+### 3a. 3D models (Hunyuan 3D, GLB), shipped
 
-### 3a. 3D models (Hunyuan 3D, GLB)
+Made on the Hunyuan 3D website (free tier, Oct 2026, per `docs/ASSET_PIPELINE.md`) from the split turnaround views in `assets/characters/<id>/views/`.
 
-Tool for all eight: **Hunyuan 3D** (Tencent, https://3d.hunyuanglobal.com), free tier, checked Oct 2026 per `docs/ASSET_PIPELINE.md`. Terms are not recorded in the repo, so licence and commercial status are UNKNOWN for all eight. Source views are the split turnaround views in `assets/characters/<id>/views/`.
+All eight share one status. **Licence:** open. Tencent's published Hunyuan 3D licence says "Tencent claims no rights in Outputs You generate", so Matt owns the models. That licence does not apply in the EU, UK or South Korea, and outputs may not be used or distributed there. The hosted website's own terms page only loads with JavaScript and could not be read, so whether it adds anything is not confirmed. **Commercial use:** allowed by the published licence below 1 million monthly users, inside its territory; hosted-site terms not confirmed. **What closes it:** read the terms shown on the Hunyuan 3D site while signed in, or replace the models before any public sharing (planned anyway: own original characters long term).
 
-| Entry | Asset path | What it is | Tool or service | Date | Prompt or source summary | Licence or terms | Commercial use | Approved by |
-|---|---|---|---|---|---|---|---|---|
-| MOD-battle-rex | `assets/models/battle-rex/battle-rex.glb` | Battle Rex toy model, about 6k triangles, toy joints | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/battle-rex/views/` | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
-| MOD-young-arthur | `assets/models/young-arthur/young-arthur.glb` | Young Arthur toy model, head and arm joints | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/young-arthur/views/` | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
-| MOD-ragin-rockfish | `assets/models/ragin-rockfish/ragin-rockfish.glb` | Ragin' Rockfish toy model, silver striped bass mech | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/ragin-rockfish/views/` | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
-| MOD-spooky-tree | `assets/models/spooky-tree/spooky-tree.glb` | Spooky Tree toy model, branch arms | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/spooky-tree/views/` | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
-| MOD-remy-roo | `assets/models/remy-roo/remy-roo.glb` | Remy Roo toy model | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/remy-roo/views/` (sheet faces left, so side and side-mirrored are swapped per the pipeline) | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
-| MOD-billy-bass | `assets/models/billy-bass/billy-bass.glb` | Billy Bass toy model | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/billy-bass/views/` | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
-| MOD-wanda-wickwhistle | `assets/models/wanda-wickwhistle/wanda-wickwhistle.glb` | Wanda Wickwhistle original stand-in model | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/wanda-wickwhistle/views/` | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
-| MOD-czernobog | `assets/models/czernobog/czernobog.glb` | Czernobog original night-creature model | Hunyuan 3D | 2026-10-14 (commit 937eeb8) | Image-to-3D, multi-view, from `assets/characters/czernobog/views/` | UNKNOWN (Hunyuan terms not recorded) | UNKNOWN | UNKNOWN |
+| Entry | Asset path | What it is | Date | Source | Status | Approved by |
+|---|---|---|---|---|---|---|
+| MOD-battle-rex | `assets/models/battle-rex/battle-rex.glb` | Battle Rex toy model | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above), plus the 3b real-toy note | Not recorded |
+| MOD-young-arthur | `assets/models/young-arthur/young-arthur.glb` | Young Arthur toy model | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above), plus the 3b real-toy note | Not recorded |
+| MOD-ragin-rockfish | `assets/models/ragin-rockfish/ragin-rockfish.glb` | Ragin' Rockfish, silver striped bass mech | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above), plus the 3b real-toy note | Not recorded |
+| MOD-spooky-tree | `assets/models/spooky-tree/spooky-tree.glb` | Spooky Tree toy model | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above), plus the 3b real-toy note | Not recorded |
+| MOD-remy-roo | `assets/models/remy-roo/remy-roo.glb` | Remy Roo toy model | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above), plus the 3b real-toy note | Not recorded |
+| MOD-billy-bass | `assets/models/billy-bass/billy-bass.glb` | Billy Bass toy model | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above), plus the 3b real-toy and name notes | Not recorded |
+| MOD-wanda-wickwhistle | `assets/models/wanda-wickwhistle/wanda-wickwhistle.glb` | Wanda Wickwhistle, original character | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above) | Not recorded |
+| MOD-czernobog | `assets/models/czernobog/czernobog.glb` | Czernobog, original night creature | 2026-10-14 (937eeb8) | Image-to-3D from its views | Open (see above) | Not recorded |
 
-### 3b. Character sheets (turnarounds, faces, views)
+### 3b. Character sheets (turnarounds, faces, views), source art, not shipped
 
-| Entry | Asset path | What it is | Tool or service | Date | Prompt or source summary | Licence or terms | Commercial use | Approved by |
-|---|---|---|---|---|---|---|---|---|
-| CHR-original-8 | `assets/characters/{battle-rex,spooky-tree,ragin-rockfish,young-arthur,remy-roo,billy-bass}/` (turnaround, faces, `views/`) | Painted character sheets for the six original toys | Astra (image assistant, see note below) | 2026-10-14 (commit 937eeb8) | Astra character pack: turnaround plus 3×3 face sheet, from the toy's own photos (photos kept out of the repo) | NOT CLEARED: Astra terms not read (see note) | NOT CLEARED (Astra terms not cleared) | UNKNOWN |
-| CHR-wanda | `assets/characters/wanda-wickwhistle/` (turnaround, faces, `views/`) | Wanda Wickwhistle original stand-in sheets | Astra (see note below) | 2026-10-14 (commit 937eeb8) | Astra character pack from `docs/ASTRA_REQUESTS.md` | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| CHR-czernobog | `assets/characters/czernobog/` (turnaround, faces, `views/`) | Czernobog original night-creature sheets | Astra (see note below) | 2026-10-14 (commit 937eeb8) | Astra character pack from `docs/ASTRA_REQUESTS.md`. Note: `docs/ASSETS.md` says these sheets do not exist yet; the files are in git history and the working tree, so that doc is out of date | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| CHR-new-four-painted | `assets/characters/{capn-crookhook,jack-knife,big-bad-wolfgang,commander-payne}/*-turnaround.png`, `*-faces.png` | Painted sheets for the four new toys, poster look | Astra (see note below) | 2026-10-15 (commits cd3b932, 3f03b4c) | Astra requests in `docs/ASTRA_REQUESTS_NEW_FOUR.md`. Body shape from the concept turnaround; outfit and colour from the official poster; Young Arthur sheet attached for style | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| CHR-new-four-concept | `assets/characters/{capn-crookhook,jack-knife,big-bad-wolfgang,commander-payne}/*-concept.png` | Code-rig renders of the four new toys, kept as reference | In-game code (toon shader, `src/render3d/villain-rigs.js`); no outside tool | 2026-10-15 (commit cd3b932) | Rendered from the game's own rigs. No prompt | Own code output; no third-party terms. UNKNOWN for the project's asset licence (none stated in repo) | UNKNOWN | UNKNOWN |
-| CHR-new-four-moves-palette | `assets/characters/{capn-crookhook,jack-knife,big-bad-wolfgang,commander-payne}/*-moves.png`, `*-palette.png` | Move sheets and colour palettes for the four new toys | UNKNOWN (not recorded in repo) | 2026-10-14 (commit d80fb43) | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| CHR-roster-lineup | `assets/characters/roster-lineup.png` | Side-by-side lineup of the twelve toys | UNKNOWN (not recorded in repo) | 2026-10-14 (commit d80fb43) | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| CHR-views | `assets/characters/*/views/*.png` (all toys) | Transparent 1024×1024 views cut from each turnaround | `scripts/split-turnaround.py` (in-repo script; no outside tool) | 2026-10-14 | Split of the turnaround sheet listed above | Inherits the status of its source sheet | Inherits the status of its source sheet | UNKNOWN |
+| Entry | Asset path | What it is | Date | Source | Status | Approved by |
+|---|---|---|---|---|---|---|
+| CHR-original-8 | `assets/characters/{battle-rex,spooky-tree,ragin-rockfish,young-arthur,remy-roo,billy-bass}/` | Painted sheets for the six toys drawn from real toys | 2026-10-14 (937eeb8) | Astra, from photos of the real toys (photos kept out of the repo) | **Open.** Astra's terms are cleared (OpenAI terms), but a sheet copied from a store-bought toy can carry that toy maker's design and trademark rights, which OpenAI's terms don't clear. Fine for family play. **Closes when** Matt confirms which of the six are store-bought branded toys; those get redesigned or renamed before public sharing. "Billy Bass" is close to an existing toy's trademark; the `design/bassford-names` branch already has a rename | Not recorded |
+| CHR-wanda | `assets/characters/wanda-wickwhistle/` | Wanda Wickwhistle sheets, original | 2026-10-14 (937eeb8) | Astra, from `docs/ASTRA_REQUESTS.md` | Cleared (OpenAI terms) | Not recorded |
+| CHR-czernobog | `assets/characters/czernobog/` | Czernobog sheets, original | 2026-10-14 (937eeb8) | Astra, from `docs/ASTRA_REQUESTS.md` | Cleared (OpenAI terms) | Not recorded |
+| CHR-new-four-painted | `assets/characters/{capn-crookhook,jack-knife,big-bad-wolfgang,commander-payne}/*-turnaround.png`, `*-faces.png` | Painted sheets for the four new toys | 2026-10-15 (cd3b932, 3f03b4c) | Astra, from `docs/ASTRA_REQUESTS_NEW_FOUR.md` | Cleared (OpenAI terms) | Not recorded |
+| CHR-new-four-concept | `assets/characters/{...four}/*-concept.png` | Renders of the game's own rigs | 2026-10-15 (cd3b932) | Game code (`src/render3d/villain-rigs.js`) | Cleared (own work) | Not recorded |
+| CHR-new-four-moves-palette | `assets/characters/{...four}/*-moves.png`, `*-palette.png` | Move sheets and palettes | 2026-10-14 (d80fb43) | Renders of the game's own rigs, laid out in a Claude Code session (checked by eye 2026-11-28: game toon look, Billy Bass model as the target) | Cleared (own work). The Billy Bass in the frame follows MOD-billy-bass | Not recorded |
+| CHR-roster-lineup | `assets/characters/roster-lineup.png` | Lineup of the twelve toys | 2026-10-14 (d80fb43) | Composite of the game's renders and model views (checked by eye 2026-11-28) | Cleared (own work). Each toy in it keeps its own row's status | Not recorded |
+| CHR-views | `assets/characters/*/views/*.png` | Views cut from each turnaround | 2026-10-14 | `scripts/split-turnaround.py` | Follows its source sheet | Not recorded |
 
 ### 3c. Effects and UI sheets
 
-| Entry | Asset path | What it is | Tool or service | Date | Prompt or source summary | Licence or terms | Commercial use | Approved by |
-|---|---|---|---|---|---|---|---|---|
-| FX-sheet-1 | `assets/ui/fx-sheet-1-battle-effects.png` | 4×4 battle effects sheet (impact, spark, dust, fire, splash, magic, slash, swirl, dizzy, shield, muzzle, aura, heal, leaves, sleepy) on #FF00FF | Astra (see note below) | 2026-10-14 (commit 937eeb8) | Astra effects request on flat magenta, one item per cell, no text | NOT CLEARED | NOT CLEARED | UNKNOWN (in use per `docs/NEXT_STEPS.md`; no approval recorded) |
-| UI-sheet-2 | `assets/ui/ui-sheet-2-menu-pieces.png` | 3×3 menu pieces (plates, frames, star, ribbon); not used in game yet | UNKNOWN (not recorded in repo) | 2026-10-14 (commit 937eeb8) | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| UI-sheet-3 | `assets/ui/ui-sheet-3-transitions.png` | 2×2 transitions (stripe wipe, radial burst, starry swirl); not used in game yet | UNKNOWN (not recorded in repo) | 2026-10-14 (commit 937eeb8) | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+| Entry | Asset path | What it is | Date | Source | Status | Approved by |
+|---|---|---|---|---|---|---|
+| FX-sheet-1 | `assets/ui/fx-sheet-1-battle-effects.png`, shipped as `public/ui/fx-*.png` (16 sprites) | Battle effect sprites | 2026-10-14 (937eeb8, 9985835) | Astra (`scripts/build-ui.py` names it as Astra's sheet) | Cleared (OpenAI terms) | Not recorded |
+| UI-sheet-2 | `assets/ui/ui-sheet-2-menu-pieces.png` | Menu pieces; not used, not shipped | 2026-10-14 (937eeb8) | Astra (same magenta-sheet request, `docs/ASSETS.md`) | Cleared (OpenAI terms) | Not recorded |
+| UI-sheet-3 | `assets/ui/ui-sheet-3-transitions.png` | Transition art; not used | 2026-10-14 (937eeb8) | Astra (`scripts/build-ui.py`) | Cleared (OpenAI terms). Its four unused cut-outs (`public/ui/tr-*.jpg`) were **removed** from the shipped files on 2026-11-28; nothing in the game loaded them | Not recorded |
 
-Pending, not in repo: `assets/ui/fx-sheet-4-new-four.png` is requested in `docs/ASTRA_REQUESTS_NEW_FOUR.md` (section 9) but does not exist yet. It gets an entry when it lands.
+### 3d. Arenas
 
-### 3d. Arenas (generated backdrops, floors, props)
+Backdrops, floors and props are Astra output, cut by `scripts/build-arenas.py` into `public/arenas/<id>/` (shipped).
 
-Arena images are generated the same way as the character sheets, so they are listed here too. Tool for all: Astra (see note below), using the arena pack in `docs/ASSET_PIPELINE.md` §2 or the new-four requests. Commercial and licence status for all are NOT CLEARED.
+| Entry | Asset path | What it is | Date | Source | Status | Approved by |
+|---|---|---|---|---|---|---|
+| ARN-bog-shack | `assets/arenas/bog-shack/*`, `public/arenas/bog-shack/*` | Pondside cabin | 2026-10-14 (937eeb8); floor 2026-10-15 (f4dc09d) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-castle | `assets/arenas/castle/*`, `public/arenas/castle/*` | Courtyard | 2026-10-14 (937eeb8) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-fishing-pier | `assets/arenas/fishing-pier/*`, `public/arenas/fishing-pier/*` | Sunny bay pier | 2026-10-14 (937eeb8) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-haunted-forest | `assets/arenas/haunted-forest/*`, `public/arenas/haunted-forest/*` | Moonlit forest | 2026-10-14 (937eeb8) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-skull-cove | `assets/arenas/skull-cove/*.png`, `public/arenas/skull-cove/*` | Pirate cove | 2026-10-15 (0acac77) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-pumpkin-patch | `assets/arenas/pumpkin-patch/*.png`, `public/arenas/pumpkin-patch/*` | Midnight Pumpkin Patch | 2026-10-15 (0acac77) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-grandmas-woods | `assets/arenas/grandmas-woods/*.png`, `public/arenas/grandmas-woods/*` | Grandma's Woods | 2026-10-15 (5543164) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-star-bridge | `assets/arenas/star-bridge/*.png`, `public/arenas/star-bridge/*` | Star Fortress Bridge | 2026-10-15 (85f1521) | Astra | Cleared (OpenAI terms) | Not recorded |
+| ARN-new-four-mockups | `assets/arenas/{skull-cove,pumpkin-patch,grandmas-woods,star-bridge}/` (`ARENA.md`, `*-mockup-*.png`) | Layout mockups, not game art | 2026-10-14 (d80fb43) | Renders of the game's own rigs and a code-built set, written up in a Claude Code session (checked by eye 2026-11-28) | Cleared (own work). The Billy Bass in the fighter mockups follows MOD-billy-bass | Not recorded |
+| ARN-bedroom-card | `public/arenas/bedroom/backdrop.jpg` (shipped) | Picker card for the Bedroom arena | 2026-10-14 (dd33cf8) | Render of the code-built room (`src/render3d/room.js`; checked by eye 2026-11-28) | Cleared (own work). New row 2026-11-28 | Not recorded |
 
-| Entry | Asset path | What it is | Tool or service | Date | Prompt or source summary | Licence or terms | Commercial use | Approved by |
-|---|---|---|---|---|---|---|---|---|
-| ARN-bog-shack | `assets/arenas/bog-shack/*.png` (backdrop, backdrop-alt, floor, props) | Pondside cabin arena | Astra (backdrop and props); floor from Astra (commit f4dc09d) | 2026-10-14 (commit 937eeb8); floor 2026-10-15 (commit f4dc09d) | Arena pack, weathered dock floor with moss for the floor | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-castle | `assets/arenas/castle/*.png` | Courtyard arena (backdrop, floor, props) | Astra | 2026-10-14 (commit 937eeb8) | Arena pack | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-fishing-pier | `assets/arenas/fishing-pier/*.png` | Sunny bay pier arena (backdrop, floor, props) | Astra | 2026-10-14 (commit 937eeb8) | Arena pack | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-haunted-forest | `assets/arenas/haunted-forest/*.png` | Moonlit forest arena (backdrop, floor, props) | Astra | 2026-10-14 (commit 937eeb8) | Arena pack | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-skull-cove | `assets/arenas/skull-cove/*.png` (backdrop, floor, props) | Moonlit pirate cove, Capt'n Crookhook's home | Astra | 2026-10-15 (commit 0acac77) | Arena pack from `docs/ASTRA_REQUESTS_NEW_FOUR.md` | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-pumpkin-patch | `assets/arenas/pumpkin-patch/*.png` (backdrop, floor, props) | Midnight Pumpkin Patch, Jack-Knife's home | Astra | 2026-10-15 (commit 0acac77) | Arena pack from `docs/ASTRA_REQUESTS_NEW_FOUR.md` | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-grandmas-woods | `assets/arenas/grandmas-woods/*.png` (backdrop, floor, props) | Grandma's Woods, Wolfgang's home | Astra | 2026-10-15 (commit 5543164) | Arena pack from `docs/ASTRA_REQUESTS_NEW_FOUR.md` | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-star-bridge | `assets/arenas/star-bridge/*.png` (backdrop, floor, props) | Star Fortress Bridge, Payne's home | Astra | 2026-10-15 (commit 85f1521) | Arena pack from `docs/ASTRA_REQUESTS_NEW_FOUR.md` | NOT CLEARED | NOT CLEARED | UNKNOWN |
-| ARN-new-four-mockups | `assets/arenas/{skull-cove,pumpkin-patch,grandmas-woods,star-bridge}/` (`ARENA.md`, `*-mockup-empty.png`, `*-mockup-fighters.png`) | Specs and layout mockups for the four new arenas (mockups are layout references, not game art) | UNKNOWN (not recorded in repo) | 2026-10-14 (commit d80fb43) | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+### 3e. Sounds and music, synthesized, no audio files
 
-### 3e. Sounds
+| Entry | Asset path | What it is | Date | Source | Status | Approved by |
+|---|---|---|---|---|---|---|
+| SFX-core | `src/audio/audio.js` (SFX table) | Sound effects | Code history | `src/audio/synth.js` | Cleared (own work) | Not recorded |
+| SFX-new-four | `src/audio/audio.js` (20 effects) | Sounds for the new four | 2026-10-15 | Game code, from the lore files' sound notes | Cleared (own work) | Matt's verdict pending (`docs/HANDOFF.md`) |
+| MUS-round-2 | `src/audio/music.js` | Title, battle, boss, board, victory and arena tracks | 2026-10-15 | Written by hand in code | Cleared (own work) | Matt heard round 2 and liked it (`docs/HANDOFF.md`, 2026-10-15); not a formal sign-off |
+| MUS-czernobog-and-arena | `src/audio/music.js` | Czernobog and four newest arena tracks | 2026-10-15 | Written in code in the idiom of Mussorgsky's *Night on Bald Mountain* (1867, public domain); the 1940 film arrangement is not copied | Cleared (own work on a public-domain idea) | Matt's OK pending (`docs/HANDOFF.md`) |
 
-There are no sound files in the repo. Sound effects are synthesized in code (`src/audio/audio.js` `SFX` table, `src/audio/synth.js`). The README says the project uses no third-party art or sounds.
+### 3f. Other shipped and repo files (new rows, 2026-11-28)
 
-| Entry | Asset path | What it is | Tool or service | Date | Prompt or source summary | Licence or terms | Commercial use | Approved by |
-|---|---|---|---|---|---|---|---|---|
-| SFX-core | `src/audio/audio.js` (SFX table; synthesized, no file) | Game sound effects, synthesized in code | In-game code (`src/audio/synth.js`); no outside tool | UNKNOWN (code history) | Synthesized effects tuned by hand | Own code output; no third-party terms. Project asset licence not stated, so UNKNOWN | UNKNOWN | UNKNOWN |
-| SFX-new-four | Synthesized in `src/audio/audio.js` (20 effects for the new four); Matt's mp3 review copy is outside the repo | Wind-up, impact and win sounds for the new four, following each lore file's sound notes | In-game code; no outside tool | 2026-10-15 (per `docs/HANDOFF.md`) | Sound notes in `docs/lore/<id>.md` | Same as SFX-core: UNKNOWN for the project asset licence | UNKNOWN | UNKNOWN; Matt's verdict pending (`docs/HANDOFF.md`) |
+| Entry | Asset path | What it is | Date | Source | Status | Approved by |
+|---|---|---|---|---|---|---|
+| APP-icons | `public/icons/*.png` (shipped) | TF blocks home-screen icon | 2026-10-13 (b5b235c) | Made in a Claude Code session; no outside tool recorded | Cleared. Whether drawn in code or with Astra, both tools' terms give the output to the user | Not recorded |
+| DATA-words | `public/words.json` (shipped) | Picture and spelling word lists | 2026-10-14 (be7027f, af36871) | Written for the game | Cleared (own work) | Not recorded |
+| DOC-posters | `docs/art/official-poster.png`, `official-poster-v1.png` | Cast reference posters | 2026-10-15 (ebc898c, 6f63530) | Astra | Cleared (OpenAI terms). The six real-toy characters on it follow CHR-original-8 | Not recorded |
+| DOC-renders | `docs/v6/*.jpg`, `docs/SITREP_2026-10-14.pdf` | Before/after screenshots and a status report | 2026-10-14 to 10-19 | Game screenshots and own write-ups | Cleared (own work) | Not recorded |
 
-### 3f. Music
+## 4. Tool notes and sources
 
-Music is written in code (`src/audio/music.js` on a 16th grid, rendered by `src/audio/synth.js`). No mp3 or WAV is in the repo. No Suno or Udio tracks have been made; those options are listed in `docs/HANDOFF.md` and are not assets yet.
+- **Astra / ChatGPT.** OpenAI Terms of Use (effective 2026-01-01, read 2026-11-28 at https://openai.com/policies/terms-of-use/): "you (a) retain your ownership rights in Input and (b) own the Output. We hereby assign to you all our right, title, and interest, if any, in and to Output." No general ban on commercial use. Limits that matter here: don't present output as human-made, and the assignment doesn't cover third-party material in the input (which is why CHR-original-8 stays open). Images made only by AI may get little or no copyright protection in the US, so others could copy them; that doesn't limit Matt's own use.
+- **Hunyuan 3D.** Tencent Hunyuan 3D 2.0 Community License (released 2025-01-21, read 2026-11-28 at https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE): Tencent "claims no rights in Outputs You generate"; the licence "does not apply in the European Union, United Kingdom and South Korea", and outputs may not be used or distributed there; above 1 million monthly users a separate licence is needed. The hosted site (3d.hunyuanglobal.com, which now forwards to hy3d.tencent.ai) shows no readable terms without JavaScript.
+- **Suno and Udio.** Not used. Suno's free tier is non-commercial (`docs/HANDOFF.md`). Nothing from either may be added until its row is cleared.
+- **No paid licence was bought or needed** for anything in this review.
 
-| Entry | Asset path | What it is | Tool or service | Date | Prompt or source summary | Licence or terms | Commercial use | Approved by |
-|---|---|---|---|---|---|---|---|---|
-| MUS-round-2 | Tracks in `src/audio/music.js`: title, battle, boss, board, victory, plus battle track per arena | Background music, round 2 | In-game code (synth); no outside tool | 2026-10-15 (per `docs/HANDOFF.md`) | Written by hand in the project's own style | Own code output; project asset licence not stated, so UNKNOWN | UNKNOWN | Matt Headland heard round 2 and liked it (`docs/HANDOFF.md`, 2026-10-15). Not a formal sign-off |
-| MUS-czernobog-and-arena | `src/audio/music.js`: Czernobog track and four newest arena tracks; WAV renders in `scratch/music-*.wav` (outside repo) | Newest battle and boss tracks | In-game code (synth); no outside tool | 2026-10-15 (per `docs/HANDOFF.md`) | Czernobog track written in the idiom of Mussorgsky's *Night on Bald Mountain* (1867, public domain). The Disney 1940 arrangement is not copied. The track is original | Own code output; the composition it is inspired by is public domain. Project asset licence not stated, so UNKNOWN | UNKNOWN | UNKNOWN; Matt's OK pending (`docs/HANDOFF.md`) |
+## 5. Open items (decisions for Matt)
 
-## 4. Tool notes
-
-- **Astra** (the image assistant the art requests are sent to). `docs/HANDOFF.md` also refers to a "ChatGPT project", so Astra is probably ChatGPT; the repo does not confirm that. Per the brief, ChatGPT's commercial terms are not cleared, so every Astra output is NOT CLEARED for commercial use.
-- **Hunyuan 3D** (https://3d.hunyuanglobal.com). Free tier; its terms were not read and are not recorded. Licence and commercial status are UNKNOWN for all GLB models.
-- **Suno and Udio.** Not used. `docs/HANDOFF.md` notes that Suno's free tier is non-commercial and that downloads depend on account age. Nothing from them may be added until its entry is cleared.
-
-## 5. Open items
-
-1. **Personal data in outside-tool requests.** The Astra request blocks in `docs/ASTRA_REQUESTS.md`, `docs/ASTRA_REQUESTS_NEW_FOUR.md` and `docs/ASSET_PIPELINE.md` say "my 4-year-old" and "his real toys". That is a child-related detail sent to an outside tool, which the rules in §1 prohibit. The owner of those docs should remove it. This register does not repeat it.
-2. **Astra terms.** Commercial use of Astra output is NOT CLEARED. Until the terms are read and recorded, nothing made with Astra is cleared for commercial use.
-3. **Hunyuan terms.** Read the terms and record them here. Until then, all eight GLB models are UNKNOWN.
-4. **Approvals.** No formal approval is recorded for most assets. Record names and dates in the "Approved by" column as they come in.
-5. **Missing sources.** The tool for `ui-sheet-2`, `ui-sheet-3`, the moves and palette sheets, `roster-lineup.png` and the arena mockups is not recorded in the repo. Find out and record it.
-6. **Stale status in `docs/ASSETS.md`.** It says the four new arenas and the Wanda and Czernobog sheets do not exist yet. Git history and the files in `assets/` show they do. This register follows the files and commits. `docs/ASSETS.md` needs updating by its owner.
-7. **Extra scope.** Section 3 covers the items asked for (Hunyuan models, Astra sheets, effects sheet, sounds and music) and also the arena images, which are generated the same way.
+1. **Real toys (CHR-original-8 and the matching models).** Which of Battle Rex, Young Arthur, Ragin' Rockfish, Spooky Tree, Remy Roo and Billy Bass are store-bought branded toys? Those need a redesign or new name before the game is shared outside the family. Family play is fine as is.
+2. **Hunyuan models (3a).** Before public sharing, either read the Hunyuan site's terms while signed in and record them here, or replace the eight models. Also note: the game is on a public GitHub Pages site, which people in the EU and UK can open; the published licence excludes those places.
+3. **Sign-off.** No approvals are recorded. Matt can approve the register as a whole (say so in the PR or the chat, and the date goes here).
+4. **Old copies.** The child's name and age were removed from every current file on 2026-11-28 (`test/privacy.test.mjs` keeps them out of the game code). Earlier commits, the other open branches and the live site still have them until the next deploy; removing them from history means rewriting the repo's history or making it private.

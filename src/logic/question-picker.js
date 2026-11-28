@@ -1,4 +1,4 @@
-// Chooses the next question so Luca practises skills instead of memorising answers:
+// Chooses the next question so the player practises skills instead of memorising answers:
 //  - no repeats: a question asked in the last RECENT_MAX of its kind of subject
 //    (math or reading) isn't asked again;
 //  - reviews: a question he needed help with comes back a few questions later

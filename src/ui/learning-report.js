@@ -116,7 +116,7 @@ export function showReport(layer, opts) {
 }
 
 // ---------------- preview ----------------
-// Shows real question cards exactly as Luca sees them. Nothing here is recorded.
+// Shows real question cards exactly as the player sees them. Nothing here is recorded.
 // opts: { save, audio, buzz, onClose }
 export function showPreview(layer, opts) {
   const { save } = opts;

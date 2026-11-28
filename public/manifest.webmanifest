@@ -1,7 +1,7 @@
 {
   "name": "TwinForge: Toy Box Tactics",
   "short_name": "TwinForge",
-  "description": "A toy battle adventure for Luca.",
+  "description": "A toy battle adventure for young players.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

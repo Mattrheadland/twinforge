@@ -297,7 +297,14 @@ const CONFUSABLE = [
 ];
 const MIRRORS = [['b', 'd', 'p', 'q'], ['m', 'w'], ['n', 'u']];
 const lookAlike = (a, b) => [...CONFUSABLE, ...MIRRORS].some((set) => set.includes(a.toLowerCase()) && set.includes(b.toLowerCase()));
-const FAVORITES = ['L', 'U', 'C', 'A']; // letters in Luca's name show up a little more often early on
+// Letters in the player's own name show up a little more often early on. The name is the one a
+// grown-up types for this player on the device (save.js profiles); nothing personal ships in the
+// game. A default name ("Player 1") or no name adds no extra letters.
+let FAVORITES = [];
+export function setFavoriteLetters(name) {
+  const s = String(name || '').trim();
+  FAVORITES = !s || /^player \d+$/i.test(s) ? [] : [...new Set(s.toUpperCase().replace(/[^A-Z]/g, ''))];
+}
 const sameSound = (a, b) => a === b || SAME_SOUND[a.toUpperCase()]?.includes(b.toUpperCase());
 
 // Letters, without ever matching a letter to itself (the old "C = C" card):

@@ -96,7 +96,7 @@ export class Board3D {
     this.chars = chars;
     this.heroDef = heroDef;
     this.audio = audio;
-    this.clearedWorlds = clearedWorlds; // how far Luca is: the storm over the mountain grows with it
+    this.clearedWorlds = clearedWorlds; // how far the player is: the storm over the mountain grows with it
     this.rounds = rounds; // rolls so far: the darkness creeps along the board with them
     this.gloom = gloomFor(clearedWorlds, rounds); // what the board shows now
     this.gloomTarget = this.gloom;
@@ -848,7 +848,7 @@ export class Board3D {
       b.rotation.x = Math.sin(now / 1100 + u.ph) * 0.04;
     }
     if (this.peakGlow) this.peakGlow.scale.setScalar(1 + 0.12 * Math.sin(now / 260) + (this.villain?.stir || 0) * 0.3);
-    // Czernobog on the summit: breathing idle, slow turn, wings in the wind; angrier the further Luca gets
+    // Czernobog on the summit: breathing idle, slow turn, wings in the wind; angrier the further the player gets
     if (this.villain) {
       const anger = Math.min(1, this.clearedWorlds / 4 + this.gloom * 0.5);
       const v = this.villain;

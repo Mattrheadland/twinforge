@@ -1,6 +1,6 @@
 # TwinForge: Toy Box Tactics
 
-A turn-based toy battle game for Luca (age 4), built as an installable web app for iPhone. His real toys become heroes; counting powers attacks and letter matching powers specials. Private family project.
+A turn-based toy battle game for young players, built as an installable web app for iPhone. Toys become heroes; counting powers attacks and letter matching powers specials. Private family project.
 
 ## Play
 Open the GitHub Pages link in **Safari on the iPhone**, tap **Share → Add to Home Screen**, then launch it from the home screen. It opens full-screen, works offline and keeps its save. (The Safari tab and the home-screen app keep separate saves on iOS, so install first, then play.)
@@ -26,4 +26,4 @@ npm run deploy     # build and push to the gh-pages branch that GitHub Pages ser
 ```
 Code map: `src/logic` (pure rules, no DOM) · `src/game` (battle state machine, choreography) · `src/render` (canvas stage, toys, arena, effects) · `src/ui` (HUD, challenges, menus) · `src/audio` · `src/save.js` · `src/data` (characters as editable data).
 
-Art: `assets/` (index in `docs/ASSETS.md`); look in `docs/STYLE_GUIDE.md`; how art is made in `docs/ASSET_PIPELINE.md`; status in `docs/NEXT_STEPS.md`. The only bundled third-party code is three.js (MIT license) for 3D rendering; esbuild bundles it at build time. No third-party art or sounds.
+Art: `assets/` (index in `docs/ASSETS.md`); look in `docs/STYLE_GUIDE.md`; how art is made in `docs/ASSET_PIPELINE.md`; status in `docs/NEXT_STEPS.md`. The only bundled third-party code is three.js (MIT license) for 3D rendering; esbuild bundles it at build time. Sounds and music are synthesized in code. Generated art (images and toy models) and its terms are listed in `docs/ASSET_RIGHTS.md`. The player's name is whatever a grown-up types on the device; it is never in the repo.
