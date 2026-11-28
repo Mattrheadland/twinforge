@@ -37,6 +37,31 @@ export function onTap(el, fn, cooldown = 250) {
   return el;
 }
 
+// Like onTap, but fires when the finger lifts (pointerup). Safari only lets a page start the phone's
+// voice from a tap that has ended, so every "hear it" button uses this one.
+export function onTapUp(el, fn, cooldown = 250) {
+  let last = 0, downAt = -1;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    downAt = performance.now();
+    el.classList.add('pressed');
+  });
+  const up = (e) => {
+    el.classList.remove('pressed');
+    if (downAt < 0) return;
+    downAt = -1;
+    const now = performance.now();
+    if (now - last < cooldown) return;
+    last = now;
+    fn(e);
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', () => { downAt = -1; el.classList.remove('pressed'); });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); downAt = 0; up(e); } });
+  return el;
+}
+
 // Press-and-hold (parent gate). Shows progress via --hold CSS var.
 export function onHold(el, ms, fn) {
   let timer = null, start = 0, raf = null;

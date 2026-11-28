@@ -2,10 +2,10 @@
 // there for a grown-up to read aloud; every challenge works without it.
 // 1st wrong: that choice drifts away + a gentle visual hint.
 // 2nd wrong: only the right answer is left, glowing, with full support shown.
-import { h, onTap } from './dom.js';
+import { h, onTap, onTapUp } from './dom.js';
 import { ICON } from './icons.js';
 import { qualityFor, PICS, wordLabel } from '../logic/challenges.js';
-import { say, speechOn } from '../audio/speech.js';
+import { say, speechOn, onVoiceTrouble } from '../audio/speech.js';
 import { answerGate } from './answer-gate.js';
 import { UPPER_KINDS, UPPER_MATH_KINDS } from '../logic/challenges-upper.js';
 
@@ -130,7 +130,7 @@ export class ChallengeUI {
         break;
       case 'shape': // hear the shape's name, find it (it used to be drawn here, then matched to itself)
         body = target = h('button', { class: 'hear-btn', 'aria-label': 'Hear the shape again', html: ICON.sound });
-        onTap(body, () => say(ch.say), 300);
+        onTapUp(body, () => say(ch.say), 300);
         break;
       case 'pattern':
         body = target = h('div', { class: 'pattern-row' },
@@ -140,7 +140,7 @@ export class ChallengeUI {
       case 'letter':
         if (ch.mode === 'hear') { // hear the letter's name, find it: nothing printed to copy
           body = target = h('button', { class: 'hear-btn', 'aria-label': 'Hear the letter again', html: ICON.sound });
-          onTap(body, () => say(ch.say), 300);
+          onTapUp(body, () => say(ch.say), 300);
         } else { // big to small (or small to big): the two cases look different
           body = h('div', { class: 'ltr-target' },
             target = h('span', { class: 'ltr-card' }, ch.shown),
@@ -190,7 +190,7 @@ export class ChallengeUI {
       }
       case 'sight':
         body = target = h('button', { class: 'hear-btn', 'aria-label': 'Hear the word again', html: ICON.sound });
-        onTap(body, () => say(ch.say), 300);
+        onTapUp(body, () => say(ch.say), 300);
         break;
       // upper ladder (logic/challenges-upper.js)
       case 'groups':
@@ -262,10 +262,26 @@ export class ChallengeUI {
       // the grown-up line; the sight-word target is only printed when nobody can hear it
       const promptText = !speechOn() && ch.reveal ? ch.reveal : ch.prompt;
       const speak = h('button', { class: `ch-speak ${speechOn() ? '' : 'hidden'}`, 'aria-label': 'Say it again', html: ICON.sound });
-      onTap(speak, () => say(ch.say || ch.prompt), 300);
+      onTapUp(speak, () => say(ch.say || ch.prompt), 300);
+      // a listening card with no voice can't be answered: "Can't hear it?" (or the voice failing to
+      // start) puts the line on the card for a grown-up to read, with the usual cause underneath
+      const promptEl = h('div', { class: 'ch-prompt' }, promptText);
+      let heardHelp = null;
+      const showLine = () => {
+        if (!ch.reveal || promptEl.classList.contains('revealed')) return;
+        promptEl.classList.add('revealed');
+        promptEl.replaceChildren(h('span', { class: 'ch-reveal' }, ch.reveal),
+          h('small', { class: 'ch-nosound' }, 'No voice? Turn off Silent mode and turn the volume up.'));
+      };
+      if (speechOn() && ch.reveal) {
+        heardHelp = h('button', { class: 'ch-cant-hear', 'aria-label': "Can't hear it? Show the words" }, "Can't hear it?");
+        onTapUp(heardHelp, showLine, 300);
+        promptEl.append(heardHelp);
+        onVoiceTrouble(showLine);
+      } else onVoiceTrouble(null);
       const card = h('div', { class: `ch-card ch-${ch.kind} ${isMath ? 'ch-math' : 'ch-read'}` },
         badge, speak,
-        h('div', { class: 'ch-prompt' }, promptText),
+        promptEl,
         h('div', { class: 'ch-body' }, body),
         optsBox);
       const root = h('div', { class: 'challenge' }, card);
@@ -329,6 +345,7 @@ export class ChallengeUI {
         root.classList.add('out');
         await wait(260);
         root.remove();
+        onVoiceTrouble(null);
         resolve(q);
       };
 

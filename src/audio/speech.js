@@ -1,7 +1,11 @@
 // Reads questions aloud with the phone's built-in voice (Web Speech API, works offline on iPhone).
 // Grown-up settings: "Read questions aloud", "Voice" volume and "Voice speed".
-// iOS only lets a page speak after a tap, so unlockSpeech() runs on the first touch anywhere;
-// after that the game can speak on its own.
+// iOS only lets a page speak after a tap, so unlockSpeech() runs on taps until the phone's voice has
+// really started once (Nov 28: it used to try only on the very first touch, and a touch that didn't
+// count left the voice off for the whole session); after that the game can speak on its own.
+// iPhone quirks handled here: speak() right after cancel() is dropped, a stuck voice needs resume(),
+// some voices never start (we retry once with the phone's default voice). When the voice still
+// doesn't start, onVoiceTrouble() tells the card, which shows the line for a grown-up to read.
 //
 // v6 narration (directive §5): numbers and sums are turned into words before the phone sees them
 // (so "3 + 2 = ?" is "three plus two equals what?", never "three plus two equals question mark"),
@@ -16,6 +20,10 @@ let unlocked = false;
 let voice = null;
 let duck = null; // (on: boolean) => void, set by the app (music dips while speaking)
 let talking = 0;
+let started = false; // the phone's voice has really spoken once (an utterance fired onstart)
+let trouble = null; // (text) => void, set by the card: the voice didn't start for this line
+let gen = 0; // each say() gets a number; late timers from an older line do nothing
+const live = []; // keep utterances referenced until they end (Chrome drops events otherwise)
 
 export const RATES = { normal: 0.88, slow: 0.74 };
 
@@ -31,11 +39,15 @@ export function setSpeech(on, vol = 1, speed = 'normal') {
 }
 export const speechOn = () => enabled && volume > 0 && canSpeak();
 export function onSpeaking(fn) { duck = typeof fn === 'function' ? fn : null; }
+export function onVoiceTrouble(fn) { trouble = typeof fn === 'function' ? fn : null; }
+export const voiceStarted = () => started;
 
+let plainVoice = false; // after a voice that never started: use the phone's own default English voice
 function pickVoice() {
   try {
     const vs = window.speechSynthesis.getVoices() || [];
     const en = vs.filter((v) => /^en[-_]/i.test(v.lang));
+    if (plainVoice) { voice = en.find((v) => v.default) || vs.find((v) => v.default && /^en/i.test(v.lang)) || en[0] || null; return; }
     // warm, clear voices first; local (offline) voices before network ones
     const local = (list) => list.filter((v) => v.localService !== false);
     const pref = /Samantha|Ava|Allison|Karen|Moira|Tessa|Serena|Google US English/i;
@@ -46,16 +58,30 @@ function pickVoice() {
   }
 }
 
+// Runs on taps (touchend, click, key) until the voice has started once. Safari only counts a speak()
+// made inside one of those as permission, so a near-silent word is spoken right there.
 export function unlockSpeech() {
-  if (unlocked || !canSpeak()) return;
-  unlocked = true;
+  if (started || !canSpeak()) return;
   try {
-    const u = new window.SpeechSynthesisUtterance(' ');
-    u.volume = 0;
-    window.speechSynthesis.speak(u);
-    pickVoice();
-    window.speechSynthesis.onvoiceschanged = pickVoice;
+    const s = window.speechSynthesis;
+    if (!unlocked) { pickVoice(); s.onvoiceschanged = pickVoice; }
+    unlocked = true;
+    if (s.speaking || s.pending) return; // a real line is already on its way
+    s.resume();
+    const u = new window.SpeechSynthesisUtterance('ok');
+    u.volume = 0.01;
+    u.rate = 2;
+    u.lang = 'en-US';
+    u.onstart = () => { started = true; };
+    u.onend = u.onerror = () => forget(u);
+    live.push(u);
+    s.speak(u);
   } catch { /* no voice: the grown-up reads the line */ }
+}
+
+function forget(u) {
+  const i = live.indexOf(u);
+  if (i >= 0) live.splice(i, 1);
 }
 
 // ---- turning written questions into clear speech (pure; tested) ----
@@ -87,38 +113,68 @@ export function phrases(text) {
   return speakable(text).split(/(?<=[.?!:])\s+(?=\S)/).map((p) => p.trim()).filter((p) => /[a-z0-9]/i.test(p));
 }
 
-function done() {
+function done(u) {
+  forget(u);
   talking = Math.max(0, talking - 1);
   if (!talking && duck) duck(false);
+}
+
+function queue(parts, my, retried) {
+  const s = window.speechSynthesis;
+  if (!voice) pickVoice();
+  let begun = false;
+  talking = 0;
+  for (const p of parts) {
+    const u = new window.SpeechSynthesisUtterance(p);
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : 'en-US';
+    u.rate = rate;
+    u.pitch = 1.1;
+    u.volume = volume;
+    u.onstart = () => { begun = true; started = true; };
+    u.onend = u.onerror = () => done(u);
+    live.push(u);
+    talking++;
+    s.speak(u);
+  }
+  if (talking && duck) duck(true);
+  // never heard a word of it: try once more with the phone's default voice, then tell the card
+  setTimeout(() => {
+    if (my !== gen || begun) return;
+    if (!retried) {
+      plainVoice = true;
+      voice = null;
+      try { s.cancel(); } catch { /* ignore */ }
+      setTimeout(() => { if (my === gen) { try { s.resume(); queue(parts, my, true); } catch { /* ignore */ } } }, 90);
+    } else {
+      talking = 0;
+      if (duck) duck(false);
+      if (trouble) trouble(parts.join(' '));
+    }
+  }, 1600);
+  // iOS sometimes never fires onend: never leave the music ducked for long
+  const n = talking;
+  setTimeout(() => { if (my === gen && talking === n && talking) { talking = 0; if (duck) duck(false); } }, 1500 + 900 * parts.join(' ').split(/\s+/).length / rate);
 }
 
 export function say(text) {
   if (!text || !speechOn()) return;
   try {
     const s = window.speechSynthesis;
-    s.cancel();
-    talking = 0;
-    if (!voice) pickVoice();
+    const my = ++gen;
     const parts = phrases(text);
-    for (const p of parts) {
-      const u = new window.SpeechSynthesisUtterance(p);
-      if (voice) u.voice = voice;
-      u.lang = voice ? voice.lang : 'en-US';
-      u.rate = rate;
-      u.pitch = 1.1;
-      u.volume = volume;
-      u.onend = u.onerror = done;
-      talking++;
-      s.speak(u);
-    }
-    if (talking && duck) duck(true);
-    // iOS sometimes never fires onend after cancel(): never leave the music ducked for long
-    const n = talking;
-    setTimeout(() => { if (talking === n && talking) { talking = 0; if (duck) duck(false); } }, 1500 + 900 * parts.join(' ').split(/\s+/).length / rate);
+    if (!parts.length) return;
+    s.resume(); // a voice left paused (app sent to the background) stays silent until resumed
+    if (s.speaking || s.pending) {
+      // Safari drops a speak() made straight after cancel(): give it a moment
+      s.cancel();
+      setTimeout(() => { if (my === gen) queue(parts, my, false); }, 90);
+    } else queue(parts, my, false);
   } catch { /* ignore */ }
 }
 
 export function stopSpeech() {
+  gen++;
   try { if (canSpeak()) window.speechSynthesis.cancel(); } catch { /* ignore */ }
   if (talking && duck) duck(false);
   talking = 0;
