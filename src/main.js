@@ -94,22 +94,27 @@ class App {
     s.tvLook = false;
     this.applySettings();
     this.stage.setArena('grove');
-    this.stage.setFighters(CHARACTERS.rex, CHARACTERS.tree);
+    const hero = this.slice?.hero || 'rex';
+    this.stage.setFighters(CHARACTERS[hero], CHARACTERS.tree);
     showSlicePicker(this.ui, {
       band: this.slice?.band || 'early',
       learning: this.slice ? this.slice.learning : true,
+      // any roster toy against Spooky Tree, each with its three named attacks (data/strike-moves.js)
+      heroes: ROSTER.filter((id) => id !== 'tree').map((id) => CHARACTERS[id]),
+      hero,
+      onHero: (id) => this.stage.setFighters(CHARACTERS[id], CHARACTERS.tree),
       onGo: (pick) => this.startSlice(pick),
     });
   }
 
-  startSlice({ band, learning }) {
-    this.slice = { band, learning };
+  startSlice({ band, learning, hero = 'rex' }) {
+    this.slice = { band, learning, hero };
     const prof = this.save.index.profiles[this.save.slot];
     if (prof) prof.pathway = band;
     this.save.data.settings.learning = learning;
     this.save.data.progress.tutorial = { power: true, special: band !== 'early', guard: band !== 'early' };
     this.audio.unlock && this.audio.unlock();
-    this.startBattle('rex', 'tree', null, { kind: 'slice', strike: true, arenaId: 'grove' });
+    this.startBattle(hero, 'tree', null, { kind: 'slice', strike: true, arenaId: 'grove' });
   }
 
   // Last line of defence: log anything that slips through, and make sure there

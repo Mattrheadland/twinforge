@@ -18,6 +18,7 @@ import { Hud } from '../ui/hud.js';
 import { ChallengeUI, GEM_COLORS } from '../ui/challenge.js';
 import { StrikeHud } from '../ui/strike-hud.js';
 import { StrikeFX } from '../render3d/strike-fx.js';
+import { strikeSet, strikeStep } from '../data/strike-moves.js';
 import { h } from '../ui/dom.js';
 import { SkillInputUI } from '../ui/skill-input.js';
 import { Director } from './director.js';
@@ -146,8 +147,34 @@ export class BattleController {
     const s = this.state;
     this.hud.setStatus('hero', { shield: !!(s.hero.guard || s.hero.shield) });
     this.hud.setStatus('foe', { charged: s.foe.charged, dizzy: s.foe.dizzy, braced: !!s.foe.braced });
-    if (this.strike) this.hud.setCombo(s.hero.combo || 0);
+    if (this.strike) {
+      this.hud.setCombo(s.hero.combo || 0);
+      this.hud.setNextAttack(this.moveOf('power'));
+    }
     this.hud.setMeter(meterOf(s));
+  }
+
+  // The move a slot plays. In the strike fight the Attack button climbs through the toy's three
+  // named attacks with the first-try streak (data/strike-moves.js); landed: the hit just happened.
+  moveOf(kind, { landed = false } = {}) {
+    const def = this.chars[this.state.heroId];
+    if (this.strike && kind === 'power') {
+      const set = strikeSet(def);
+      if (set.length) return set[Math.min(strikeStep(this.state.hero.combo || 0, landed), set.length - 1)];
+    }
+    return moveFor(def, kind);
+  }
+
+  // As the foe, a toy cycles through its three named attacks in order.
+  foeMove(action) {
+    const def = this.chars[this.state.foeId];
+    if (this.strike && action === 'power') {
+      const set = strikeSet(def);
+      const i = this.foeN || 0;
+      this.foeN = i + 1;
+      if (set.length) return set[i % set.length];
+    }
+    return moveFor(def, action);
   }
 
   // the foe shows its red "!" while it's charged up (its own charge, or a full meter)
@@ -226,7 +253,7 @@ export class BattleController {
       this.currentChallenge = ch;
       this.stage.dim = this.strike ? 0 : 0.35;
       const strikeOpts = this.strike ? { strike: true, onRight: (b, q) => this.fireGem(b, q, kind), onWrong: (b) => this.crackGem(b) } : undefined;
-      quality = await this.challenge.run(ch, kind === 'special' ? 'special' : 'attack', moveFor(this.chars[this.state.heroId], kind), strikeOpts);
+      quality = await this.challenge.run(ch, kind === 'special' ? 'special' : 'attack', this.moveOf(kind), strikeOpts);
       this.currentChallenge = null;
       this.stage.dim = 0;
       if (tok !== this.token) return;
@@ -242,7 +269,7 @@ export class BattleController {
       this.setPhase(PHASE.CHALLENGE);
       const input = offInputFor(this.save.pathway, { timing: this.save.data.settings.offTiming !== false });
       this.stage.dim = 0.25;
-      quality = await this.skillInput.run(input, kind === 'special' ? 'special' : 'attack', moveFor(this.chars[this.state.heroId], kind));
+      quality = await this.skillInput.run(input, kind === 'special' ? 'special' : 'attack', this.moveOf(kind));
       this.stage.dim = 0;
       if (tok !== this.token) return;
       const xp = xpForAnswer(xpQualityFor(quality)); // same toy and player XP as an answer of that quality
@@ -265,7 +292,7 @@ export class BattleController {
   async playHeroEvents(kind, quality, events, before) {
     const d = this.director;
     const { hero, foe } = this.stage.fighters;
-    const move = moveFor(this.chars[this.state.heroId], kind) || { slot: kind, name: kind, color: '#FFC914' };
+    const move = this.moveOf(kind, { landed: true }) || { slot: kind, name: kind, color: '#FFC914' };
     const dmg = events.find((e) => e.type === 'damage');
     let applyHit = () => dmg && this.hud.setHP('foe', dmg.hp, dmg.maxHp);
     if (this.strike) applyHit = await this.strikeLead(kind, quality, dmg, events, move, applyHit);
@@ -412,7 +439,7 @@ export class BattleController {
       const applyHit = () => this.hud.setHP('hero', dmg.hp, dmg.maxHp);
       // a charged attack (full meter) plays as the foe's big special, wind-up and all
       if (act.action === 'slam' || act.charged) await d.special(foe, hero, moveFor(foeDef, 'special'), { ev: dmg, applyHit });
-      else await d.attack(foe, hero, moveFor(foeDef, act.action), { ev: dmg, applyHit });
+      else await d.attack(foe, hero, this.foeMove(act.action), { ev: dmg, applyHit });
       if (reflect) d.singe(foe, () => this.hud.setHP('foe', reflect.hp, reflect.maxHp));
       foe.aura = 0;
     }

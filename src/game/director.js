@@ -311,6 +311,20 @@ export class Director {
     def.mouth = 'smile';
   }
 
+  // An attack's name over the toy that throws it, in the strike fight's round carved type.
+  nameWord(att, move) {
+    const c = att.center();
+    // over the attacker, but never under the name panels or the Combo chip at the top
+    let y = c.y - 165;
+    const k = this.stage.scale || 1;
+    const top = this.stage.canvas?.getBoundingClientRect?.().top || 0;
+    for (const el of document.querySelectorAll('.panel-body, .combo-chip:not(.hidden)')) {
+      const b = el.getBoundingClientRect();
+      if (b.height) y = Math.max(y, (b.bottom - top) / k + 30);
+    }
+    this.fx.word(`${move.name.toUpperCase()}!`, c.x, y, { color: move.color || '#FFC914', size: move.slot === 'quick' ? 34 : 40, life: 950 });
+  }
+
   qualityPower(quality, slot) {
     const base = { indep: 1.2, hint: 1, support: 0.8, none: 1 }[quality] || 1;
     return slot === 'quick' ? base * 0.8 : base;
@@ -326,9 +340,14 @@ export class Director {
     if (move.sfx) this.audio.sfx(move.sfx);
     // Czernobog hits harder: his power move rattles the room an extra notch
     const czernobog = att.def?.id === 'nightwing' && move.slot === 'power';
+    // the strike fight names every attack on screen, and each lands with its own 3D look
+    // (data/strike-moves.js, render3d/strike-fx.js signature)
+    const fx3 = this.strikeLook && this.stage.fx3d && att.world ? this.stage.fx3d : null;
+    if (fx3 && move.name) this.nameWord(att, move);
     const onHit = async () => {
       if (move.sfxHit && !ev.dodged && !ev.blocked && !ev.perfect) this.audio.sfx(move.sfxHit);
       this.strike(def, ev, { power, word, big, color: move.color });
+      if (fx3 && move.sig && !ev.dodged && !ev.blocked && !ev.perfect) fx3.signature(move.sig, def.world('center'), move.color, { n: move.n, power: big ? 1.25 : 1 });
       if (czernobog && !ev.dodged) this.stage.shake(0.4);
       applyHit();
       await this.wait(240);
@@ -354,21 +373,29 @@ export class Director {
     await Promise.all([this.to(att, { sx: 1.06, sy: 0.94, armF: -1.4, cannon: 1 }, 220, Ease.outQuad)]);
     const target = def.center();
     let last;
+    // the strike fight throws real 3D crystals instead of flat cartoon bolts
+    const fx3 = this.strikeLook && this.stage.fx3d && att.world ? this.stage.fx3d : null;
     for (let i = 0; i < shots; i++) {
-      const m = this.pt(att, shots > 1 ? (i ? 'muzzle2' : 'muzzle') : 'muzzle');
+      const anchor = shots > 1 ? (i ? 'muzzle2' : 'muzzle') : 'muzzle';
+      const m = this.pt(att, anchor);
       this.audio.sfx('whoosh');
-      this.fx.sprite('muzzle', m.x, m.y, { size: 96, rot: Math.atan2(target.y - m.y, target.x - m.x), life: 220 });
+      if (!fx3) this.fx.sprite('muzzle', m.x, m.y, { size: 96, rot: Math.atan2(target.y - m.y, target.x - m.x), life: 220 });
       this.to(att, { ox: -16 * att.flip }, 60).then(() => this.to(att, { ox: 0 }, 160));
-      last = this.fx.add(FXM.bolt({ x0: m.x, y0: m.y, x1: target.x + (i - (shots - 1) / 2) * 20, y1: target.y - 10, color: move.color, size: move.lob ? 18 : 15, life: move.lob ? 560 : 340, arc: move.lob ? 140 : 18 }));
+      if (fx3) {
+        const to = def.world('center');
+        to.y += (i - (shots - 1) / 2) * 18;
+        last = fx3.bolt(att.world(anchor), to, move.color, { ms: move.lob ? 520 : 300, arc: move.lob ? 220 : 30 });
+      } else last = this.fx.add(FXM.bolt({ x0: m.x, y0: m.y, x1: target.x + (i - (shots - 1) / 2) * 20, y1: target.y - 10, color: move.color, size: move.lob ? 18 : 15, life: move.lob ? 560 : 340, arc: move.lob ? 140 : 18 }));
       if (i < shots - 1) {
-        await last;
-        this.fx.burst(target.x, target.y, { count: 8, colors: [move.color, '#ffffff'], speed: 240 });
+        await (fx3 ? Promise.race([last, this.wait(120)]) : last);
+        if (fx3) last.then(() => fx3.burst(def.world('center'), move.color, { n: 8, speed: 0.45, size: 6, life: 420 }));
+        else this.fx.burst(target.x, target.y, { count: 8, colors: [move.color, '#ffffff'], speed: 240 });
         this.audio.sfx('hit');
         def.flash = 0.6;
       }
     }
     await last;
-    if (move.lob) this.fx.burst(target.x, target.y, { count: 18, colors: [move.color, '#ffffff'], kind: 'puff', speed: 200 });
+    if (move.lob && !fx3) this.fx.burst(target.x, target.y, { count: 18, colors: [move.color, '#ffffff'], kind: 'puff', speed: 200 });
     await onHit();
     att.mouth = 'smile';
     await this.to(att, { sx: 1, sy: 1, armF: -0.2, cannon: 0 }, 260, Ease.outCubic);
@@ -456,9 +483,20 @@ export class Director {
     this.audio.sfx('boom');
     this.stage.shake(0.3);
     await this.to(att, { sy: 1, sx: 1 }, 160, Ease.outBack);
-    this.fx.puff(def.x, def.y, 8, '#8A5A3C');
-    this.fx.sprite('dust', att.x, att.y - 30, { size: 150, life: 520, drift: { x: 0, y: -30 } });
-    const p = this.fx.add(FXM.spikes({ x: def.x, y: def.y + 4, color: move.color, count: 5, spread: 70, height: 130, life: 800 }));
+    // the strike fight's ground moves come up as 3D crystal through the floor
+    const fx3 = this.strikeLook && this.stage.fx3d && def.world ? this.stage.fx3d : null;
+    let p;
+    if (fx3) {
+      const at = def.world('center');
+      const feet = att.world('center');
+      feet.y = 6;
+      fx3.burst(feet, '#CFC6BE', { n: 8, speed: 0.3, size: 6, up: 0.8, life: 500 });
+      p = move.sig === 'spikes' || move.sig === 'quake' ? this.wait(700) : fx3.spikes(at, move.color, { count: 5, spread: 70, height: 130, ms: 760 });
+    } else {
+      this.fx.puff(def.x, def.y, 8, '#8A5A3C');
+      this.fx.sprite('dust', att.x, att.y - 30, { size: 150, life: 520, drift: { x: 0, y: -30 } });
+      p = this.fx.add(FXM.spikes({ x: def.x, y: def.y + 4, color: move.color, count: 5, spread: 70, height: 130, life: 800 }));
+    }
     await this.wait(220);
     await onHit();
     await p;

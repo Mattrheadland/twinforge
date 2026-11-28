@@ -8,6 +8,10 @@
 //   brace    the foe charges up inside a crystal cage (Growing and Older); a normal hit
 //            sparks off it, a Special shatters it into falling shards
 //   crack    a wrong answer gem breaks into a puff of shards
+//   signature each named attack's own look as it lands (data/strike-moves.js sig):
+//            bite (jaws snap), slash (crossing arcs), quake (floor ring + spikes),
+//            spikes (crystals up out of the floor), nova (finisher bloom), rain
+//            (crystals from the sky), spiral (shards whirl in, then fling out)
 // Budget: one instanced mesh for every shard (one draw call), a handful of glow sprites.
 // Reduced motion keeps every effect but with fewer, slower pieces.
 import * as THREE from 'three';
@@ -135,7 +139,7 @@ export class StrikeFX {
 
   // ---------- effects ----------
   // The tapped answer as a spinning crystal flying from `from` to `to` on an arc.
-  bolt(from, to, color, { big = false, ms = 330 } = {}) {
+  bolt(from, to, color, { big = false, ms = 330, arc = null } = {}) {
     const k = big ? 1.45 : 1;
     const geo = facetGeo(new THREE.OctahedronGeometry(1, 0), 3);
     geo.scale(15 * k, 26 * k, 15 * k);
@@ -146,7 +150,7 @@ export class StrikeFX {
     const halo = this.sprite(color, 110 * k, 0.9);
     const trail = Array.from({ length: this.reduced ? 4 : 9 }, (_, i) => this.sprite(color, (70 - i * 6) * k, 0.55 - i * 0.05));
     const hist = [];
-    const mid = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, 110 + from.distanceTo(to) * 0.12, 40));
+    const mid = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, arc ?? 110 + from.distanceTo(to) * 0.12, 40));
     const at = new THREE.Vector3();
     return this.tween(ms, (u) => {
       const e = u * u * (3 - 2 * u);
@@ -269,6 +273,186 @@ export class StrikeFX {
     this.ring(at, c.color.getHex(), { r0: c.r, r1: c.r * 3.2, ms: 520 });
     this.flare(at, 0xffffff, { size: c.r * 6, ms: 420 });
     this.kill(c.g);
+  }
+
+  // ---------- signature moves (data/strike-moves.js) ----------
+  // Each named attack lands with a look of its own, in the same cut-crystal language as the
+  // rest. at: the target's centre (world). Unknown kinds play nothing extra.
+  signature(kind, at, color, { n = 2, power = 1 } = {}) {
+    const f = {
+      bite: () => this.bite(at, color),
+      slash: () => this.slash(at, color, { n }),
+      quake: () => this.quake(at, color, { power }),
+      spikes: () => this.spikes(at, color, { count: 6, height: 150 }),
+      nova: () => this.nova(at, color, { power }),
+      rain: () => this.rain(at, color),
+      spiral: () => this.spiral(at, color),
+    }[kind];
+    return f ? f() : null;
+  }
+
+  // A crescent of light: a thin faceted arc that sweeps through the target and fades.
+  arc(at, color, { size = 130, tilt = 0, sweep = 1.4, ms = 360, delay = 0, len = 0.85 } = {}) {
+    const geo = facetGeo(new THREE.TorusGeometry(1, 0.075, 3, 30, Math.PI * len), 5);
+    geo.rotateZ(-Math.PI * len * 0.5); // centred on +x
+    const shell = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    core.scale.setScalar(0.985);
+    const g = new THREE.Group();
+    g.add(shell, core);
+    g.position.copy(at);
+    g.renderOrder = 8;
+    this.group.add(g);
+    const z = new THREE.Quaternion(), axis = new THREE.Vector3(0, 0, 1);
+    const k = delay / (ms + delay);
+    return this.tween(ms + delay, (u) => {
+      const v = u < k ? 0 : (u - k) / (1 - k);
+      g.quaternion.copy(this.stage.camera.quaternion).multiply(z.setFromAxisAngle(axis, tilt - sweep * 0.5 + sweep * ease(v)));
+      g.scale.setScalar(size * (0.55 + 0.45 * ease(v)));
+      const o = v <= 0 ? 0 : v < 0.25 ? v / 0.25 : 1 - (v - 0.25) / 0.75;
+      shell.material.opacity = 0.95 * o;
+      core.material.opacity = o;
+    }).then(() => this.kill(g));
+  }
+
+  // n cuts crossing the target, one after another, with sparks off each.
+  slash(at, color, { n = 2 } = {}) {
+    const tilts = [0.6, -0.6, 0, 1.2, -1.2];
+    const ps = [];
+    for (let i = 0; i < n; i++) {
+      ps.push(this.arc(at, color, { tilt: tilts[i % tilts.length] + Math.PI * (i % 2), delay: i * 90, size: 120 + i * 12 }));
+      setTimeout(() => this.burst(at, color, { n: 8, speed: 0.55, size: 6, life: 420, up: 0.15 }), i * 90 + 120);
+    }
+    return Promise.all(ps);
+  }
+
+  // Jaws: two arcs, top and bottom, snapping shut on the target.
+  bite(at, color) {
+    const ps = [
+      this.arc(at.clone().add(new THREE.Vector3(0, 34, 0)), color, { tilt: Math.PI * 0.5, sweep: 0.0001, size: 100, ms: 300, len: 0.7 }),
+      this.arc(at.clone().add(new THREE.Vector3(0, -34, 0)), color, { tilt: -Math.PI * 0.5, sweep: 0.0001, size: 100, ms: 300, len: 0.7 }),
+    ];
+    setTimeout(() => this.burst(at, color, { n: 12, speed: 0.6, size: 7, life: 480, up: 0.2 }), 110);
+    return Promise.all(ps);
+  }
+
+  // Crystal spikes punching up out of the floor around the target, then sinking back.
+  spikes(at, color, { count = 5, height = 130, spread = 70, ms = 700 } = {}) {
+    const geo = facetGeo(new THREE.ConeGeometry(1, 1, 5, 1), 9);
+    geo.translate(0, 0.5, 0);
+    const mat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false });
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.6;
+      const r = spread * (0.35 + Math.random() * 0.65);
+      m.position.set(at.x + Math.cos(a) * r, 2, at.z + Math.sin(a) * r * 0.6);
+      m.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * 3, (Math.random() - 0.5) * 0.5);
+      m.userData.h = height * (0.6 + Math.random() * 0.5);
+      m.userData.w = 14 + Math.random() * 10;
+      m.userData.d = Math.random() * 0.18;
+      m.renderOrder = 6;
+      this.group.add(m);
+      list.push(m);
+    }
+    this.burst(new THREE.Vector3(at.x, 6, at.z), color, { n: 12, speed: 0.45, size: 7, up: 0.9, life: 620 });
+    return this.tween(ms, (u) => {
+      for (const m of list) {
+        const v = Math.max(0, (u - m.userData.d) / (1 - m.userData.d));
+        const up = v < 0.2 ? ease(v / 0.2) : v < 0.7 ? 1 : 1 - ease((v - 0.7) / 0.3);
+        m.scale.set(m.userData.w, Math.max(0.001, m.userData.h * up), m.userData.w);
+      }
+      mat.opacity = u < 0.8 ? 1 : 1 - (u - 0.8) / 0.2;
+    }).then(() => { list.forEach((m) => this.group.remove(m)); geo.dispose(); mat.dispose(); });
+  }
+
+  // A shock ring racing out along the floor, spikes behind it, the camera rattling.
+  quake(at, color, { power = 1 } = {}) {
+    const floor = new THREE.Vector3(at.x, 4, at.z);
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.copy(floor);
+    m.renderOrder = 6;
+    this.group.add(m);
+    if (this.stage.shake) this.stage.shake(0.35 * power);
+    this.spikes(at, color, { count: 4, height: 90, spread: 110, ms: 560 });
+    this.burst(floor, 0xffffff, { n: 8, speed: 0.4, size: 5, up: 1, life: 500 });
+    return this.tween(520, (u) => {
+      m.scale.setScalar(30 + 260 * ease(u));
+      m.material.opacity = 0.9 * (1 - u);
+    }).then(() => this.kill(m));
+  }
+
+  // A finisher: a white core blooms, two rings, a big radial burst of shards.
+  nova(at, color, { power = 1 } = {}) {
+    this.flare(at, 0xffffff, { size: 300 * power, ms: 300 });
+    this.ring(at, color, { r0: 20, r1: 260, ms: 460 });
+    setTimeout(() => this.ring(at, 0xffffff, { r0: 20, r1: 320, ms: 520, opacity: 0.6 }), 90);
+    this.burst(at, color, { n: 26, speed: 0.85, size: 9, up: 0.25, life: 820 });
+    return this.flare(at, color, { size: 420 * power, ms: 480, opacity: 0.85 });
+  }
+
+  // Crystals falling out of the sky onto the target, one after another.
+  rain(at, color, { count = 5 } = {}) {
+    const geo = facetGeo(new THREE.OctahedronGeometry(1, 0), 13);
+    geo.scale(10, 20, 10);
+    const mat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false });
+    const ps = [];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      const end = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 90, (Math.random() - 0.5) * 50, (Math.random() - 0.5) * 30));
+      const start = end.clone().add(new THREE.Vector3(-60, 420, 0));
+      m.renderOrder = 7;
+      m.visible = false;
+      this.group.add(m);
+      const delay = i * 70, ms = 260;
+      ps.push(this.tween(delay + ms, (u) => {
+        const t = u * (delay + ms);
+        if (t < delay) return;
+        const v = (t - delay) / ms;
+        m.visible = true;
+        m.position.copy(start).lerp(end, v * v);
+        m.rotation.set(0.3, v * 6, -0.3);
+      }).then(() => {
+        this.group.remove(m);
+        this.burst(end, color, { n: 7, speed: 0.45, size: 6, life: 420, up: 0.5 });
+        this.flare(end, color, { size: 140, ms: 220, opacity: 0.8 });
+      }));
+    }
+    return Promise.all(ps).then(() => { geo.dispose(); mat.dispose(); });
+  }
+
+  // Shards whirling in around the target, then flung outward.
+  spiral(at, color, { count = 8, ms = 480 } = {}) {
+    const geo = facetGeo(new THREE.OctahedronGeometry(1, 0), 17);
+    geo.scale(7, 13, 7);
+    const mat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false });
+    const list = Array.from({ length: count }, () => {
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 7;
+      this.group.add(m);
+      return m;
+    });
+    const trail = this.sprite(color, 220, 0.5);
+    trail.position.copy(at);
+    return this.tween(ms, (u) => {
+      list.forEach((m, i) => {
+        const a = (i / count) * Math.PI * 2 + u * 9;
+        const r = 130 * (1 - ease(u)) + 18;
+        m.position.set(at.x + Math.cos(a) * r, at.y - 50 + u * 90 + Math.sin(a * 2) * 8, at.z + Math.sin(a) * r * 0.5);
+        m.rotation.set(a, u * 8, 0);
+      });
+      trail.quaternion.copy(this.stage.camera.quaternion);
+      trail.material.opacity = 0.5 * (1 - u);
+      trail.scale.setScalar(220 * (1 - 0.5 * u));
+    }).then(() => {
+      list.forEach((m) => this.group.remove(m));
+      geo.dispose();
+      mat.dispose();
+      this.kill(trail);
+      this.burst(at.clone().add(new THREE.Vector3(0, 30, 0)), color, { n: 16, speed: 0.7, size: 8, life: 620, up: 0.3 });
+      this.ring(at, color, { r0: 20, r1: 200, ms: 360 });
+    });
   }
 
   // ---------- frame ----------

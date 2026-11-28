@@ -13,6 +13,11 @@ Matt's words: "almost looks like a carving or sculpture", married "somewhere in 
 Fortnite-like vibe, "don't go full blown Fortnite", "flashy so that the kids like it", not "just another
 app", effects that match what they are and not "a cheap little Pokemon flash", "more detail is better".
 
+**Confirmed by Matt after playing the preview (Nov 28):** "Love the attack icons/buttons though and the new
+glassy format look. That's definitely the right direction." The round carved stone buttons with big
+icons, the glassy crystal gems and the glassy panels are locked. New screens and features build on
+them; don't swap them for another style.
+
 ## What changes from v5.1
 | | v5.1 (live game) | Locked direction |
 |---|---|---|
@@ -44,6 +49,14 @@ An effect looks like the thing that made it. A crystal answer is a crystal bolt 
 a hit throws shards in the move's colour; a brace is a cage you can see; a shatter breaks it into
 pieces that fall with weight. No generic flashes, no screen-filling white. Bigger answer, bigger
 effect (combo x2 and x3 add rings and more shards).
+
+**Named attacks.** Every attack says its name on screen as it is thrown, in the round carved type, in
+the attack's colour. Each toy has three named standard attacks (data/strike-moves.js), and each one
+lands with its own crystal signature (render3d/strike-fx.js): bite (jaws of light snap shut), slash
+(crossing arcs), quake (a ring races along the floor, crystals punch up), spikes (crystals erupt
+under the foe), nova (the finisher's bloom), rain (crystals fall from the sky), spiral (shards whirl
+in, then fling out). Projectiles are 3D crystals, not flat bolts. A toy's third attack is its finisher
+and should look the biggest.
 
 ## Type and UI
 - Rounded heavy sans (`--font`), white with a thick ink outline and a drop shadow, for names, pops and
