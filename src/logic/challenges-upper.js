@@ -61,9 +61,17 @@ M.missingAdd = (lv, rng) => {
   const a = rng.int(1, total - 1), n = total - a;
   return { kind: 'missingAdd', show: `${a} + ? = ${total}`, say: `${a} plus what makes ${total}?`, a, b: total, n, answer: n, options: numOpts(n, rng, [1, 2], 0, 20, [total]) };
 };
+// Tens and ones. Level 6 draws ten-frames. Level 7 writes it out and sometimes
+// says the ones first ("4 ones and 7 tens" is 74, not 47) or has more than nine
+// ones to trade for a ten ("5 tens and 12 ones" is 62).
 M.tens = (lv, rng) => {
-  const t = rng.int(2, lv >= 7 ? 9 : 5), o = rng.int(0, 9), n = t * 10 + o;
-  return { kind: 'tens', show: `${t} tens and ${o} ${o === 1 ? 'one' : 'ones'}`, say: `${t} tens and ${o} ${o === 1 ? 'one' : 'ones'}. What number?`, a: t, b: o, n, answer: n, options: numOpts(n, rng, [1, 10], 10, 99, [o * 10 + t, t + o]) };
+  const t = rng.int(2, lv >= 7 ? 8 : 5);
+  const twist = lv >= 7 ? rng.pick(['plain', 'flip', 'flip', 'trade']) : 'plain';
+  const o = twist === 'trade' ? rng.int(10, 19) : rng.int(twist === 'flip' ? 1 : 0, 9), n = t * 10 + o;
+  const ones = `${o} ${o === 1 ? 'one' : 'ones'}`, tens = `${t} tens`;
+  const show = twist === 'flip' ? `${ones} and ${tens}` : `${tens} and ${ones}`;
+  const extra = twist === 'trade' ? [t * 10 + (o - 10), n + 10, t + o] : twist === 'flip' ? [o * 10 + t, t + o, n + 10] : [o * 10 + t, t + o];
+  return { kind: 'tens', form: lv >= 7 ? 'text' : 'frames', twist, show, say: `${show}. What number?`, a: t, b: o, n, answer: n, options: numOpts(n, rng, [1, 10], 10, 99, extra) };
 };
 M.add100 = (lv, rng) => {
   const a = rng.int(12, 68), b = rng.int(5, 99 - a), n = a + b;
@@ -116,7 +124,8 @@ R.digraph = (lv, rng) => {
   const word = rng.pick(Object.keys(DIGRAPH_WORDS[pos]).filter((w) => PICS[w]));
   const answer = DIGRAPH_WORDS[pos][word];
   return { kind: 'digraph', pos, word, pic: PICS[word], answer, options: rng.shuffle([...DIGRAPHS]),
-    prompt: `Which sound does ${word} ${pos === 'start' ? 'start' : 'end'} with?`, say: `${word}. Which sound does it ${pos === 'start' ? 'start' : 'end'} with?` };
+    // the word is spoken, not printed: "ship" on the card would show the sh
+    prompt: `Which sound does it ${pos === 'start' ? 'start' : 'end'} with?`, say: `${word}. Which sound does it ${pos === 'start' ? 'start' : 'end'} with?` };
 };
 const SENTENCES = ['I see a {w}.', 'The {w} is red.', 'Can you get the {w}?', 'A {w} is on the bed.', 'I have a big {w}.'];
 R.sentence = (lv, rng) => {
@@ -132,27 +141,44 @@ R.bigWord = (lv, rng) => {
 };
 const COLORS = ['red', 'blue', 'green', 'yellow', 'purple'];
 const THINGS = ['ball', 'hat', 'kite', 'boat', 'cup', 'drum'];
-R.comprehend = (lv, rng) => {
-  const name = rng.pick(STORY_NAMES), color = rng.pick(COLORS), thing = rng.pick(THINGS.filter((t) => PICS[t]));
-  const show = `${name} has a ${color} ${thing}.`;
-  const ask = rng.pick(['color', 'thing', 'who']);
-  if (ask === 'color') return { kind: 'comprehend', ask, show, word: thing, answer: color, options: wordOpts(color, COLORS, rng), prompt: `What color is the ${thing}?` };
-  if (ask === 'who') return { kind: 'comprehend', ask, show, word: thing, answer: name, options: wordOpts(name, STORY_NAMES, rng), prompt: `Who has the ${thing}?` };
-  return { kind: 'comprehend', ask, show, word: thing, answer: thing, options: wordOpts(thing, THINGS.filter((t) => PICS[t]), rng), prompt: `What does ${name} have?` };
+// Two toys, two colors, two things, so the answer has to be read, not spotted:
+// "Rex has a red kite. Wanda has a blue boat. What color is the boat?" puts both
+// colors on the buttons. (One sentence with one color let him tap the only color
+// word on the card.)
+const two = (list, rng) => rng.shuffle([...list]).slice(0, 2);
+const optsWith = (answer, alsoInText, pool, rng) => {
+  const rest = rng.shuffle([...new Set(pool)].filter((w) => w !== answer && w !== alsoInText)).slice(0, OPTS - 2);
+  return rng.shuffle([answer, alsoInText, ...rest]);
 };
+R.comprehend = (lv, rng) => {
+  const [n1, n2] = two(STORY_NAMES, rng), [c1, c2] = two(COLORS, rng), [t1, t2] = two(THINGS.filter((t) => PICS[t]), rng);
+  const show = `${n1} has a ${c1} ${t1}. ${n2} has a ${c2} ${t2}.`;
+  const ask = rng.pick(['color', 'thing', 'who']);
+  const second = rng.next() < 0.5; // ask about the second toy as often as the first
+  const [name, color, thing, oName, oColor, oThing] = second ? [n2, c2, t2, n1, c1, t1] : [n1, c1, t1, n2, c2, t2];
+  if (ask === 'color') return { kind: 'comprehend', ask, show, word: thing, answer: color, options: optsWith(color, oColor, COLORS, rng), prompt: `What color is the ${thing}?` };
+  if (ask === 'who') return { kind: 'comprehend', ask, show, word: thing, answer: name, options: optsWith(name, oName, STORY_NAMES, rng), prompt: `Who has the ${thing}?` };
+  return { kind: 'comprehend', ask, show, word: thing, answer: thing, options: optsWith(thing, oThing, THINGS, rng), prompt: `What does ${name} have?` };
+};
+// A short story for 8-10s: order (first / last), who did what, details, and a
+// little sum ("how many shells in all?"), with the wrong answers from the story too.
 const PLACES = ['park', 'beach', 'farm', 'zoo', 'shop'];
 R.paragraph = (lv, rng) => {
-  const [a, b] = rng.shuffle([...STORY_NAMES]);
-  const place = rng.pick(PLACES), color = rng.pick(COLORS), thing = rng.pick(THINGS), k = rng.int(2, 6);
-  const show = `${a} and ${b} went to the ${place}. ${a} found a ${color} ${thing}. ${b} found ${k} shells.`;
-  const ask = rng.pick(['where', 'color', 'count', 'who']);
+  const [a, b] = two(STORY_NAMES, rng), [p1, p2] = two(PLACES, rng), [c1, c2] = two(COLORS, rng), [t1, t2] = two(THINGS, rng);
+  let k1 = rng.int(2, 6), k2 = rng.int(2, 6);
+  if (k1 === k2) k2 = k1 === 6 ? 2 : k1 + 1;
+  const show = `${a} and ${b} went to the ${p1}, then the ${p2}. ${a} found a ${c1} ${t1}. ${b} found a ${c2} ${t2}. ${a} got ${k1} shells and ${b} got ${k2}.`;
+  const ask = rng.pick(['first', 'last', 'who', 'color', 'total', 'more']);
+  const sum = String(k1 + k2);
   const Q = {
-    where: ['Where did they go?', place, PLACES],
-    color: [`What color was the ${thing}?`, color, COLORS],
-    count: [`How many shells did ${b} find?`, String(k), ['2', '3', '4', '5', '6']],
-    who: [`Who found the ${thing}?`, a, STORY_NAMES.filter((n) => n !== b)],
+    first: ['Where did they go first?', p1, p2, PLACES],
+    last: ['Where did they go last?', p2, p1, PLACES],
+    who: [`Who found the ${t2}?`, b, a, STORY_NAMES],
+    color: [`What color was ${a}'s ${t1}?`, c1, c2, COLORS],
+    total: ['How many shells did they get in all?', sum, String(Math.max(k1, k2)), [String(k1 + k2 + 1), String(k1 + k2 - 1), String(k1), String(k2), String(Math.abs(k1 - k2))]],
+    more: ['Who got more shells?', k1 > k2 ? a : b, k1 > k2 ? b : a, STORY_NAMES],
   }[ask];
-  return { kind: 'paragraph', ask, show, word: thing, answer: Q[1], options: wordOpts(Q[1], Q[2], rng), prompt: Q[0] };
+  return { kind: 'paragraph', ask, show, word: t1, k1, k2, answer: Q[1], options: optsWith(Q[1], Q[2], Q[3], rng), prompt: Q[0] };
 };
 const SAME = [['big', 'large'], ['small', 'tiny'], ['happy', 'glad'], ['fast', 'quick'], ['start', 'begin'], ['shout', 'yell'], ['scared', 'afraid'], ['tired', 'sleepy'], ['smart', 'clever'], ['jump', 'leap']];
 const OPPOSITE = [['hot', 'cold'], ['up', 'down'], ['full', 'empty'], ['loud', 'quiet'], ['open', 'closed'], ['early', 'late'], ['wet', 'dry'], ['day', 'night'], ['first', 'last'], ['push', 'pull']];
@@ -180,7 +206,7 @@ export function validateUpper(ch) {
     case 'add20': return ch.a + ch.b === ch.answer && ch.answer > 10 && ch.answer <= 20 && nums(ch);
     case 'sub20': return ch.a - ch.b === ch.answer && ch.a > 10 && ch.a <= 20 && ch.answer >= 1 && nums(ch);
     case 'missingAdd': return ch.a + ch.answer === ch.b && ch.answer >= 1 && nums(ch);
-    case 'tens': return ch.a * 10 + ch.b === ch.answer && nums(ch, 10);
+    case 'tens': return ch.a * 10 + ch.b === ch.answer && nums(ch, 10) && (ch.form === 'text' || ch.b <= 9);
     case 'add100': return ch.a + ch.b === ch.answer && ch.answer <= 100 && nums(ch);
     case 'sub100': return ch.a - ch.b === ch.answer && ch.answer >= 1 && nums(ch);
     case 'groups': return ch.a * ch.b === ch.answer && nums(ch, 1);
@@ -195,7 +221,13 @@ export function validateUpper(ch) {
     case 'twoStep': return ch.a * ch.b - ch.give === ch.answer && ch.answer >= 1 && nums(ch);
     case 'digraph': return DIGRAPH_WORDS[ch.pos]?.[ch.word] === ch.answer && !!ch.pic && ch.options.every((o) => DIGRAPHS.includes(o));
     case 'sentence': case 'bigWord': return ch.answer === ch.word && ch.show.includes(ch.word) && ch.options.every((o) => PICS[o]);
-    case 'comprehend': case 'paragraph': return typeof ch.show === 'string' && ch.show.includes(String(ch.answer));
+    case 'comprehend': case 'paragraph': {
+      if (typeof ch.show !== 'string') return false;
+      if (ch.ask === 'total') return Number(ch.answer) === ch.k1 + ch.k2;
+      // the answer is in the story, and so is at least one wrong choice (read, don't spot)
+      const inText = (o) => new RegExp(`\\b${o}\\b`).test(ch.show);
+      return inText(ch.answer) && ch.options.filter(inText).length >= 2;
+    }
     case 'vocab': return [...SAME, ...OPPOSITE].some((p) => p.includes(ch.word) && p.includes(ch.answer) && ch.word !== ch.answer) &&
       ch.options.filter((o) => [...SAME, ...OPPOSITE].some((p) => p.includes(ch.word) && p.includes(o) && o !== ch.word)).length === 1;
     default: return false;

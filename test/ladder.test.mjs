@@ -127,17 +127,21 @@ test('picker: kinds near the target success rate come up more than mastered ones
 test('adaptive check: a simulated child with one weak strand stays near the pathway target', () => {
   // a 9-year-old on Older at level 7: strong at most strands, weak at one
   // (each weak strand also exists one level down, so it can be eased)
+  // pooled over several runs: one run sees only ~15 weak-strand questions, so a single
+  // seed passes or fails on luck whenever question making changes the random stream
   for (const [domain, weak] of [['math', 'missingAdd'], ['reading', 'digraph']]) {
-    const rng = new Rng(domain.length * 13), kidRng = new Rng(99), mem = defaultMem();
-    const truth = (k) => (k === weak ? 5.2 : 7.4);
     let firstTry = 0, n = 0, weakEased = 0, weakSeen = 0;
-    for (let i = 0; i < 400; i++) {
-      const ch = pickQuestion(domain, 7, rng, { mem, pathway: 'older' });
-      const p = predict(truth(ch.kind), ch.at ?? ch.level, ch.options.length);
-      const r = kidRng.next();
-      const q = r < p ? 'indep' : r < p + (1 - p) / 2 ? 'hint' : 'support';
-      rememberAnswer(mem, ch, q);
-      if (i >= 100) { n++; if (q === 'indep') firstTry++; if (ch.kind === weak && !ch.review) { weakSeen++; if (ch.eased) weakEased++; } } // reviews come back at his level
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const rng = new Rng(domain.length * 13 + seed * 101), kidRng = new Rng(99 + seed), mem = defaultMem();
+      const truth = (k) => (k === weak ? 5.2 : 7.4);
+      for (let i = 0; i < 400; i++) {
+        const ch = pickQuestion(domain, 7, rng, { mem, pathway: 'older' });
+        const p = predict(truth(ch.kind), ch.at ?? ch.level, ch.options.length);
+        const r = kidRng.next();
+        const q = r < p ? 'indep' : r < p + (1 - p) / 2 ? 'hint' : 'support';
+        rememberAnswer(mem, ch, q);
+        if (i >= 100) { n++; if (q === 'indep') firstTry++; if (ch.kind === weak && !ch.review) { weakSeen++; if (ch.eased) weakEased++; } } // reviews come back at his level
+      }
     }
     const rate = firstTry / n;
     assert.ok(rate > 0.65 && rate < 0.9, `${domain} first-try ${rate.toFixed(2)}`);

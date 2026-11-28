@@ -4,12 +4,12 @@
 // (ch.say) when "Read questions aloud" is on.
 //
 // Math (power moves):
-//   count · quick look (dots flash, then hide) · same shape · which has most/fewest
+//   count · quick look (dots flash, then hide) · find a shape by name · which has most/fewest
 //   · what comes next (patterns) · find the group for a number · one more / one less
 //   · missing number in a row · bigger / smaller number · add · take away
 //   · story problems with the toys · teen numbers (a full ten-frame and some more)
 // Reading (specials):
-//   letter match · starts with (letter for a picture) · which picture starts with a letter
+//   letters by ear and big/small · starts with (letter for a picture) · which picture starts with a letter
 //   · rhymes · ends with · missing letter · read a word · first sight words · spell a word
 // Both scale over 8 levels (logic/difficulty.js moves the level automatically).
 // Levels 6-8 (grades 1 to 4, four choices each) live in logic/challenges-upper.js;
@@ -232,11 +232,16 @@ function makeCompare(lv, rng) {
   });
 }
 
+// Shapes by name: "Find the triangle" is spoken and nothing is drawn above the
+// choices (it used to show the shape, then ask for the same one). Level 1 keeps
+// to circle, square, triangle, star and heart; level 2 adds the diamond.
+const SHAPES_L1 = ['circle', 'square', 'triangle', 'star', 'heart'];
 function makeShape(lv, rng) {
-  const target = rng.pick(SHAPES);
-  const others = rng.shuffle(SHAPES.filter((s) => s !== target)).slice(0, 2);
+  const bank = lv <= 1 ? SHAPES_L1 : SHAPES;
+  const target = rng.pick(bank);
+  const others = rng.shuffle(bank.filter((s) => s !== target)).slice(0, 2);
   return checked({
-    kind: 'shape', level: lv, prompt: 'Find the same shape.', say: `Find the ${target}.`, optType: 'shape',
+    kind: 'shape', level: lv, mode: 'hear', prompt: 'Listen, then pick.', say: `Find the ${target}.`, reveal: `Find the ${target}`, optType: 'shape',
     target, color: rng.pick(TOKEN_COLORS), answer: target, options: rng.shuffle([target, ...others]),
   });
 }
@@ -295,43 +300,66 @@ const lookAlike = (a, b) => [...CONFUSABLE, ...MIRRORS].some((set) => set.includ
 const FAVORITES = ['L', 'U', 'C', 'A']; // letters in Luca's name show up a little more often early on
 const sameSound = (a, b) => a === b || SAME_SOUND[a.toUpperCase()]?.includes(b.toUpperCase());
 
+// Letters, without ever matching a letter to itself (the old "C = C" card):
+//   L1-2  hear it, find it      "Find the letter C" is spoken; three capitals, none printed above
+//   3     big to small          T is shown; find t (never C/c, O/o, S/s... where only the size changes)
+//   4     small to big, or hear a small letter and find it
+//   5     the tricky ones by ear: hear "b", find it among b, d, p
+// With "read questions aloud" off, the grown-up line (ch.reveal) names the letter.
+// Capitals whose small letter is the same shape, only smaller: no case match for these.
+export const SAME_SHAPE_CASE = 'CJKOPSUVWXYZ';
 export function makeLetter(level, rng) {
   const lv = clampLevel(level);
-  let target, options, display = 'upper', optionCase = 'upper', prompt = 'Find the same letter.';
-  if (lv === 5) {
+  let target, options, shown = null, mode = 'hear', optionCase = 'upper', prompt = 'Listen, then pick.', say;
+  const caseMatch = lv === 3 || (lv === 4 && rng.next() < 0.5);
+  if (lv >= 5) {
     const set = rng.pick(CONFUSABLE);
     target = rng.pick(set);
     options = set.slice();
-    display = optionCase = 'lower';
+    optionCase = 'lower';
+    say = `Find the small letter ${target.toUpperCase()}.`;
   } else {
-    const pool = lv <= 2 ? [...UPPER, ...FAVORITES] : UPPER;
+    const pool = caseMatch ? UPPER.filter((L) => !SAME_SHAPE_CASE.includes(L)) : lv <= 2 ? [...UPPER, ...FAVORITES] : UPPER;
     const T = rng.pick(pool);
-    // below level 5, never pair a letter with its mirror/flip twin (b·d·p·q, m·w, n·u)
+    // shapes far apart at level 1; never a mirror/flip twin (b·d·p·q, m·w, n·u) below level 5
     const others = UPPER.filter((L) => L !== T && (lv >= 2 || familyOf(L) !== familyOf(T)) && (lv < 3 || !lookAlike(L, T)));
     const distractors = rng.shuffle(others).slice(0, 2);
     if (lv <= 2) {
       target = T;
       options = [T, ...distractors];
+      say = `Find the letter ${T}.`;
     } else if (lv === 3) {
+      mode = 'case';
       target = T.toLowerCase();
+      shown = T;
       options = [T, ...distractors].map((x) => x.toLowerCase());
-      display = optionCase = 'lower';
+      optionCase = 'lower';
+      prompt = 'Find its small letter.';
+      say = 'Find its small letter.';
+    } else if (caseMatch) {
+      mode = 'case';
+      target = T;
+      shown = T.toLowerCase();
+      options = [T, ...distractors];
+      prompt = 'Find its big letter.';
+      say = 'Find its big letter.';
     } else {
       target = T.toLowerCase();
       options = [T, ...distractors].map((x) => x.toLowerCase());
       optionCase = 'lower';
-      prompt = 'Find its small letter.';
+      say = `Find the small letter ${T}.`;
     }
   }
   const name = target.toUpperCase();
   return checked({
-    kind: 'letter', level: lv, prompt, say: lv === 4 ? `Find the small letter ${name}.` : `Find the letter ${name}.`, optType: 'letter',
-    target, shown: display === 'upper' ? target.toUpperCase() : target,
-    answer: target, optionCase, options: rng.shuffle(options),
+    kind: 'letter', level: lv, mode, prompt, say, optType: 'letter',
+    reveal: mode === 'hear' ? `Find the letter “${optionCase === 'lower' ? target : name}”` : undefined,
+    target, shown, answer: target, optionCase, options: rng.shuffle(options),
   });
 }
 
-// "What does cat start with?" — a picture, three letters.
+// "What does cat start with?" — a picture, three letters. The word itself is
+// spoken, never printed (printing "cat" put its first letter on the card).
 function makeStarts(lv, rng) {
   const letters = lv <= 3 ? EASY_STARTS : Object.keys(STARTS);
   const L = rng.pick(letters);
@@ -340,7 +368,7 @@ function makeStarts(lv, rng) {
   const pool = Object.keys(STARTS).filter((x) => !sameSound(x, L) && (lv >= 3 || familyOf(x) !== familyOf(L)));
   const opts = [L, ...rng.shuffle(pool).slice(0, 2)];
   return checked({
-    kind: 'starts', level: lv, prompt: `What does ${wordLabel(word)} start with?`, say: `What sound does ${wordLabel(word)} start with?`, optType: 'letter',
+    kind: 'starts', level: lv, prompt: 'What sound does it start with?', say: `What sound does ${wordLabel(word)} start with?`, optType: 'letter',
     word, pic: PICS[word], answer: L, options: rng.shuffle(opts),
   });
 }
@@ -364,7 +392,7 @@ function makeEnds(lv, rng) {
   const word = rng.pick(ENDS[L]);
   const opts = [L, ...rng.shuffle(Object.keys(ENDS).filter((x) => x !== L)).slice(0, 2)];
   return checked({
-    kind: 'ends', level: lv, prompt: `What does ${wordLabel(word)} end with?`, say: `What sound does ${wordLabel(word)} end with?`, optType: 'letter',
+    kind: 'ends', level: lv, prompt: 'What sound does it end with?', say: `What sound does ${wordLabel(word)} end with?`, optType: 'letter',
     word, pic: PICS[word], answer: L, options: rng.shuffle(opts),
   });
 }
@@ -402,7 +430,7 @@ function makeMissing(lv, rng) {
   const answer = word[pos];
   const options = letterChoices(word, pos, rng);
   return checked({
-    kind: 'missing', level: lv, prompt: `Which letter is missing in ${word}?`, say: `${word}. Which letter is missing?`, optType: 'letter',
+    kind: 'missing', level: lv, prompt: 'Which letter is missing?', say: `${word}. Which letter is missing?`, optType: 'letter',
     word, pic: PICS[word], pos, answer, options,
   });
 }
@@ -410,24 +438,28 @@ function makeMissing(lv, rng) {
 // Three letters for one spot in a word: the right one plus two that don't make
 // another real word and don't sound the same (c/k). A vowel spot offers vowels,
 // a consonant spot consonants, so the choice teaches the letter, not the slot.
+// Everyday short words that have no picture in the game: a wrong choice must not
+// spell one of these either (bat with an f is "fat", pig with a d is "dig").
+const EVERYDAY = new Set(`bad bag ban bed beg bet bid big bin bit bog bop bud bug bum bun but cab cad cam can cap cot cub cud cut dab dad dam den dig dim din dip dog dot dub dug fab fad fan fat fed fib fig fin fit fix fog fun fur gab gag gap gas get gig got gum gun gut had ham has hat hen hid him hip his hit hog hop hot hub hug hum hut jab jam jet jig job jog jot jug jut kid kin kit lab lad lag lap led leg let lid lip lit log lot lug mad man map mat men met mix mob mom mop mud mug mum nab nag nap net nip nod not nun nut pad pal pan pat peg pen pet pig pin pit pod pop pot pub pug pun pup put rag ram ran rap rat red rib rid rig rim rip rob rod rot rub rug run rut sad sag sap sat set sip sit sob sod sun sup tab tag tan tap ten tin tip tog top tot tub tug van vat vet wag wax web wed wet wig win wit yak yam yap yes yet zap zip fist fast must just jump lamp list mist nest best pest rest test vest west belt melt felt gift lift sift hand band land sand bend lend mend send tend wind kind mind find bump dump hump lump pump`.split(' '));
 function letterChoices(word, pos, rng) {
   const answer = word[pos];
-  const pool = (VOWELS.includes(answer) ? VOWELS : CONSONANTS).filter((x) => {
-    if (x === answer || sameSound(x, answer)) return false;
-    const made = word.slice(0, pos) + x + word.slice(pos + 1);
-    return !ALL_WORDS.has(made);
-  });
-  return rng.shuffle([answer, ...rng.shuffle(pool).slice(0, 2)]);
+  const made = (x) => word.slice(0, pos) + x + word.slice(pos + 1);
+  const pool = (VOWELS.includes(answer) ? VOWELS : CONSONANTS).filter((x) => x !== answer && !sameSound(x, answer) && !ALL_WORDS.has(made(x)));
+  // made-up spellings first; an everyday word only if a short vowel spot leaves nothing else (hat: het)
+  const plain = rng.shuffle(pool.filter((x) => !EVERYDAY.has(made(x))));
+  const backup = rng.shuffle(pool.filter((x) => EVERYDAY.has(made(x))));
+  return rng.shuffle([answer, ...[...plain, ...backup].slice(0, 2)]);
 }
 
 // Spell a word one letter at a time (each step offers three letters). A ladder:
-//   copy  (levels 2–3): the word is printed above the slots; he builds it letter
-//          by letter, the letter he's on lit up in the printed word
-//   peek  (level 4):    the word shows for a moment, then hides; a wrong tap
+//   copy  (level 2):    the word is printed above the slots in CAPITALS and the
+//          buttons are small letters, so each step is a real big-to-small match
+//          (it used to be the same letters, matched to themselves)
+//   peek  (levels 3-4): the word shows for a moment, then hides; a wrong tap
 //          shows it again briefly
-//   sound (level 5):    picture only; the phone says the word (not its letters)
+//   sound (level 5 up): picture only; the phone says the word (not its letters)
 // Words: 3 letters at level 2, 3–4 at levels 3–4, 3–5 at level 5.
-export const SPELL_MODE = { 1: 'copy', 2: 'copy', 3: 'copy', 4: 'peek', 5: 'sound', 6: 'sound', 7: 'sound', 8: 'sound' };
+export const SPELL_MODE = { 1: 'copy', 2: 'copy', 3: 'peek', 4: 'peek', 5: 'sound', 6: 'sound', 7: 'sound', 8: 'sound' };
 export const spellBank = (lv) => (lv <= 2 ? SPELL : lv <= 4 ? [...SPELL, ...SPELL_LONG] : [...SPELL, ...SPELL_LONG, ...SPELL_LONGER]);
 function makeSpell(lv, rng) {
   const mode = SPELL_MODE[lv];
@@ -435,14 +467,14 @@ function makeSpell(lv, rng) {
   const steps = [...word].map((_, i) => ({ answer: word[i], options: letterChoices(word, i, rng) }));
   const letters = [...word].join(', ');
   const text = {
-    copy: { prompt: 'Copy the word.', say: `${word}. Copy the word ${word}. Find each letter: ${letters}.` },
+    copy: { prompt: 'Spell it with small letters.', say: `${word}. Spell ${word} with small letters: ${letters}.` },
     peek: { prompt: 'Look, then spell it.', say: `Look at the word ${word}. Now spell ${word}.` },
     // the word only, never its letters: saying them would give the spelling away (directive §5, test/narration.test.mjs)
     sound: { prompt: 'Listen, then spell it.', reveal: `Spell “${word}”`, say: `Listen: ${word}. Spell ${word}.` },
   }[mode];
   return checked({
     kind: 'spell', level: lv, mode, ...text, optType: 'letter',
-    word, pic: PICS[word], answer: word, steps, options: steps[0].options,
+    word, printed: mode === 'copy' ? word.toUpperCase() : word, pic: PICS[word], answer: word, steps, options: steps[0].options,
     ms: mode === 'peek' ? 1600 + 350 * word.length : 0, // how long the word stays up
   });
 }
@@ -514,11 +546,14 @@ export function validate(ch) {
       return ch.answer === (ch.mode === 'fewest' ? sorted[0] : sorted[2]);
     }
     case 'shape':
-      return SHAPES.includes(ch.target) && ch.answer === ch.target;
+      return SHAPES.includes(ch.target) && ch.answer === ch.target && ch.mode === 'hear' && ch.say === `Find the ${ch.target}.`;
     case 'pattern':
       return Array.isArray(ch.seq) && ch.seq.length >= 4;
     case 'letter':
-      return ch.options.every((o) => typeof o === 'string' && o.length === 1) && ch.shown.toLowerCase() === ch.answer.toLowerCase();
+      if (!ch.options.every((o) => typeof o === 'string' && o.length === 1)) return false;
+      if (ch.mode === 'hear') return !ch.shown && String(ch.say).endsWith(` ${ch.answer.toUpperCase()}.`);
+      // a case match: same letter, other case, and the two must look different
+      return ch.mode === 'case' && ch.shown !== ch.answer && ch.shown.toLowerCase() === ch.answer.toLowerCase() && !SAME_SHAPE_CASE.includes(ch.answer.toUpperCase());
     case 'starts':
       return STARTS[ch.answer]?.includes(ch.word) && !!ch.pic &&
         ch.options.filter((o) => STARTS[o]?.includes(ch.word) || sameSound(o, ch.answer)).length === 1;

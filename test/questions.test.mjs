@@ -98,7 +98,7 @@ test('spelling goes one letter at a time with three choices each; vowel spots of
   }
 });
 
-test('spelling ladder: copy 3-letter words first, then longer; peek at 4; from sound at 5', () => {
+test('spelling ladder: copy (capitals to small letters) at 2, peek at 3-4, from sound at 5', () => {
   const rng = new Rng(11);
   const seen = {};
   for (const lv of [2, 3, 4, 5]) {
@@ -106,7 +106,8 @@ test('spelling ladder: copy 3-letter words first, then longer; peek at 4; from s
     for (let i = 0; i < 300; i++) {
       const ch = makeReading(lv, rng, 'spell');
       seen[lv].add(ch.word.length);
-      assert.equal(ch.mode, lv <= 3 ? 'copy' : lv === 4 ? 'peek' : 'sound');
+      assert.equal(ch.mode, lv <= 2 ? 'copy' : lv <= 4 ? 'peek' : 'sound');
+      if (ch.mode === 'copy') assert.equal(ch.printed, ch.word.toUpperCase(), 'copy prints capitals; the buttons are small letters');
       if (ch.mode === 'peek') assert.ok(ch.ms >= 1600, 'the peeked word stays up long enough');
       else assert.equal(ch.ms, 0);
       assert.ok(ch.pic, 'every spelling word has a picture');
