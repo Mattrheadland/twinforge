@@ -40,7 +40,7 @@ const popWatch = (async () => { while (!stopPop) { const pops = await ev(() => w
 let n = 0; const shot = async (name) => page.screenshot({ path: path.join(OUT, `${String(++n).padStart(2, '0')}-${name}.png`) });
 const r = await waitPhase(['choose']);
 console.log('first phase', r);
-await ev(() => { window.__names = []; const D = window.__tbb.app.battle.director; const o = D.nameWord.bind(D); D.nameWord = (a, m) => { window.__names.push(m.name); o(a, m); }; });
+await ev(() => { window.__names = []; const D = window.__tbb.app.battle.director; const o = D.nameWord.bind(D); window.__heroPower = []; D.nameWord = (a, m) => { window.__names.push(m.name); if (a === window.__tbb.app.stage.fighters.hero && m.slot === 'power') window.__heroPower.push(m.name); o(a, m); }; });
 // a picture of each named attack as it lands (the name is up, the hit is on)
 let nameSeen = 0, nameShots = 0;
 const nameWatch = (async () => { while (!stopPop) { const nm = await ev(() => window.__names.slice()).catch(() => []); if (nm.length > nameSeen) { const t = nm[nm.length - 1]; nameSeen = nm.length; if (nameShots < 10) { nameShots++; const k = t.replace(/[^a-z0-9]+/gi, '_'); for (const ms of [450, 300, 300]) { await sleep(ms); await shot('name-' + k); } } } await sleep(60); } })();
@@ -91,6 +91,10 @@ const names = await ev(() => window.__names || []);
 console.log('attack names shown', JSON.stringify(names));
 // questions off: the bot taps the timing ring blind (the sim's 'random taps' row), so a loss can happen
 const checks = [[learn === '0' ? 'the fight ends (questions off: win not required)' : 'the fight ends in a win', learn === '0' ? true : won], ['no page errors', !errs.length], ['every attack shows its name', names.length > 0]];
+const heroPower = await ev(() => window.__heroPower || []);
+const pressed = timeline.filter((t) => t !== 'special' && t !== 'power' && !t.startsWith('end:'));
+console.log('pressed', pressed.join(','), '| played', heroPower.join(','));
+checks.push(['the toy plays the attack the button showed (second try too)', pressed.length > 0 && pressed.join() === heroPower.join()]);
 checks.push(['the Attack button climbed through three named attacks', new Set(timeline.filter((t) => t !== 'special' && t !== 'power')).size >= 3]);
 if (band !== '3 to 5') checks.push(['the foe braced and Special shattered it', pops.includes('Braced!') && pops.includes('SHATTERED!')]);
 else checks.push(['ages 3 to 5 never see a brace', !pops.includes('Braced!')]);

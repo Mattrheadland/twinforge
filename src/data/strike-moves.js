@@ -5,8 +5,8 @@
 //
 // Which one fires: the Attack button climbs with the combo. A first-try answer after a miss
 // (or the first attack of the fight) is attack 1, the next first-try answer in a row is
-// attack 2, and the third and on is attack 3, the toy's finisher. A second try drops back to
-// attack 1. Damage is unchanged (the combo multiplier in logic/battle.js already rewards the
+// attack 2, and the third and on is attack 3, the toy's finisher. The toy always plays the
+// attack the button showed when pressed; a second try then drops the button back to attack 1. Damage is unchanged (the combo multiplier in logic/battle.js already rewards the
 // streak), so the sim bands and the learning-off fairness check are untouched.
 // With questions off there is no streak, so each Attack plays the next of the three in turn.
 // As the foe, a toy cycles through its three in order.

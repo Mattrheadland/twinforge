@@ -244,6 +244,9 @@ export class BattleController {
     this.hud.showActions(false);
     this.director.setTurn(null);
     const tok = this.token;
+    // the attack the button showed when it was pressed is the one the toy plays, even on a
+    // second try (the miss then drops the button back to attack 1 for the next turn)
+    this.pressedMove = this.strike && kind === 'power' ? this.moveOf('power') : null;
 
     let quality = 'none';
     const domain = this.learning ? learningFor(kind) : null;
@@ -299,7 +302,9 @@ export class BattleController {
     const d = this.director;
     const { hero, foe } = this.stage.fighters;
     if (this.strike && kind === 'power' && !this.learning) this.offN = (this.offN || 0) + 1;
-    const move = this.moveOf(kind, { landed: true }) || { slot: kind, name: kind, color: '#FFC914' };
+    const shown = kind === 'power' ? this.pressedMove : null;
+    this.pressedMove = null;
+    const move = shown || this.moveOf(kind, { landed: true }) || { slot: kind, name: kind, color: '#FFC914' };
     const dmg = events.find((e) => e.type === 'damage');
     let applyHit = () => dmg && this.hud.setHP('foe', dmg.hp, dmg.maxHp);
     if (this.strike) applyHit = await this.strikeLead(kind, quality, dmg, events, move, applyHit);
