@@ -73,7 +73,7 @@ const js = await build({
   write: false,
   format: 'iife',
   target: ['safari15'],
-  define: { __BUILD__: JSON.stringify(BUILD), __MODELS__: JSON.stringify(MODELS) },
+  define: { __BUILD__: JSON.stringify(BUILD), __MODELS__: JSON.stringify(MODELS), __SLICE__: process.env.SLICE ? 'true' : 'false' },
   legalComments: 'none',
   plugins: [threeFromGlobals],
 });

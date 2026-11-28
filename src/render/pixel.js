@@ -20,6 +20,8 @@ export function setArtScale(px, on) {
 }
 export const getArtScale = () => artScale;
 export const isPixel = () => pixelOn;
+// the strike fight's words: smooth rounded type instead of the pixel font (docs/ART_BIBLE.md)
+export const wordStyle = { round: false };
 
 export function crispAlpha(ctx, w, h, cut = 110) {
   if (!w || !h) return;

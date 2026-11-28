@@ -48,6 +48,13 @@ for (const def of Object.values(ARENAS)) {
   if (look) def.look = look;
 }
 
+// Arenas in the new art direction (docs/ART_BIBLE.md), fully 3D. Only the answer-is-the-attack
+// fight uses them for now, so they stay out of ARENAS (the mode picker and random arcade stops).
+export const SLICE_ARENAS = {
+  grove: { id: 'grove', name: 'Moonlit Grove', built: 'grove', look: { rim: 0x9fe8ff, rimK: 0.42, tint: 0xeee8ff } },
+};
+export const arenaDef = (id) => SLICE_ARENAS[id] || ARENAS[id] || ARENAS.bedroom;
+
 export function arenaFor(foeId) {
   return ARENAS[HOME[foeId]] ? HOME[foeId] : 'bedroom';
 }

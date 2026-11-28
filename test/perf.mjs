@@ -53,6 +53,15 @@ await measure('bedroom, code toys (tree vs arthur)', fight('tree', 'arthur', 'be
 await measure('bedroom, Rex model vs arthur', fight('rex', 'arthur', 'bedroom'));
 await measure('castle, Rex model vs arthur', fight('rex', 'arthur', 'castle'));
 await measure('haunted forest, Rex vs giant tree', fight('rex', 'tree', 'haunted-forest', 1.22));
+// the /fight/ preview's locked look renders sharp (no pixel crunch): compare like with like
+const smooth = (on) => `(() => { const a = window.__tbb.app; a.save.data.settings.pixelArt = ${on ? 'false' : 'true'}; a.applySettings(); })()`;
+const info = () => page.evaluate(() => { const r = window.__tbb.app.stage.renderer.info.render; return `${r.calls} draw calls, ${r.triangles} triangles`; });
+await page.evaluate(smooth(true));
+await measure('haunted forest, sharp (no pixels)', fight('rex', 'tree', 'haunted-forest', 1));
+console.log('   ', await info());
+await measure('Moonlit Grove (fight preview), sharp', fight('rex', 'tree', 'grove', 1));
+console.log('   ', await info());
+await page.evaluate(smooth(false));
 await measure('bog shack, Rex vs Bog Frog (minion)', fight('rex', 'frog', 'bog-shack', 1.2));
 await measure('campaign board screen', `(() => { const a = window.__tbb.app; const { newCampaign } = window.__tbb.campaign || {}; a.save.data.campaign = a.save.data.campaign || { v: 1, heroId: 'rex', pos: 0, cleared: [0], stars: 0, rolls: 0, done: false }; a.goBoard(); })()`);
 
