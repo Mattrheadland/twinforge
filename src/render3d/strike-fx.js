@@ -78,11 +78,31 @@ export class StrikeFX {
     this._s = new THREE.Vector3();
     this._c = new THREE.Color();
     this.cage = null;
+    this.shapes = new Map(); // unit shapes the effects share (shape()), freed in dispose()
+    this.hulls = new Set(); // their ink outlines (cached in toon.js), freed in dispose()
+  }
+
+  // A shape every hit reuses, scaled per use, instead of a new one built and freed on every hit
+  // (each new shape is a fresh upload to the graphics chip). Same shape, so the same picture.
+  shape(key, make) {
+    let g = this.shapes.get(key);
+    if (!g) { g = make(); g.userData.fxShared = true; this.shapes.set(key, g); }
+    return g;
+  }
+
+  // The answer crystal (bolt): plain or big.
+  gemShape(big) {
+    const k = big ? 1.45 : 1;
+    return this.shape(big ? 'gemBig' : 'gem', () => {
+      const geo = facetGeo(new THREE.OctahedronGeometry(1, 0), 3);
+      geo.scale(15 * k, 26 * k, 15 * k);
+      return geo;
+    });
   }
 
   // ---------- helpers ----------
   sprite(color, size, opacity = 1) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const m = new THREE.Mesh(this.shape('plane', () => new THREE.PlaneGeometry(1, 1)), new THREE.MeshBasicMaterial({ map: glow(), color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }));
     m.scale.setScalar(size);
     m.renderOrder = 5;
     this.group.add(m);
@@ -91,7 +111,13 @@ export class StrikeFX {
 
   kill(o) {
     this.group.remove(o);
-    o.traverse((c) => { c.geometry && c.geometry.dispose(); c.material && c.material.dispose(); });
+    o.traverse((c) => {
+      // an ink outline's shape and material are cached in toon.js and shared with the toys: freeing
+      // the material made the phone rebuild the outline shader on the next frame
+      if (c.name === 'ink') return;
+      if (c.geometry && !c.geometry.userData.fxShared) c.geometry.dispose();
+      c.material && c.material.dispose();
+    });
   }
 
   tween(ms, step) {
@@ -115,7 +141,7 @@ export class StrikeFX {
   }
 
   ring(at, color, { r0 = 20, r1 = 170, ms = 380, opacity = 0.9 } = {}) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(this.shape('ring', () => new THREE.RingGeometry(0.82, 1, 40)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     m.position.copy(at);
     m.renderOrder = 6;
     this.group.add(m);
@@ -141,10 +167,9 @@ export class StrikeFX {
   // The tapped answer as a spinning crystal flying from `from` to `to` on an arc.
   bolt(from, to, color, { big = false, ms = 330, arc = null } = {}) {
     const k = big ? 1.45 : 1;
-    const geo = facetGeo(new THREE.OctahedronGeometry(1, 0), 3);
-    geo.scale(15 * k, 26 * k, 15 * k);
-    const gem = new THREE.Mesh(geo, toonMat(color, { shiny: true }));
+    const gem = new THREE.Mesh(this.gemShape(big), toonMat(color, { shiny: true }));
     inked(gem, 1.6);
+    for (const c of gem.children) if (c.name === 'ink') this.hulls.add(c.geometry);
     gem.renderOrder = 7;
     this.group.add(gem);
     const halo = this.sprite(color, 110 * k, 0.9);
@@ -173,9 +198,12 @@ export class StrikeFX {
   // holds for a beat and thins away, with shards blown off both ends. Resolves when it is gone.
   beam(from, to, color, { width = 46, ms = 700 } = {}) {
     const len = from.distanceTo(to);
-    const geo = facetGeo(new THREE.CylinderGeometry(1, 1, 1, 7, 1, true), 0);
-    geo.translate(0, 0.5, 0);
-    geo.rotateX(Math.PI / 2); // along +z, starting at the origin
+    const geo = this.shape('beam', () => {
+      const g = facetGeo(new THREE.CylinderGeometry(1, 1, 1, 7, 1, true), 0);
+      g.translate(0, 0.5, 0);
+      g.rotateX(Math.PI / 2); // along +z, starting at the origin
+      return g;
+    });
     const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
     const shell = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
     for (const m of [core, shell]) { m.position.copy(from); m.lookAt(to); m.renderOrder = 8; this.group.add(m); }
@@ -230,9 +258,9 @@ export class StrikeFX {
     const c = fighter.world('center');
     const top = fighter.world('top');
     const r = Math.max(70, (top.y - fighter.root.position.y) * 0.62);
-    const geo = facetGeo(new THREE.IcosahedronGeometry(1, 1), 11);
+    const geo = this.shape('cage', () => facetGeo(new THREE.IcosahedronGeometry(1, 1), 11));
     const shell = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, color, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0 }));
+    const edges = new THREE.LineSegments(this.shape('cageEdges', () => new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1, 1))), new THREE.LineBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0 }));
     const cage = new THREE.Group();
     cage.add(shell, edges);
     cage.scale.set(r * 0.85, r, r * 0.75);
@@ -293,8 +321,11 @@ export class StrikeFX {
 
   // A crescent of light: a thin faceted arc that sweeps through the target and fades.
   arc(at, color, { size = 130, tilt = 0, sweep = 1.4, ms = 360, delay = 0, len = 0.85 } = {}) {
-    const geo = facetGeo(new THREE.TorusGeometry(1, 0.075, 3, 30, Math.PI * len), 5);
-    geo.rotateZ(-Math.PI * len * 0.5); // centred on +x
+    const geo = this.shape('arc' + len, () => {
+      const g = facetGeo(new THREE.TorusGeometry(1, 0.075, 3, 30, Math.PI * len), 5);
+      g.rotateZ(-Math.PI * len * 0.5); // centred on +x
+      return g;
+    });
     const shell = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     core.scale.setScalar(0.985);
@@ -338,8 +369,7 @@ export class StrikeFX {
 
   // Crystal spikes punching up out of the floor around the target, then sinking back.
   spikes(at, color, { count = 5, height = 130, spread = 70, ms = 700 } = {}) {
-    const geo = facetGeo(new THREE.ConeGeometry(1, 1, 5, 1), 9);
-    geo.translate(0, 0.5, 0);
+    const geo = this.shape('spike', () => facetGeo(new THREE.ConeGeometry(1, 1, 5, 1), 9).translate(0, 0.5, 0));
     const mat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false });
     const list = [];
     for (let i = 0; i < count; i++) {
@@ -363,13 +393,13 @@ export class StrikeFX {
         m.scale.set(m.userData.w, Math.max(0.001, m.userData.h * up), m.userData.w);
       }
       mat.opacity = u < 0.8 ? 1 : 1 - (u - 0.8) / 0.2;
-    }).then(() => { list.forEach((m) => this.group.remove(m)); geo.dispose(); mat.dispose(); });
+    }).then(() => { list.forEach((m) => this.group.remove(m)); mat.dispose(); });
   }
 
   // A shock ring racing out along the floor, spikes behind it, the camera rattling.
   quake(at, color, { power = 1 } = {}) {
     const floor = new THREE.Vector3(at.x, 4, at.z);
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(this.shape('quakeRing', () => new THREE.RingGeometry(0.8, 1, 48)), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     m.rotation.x = -Math.PI / 2;
     m.position.copy(floor);
     m.renderOrder = 6;
@@ -394,8 +424,7 @@ export class StrikeFX {
 
   // Crystals falling out of the sky onto the target, one after another.
   rain(at, color, { count = 5 } = {}) {
-    const geo = facetGeo(new THREE.OctahedronGeometry(1, 0), 13);
-    geo.scale(10, 20, 10);
+    const geo = this.shape('rain', () => facetGeo(new THREE.OctahedronGeometry(1, 0), 13).scale(10, 20, 10));
     const mat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false });
     const ps = [];
     for (let i = 0; i < count; i++) {
@@ -419,13 +448,12 @@ export class StrikeFX {
         this.flare(end, color, { size: 140, ms: 220, opacity: 0.8 });
       }));
     }
-    return Promise.all(ps).then(() => { geo.dispose(); mat.dispose(); });
+    return Promise.all(ps).then(() => mat.dispose());
   }
 
   // Shards whirling in around the target, then flung outward.
   spiral(at, color, { count = 8, ms = 480 } = {}) {
-    const geo = facetGeo(new THREE.OctahedronGeometry(1, 0), 17);
-    geo.scale(7, 13, 7);
+    const geo = this.shape('spiral', () => facetGeo(new THREE.OctahedronGeometry(1, 0), 17).scale(7, 13, 7));
     const mat = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false });
     const list = Array.from({ length: count }, () => {
       const m = new THREE.Mesh(geo, mat);
@@ -447,7 +475,6 @@ export class StrikeFX {
       trail.scale.setScalar(220 * (1 - 0.5 * u));
     }).then(() => {
       list.forEach((m) => this.group.remove(m));
-      geo.dispose();
       mat.dispose();
       this.kill(trail);
       this.burst(at.clone().add(new THREE.Vector3(0, 30, 0)), color, { n: 16, speed: 0.7, size: 8, life: 620, up: 0.3 });
@@ -501,6 +528,14 @@ export class StrikeFX {
     for (const w of this.live) w.resolve();
     this.live = [];
     this.scene.remove(this.group);
-    this.group.traverse((c) => { c.geometry && c.geometry.dispose(); c.material && c.material.dispose(); });
+    this.group.traverse((c) => {
+      if (c.name === 'ink') return; // shared with the toys (toon.js); its shape is freed below
+      if (c.geometry && !c.geometry.userData.fxShared) c.geometry.dispose();
+      c.material && c.material.dispose();
+    });
+    for (const g of this.shapes.values()) g.dispose();
+    for (const g of this.hulls) g.dispose();
+    this.shapes.clear();
+    this.hulls.clear();
   }
 }
