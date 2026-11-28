@@ -138,6 +138,14 @@ function bakeHull(hull, toHost) {
   return o;
 }
 
+const MIN_INK_R = 3.2;
+const _s = new THREE.Vector3();
+function worldRadius(o) {
+  if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+  o.getWorldScale(_s);
+  return o.geometry.boundingSphere.radius * Math.max(Math.abs(_s.x), Math.abs(_s.y), Math.abs(_s.z));
+}
+
 // Merges the rig's static toon parts. Returns { before, after } mesh counts.
 export function batchRig(rig) {
   const moving = findMoving(rig);
@@ -157,7 +165,8 @@ export function batchRig(rig) {
     const g = groups.get(host) || groups.set(host, { bodies: new Map(), hulls: [] }).get(host);
     const k = o.material.userData.paint;
     (g.bodies.get(k) || g.bodies.set(k, { mat: o.material, list: [] }).get(k)).list.push(bakeBody(o, _m.multiplyMatrices(inv, o.matrixWorld).clone()));
-    for (const c of o.children) if (c.name === 'ink') g.hulls.push(bakeHull(c, new THREE.Matrix4().multiplyMatrices(inv, c.matrixWorld)));
+    // tiny trims (rivets, buttons, studs) skip their own outline: at phone size it's a smudge, and it doubles their triangles
+    if (worldRadius(o) >= MIN_INK_R) for (const c of o.children) if (c.name === 'ink') g.hulls.push(bakeHull(c, new THREE.Matrix4().multiplyMatrices(inv, c.matrixWorld)));
     gone.push(o);
   });
   for (const o of gone) o.parent.remove(o);
