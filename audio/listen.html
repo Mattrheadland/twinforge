@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TwinForge Sound Check</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700&display=swap">
+<style>
+:root{--bg:#f3f1fb;--card:#fff;--fg:#1d1838;--muted:#5d5880;--line:#dcd7f0;--btn:#efeafd;--a:#7b4dff;--b:#ff7a3d;--c:#3d8bff;
+--display:"Baloo 2","Trebuchet MS",system-ui,sans-serif;--body:"Nunito",system-ui,-apple-system,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#14112a;--card:#1f1a3d;--fg:#f2efff;--muted:#aaa3d6;--line:#342d63;--btn:#2a2452;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.45}
+.wrap{max-width:620px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-left)) 48px;display:grid;gap:18px}
+h1{font-family:var(--display);font-weight:800;font-size:2rem;line-height:1.1;margin:0}
+h2{font-family:var(--display);font-weight:800;font-size:1.35rem;margin:0}
+p{margin:0}.muted{color:var(--muted)}
+section{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:10px;border-top:8px solid var(--k)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:var(--btn);border-radius:12px;padding:11px 10px;font-weight:700;text-align:left;min-height:48px}
+button.on{outline:3px solid var(--k);outline-offset:2px}
+.line{grid-column:1/-1}
+a.play{display:block;text-align:center;background:var(--a);color:#fff;font-family:var(--display);font-weight:800;font-size:1.15rem;border-radius:14px;padding:14px;text-decoration:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row a{flex:1;min-width:140px}
+a.alt{background:var(--btn);color:var(--fg)}
+</style></head><body>
+<div class="wrap">
+  <h1>TwinForge sound check</h1>
+  <p class="muted">Turn your ringer on. Tap anything to hear it. Tap again to stop.</p>
+  <div class="row"><a class="play" href="./">Play the game (new sound)</a><a class="play alt" href="./?synth">Old sound, to compare</a></div>
+  <div id="out"></div>
+  <p class="muted">Voice: Emma (Kokoro, free and open source). Music: the game's own tunes, now on real sampled instruments. Sounds: free CC0 packs plus a kids' crowd made for the game.</p>
+</div>
+<script>
+const DATA = {"lines":[{"group":"Questions","items":[{"label":"What sound does tiger start with?","clips":[["2a97c41e91"]]},{"label":"Find the letter U.","clips":[["9fa6c62a60"]]},{"label":"ten plus four?","clips":[["2fd4c80b64","1072c5153f","f9eaef2713"]]},{"label":"five take away four.","clips":[["5b4d37ae8f","86b31c1e44","c03dba53e4"]]},{"label":"How many blocks?","clips":[["0c04ea5dcb"]]},{"label":"Spell cat with small letters:","clips":[["14a13eae44"]]},{"label":"What rhymes with pear?","clips":[["22490e0f11"]]},{"label":"two groups of five.","clips":[["a4e9980125","ed7151ad72","58197f2162"]]},{"label":"Which word is the opposite of open?","clips":[["8651204388"]]},{"label":"three tens and seven ones.","clips":[["670342b4fc","e63be521cd","1ec4c8f697","95bee61d91"]]}]},{"group":"Cheers","items":[{"label":"Yes!","clips":[["dc4326bf3e"]]},{"label":"Great job!","clips":[["cf53c304c8"]]},{"label":"You got it!","clips":[["ec79420072"]]},{"label":"Brilliant!","clips":[["3bf0347bcb"]]},{"label":"Well done!","clips":[["be8e531c58"]]},{"label":"Super!","clips":[["a0a8f1341b"]]}]},{"group":"Battle calls","items":[{"label":"Ready? Fight!","clips":[["e7861395e5"],["acc30f969d"]]},{"label":"Boss battle! You can do it!","clips":[["4b40cebdff"],["80725c39f7"]]},{"label":"Super move!","clips":[["5fd8456c32"]]},{"label":"Hang on!","clips":[["08762025ae"]]},{"label":"You win!","clips":[["e1ad4ccf67"]]},{"label":"Nice try! Let's go again!","clips":[["a2f0e05d55"],["2bd1c46ebb"]]},{"label":"Tap the glowing button to attack!","clips":[["ce41f0897b"]]}]}],"music":[{"label":"Battle","file":"music/battle.mp3","loop":true},{"label":"Boss battle","file":"music/boss.mp3","loop":true},{"label":"Title screen","file":"music/title.mp3","loop":true},{"label":"Game board","file":"music/board.mp3","loop":true},{"label":"Victory","file":"music/victory.mp3","loop":false},{"label":"Lost a battle","file":"music/nap.mp3","loop":false},{"label":"Czernobog","file":"music/czernobog.mp3","loop":true},{"label":"Castle","file":"music/battle-castle.mp3","loop":true},{"label":"Fishing pier","file":"music/battle-fishing-pier.mp3","loop":true},{"label":"Bog shack","file":"music/battle-bog-shack.mp3","loop":true},{"label":"Haunted forest","file":"music/battle-haunted-forest.mp3","loop":true},{"label":"Skull Cove","file":"music/battle-skull-cove.mp3","loop":true},{"label":"Pumpkin patch","file":"music/battle-pumpkin-patch.mp3","loop":true},{"label":"Grandma's woods","file":"music/battle-grandmas-woods.mp3","loop":true},{"label":"Star bridge","file":"music/battle-star-bridge.mp3","loop":true}],"sfx":[{"label":"Tap","layers":[{"file":"press","gain":0.55}]},{"label":"Select","layers":[{"file":"select","gain":0.6}]},{"label":"Whoosh","layers":[{"file":"whoosh","gain":0.7,"jitter":0.08}]},{"label":"Super-move whoosh","layers":[{"file":"whoosh-big","gain":0.8,"jitter":0.05}]},{"label":"Hit","layers":[{"file":"hit","gain":0.8,"jitter":0.06},{"file":"thump","gain":0.6,"jitter":0.04}]},{"label":"Big hit","layers":[{"file":"impact","gain":0.9,"jitter":0.04},{"file":"land","gain":0.7},{"file":"whoosh","gain":0.35,"rate":0.8}]},{"label":"Soft hit","layers":[{"file":"hit","gain":0.45,"rate":1.15,"jitter":0.05}]},{"label":"Boom","layers":[{"file":"boom","gain":0.9},{"file":"impact","gain":0.5,"rate":0.85}]},{"label":"Landing","layers":[{"file":"land","gain":0.75,"jitter":0.04}]},{"label":"Power up","layers":[{"file":"level-up","gain":0.65}]},{"label":"Star","layers":[{"file":"gem","gain":0.6,"byArg":0.12}]},{"label":"Coin","layers":[{"file":"coin","gain":0.55}]},{"label":"Right answer","layers":[{"file":"success","gain":0.6}]},{"label":"Right with help","layers":[{"file":"reward","gain":0.6}]},{"label":"Try again","layers":[{"file":"retry","gain":0.5}]},{"label":"Super ready","layers":[{"file":"start","gain":0.6}]},{"label":"Warning","layers":[{"file":"warning","gain":0.55}]},{"label":"Count step","layers":[{"file":"step","gain":0.55,"byArg":0.059}]},{"label":"Perfect","layers":[{"file":"streak","gain":0.6}]},{"label":"Crowd cheer","layers":[{"file":"cheer","gain":0.75}]},{"label":"Crowd ooh","layers":[{"file":"ooh","gain":0.6}]}]};
+const AC = window.AudioContext || window.webkitAudioContext; let ctx, now = [], onBtn = null; const cache = {};
+const load = (u) => cache[u] ||= fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, bad) => { const q = ctx.decodeAudioData(b, ok, bad); if (q && q.then) q.then(ok, bad); }));
+function stop() { now.forEach(s => { try { s.onended = null; s.stop(); } catch {} }); now = []; if (onBtn) onBtn.classList.remove('on'); onBtn = null; }
+async function play(btn, items, loop) {
+  if (!ctx) { ctx = new AC(); try { navigator.audioSession.type = 'playback'; } catch {} }
+  if (ctx.state !== 'running') await ctx.resume();
+  const again = onBtn === btn; stop(); if (again) return;
+  onBtn = btn; btn.classList.add('on');
+  const bufs = await Promise.all(items.map(i => load(i.url)));
+  if (onBtn !== btn) return;
+  let t = ctx.currentTime + 0.03; const srcs = [];
+  items.forEach((it, i) => { t += it.gap || 0; const s = ctx.createBufferSource(); s.buffer = bufs[i]; s.playbackRate.value = it.rate || 1;
+    const g = ctx.createGain(); g.gain.value = it.gain ?? 1; s.connect(g); g.connect(ctx.destination); s.loop = !!loop; s.start(it.together ? ctx.currentTime + 0.03 : t);
+    if (!it.together) t += bufs[i].duration / (it.rate || 1); srcs.push(s); });
+  now = srcs; const last = srcs[srcs.length - 1]; if (!loop && last) last.onended = () => { if (onBtn === btn) stop(); };
+}
+const out = document.getElementById('out'); const COLORS = ['var(--a)', 'var(--b)', 'var(--c)'];
+const sec = (title, desc, k) => { const s = document.createElement('section'); s.style.setProperty('--k', k); s.innerHTML = `<h2>${title}</h2><p class="muted">${desc}</p><div class="grid"></div>`; out.appendChild(s); return s.querySelector('.grid'); };
+const btn = (grid, label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = () => fn(b); grid.appendChild(b); };
+DATA.lines.forEach((g, gi) => { const grid = sec(`Emma: ${g.group.toLowerCase()}`, gi === 0 ? 'Questions with numbers are joined from recorded pieces, the same way the game does it.' : '', COLORS[gi % 3]);
+  g.items.forEach(it => btn(grid, it.label, b => play(b, it.clips.flatMap((ph, pi) => ph.map((n, j) => ({ url: `voice/emma/c/${n}.mp3`, gap: pi && !j ? 0.26 : j ? 0.025 : 0 })))), 'line')); });
+const mg = sec('Music', 'Every world has its own track. Battle tracks loop; victory and lost-a-battle play once.', 'var(--b)');
+DATA.music.forEach(m => btn(mg, m.label, b => play(b, [{ url: m.file, gain: 0.8 }], m.loop)));
+const sg = sec('Sounds', 'Hits, whooshes, the crowd, and the menu and answer sounds.', 'var(--c)');
+DATA.sfx.forEach(x => btn(sg, x.label, b => play(b, x.layers.map(l => ({ url: `sfx/${l.file}.mp3`, gain: l.gain, rate: l.rate, together: true })))));
+</script></body></html>
