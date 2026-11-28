@@ -339,7 +339,7 @@ class App {
 
   registerSW() {
     try {
-      if ('serviceWorker' in navigator && location.protocol === 'https:' && !this.debug) {
+      if ('serviceWorker' in navigator && location.protocol === 'https:' && !this.debug && !SLICE) { // the /fight/ preview never installs a worker of its own
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
       }
     } catch {}
