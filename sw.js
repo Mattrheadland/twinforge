@@ -1,7 +1,7 @@
 // Offline support. The page itself is network-first (so updates arrive when
 // online); everything else is cache-first. CACHE changes on every build.
-const CACHE = 'tbb-202611282149';
-const CORE = ['./', './index.html', './three-abefc98cb4.js', './manifest.webmanifest', './words.json', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'tbb-202611282158';
+const CORE = ['./', './index.html', './three-43f7083786.js', './manifest.webmanifest', './words.json', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
