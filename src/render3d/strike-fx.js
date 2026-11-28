@@ -80,6 +80,42 @@ export class StrikeFX {
     this.cage = null;
     this.shapes = new Map(); // unit shapes the effects share (shape()), freed in dispose()
     this.hulls = new Set(); // their ink outlines (cached in toon.js), freed in dispose()
+    this.warm();
+  }
+
+  // Build every effect's shader now, while the fight is starting, instead of on the first hit that
+  // uses it. Each effect makes its own material and frees it when it ends, and three.js deletes a
+  // compiled shader as soon as no material uses it, so a phone could rebuild the same shader on hit
+  // after hit (a visible hitch each time). One hidden mesh per material kind stays in the group for
+  // the whole fight and keeps those shaders alive. It is never drawn, so the picture is unchanged.
+  warm() {
+    const r = this.stage.renderer;
+    if (!r || this.stage.lost) return;
+    const T = { transparent: true, depthWrite: false };
+    const card = this.shape('plane', () => new THREE.PlaneGeometry(1, 1));
+    const faceted = this.beamShape();
+    const kit = new THREE.Group();
+    kit.visible = false;
+    kit.add(
+      new THREE.Mesh(card, new THREE.MeshBasicMaterial({ ...T, map: glow() })), // glow sprites: flare, halo, trail
+      new THREE.Mesh(card, new THREE.MeshBasicMaterial({ ...T, side: THREE.DoubleSide })), // rings, arc core
+      new THREE.Mesh(faceted, new THREE.MeshBasicMaterial({ ...T, vertexColors: true, side: THREE.DoubleSide })), // arc shell, cage
+      new THREE.Mesh(faceted, new THREE.MeshBasicMaterial({ ...T })), // beam core
+      new THREE.Mesh(faceted, new THREE.MeshBasicMaterial({ ...T, vertexColors: true })), // beam shell, spikes, rain, spiral
+      new THREE.LineSegments(this.shape('cageEdges', () => new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1, 1))), new THREE.LineBasicMaterial({ ...T })), // cage edges
+    );
+    const gem = new THREE.Mesh(this.gemShape(false), toonMat(0xffffff, { shiny: true })); // the answer crystal
+    inked(gem, 1.6);
+    for (const c of gem.children) if (c.name === 'ink') this.hulls.add(c.geometry);
+    kit.add(gem);
+    this.group.add(kit);
+    this.kit = kit;
+    try {
+      r.compile(this.group, this.stage.camera, this.scene); // the kit and the shard pool
+      r.initTexture(glow()); // the glow picture goes up now too, not on the first hit
+    } catch (e) {
+      console.warn('effect warm-up skipped', e);
+    }
   }
 
   // A shape every hit reuses, scaled per use, instead of a new one built and freed on every hit
@@ -88,6 +124,16 @@ export class StrikeFX {
     let g = this.shapes.get(key);
     if (!g) { g = make(); g.userData.fxShared = true; this.shapes.set(key, g); }
     return g;
+  }
+
+  // The special's beam: a faceted shaft along +z, starting at the origin.
+  beamShape() {
+    return this.shape('beam', () => {
+      const g = facetGeo(new THREE.CylinderGeometry(1, 1, 1, 7, 1, true), 0);
+      g.translate(0, 0.5, 0);
+      g.rotateX(Math.PI / 2);
+      return g;
+    });
   }
 
   // The answer crystal (bolt): plain or big.
@@ -198,12 +244,7 @@ export class StrikeFX {
   // holds for a beat and thins away, with shards blown off both ends. Resolves when it is gone.
   beam(from, to, color, { width = 46, ms = 700 } = {}) {
     const len = from.distanceTo(to);
-    const geo = this.shape('beam', () => {
-      const g = facetGeo(new THREE.CylinderGeometry(1, 1, 1, 7, 1, true), 0);
-      g.translate(0, 0.5, 0);
-      g.rotateX(Math.PI / 2); // along +z, starting at the origin
-      return g;
-    });
+    const geo = this.beamShape();
     const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
     const shell = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
     for (const m of [core, shell]) { m.position.copy(from); m.lookAt(to); m.renderOrder = 8; this.group.add(m); }
