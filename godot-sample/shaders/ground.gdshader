@@ -1,0 +1,33 @@
+// Forest floor: rolling noise height outside the fight ring, packed dirt, moss
+// patches, scattered pebbles, all procedural.
+shader_type spatial;
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D detail_tex : repeat_enable, filter_linear_mipmap;
+uniform vec3 dirt : source_color = vec3(0.30, 0.20, 0.22);
+uniform vec3 dirt2 : source_color = vec3(0.42, 0.28, 0.27);
+uniform vec3 moss : source_color = vec3(0.10, 0.32, 0.33);
+uniform float hill = 2.2;
+varying vec3 wpos;
+varying float ring;
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float d = length(w.xz * vec2(0.55, 1.0));
+	ring = smoothstep(4.5, 9.0, d);
+	float n = texture(noise_tex, w.xz * 0.035).r;
+	VERTEX.y += (n - 0.35) * hill * ring + ring * ring * 1.2;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float n1 = texture(noise_tex, wpos.xz * 0.11).r;
+	float n2 = texture(detail_tex, wpos.xz * 0.9).r;
+	vec3 c = mix(dirt, dirt2, smoothstep(0.35, 0.7, n2));
+	float m = smoothstep(0.55, 0.75, n1) * (0.4 + 0.6 * ring);
+	c = mix(c, moss, m);
+	float pebble = smoothstep(0.82, 0.86, texture(detail_tex, wpos.xz * 2.7).r);
+	c = mix(c, vec3(0.55, 0.45, 0.6), pebble * 0.7);
+	ALBEDO = c;
+	ROUGHNESS = 0.9 - pebble * 0.3;
+	vec3 dn = vec3(texture(detail_tex, wpos.xz * 0.9 + vec2(0.01, 0.0)).r - n2, 0.02, texture(detail_tex, wpos.xz * 0.9 + vec2(0.0, 0.01)).r - n2);
+	NORMAL_MAP = normalize(vec3(-dn.x * 6.0, -dn.z * 6.0, 1.0)) * 0.5 + 0.5;
+	NORMAL_MAP_DEPTH = 0.8;
+}
