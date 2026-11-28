@@ -128,8 +128,9 @@ export class ChallengeUI {
       case 'compare':
         body = target = h('span', { class: `cmp-card cmp-${ch.mode}`, html: ch.mode === 'most' ? ICON.most : ICON.fewest });
         break;
-      case 'shape':
-        body = target = h('span', { class: 'pic-card shape-card', html: shapeSvg(ch.target, TOKEN_HEX[ch.color]) });
+      case 'shape': // hear the shape's name, find it (it used to be drawn here, then matched to itself)
+        body = target = h('button', { class: 'hear-btn', 'aria-label': 'Hear the shape again', html: ICON.sound });
+        onTap(body, () => say(ch.say), 300);
         break;
       case 'pattern':
         body = target = h('div', { class: 'pattern-row' },
@@ -137,9 +138,14 @@ export class ChallengeUI {
           h('span', { class: 'tok tok-q' }, '?'));
         break;
       case 'letter':
-        body = h('div', { class: 'ltr-target' },
-          target = h('span', { class: 'ltr-card' }, ch.shown),
-          h('span', { class: 'ltr-eq', html: '<i></i><i></i>' }));
+        if (ch.mode === 'hear') { // hear the letter's name, find it: nothing printed to copy
+          body = target = h('button', { class: 'hear-btn', 'aria-label': 'Hear the letter again', html: ICON.sound });
+          onTap(body, () => say(ch.say), 300);
+        } else { // big to small (or small to big): the two cases look different
+          body = h('div', { class: 'ltr-target' },
+            target = h('span', { class: 'ltr-card' }, ch.shown),
+            h('span', { class: 'ltr-eq', html: '<i></i><i></i>' }));
+        }
         break;
       case 'starts':
         body = target = h('span', { class: 'pic-card' }, h('span', { class: 'emoji' }, ch.pic), h('b', { class: 'pic-word' }, wordLabel(ch.word)));
@@ -169,7 +175,7 @@ export class ChallengeUI {
         this.coverEl = null;
         if (ch.kind === 'spell' && ch.mode !== 'sound') {
           // copy: the word stays printed above the slots; peek: it hides after a moment
-          this.wordLetters = [...ch.word].map((c) => h('span', { class: 'wl' }, c));
+          this.wordLetters = [...(ch.printed || ch.word)].map((c) => h('span', { class: 'wl' }, c));
           const printed = h('span', { class: `word-card spell-word ${ch.mode}` }, ...this.wordLetters, h('span', { class: 'word-cover' }, '?'));
           if (ch.mode === 'peek') this.coverEl = printed;
           body = h('div', { class: 'spell-body' },
@@ -191,7 +197,7 @@ export class ChallengeUI {
         body = target = h('div', { class: 'groups-row' }, ...Array.from({ length: ch.a }, () => h('span', { class: 'group-box' }, this.dots(ch.b))));
         break;
       case 'tens':
-        body = target = ch.a <= 5
+        body = target = ch.form !== 'text' && ch.b <= 9
           ? h('div', { class: 'ten-frames many' }, ...Array.from({ length: ch.a }, () => this.tenFrame(10)), ch.b ? this.tenFrame(ch.b) : null)
           : h('span', { class: 'word-card sent-card' }, ch.show);
         break;
@@ -201,11 +207,11 @@ export class ChallengeUI {
         break;
       case 'digraph':
         body = h('div', { class: 'ltr-target' },
-          target = h('span', { class: 'pic-card' }, h('span', { class: 'emoji' }, ch.pic), h('b', { class: 'pic-word show' }, ch.word)),
+          target = h('span', { class: 'pic-card' }, h('span', { class: 'emoji' }, ch.pic), h('b', { class: 'pic-word' }, ch.word)),
           h('span', { class: `sound-pos ${ch.pos === 'end' ? 'end' : ''}` }, h('i'), h('i'), h('i')));
         break;
       default:
-        if (UPPER_KINDS.has(ch.kind)) body = target = h('span', { class: `word-card ${ch.show.length > 14 ? 'sent-card' : ''}` }, ch.show);
+        if (UPPER_KINDS.has(ch.kind)) body = target = h('span', { class: `word-card ${ch.show.length > 14 ? 'sent-card' : ''} ${ch.show.length > 80 ? 'story-card' : ''}` }, ch.show);
     }
     return { body, items, target };
   }

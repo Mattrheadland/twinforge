@@ -337,24 +337,24 @@ export class UI {
     };
     // what each level actually mixes in (logic/challenges.js MATH_KINDS / READ_KINDS)
     const MATH = {
-      1: 'Count 1–5 · quick look (1–4 dots) · same shape · which has more',
-      2: 'Count 3–8 · quick look to 5 · shapes · more · AB patterns · find the group',
+      1: 'Count 1–5 · quick look (1–4 dots) · find a shape by name · which has more',
+      2: 'Count 3–8 · quick look to 5 · shapes by name · more · AB patterns · find the group',
       3: 'Count 5–10 · adding to 5 · one more · missing number · ABB patterns · most & fewest',
       4: 'Count 8–15 · add to 10 · take away from 5 · one more/less · bigger number · toy stories · ABC patterns',
       5: 'Count 10–20 · add & take away to 10 · teen numbers · count back · smallest/biggest · toy stories',
       6: 'Add & take away to 20 · missing number (7 + ? = 12) · tens and ones',
-      7: 'Add & take away to 100 · equal groups · skip counting · missing number · tens and ones',
+      7: 'Add & take away to 100 · equal groups · skip counting · missing number · tens and ones (mixed order, trading ten ones)',
       8: 'Times tables · sharing (division) · halves, thirds and quarters · two-step stories · equal groups',
     };
     const LET = {
-      1: 'Match capitals (very different shapes)',
-      2: 'Match capitals · first sounds (easy letters) · which picture starts with… · copy a 3-letter word',
-      3: 'Match lowercase · first sounds · rhymes · missing first letter (_at) · copy a 3–4 letter word',
-      4: 'Capital → lowercase · all first sounds · last sounds · rhymes · read a word · sight words · missing letter · peek, then spell',
-      5: 'Tricky lowercase (b d p q…) · last sounds · longer words · sight words · missing vowel · spell 3–5 letter words from sound',
+      1: 'Hear a capital letter, find it (very different shapes)',
+      2: 'Hear a capital, find it · first sounds (easy letters) · which picture starts with… · copy a 3-letter word into small letters',
+      3: 'Capital → lowercase · first sounds · rhymes · missing first letter (_at) · peek, then spell a 3–4 letter word',
+      4: 'Lowercase → capital · hear a small letter · all first sounds · last sounds · rhymes · read a word · sight words · missing letter · peek, then spell',
+      5: 'Hear tricky lowercase (b d p q…) · last sounds · longer words · sight words · missing vowel · spell 3–5 letter words from sound',
       6: 'sh, ch, th sounds · read a short sentence · read a word · sight words · spell from sound',
-      7: 'Longer words · short story questions (who, what, color) · sentences · sh/ch/th · spell from sound',
-      8: 'Same and opposite words · read a paragraph and answer · story questions · spell from sound',
+      7: 'Longer words · two-toy story questions (who, what, color) · sentences · sh/ch/th · spell from sound',
+      8: 'Same and opposite words · read a paragraph (order, who, details, a sum) · story questions · spell from sound',
     };
     const reportBtn = h('button', { class: 'pbtn rp-open' }, 'Learning report');
     const previewBtn = h('button', { class: 'pbtn pv-open' }, 'Preview questions');
