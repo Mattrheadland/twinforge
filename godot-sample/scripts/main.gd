@@ -39,6 +39,8 @@ var fov_kick := 0.0  # quick push-in on big hits
 # browser compiles every shader and particle program before anyone watches;
 # the scene then reloads and the real fight plays with no first-use hitches.
 # Statics survive the reload, so this happens once per page load.
+var _probe_us := 0
+static var _probe_mem := 0.0
 static var warmed := false
 static var runs: Array = []   # fps summaries of finished loops, newest last
 var warming := false
@@ -96,6 +98,12 @@ func _ready() -> void:
 		fps_label.size = Vector2(1100, 170)
 		fps_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		hud.add_child(fps_label)
+	if is_web():
+		# render the 3D at no more than ~1800 px across. Phone screens are far
+		# denser than that (an iPhone 16 Pro is 2556 px wide), and the extra
+		# pixels cost frame rate without being visible at arm's length.
+		_fit_3d_resolution()
+		get_tree().root.size_changed.connect(_fit_3d_resolution)
 	if is_web() and not warmed and OS.get_environment("TF_NOWARM") == "":
 		_start_warm()
 	ready_done = true
@@ -260,7 +268,7 @@ func _events() -> void:
 	)
 	at(6.7, func():
 		orb_mi = fx.orb(muzzle(), Color(1.0, 0.5, 0.12), 0.05)
-		orb_light = fx.light(muzzle(), Color(1.0, 0.55, 0.2), 0.0, 7.0, true)
+		orb_light = fx.light(muzzle(), Color(1.0, 0.55, 0.2), 0.0, 7.0, not arena.lite)
 		var p := fx.burst(muzzle(), {"amount": 120, "life": 0.6, "explode": 0.0, "speed": 0.1, "shape_r": 1.4, "size": 0.8, "trail": true, "trail_life": 0.08, "energy": 5.0, "gravity": Vector3.ZERO,
 			"cols": [Color(1, 0.6, 0.2, 0), Color(1, 0.7, 0.3, 1), Color(1, 1, 0.9, 1)], "offs": [0.0, 0.3, 1.0]})
 		p.one_shot = false
@@ -284,7 +292,7 @@ func _events() -> void:
 		fx.ground_ring(Vector3(TREE_X, 0, 0), Color(1.0, 0.5, 0.15), 5.0)
 		fx.scorch(Vector3(TREE_X - 0.6, 0, 0), 2.6)
 		fx.debris(Vector3(TREE_X - 0.4, 0.3, 0), 30)
-		var fl := fx.light(hit, Color(1.0, 0.6, 0.25), 25.0, 10.0, true)
+		var fl := fx.light(hit, Color(1.0, 0.6, 0.25), 25.0, 10.0, not arena.lite)
 		create_tween().tween_property(fl, "light_energy", 0.0, 0.7)
 		word("BOOM!", hit + Vector3(0, 1.1, 0.4), Color(1.0, 0.8, 0.15), 1.2)
 		kick(tree, 1.0)
@@ -377,7 +385,7 @@ func _events() -> void:
 		fx.stars(hit, 40)
 		fx.shockwave(hit, cam, 6.0, 0.7)
 		word("CHOMP!", hit + Vector3(0.1, 0.9, 0.5), Color(1.0, 0.85, 0.15), 1.5, 1.3)
-		var fl := fx.light(hit, Color(1.0, 0.85, 0.4), 20.0, 8.0, true)
+		var fl := fx.light(hit, Color(1.0, 0.85, 0.4), 20.0, 8.0, not arena.lite)
 		create_tween().tween_property(fl, "light_energy", 0.0, 0.6)
 		kick(tree, 1.2)
 		shake = 0.7
@@ -562,6 +570,7 @@ var _low_fps := 999.0
 var _run_worst := 0.0
 var _run_worst_at := ""
 var _hitches: Array = []
+var _dips := {}
 
 func moment() -> String:
 	var names := [[3.0, "intro"], [4.2, "roar"], [6.45, "question"], [8.0, "cannon charge"], [8.7, "cannon hit"],
@@ -586,6 +595,7 @@ func _fps_tick() -> void:
 			_run_worst_at = "%s, %.1fs" % [moment(), t]
 		if ms > 40.0:
 			_hitches.append("%d ms at %s (%.1fs)" % [int(ms), moment(), t])
+			_dips[moment()] = _dips.get(moment(), 0) + 1
 			print("TwinForge hitch: %d ms at %s (t=%.1f)" % [int(ms), moment(), t])
 	_last_us = now
 	if _fps_timer >= 1.0:
@@ -606,10 +616,21 @@ func _save_run() -> void:
 	if _n_frames == 0:
 		return
 	var summary := "avg %d fps · low %d · slowest %d ms (%s) · %d frames over 40 ms" % [roundi(1000.0 * _n_frames / max(_sum_ms, 1.0)), roundi(_low_fps if _low_fps < 999.0 else 0.0), int(_run_worst), _run_worst_at, _hitches.size()]
+	var keys := _dips.keys()
+	keys.sort_custom(func(a, b): return _dips[a] > _dips[b])
+	var parts := []
+	for k in keys.slice(0, 4):
+		parts.append("%s %d" % [k, _dips[k]])
+	if parts.size() > 0:
+		summary += "\nslow frames by moment: " + ", ".join(parts)
 	runs.append(summary)
 	print("TwinForge loop %d: %s" % [runs.size(), summary])
 	for h in _hitches:
 		print("  ", h)
+
+func _fit_3d_resolution() -> void:
+	var w := float(DisplayServer.window_get_size().x)
+	get_viewport().scaling_3d_scale = clamp(1800.0 / max(w, 1.0), 0.5, 0.8)
 
 # ---------- first-load rehearsal ----------
 func _start_warm() -> void:
@@ -638,6 +659,16 @@ func _process(delta: float) -> void:
 	if show_fps:
 		_fps_tick()
 	frame += 1
+	var _pnow := Time.get_ticks_usec()
+	var _pms := (_pnow - _probe_us) / 1000.0
+	_probe_us = _pnow
+	if OS.get_environment("TF_PROBE") != "":
+		var mm: float = Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
+		if mm - _probe_mem > 0.4:
+			print("mem +%.1f MB -> %.1f at t=%.2f (%s) frame ms=%.0f" % [mm - _probe_mem, mm, t, moment(), _pms])
+		_probe_mem = mm
+	if OS.get_environment("TF_PROBE") != "" and ((t > 7.6 and t < 8.6) or (t > 15.5 and t < 16.3)):
+		print("probe t=%.2f ms=%.0f draws=%d objs=%d prims=%d" % [t, _pms, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	if frame % 10 == 0 and OS.get_environment("TF_DEBUG") != "":
 		print("dbg frame=", frame, " t=", t, " ts=", Engine.time_scale, " hitstop=", hitstop)
 	if warming:
@@ -762,3 +793,4 @@ func _layout_words() -> void:
 			w.placed = true
 			l.visible = true
 	words = keep
+

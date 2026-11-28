@@ -256,7 +256,7 @@ func shockwave(at: Vector3, face_cam: Camera3D, size := 5.0, life := 0.6) -> voi
 	q.size = Vector2(1, 1)
 	mi.mesh = q
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/shockwave.gdshader")
+	m.shader = preload("res://shaders/shockwave_lite.gdshader") if lite else preload("res://shaders/shockwave.gdshader")
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -403,14 +403,15 @@ func gem(at: Vector3, label: String, col: Color) -> Node3D:
 	m.metallic = 0.2
 	m.metallic_specular = 1.0
 	m.roughness = 0.04
-	m.refraction_enabled = true
+	# refraction reads the screen back every frame; the web build leans on rim and glow instead
+	m.refraction_enabled = not lite
 	m.refraction_scale = 0.08
 	m.rim_enabled = true
 	m.rim = 1.0
 	m.rim_tint = 0.2
 	m.emission_enabled = true
 	m.emission = col
-	m.emission_energy_multiplier = 0.9
+	m.emission_energy_multiplier = 1.15 if lite else 0.9
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
 	mi.scale = Vector3.ONE * 0.9

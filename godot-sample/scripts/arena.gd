@@ -26,15 +26,28 @@ func carved(base: Color, top: Color, y0 := 0.0, y1 := 3.0, rough := 0.75, glow :
 	m.set_shader_parameter("wobble", wobble)
 	return m
 
+static var _noise_cache: ImageTexture
+static var _detail_cache: ImageTexture
+var lite := false
+# web renderer: mushroom glow pools are painted by the ground shader instead of
+# a dozen real lights, since every light there means another pass over the scene
+var glow_pts: Array = []
+var ground_mat: ShaderMaterial
+
 func build(world_env: WorldEnvironment) -> void:
 	rng.seed = 7638
 	tier = RenderingServer.get_current_rendering_method()
-	var fn := FastNoiseLite.new()
-	fn.frequency = 0.02
-	fn.fractal_octaves = 5
-	var nimg := fn.get_seamless_image(512, 512)
-	nimg.generate_mipmaps()
-	noise_tex = ImageTexture.create_from_image(nimg)
+	lite = tier == "gl_compatibility"
+	# the noise textures take a while to make, so they are made once per page
+	# load and reused when the web preview reloads the scene for the next loop
+	if _noise_cache == null:
+		var fn := FastNoiseLite.new()
+		fn.frequency = 0.02
+		fn.fractal_octaves = 5
+		var nimg := fn.get_seamless_image(512, 512)
+		nimg.generate_mipmaps()
+		_noise_cache = ImageTexture.create_from_image(nimg)
+	noise_tex = _noise_cache
 	_environment(world_env)
 	_lights()
 	_ground()
@@ -43,8 +56,113 @@ func build(world_env: WorldEnvironment) -> void:
 	if tier != "forward_plus":
 		call_deferred("_fake_shafts")
 	_props()
+	if lite:
+		var pts := PackedVector4Array()
+		for g in glow_pts.slice(0, 12):
+			pts.append(Vector4(g[0].x, g[0].y + 0.55, g[0].z + 12.0, g[1]))  # ground mesh sits at z -12
+		while pts.size() < 12:
+			pts.append(Vector4(0, -100, 0, 0.001))
+		ground_mat.set_shader_parameter("glow_pts", pts)
+		ground_mat.set_shader_parameter("glow_count", min(glow_pts.size(), 12))
+		ground_mat.set_shader_parameter("glow_energy", 1.2)
+	if lite and OS.get_environment("TF_NOMERGE") == "":
+		_merge_static()
 	_fireflies()
 	_mist()
+
+# Web build: the forest is ~370 separate pieces, and every piece is drawn once lit
+# and once per shadow-casting light, which buries a phone in draw calls. Bake
+# every carved piece into a couple of big meshes that keep each piece's colours,
+# gradient, wobble and glow, so the scene looks the same for a fraction of the
+# draws. The result is kept for the page's life, like the noise textures.
+static var _merged_cache: Array = []
+
+static func _hash(p: Vector3) -> float:
+	var v := sin(p.dot(Vector3(12.9898, 78.233, 37.719))) * 43758.5453
+	return v - floor(v)
+
+func _merge_static() -> void:
+	var carved_shader := preload("res://shaders/carved.gdshader")
+	var groups := {}
+	for c in get_children():
+		if c is MeshInstance3D and c.mesh and c.material_override is ShaderMaterial and c.material_override.shader == carved_shader:
+			var key := str(c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(c)
+	var keys := groups.keys()
+	keys.sort()
+	var bake := _merged_cache.is_empty()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/carved_baked.gdshader")
+	for gi in keys.size():
+		var list: Array = groups[keys[gi]]
+		if bake:
+			_merged_cache.append(_bake(list))
+		var mi := MeshInstance3D.new()
+		mi.mesh = _merged_cache[gi]
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if keys[gi].begins_with("true") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		for c in list:
+			remove_child(c)
+			c.queue_free()
+
+func _bake(list: Array) -> ArrayMesh:
+	var V := PackedVector3Array(); var N := PackedVector3Array()
+	var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var C := PackedColorArray(); var I := PackedInt32Array()
+	for c: MeshInstance3D in list:
+		var m: ShaderMaterial = c.material_override
+		var base: Color = m.get_shader_parameter("base").srgb_to_linear()
+		var top: Color = m.get_shader_parameter("top").srgb_to_linear()
+		var y0: float = m.get_shader_parameter("y0")
+		var y1: float = m.get_shader_parameter("y1")
+		var rough: float = m.get_shader_parameter("rough")
+		var glow: Color = m.get_shader_parameter("glow").srgb_to_linear()
+		var ge: float = m.get_shader_parameter("glow_energy")
+		var wob: float = m.get_shader_parameter("wobble")
+		var em := Vector3(glow.r, glow.g, glow.b) * ge
+		var emax: float = max(em.x, max(em.y, em.z))
+		var ecol := Color(0, 0, 0, 0)
+		if emax > 0.0:
+			var a: float = min(emax / 8.0, 1.0)
+			ecol = Color(em.x / (a * 8.0), em.y / (a * 8.0), em.z / (a * 8.0), a)
+		var xf: Transform3D = c.transform
+		var nb: Basis = xf.basis.inverse().transposed()
+		for s in c.mesh.get_surface_count():
+			var arr: Array = c.mesh.surface_get_arrays(s)
+			var sv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var sn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var si = arr[Mesh.ARRAY_INDEX]
+			var off := V.size()
+			for k in sv.size():
+				var lv := sv[k]
+				var ln := sn[k] if k < sn.size() else Vector3.UP
+				if wob != 0.0:
+					lv += ln * wob * (_hash((xf * sv[k] * 3.0).floor()) - 0.5)
+				var w := xf * lv
+				var t: float = clamp((w.y - y0) / max(0.001, y1 - y0), 0.0, 1.0)
+				var col := base.lerp(top, t)
+				V.append(w)
+				N.append((nb * ln).normalized())
+				U.append(Vector2(col.r, col.g))
+				U2.append(Vector2(col.b, rough))
+				C.append(ecol)
+			if si == null or si.is_empty():
+				for k in sv.size():
+					I.append(off + k)
+			else:
+				for k in si:
+					I.append(off + k)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N
+	a[Mesh.ARRAY_TEX_UV] = U; a[Mesh.ARRAY_TEX_UV2] = U2
+	a[Mesh.ARRAY_COLOR] = C; a[Mesh.ARRAY_INDEX] = I
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return out
 
 func _environment(we: WorldEnvironment) -> void:
 	env = Environment.new()
@@ -132,21 +250,23 @@ func _lights() -> void:
 func _ground() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(80, 60)
-	pm.subdivide_width = 220
-	pm.subdivide_depth = 170
+	pm.subdivide_width = 120 if lite else 220
+	pm.subdivide_depth = 92 if lite else 170
 	var g := MeshInstance3D.new()
 	g.mesh = pm
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/ground.gdshader")
 	m.set_shader_parameter("noise_tex", noise_tex)
-	var dn := FastNoiseLite.new()
-	dn.noise_type = FastNoiseLite.TYPE_CELLULAR
-	dn.frequency = 0.04
-	var dimg := dn.get_seamless_image(512, 512)
-	dimg.generate_mipmaps()
-	var det := ImageTexture.create_from_image(dimg)
-	m.set_shader_parameter("detail_tex", det)
+	if _detail_cache == null:
+		var dn := FastNoiseLite.new()
+		dn.noise_type = FastNoiseLite.TYPE_CELLULAR
+		dn.frequency = 0.04
+		var dimg := dn.get_seamless_image(512, 512)
+		dimg.generate_mipmaps()
+		_detail_cache = ImageTexture.create_from_image(dimg)
+	m.set_shader_parameter("detail_tex", _detail_cache)
 	g.material_override = m
+	ground_mat = m
 	g.position = Vector3(0, 0, -12)
 	add_child(g)
 	# particles bounce off the fight ring floor
@@ -242,7 +362,7 @@ func _mushroom(at: Vector3, s: float, glow := true) -> void:
 	cy.height = 0.7 * s
 	cy.radial_segments = 8
 	stem.mesh = cy
-	stem.material_override = carved(Color(0.75, 0.82, 0.85), Color(0.92, 0.95, 0.98), at.y, at.y + 0.7 * s, 0.6)
+	stem.material_override = carved(Color(0.75, 0.82, 0.85), Color(0.92, 0.95, 0.98), at.y, at.y + 0.7 * s, 0.6, Color(0.45, 0.9, 1.0), 0.75 if (glow and lite) else 0.0)
 	stem.position = at + Vector3(0, 0.35 * s, 0)
 	add_child(stem)
 	var cap := MeshInstance3D.new()
@@ -253,10 +373,12 @@ func _mushroom(at: Vector3, s: float, glow := true) -> void:
 	sp.radial_segments = 10
 	sp.rings = 3
 	cap.mesh = sp
-	cap.material_override = carved(Color(0.08, 0.5, 0.62), Color(0.3, 0.95, 0.95), at.y + 0.6 * s, at.y + 0.95 * s, 0.45, Color(0.2, 0.9, 1.0), 0.6 if glow else 0.0)
+	cap.material_override = carved(Color(0.08, 0.5, 0.62), Color(0.3, 0.95, 0.95), at.y + 0.6 * s, at.y + 0.95 * s, 0.45, Color(0.2, 0.9, 1.0), (2.0 if lite else 0.6) if glow else 0.0)
 	cap.position = at + Vector3(0, 0.66 * s, 0)
 	add_child(cap)
-	if glow:
+	if glow and lite:
+		glow_pts.append([at, 2.5 * s, 1.2 * s])
+	elif glow:
 		var l := OmniLight3D.new()
 		l.light_color = Color(0.3, 0.95, 1.0)
 		l.light_energy = 1.2 * s
@@ -331,7 +453,7 @@ func _lantern(at: Vector3, flip := 1.0) -> void:
 	l.light_energy = 3.2
 	l.omni_range = 8.0
 	l.omni_attenuation = 1.2
-	l.shadow_enabled = true
+	l.shadow_enabled = not lite  # point-light shadows render the scene six more times
 	l.light_volumetric_fog_energy = 3.0
 	l.position = at + Vector3(0.8 * flip, 2.4, 0)
 	add_child(l)
