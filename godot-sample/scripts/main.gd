@@ -35,6 +35,16 @@ var ready_done := false
 
 var fov_kick := 0.0  # quick push-in on big hits
 
+# First load on the web does a fast, covered rehearsal of the whole fight so the
+# browser compiles every shader and particle program before anyone watches;
+# the scene then reloads and the real fight plays with no first-use hitches.
+# Statics survive the reload, so this happens once per page load.
+static var warmed := false
+static var runs: Array = []   # fps summaries of finished loops, newest last
+var warming := false
+var cover: CanvasLayer
+const WARM_SPEED := 5.0
+
 func _ready() -> void:
 	var we := WorldEnvironment.new()
 	add_child(we)
@@ -78,14 +88,16 @@ func _ready() -> void:
 		show_fps = typeof(q) == TYPE_STRING and "fps" in q
 	if show_fps:
 		fps_label = Label.new()
-		fps_label.add_theme_font_size_override("font_size", 34)
+		fps_label.add_theme_font_size_override("font_size", 28)
 		fps_label.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
 		fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-		fps_label.add_theme_constant_override("outline_size", 10)
-		fps_label.position = Vector2(760, 100)
-		fps_label.size = Vector2(400, 50)
-		fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fps_label.add_theme_constant_override("outline_size", 9)
+		fps_label.position = Vector2(30, 880)
+		fps_label.size = Vector2(1100, 170)
+		fps_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		hud.add_child(fps_label)
+	if is_web() and not warmed and OS.get_environment("TF_NOWARM") == "":
+		_start_warm()
 	ready_done = true
 	print("TwinForge Godot sample: renderer=", RenderingServer.get_current_rendering_method(), " adapter=", RenderingServer.get_video_adapter_name())
 
@@ -538,17 +550,87 @@ var _worst_ms := 0.0
 var _fps_timer := 0.0
 var _ending := false
 
+# ---------- fps readout (?fps) ----------
+# Line 1: this second's fps and slowest frame. Line 2: the whole fight so far
+# (average, lowest one-second fps, slowest frame and the moment it happened).
+# Line 3: the last finished loop. Every frame over 40 ms is also printed to the
+# browser console with the moment it happened in.
+var _n_frames := 0
+var _sum_ms := 0.0
+var _sec_frames := 0
+var _low_fps := 999.0
+var _run_worst := 0.0
+var _run_worst_at := ""
+var _hitches: Array = []
+
+func moment() -> String:
+	var names := [[3.0, "intro"], [4.2, "roar"], [6.45, "question"], [8.0, "cannon charge"], [8.7, "cannon hit"],
+		[10.2, "tree reacts"], [11.5, "haunted forest"], [11.9, "battle armor"], [14.6, "root grab"],
+		[15.75, "tail whip"], [17.45, "whap hit"], [18.3, "mega chomp"], [19.95, "chomp hit"], [21.2, "knockout"]]
+	for n in names:
+		if t < n[0]:
+			return n[1]
+	return "win"
+
 func _fps_tick() -> void:
 	var now := Time.get_ticks_usec()
-	if _last_us > 0:
+	if _last_us > 0 and not warming:
 		var ms := (now - _last_us) / 1000.0
 		_worst_ms = max(_worst_ms, ms)
 		_fps_timer += ms / 1000.0
+		_sec_frames += 1
+		_n_frames += 1
+		_sum_ms += ms
+		if ms > _run_worst:
+			_run_worst = ms
+			_run_worst_at = "%s, %.1fs" % [moment(), t]
+		if ms > 40.0:
+			_hitches.append("%d ms at %s (%.1fs)" % [int(ms), moment(), t])
+			print("TwinForge hitch: %d ms at %s (t=%.1f)" % [int(ms), moment(), t])
 	_last_us = now
 	if _fps_timer >= 1.0:
-		fps_label.text = "%d fps  ·  slowest %d ms" % [Engine.get_frames_per_second(), int(_worst_ms)]
+		var sec_fps := _sec_frames / _fps_timer
+		if t > 1.5:  # the first second includes the scene starting up
+			_low_fps = min(_low_fps, sec_fps)
+		var lines := ["%d fps  ·  slowest %d ms" % [roundi(sec_fps), int(_worst_ms)]]
+		if _n_frames > 0:
+			lines.append("fight: avg %d fps  ·  low %d  ·  slowest %d ms (%s)" % [roundi(1000.0 * _n_frames / max(_sum_ms, 1.0)), roundi(_low_fps if _low_fps < 999.0 else sec_fps), int(_run_worst), _run_worst_at])
+		if runs.size() > 0:
+			lines.append("last loop: " + str(runs[-1]))
+		fps_label.text = "\n".join(lines)
 		_fps_timer = 0.0
 		_worst_ms = 0.0
+		_sec_frames = 0
+
+func _save_run() -> void:
+	if _n_frames == 0:
+		return
+	var summary := "avg %d fps · low %d · slowest %d ms (%s) · %d frames over 40 ms" % [roundi(1000.0 * _n_frames / max(_sum_ms, 1.0)), roundi(_low_fps if _low_fps < 999.0 else 0.0), int(_run_worst), _run_worst_at, _hitches.size()]
+	runs.append(summary)
+	print("TwinForge loop %d: %s" % [runs.size(), summary])
+	for h in _hitches:
+		print("  ", h)
+
+# ---------- first-load rehearsal ----------
+func _start_warm() -> void:
+	warming = true
+	cover = CanvasLayer.new()
+	cover.layer = 100
+	add_child(cover)
+	var bg := ColorRect.new()
+	bg.color = Color(0.078, 0.067, 0.102)
+	bg.size = Vector2(1920, 1080)
+	cover.add_child(bg)
+	var l := Label.new()
+	l.text = "Getting the battle ready..."
+	l.add_theme_font_override("font", word_font)
+	l.add_theme_font_size_override("font_size", 64)
+	l.add_theme_color_override("font_color", Color(1.0, 0.82, 0.31))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size = Vector2(1920, 1080)
+	cover.add_child(l)
+	print("TwinForge: rehearsing the fight once to compile shaders")
 
 func _process(delta: float) -> void:
 	if not ready_done:
@@ -558,7 +640,10 @@ func _process(delta: float) -> void:
 	frame += 1
 	if frame % 10 == 0 and OS.get_environment("TF_DEBUG") != "":
 		print("dbg frame=", frame, " t=", t, " ts=", Engine.time_scale, " hitstop=", hitstop)
-	if hitstop > 0:
+	if warming:
+		hitstop = 0
+		Engine.time_scale = WARM_SPEED
+	elif hitstop > 0:
 		hitstop -= 1
 		Engine.time_scale = 0.04
 	else:
@@ -589,6 +674,13 @@ func _process(delta: float) -> void:
 	if t >= END_T and not _ending:
 		_ending = true
 		Engine.time_scale = 1.0
+		if warming:
+			warmed = true
+			print("TwinForge: rehearsal done in %.1f s" % (Time.get_ticks_msec() / 1000.0))
+			get_tree().reload_current_scene.call_deferred()
+			return
+		if show_fps:
+			_save_run()
 		if is_web():
 			# the web preview loops: replay the fight after a short pause
 			get_tree().create_timer(1.5, true, false, true).timeout.connect(func(): get_tree().reload_current_scene())
