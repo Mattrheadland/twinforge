@@ -25,6 +25,7 @@ import { Director } from './director.js';
 import { buzz } from '../haptics.js';
 import { say } from '../audio/speech.js';
 import { COACH } from '../logic/first-session.js';
+import { CALLS } from '../audio/lines.js';
 
 export const PHASE = {
   INTRO: 'intro', CHOOSE: 'choose', CHALLENGE: 'challenge', HERO_ANIM: 'hero-anim',
@@ -98,6 +99,7 @@ export class BattleController {
     this.app.wakeLock(true);
     const tok = ++this.token;
     this.setPhase(PHASE.INTRO);
+    say(this.state.boss || vsCzernobog ? CALLS.boss : CALLS.fight); // the narrator calls the fight
     await this.director.intro();
     if (tok !== this.token) return;
     // restore visual statuses when resuming
@@ -318,6 +320,8 @@ export class BattleController {
     } else if (kind === 'guard') await d.guardUp(hero, move);
     else if (kind === 'special') {
       this.hud.setEnergy(this.state.hero.energy); // a FAST special leaves the extra pip
+      say(CALLS.special);
+      this.audio.sfx('whooshBig');
       await d.special(hero, foe, move, { quality, applyHit });
       const dz = events.find((e) => e.type === 'dizzy');
       if (dz) {
@@ -471,6 +475,7 @@ export class BattleController {
       if (e.type === 'secondwind') { // once a battle, at low health: a breath, not a rescue
         this.stage.fx.word('HANG ON!', hero.center().x, hero.center().y - 150, { size: 40, color: '#FFC914' });
         this.audio.sfx('powerUp');
+        say(CALLS.hangOn);
         await d.wait(350);
       }
       if (e.type === 'energy' && e.gained > 0) {
@@ -503,7 +508,9 @@ export class BattleController {
     // a broken victory dance must never cost the stars or the results screen
     try {
       this.audio.stopMusic(s.result === 'win' ? 0.2 : 0.4);
-      if (s.guided && s.result === 'win') say(COACH.win);
+      // the narrator calls the result, and a crowd of kids cheers a win
+      say(s.result === 'win' ? (s.guided ? COACH.win : CALLS.win) : CALLS.lose);
+      this.audio.sfx(s.result === 'win' ? 'cheer' : 'ooh');
       await (s.result === 'win' ? this.director.win() : this.director.lose());
       this.audio.play(s.result === 'win' ? 'victory' : 'nap');
       await this.director.wait(500);

@@ -1,6 +1,6 @@
 // TwinForge: Toy Box Tactics — app shell: layout, screens, audio unlock, saves, PWA.
 import { CHARACTERS, ROSTER, opponentFor } from './data/characters.js';
-import { isFirstSession, FIRST_BATTLE } from './logic/first-session.js';
+import { isFirstSession, FIRST_BATTLE, COACH } from './logic/first-session.js';
 import { VH } from './render/stage.js';
 import { createStage, headFrame } from './render3d/stage3d.js';
 import { preloadModels } from './render3d/models.js';
@@ -10,7 +10,9 @@ import { SaveStore } from './save.js';
 import { UI } from './ui/screens.js';
 import { BattleController } from './game/battle-controller.js';
 import { buzz, setHaptics } from './haptics.js';
-import { setSpeech, unlockSpeech, onSpeaking } from './audio/speech.js';
+import { setSpeech, unlockSpeech, onSpeaking, phrases, say } from './audio/speech.js';
+import { useEngine, loadVoice, warm } from './audio/voice.js';
+import { PRAISE, HELPED, CALLS } from './audio/lines.js';
 import { showReport, showPreview } from './ui/learning-report.js';
 import { newRun, winStop, current, recordRun, BOSS_SCALE } from './game/modes.js';
 import { buildBoard, move, rollDie, winSpace, stopFor, newCampaign } from './game/campaign.js';
@@ -47,6 +49,7 @@ class App {
     preloadFxSprites();
     this.audio = new Audio();
     onSpeaking((on) => this.audio.duck(on)); // the music dips while the narrator reads
+    useEngine(this.audio); // Emma's recorded voice plays through the game's audio
     this.save = new SaveStore(CHARACTERS, { memory: SLICE });
     this.ui = new UI(this.layerEl, this);
     this.battle = null;
@@ -56,7 +59,7 @@ class App {
     this.fpsFlag = /[?&]fps\b/.test(location.search);
     this.fpsEl = h('div', { class: 'fps hidden' });
     this.layerEl.appendChild(this.fpsEl);
-    window.__tbb = { app: this, phase: null, chars: CHARACTERS, roster: ROSTER, headFrame };
+    window.__tbb = { app: this, phase: null, chars: CHARACTERS, roster: ROSTER, headFrame, say };
   }
 
   init() {
@@ -70,13 +73,20 @@ class App {
     setInterval(() => this.updateFps(), 500);
     document.addEventListener('visibilitychange', () => this.onVisibility());
     // iOS audio unlock: every gesture tries until the context is running
+    let warmed = false;
     const unlock = () => {
       this.audio.unlock();
+      if (!warmed && this.audio.ctx) {
+        warmed = true; // the short cheers and calls are fetched once audio is on, so they play instantly
+        loadVoice().then(() => warm([...PRAISE, ...HELPED, ...Object.values(CALLS), ...Object.values(COACH)], phrases));
+        this.audio.loadSamples();
+      }
     };
     document.addEventListener('pointerdown', unlock, true);
     document.addEventListener('touchend', unlock, true);
     this.safetyNet();
     loadWords();
+    loadVoice();
     this.keyboard();
     this.requestPersistence();
     this.registerSW();

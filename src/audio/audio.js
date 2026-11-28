@@ -1,6 +1,10 @@
-// Web Audio engine: every sound is synthesized (no files), so it is original,
-// tiny and works offline. Sounds are triggered by game events, never by timers.
+// Web Audio engine. Since Nov 28 the main sounds and every music track are recorded files
+// (audio/recorded.js: CC0 sound packs, sounds made for the game, and the game's own tunes played on
+// sampled instruments). Each file is fetched once and kept; until it has arrived, or if it can't,
+// the original synthesized sound plays instead, so the game is never silent and works offline.
+// Add ?synth to the address to hear the old synthesized audio. Sounds are triggered by game events.
 import { TRACKS } from './music.js';
+import { MUSIC, SAMPLES, loopSeconds, sampleFiles } from './recorded.js';
 import { INST, drumModern, riser, setupMusicFx } from './synth.js';
 export { TRACKS, setupMusicFx };
 
@@ -12,6 +16,66 @@ export class Audio {
     this.unlocked = false;
     this.current = null;
     this.pendingTrack = null;
+    this.recorded = !(typeof location !== 'undefined' && /[?&]synth\b/.test(location.search || ''));
+    this.samples = new Map(); // sfx file → AudioBuffer, once decoded
+    this.fileFailed = new Set(); // music tracks whose file wouldn't load: synth from then on
+  }
+
+  // Fetch and decode every sound-effect file (about 200 KB in all), quietly, after the first tap.
+  loadSamples() {
+    if (!this.ctx || !this.recorded || this.samplesLoading) return;
+    this.samplesLoading = true;
+    for (const f of sampleFiles()) {
+      fetch(`sfx/${f}.mp3`)
+        .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then((ab) => new Promise((ok, bad) => { const q = this.ctx.decodeAudioData(ab, ok, bad); if (q && q.then) q.then(ok, bad); }))
+        .then((buf) => this.samples.set(f, buf))
+        .catch(() => { /* that sound keeps its synthesized version */ });
+    }
+    // the tracks heard first, fetched one after another in the background so they start on time
+    const first = ['title', 'board', 'battle', 'victory', 'nap'];
+    const next = () => { const n = first.shift(); if (n) this.prefetch(n).finally(next); };
+    setTimeout(next, 1500);
+  }
+
+  prefetch(name) {
+    const rec = this.recorded && MUSIC[name];
+    if (!rec || !this.ctx) return Promise.resolve();
+    this.files ||= new Map();
+    if (!this.files.has(rec.file)) {
+      const p = fetch(rec.file).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then((ab) => new Promise((ok, bad) => { const q = this.ctx.decodeAudioData(ab, ok, bad); if (q && q.then) q.then(ok, bad); }));
+      p.catch(() => this.files.delete(rec.file));
+      this.files.set(rec.file, p);
+    }
+    return this.files.get(rec.file).catch(() => {});
+  }
+
+  // One recorded sound: all its layers, or false if any layer isn't loaded yet.
+  playSample(name, arg) {
+    const layers = this.recorded && SAMPLES[name];
+    if (!layers) return false;
+    // a layer is ready when its file, or at least one of its round-robin takes, has loaded
+    const pick = layers.map((l) => {
+      const ready = (l.files || [l.file]).filter((f) => this.samples.has(f));
+      return ready.length ? ready[Math.floor(Math.random() * ready.length)] : null;
+    });
+    if (pick.includes(null)) return false;
+    const c = this.ctx, t = c.currentTime + 0.005;
+    for (const [i, l] of layers.entries()) {
+      const src = c.createBufferSource();
+      src.buffer = this.samples.get(pick[i]);
+      let rate = l.rate || 1;
+      if (l.jitter) rate *= 1 + (Math.random() * 2 - 1) * l.jitter;
+      if (l.byArg && Number.isFinite(+arg)) rate *= Math.pow(2, (Math.min(+arg, 20) - (name === 'count' ? 1 : 0)) * l.byArg);
+      src.playbackRate.value = rate;
+      const g = c.createGain();
+      g.gain.value = l.gain ?? 1;
+      src.connect(g);
+      g.connect(this.sfxBus);
+      src.start(t);
+    }
+    return true;
   }
 
   // Must run inside a user gesture on iOS.
@@ -140,6 +204,7 @@ export class Audio {
   // ---------- sound effects ----------
   sfx(name, arg) {
     if (!this.ready || this.sfxVol <= 0) return;
+    try { if (this.playSample(name, arg)) return; } catch { /* fall back to the synth */ }
     const fn = SFX[name];
     if (fn) {
       try {
@@ -161,6 +226,10 @@ export class Audio {
     const track = TRACKS[name];
     if (!track) return;
     if (track.file) return this.playFile(name, track);
+    const rec = this.recorded && MUSIC[name];
+    if (rec && !this.fileFailed.has(name)) {
+      return this.playFile(name, { file: rec.file, loop: track.loop !== false && rec.loop !== false, seconds: loopSeconds(track), recorded: true });
+    }
     const c = this.ctx;
     const bus = c.createGain();
     bus.gain.value = 0.0001;
@@ -209,7 +278,8 @@ export class Audio {
     const seq = { name, track, bus, stopped: false, src: null };
     this.current = seq;
     this.files ||= new Map();
-    const ready = this.files.get(track.file) || fetch(track.file).then((r) => r.arrayBuffer()).then((ab) => c.decodeAudioData(ab));
+    const ready = this.files.get(track.file) || fetch(track.file).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((ab) => new Promise((ok, bad) => { const q = c.decodeAudioData(ab, ok, bad); if (q && q.then) q.then(ok, bad); }));
     this.files.set(track.file, ready);
     ready.then((buf) => {
       if (seq.stopped || this.current !== seq) return;
@@ -218,10 +288,25 @@ export class Audio {
       src.loop = !!track.loop;
       if (track.loopStart != null) src.loopStart = track.loopStart;
       if (track.loopEnd != null) src.loopEnd = track.loopEnd;
+      let offset = 0;
+      if (track.seconds && track.loop) {
+        // Some phones keep the mp3 encoder's ~25 ms of lead-in silence; skip it so the loop is seamless.
+        const extra = buf.duration - track.seconds;
+        offset = extra > 0.004 ? Math.min(extra, 1105 / 44100) : 0;
+        src.loopStart = offset;
+        src.loopEnd = offset + track.seconds;
+      }
       src.connect(bus);
-      src.start();
+      src.start(0, offset);
       seq.src = src;
-    }).catch(() => { /* missing file: silence rather than a crash; the synth track is the fallback */ if (this.current === seq && track.fallback) { this.current = null; this.play(track.fallback); } });
+    }).catch(() => {
+      /* missing file: the synthesized track plays instead */
+      if (track.recorded) { this.files.delete(track.file); this.fileFailed.add(name); }
+      if (this.current !== seq) return;
+      this.current = null;
+      if (track.recorded) this.play(name);
+      else if (track.fallback) this.play(track.fallback);
+    });
   }
 
   stopMusic(fade = 0.3) {
@@ -307,6 +392,11 @@ export const SFX = {
     [523, 659, 784].forEach((f, i) => a.tone(f, 0.14, { type: 'square', gain: 0.08, lp: 3000, delay: i * 0.05 }));
   },
   whoosh: (a) => a.noise(0.22, { filter: 'bandpass', freq: 500, sweep: 3200, q: 1.4, gain: 0.32, attack: 0.05 }),
+  // synthesized stand-ins for sounds that are normally recorded (audio/recorded.js)
+  whooshBig: (a) => a.noise(0.45, { filter: 'bandpass', freq: 250, sweep: 2400, q: 1.2, gain: 0.36, attack: 0.15 }),
+  cheer: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => a.tone(f, 0.3, { type: 'triangle', gain: 0.12, delay: i * 0.05 })),
+  ooh: (a) => a.tone(392, 0.5, { type: 'sine', slide: 330, slideTime: 0.45, gain: 0.12, attack: 0.08 }),
+  coin: (a) => [988, 1319].forEach((f, i) => a.tone(f, 0.14, { type: 'square', gain: 0.06, lp: 4000, delay: i * 0.07 })),
   hit: (a) => {
     a.tone(190, 0.22, { type: 'sine', slide: 50, slideTime: 0.18, gain: 0.7 });
     a.noise(0.09, { filter: 'bandpass', freq: 2400, q: 0.7, gain: 0.45 });
