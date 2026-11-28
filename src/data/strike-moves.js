@@ -8,6 +8,7 @@
 // attack 2, and the third and on is attack 3, the toy's finisher. A second try drops back to
 // attack 1. Damage is unchanged (the combo multiplier in logic/battle.js already rewards the
 // streak), so the sim bands and the learning-off fairness check are untouched.
+// With questions off there is no streak, so each Attack plays the next of the three in turn.
 // As the foe, a toy cycles through its three in order.
 //
 // Fields (as in characters.js): name, icon (ui/icons.js), color, anim ('lunge' | 'shot' |

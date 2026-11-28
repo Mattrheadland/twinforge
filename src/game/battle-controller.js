@@ -155,11 +155,17 @@ export class BattleController {
   }
 
   // The move a slot plays. In the strike fight the Attack button climbs through the toy's three
-  // named attacks with the first-try streak (data/strike-moves.js); landed: the hit just happened.
+  // named attacks with the first-try streak (data/strike-moves.js); with questions off it steps
+  // through them one Attack at a time. landed: the hit just happened.
   moveOf(kind, { landed = false } = {}) {
     const def = this.chars[this.state.heroId];
     if (this.strike && kind === 'power') {
       const set = strikeSet(def);
+      if (set.length && !this.learning) {
+        // questions off: no first-try streak to climb with, so each Attack plays the next of the three
+        const n = (this.offN || 0) - (landed ? 1 : 0);
+        return set[((n % set.length) + set.length) % set.length];
+      }
       if (set.length) return set[Math.min(strikeStep(this.state.hero.combo || 0, landed), set.length - 1)];
     }
     return moveFor(def, kind);
@@ -292,6 +298,7 @@ export class BattleController {
   async playHeroEvents(kind, quality, events, before) {
     const d = this.director;
     const { hero, foe } = this.stage.fighters;
+    if (this.strike && kind === 'power' && !this.learning) this.offN = (this.offN || 0) + 1;
     const move = this.moveOf(kind, { landed: true }) || { slot: kind, name: kind, color: '#FFC914' };
     const dmg = events.find((e) => e.type === 'damage');
     let applyHit = () => dmg && this.hud.setHP('foe', dmg.hp, dmg.maxHp);

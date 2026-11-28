@@ -318,9 +318,12 @@ export class Director {
     let y = c.y - 165;
     const k = this.stage.scale || 1;
     const top = this.stage.canvas?.getBoundingClientRect?.().top || 0;
-    for (const el of document.querySelectorAll('.panel-body, .combo-chip:not(.hidden)')) {
+    // room for the Combo chip too, which can pop in under the panel after the name is up
+    for (const el of document.querySelectorAll('.panel-body')) {
       const b = el.getBoundingClientRect();
-      if (b.height) y = Math.max(y, (b.bottom - top) / k + 30);
+      const chip = el.querySelector('.combo-chip');
+      const room = chip && chip.classList.contains('hidden') ? 34 : 0;
+      if (b.height) y = Math.max(y, (b.bottom + room - top) / k + 30);
     }
     this.fx.word(`${move.name.toUpperCase()}!`, c.x, y, { color: move.color || '#FFC914', size: move.slot === 'quick' ? 34 : 40, life: 950 });
   }
