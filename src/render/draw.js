@@ -1,4 +1,4 @@
-import { pixelWord, isPixel } from './pixel.js';
+import { pixelWord, isPixel, wordStyle } from './pixel.js';
 
 // (v4: three tones per part for the '80s 8-bit look.)
 // Drawing helpers that enforce STYLE_GUIDE v2 (early-'90s Saturday-morning
@@ -261,7 +261,7 @@ export function taper(ctx, pts, width = OUTLINE, color = INK) {
 // Arcade lettering on the pixel grid (or the smooth version when pixels are off).
 export function comicText(ctx, text, x, y, size, fill = '#FFC914', rot = 0) {
   if (!text) return;
-  if (isPixel()) {
+  if (isPixel() && !wordStyle.round) {
     const m = ctx.getTransform();
     const k = Math.hypot(m.a, m.b) || 1; // canvas px per world unit (incl. zoom)
     const px = Math.max(7, Math.round(size * 0.7 * k));
@@ -278,7 +278,7 @@ export function comicText(ctx, text, x, y, size, fill = '#FFC914', rot = 0) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
-  ctx.font = `italic 900 ${size}px ${HERO_FONT}`;
+  ctx.font = wordStyle.round ? `900 ${size * 0.82}px ${FONT}` : `italic 900 ${size}px ${HERO_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';

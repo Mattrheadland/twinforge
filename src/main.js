@@ -28,6 +28,11 @@ import { kitChars, kitDef, normalizeKit, hasChoices } from './logic/gear.js';
 import { showGear } from './ui/gear-ui.js';
 import { grade, short } from './engine/perf-meter.js';
 import { readDevice } from './engine/device-info.js';
+import { showSlicePicker, showSliceResult } from './ui/slice-ui.js';
+
+// The /fight/ preview build (SLICE=1 node build.mjs) or ?fight: boots straight into the
+// answer-is-the-attack fight and keeps nothing on the device (docs/decisions/007-answer-is-the-attack.md).
+const SLICE = (typeof __SLICE__ !== 'undefined' && __SLICE__) || /[?&]fight\b/.test(location.search);
 
 const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
 const MIN_W = 976; // narrowest UI world (the select grid + GO button); the iPhone landscape is ~978 wide, so it is never scaled
@@ -42,7 +47,7 @@ class App {
     preloadFxSprites();
     this.audio = new Audio();
     onSpeaking((on) => this.audio.duck(on)); // the music dips while the narrator reads
-    this.save = new SaveStore(CHARACTERS);
+    this.save = new SaveStore(CHARACTERS, { memory: SLICE });
     this.ui = new UI(this.layerEl, this);
     this.battle = null;
     this.buzz = buzz;
@@ -76,7 +81,35 @@ class App {
     this.requestPersistence();
     this.registerSW();
     if (this.save.recovered) setTimeout(() => this.ui.toast('Save restored from backup'), 800);
+    if (SLICE) return this.goSlice();
     this.goTitle();
+  }
+
+  // ---------- the /fight/ preview ----------
+  goSlice() {
+    this.endBattle();
+    const s = this.save.data.settings;
+    // the locked art direction: no pixel grid, no TV scanlines (docs/ART_BIBLE.md)
+    s.pixelArt = false;
+    s.tvLook = false;
+    this.applySettings();
+    this.stage.setArena('grove');
+    this.stage.setFighters(CHARACTERS.rex, CHARACTERS.tree);
+    showSlicePicker(this.ui, {
+      band: this.slice?.band || 'early',
+      learning: this.slice ? this.slice.learning : true,
+      onGo: (pick) => this.startSlice(pick),
+    });
+  }
+
+  startSlice({ band, learning }) {
+    this.slice = { band, learning };
+    const prof = this.save.index.profiles[this.save.slot];
+    if (prof) prof.pathway = band;
+    this.save.data.settings.learning = learning;
+    this.save.data.progress.tutorial = { power: true, special: band !== 'early', guard: band !== 'early' };
+    this.audio.unlock && this.audio.unlock();
+    this.startBattle('rex', 'tree', null, { kind: 'slice', strike: true, arenaId: 'grove' });
   }
 
   // Last line of defence: log anything that slips through, and make sure there
@@ -350,6 +383,7 @@ class App {
 
   // ---------------- screens ----------------
   goTitle() {
+    if (SLICE) return this.goSlice();
     this.endBattle();
     const d = this.save.data;
     const heroId = CHARACTERS[d.progress.lastHero] ? d.progress.lastHero : ROSTER[0];
@@ -454,6 +488,7 @@ class App {
   }
 
   goModes() {
+    if (SLICE) return this.goSlice();
     this.endBattle();
     if (this._reloadWhenIdle) { const go = this._reloadWhenIdle; this._reloadWhenIdle = null; return go(); } // a new build arrived mid-battle
     this.leaveGallery();
@@ -606,6 +641,9 @@ class App {
   // Called by the battle when it's over.
   // xpStart: the player's XP when the battle began (a level gained since then is celebrated)
   onBattleEnd({ win, stars, total, state, xpStart = null, toy = null }) {
+    if (state.from === 'slice') {
+      return showSliceResult(this.ui, { win, turns: state.stats.turns, onAgain: () => this.startSlice(this.slice), onChange: () => this.goSlice() });
+    }
     const home = () => this.goModes();
     const toyResult = toy && CHARACTERS[toy.id] ? { ...toy, name: CHARACTERS[toy.id].name } : null;
     const result = (opts) => showRunResult(this.ui, { ...opts, xp: { from: xpStart ?? this.save.data.player.xp, to: this.save.data.player.xp }, toy: toyResult });

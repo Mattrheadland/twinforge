@@ -16,9 +16,11 @@ import { buildRig } from './rigs.js';
 import { setLighting, lighting } from './toon.js';
 import { modelReady, modelInfo } from './models.js';
 import { QualityGovernor } from './quality-governor.js';
+const SHARP_MAX_DPR = 2;
 import { Room3D } from './room.js';
 import { ImageArena3D } from './arena-image.js';
-import { ARENAS } from '../data/arenas.js';
+import { arenaDef } from '../data/arenas.js';
+import { Grove3D } from './grove.js';
 import { makePlaque } from './plaque.js';
 
 export const RETRO_H = 720; // 3D render height in retro mode: was 400 (chunky); 720 keeps a light retro softness and shows model detail (Founder, 2026-10-17)
@@ -160,6 +162,14 @@ class Fighter3D extends Fighter {
     return a ? this.project(a) : null;
   }
 
+  // 3D world position of an anchor (render3d/strike-fx.js aims at it).
+  world(name = 'center') {
+    this.sync(this.lastT);
+    this.root.updateMatrixWorld(true);
+    const a = this.rig.anchors[name] || this.rig.anchors.center;
+    return a.clone().applyMatrix4(this.rig.root.matrixWorld);
+  }
+
   head() {
     const h = this.project(this.rig.anchors.head);
     const top = this.project(this.rig.anchors.top);
@@ -286,7 +296,8 @@ export class Stage3D extends Stage {
   trackFps(ft) {
     super.trackFps(ft);
     if (!this._size || window.__TBB_TEST__) return; // screenshot scripts run on a slow software GPU
-    const [w, h, dpr] = this._size, dev = h * Math.min(dpr || 1, 3);
+    // sharp picture: capped like resize() so the safety net measures the same pixels it draws
+    const [w, h, dpr] = this._size, dev = h * Math.min(dpr || 1, this.pixel ? 3 : SHARP_MAX_DPR);
     if (this.governor.sample(ft, (x) => dev / (this._k0 + x * this._kStep))) this.resize(w, h, dpr);
   }
 
@@ -319,6 +330,15 @@ export class Stage3D extends Stage {
     return { x: ((p.x + 1) / 2) * this.W, y: ((1 - p.y) / 2) * VH };
   }
 
+  // 3D point under a 2D world point (x 0..W, y 0..VH), on the plane z = const.
+  unprojectAt(p, z = 0) {
+    const v = new THREE.Vector3((p.x / this.W) * 2 - 1, 1 - (p.y / VH) * 2, 0.5).unproject(this.camera);
+    const o = this.camera.position;
+    const d = v.sub(o).normalize();
+    const k = (z - o.z) / d.z;
+    return o.clone().addScaledVector(d, k);
+  }
+
   spotOf(v) {
     const a = this.project(v);
     const b = this.project(v.clone().add(new THREE.Vector3(0, 100, 0)));
@@ -331,7 +351,8 @@ export class Stage3D extends Stage {
 
   resize(cssW, cssH, dpr) {
     const s = cssH / VH;
-    const r = Math.min(dpr || 1, 3);
+    // sharp picture: 2x is already crisp on a phone; 3x would triple the pixels for no visible gain
+    const r = Math.min(dpr || 1, this.pixel ? 3 : SHARP_MAX_DPR);
     this.scale = s;
     this.W = cssW / s;
     this.full = s * r;
@@ -376,11 +397,11 @@ export class Stage3D extends Stage {
 
   // Switch the arena ('bedroom' or an id from data/arenas.js).
   setArena(id) {
-    const def = ARENAS[id] || ARENAS.bedroom;
+    const def = arenaDef(id);
     if (def.id === this.arenaId) return;
     this.scene.remove(this.room.group);
     this.room.dispose && this.room.dispose();
-    this.room = def.built ? new Room3D() : new ImageArena3D(def);
+    this.room = def.built === 'grove' ? new Grove3D() : def.built ? new Room3D() : new ImageArena3D(def);
     this.arenaId = def.id;
     setLighting(def.look || {}); // v6: the arena's mood and rim light (off where the arena has no look)
     this.scene.add(this.room.group);
@@ -391,7 +412,7 @@ export class Stage3D extends Stage {
   // It goes away by itself once its screen leaves the page.
   setBoard(board, owner = null) {
     if (this.board) this.board.dispose();
-    setLighting(board ? {} : (ARENAS[this.arenaId] || {}).look || {}); // the board keeps the classic look
+    setLighting(board ? {} : arenaDef(this.arenaId).look || {}); // the board keeps the classic look
     this.board = board;
     this.boardOwner = owner;
   }
@@ -403,7 +424,7 @@ export class Stage3D extends Stage {
   }
 
   applyPulse(t) {
-    const base = (ARENAS[this.arenaId] || {}).look || {};
+    const base = arenaDef(this.arenaId).look || {};
     const L = lighting;
     if (!this.pulse || this.board) return;
     const u = (t - this.pulse.t0) / this.pulse.ms;
@@ -472,6 +493,7 @@ export class Stage3D extends Stage {
     this.room.excite = this.arena.excite || 0;
     this.room.update(t);
     for (const f of fs) f.sync(t);
+    if (this.fx3d) this.fx3d.update(t, this.lastDt || 16);
     this.applyPulse(t);
 
     // 3D: the same pan/zoom as the 2D layer, as a crop of the camera image

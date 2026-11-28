@@ -197,9 +197,10 @@ function pickDevice(settings) {
 }
 
 export class SaveStore {
-  constructor(chars) {
+  // memory: keep nothing on the device (the /fight/ preview, so it never touches a real save)
+  constructor(chars, { memory = false } = {}) {
     this.chars = chars;
-    this.ls = storage();
+    this.ls = memory ? null : storage();
     this.available = !!this.ls;
     this.index = this.loadIndex();
     this.slot = this.index.active;

@@ -50,8 +50,18 @@ export function batchStatic(root, keep = []) {
   const walk = (o) => {
     if (skip.has(o)) return;
     for (const c of [...o.children]) walk(c);
-    if (o === root || !o.isMesh || !o.material || !o.material.isToon || o.isSkinnedMesh) return;
+    if (o === root || !o.isMesh || !o.material || o.isSkinnedMesh) return;
     const toRoot = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    // an unlit glow shared by many parts (material.userData.batch): one mesh per material, so a
+    // set can still animate that material (render3d/grove.js breathes its crystal tips)
+    if (o.material.userData && o.material.userData.batch && !o.material.transparent) {
+      const key = `glow|${o.material.uuid}`;
+      (bodies.get(key) || bodies.set(key, { mat: o.material, list: [] }).get(key)).list.push(bakedBody(o, toRoot));
+      for (const c of o.children) if (c.name === 'ink' && c.isMesh) hulls.push(bakedHull(c, new THREE.Matrix4().multiplyMatrices(inv, c.matrixWorld)));
+      gone.push(o);
+      return;
+    }
+    if (!o.material.isToon) return;
     const u = o.material.uniforms;
     if (u.uOpacity.value !== 1 || o.material.transparent) return;
     const key = `${u.uColor.value.getHex()}|${u.uShiny.value}|${o.material.side}`;
@@ -64,8 +74,8 @@ export function batchStatic(root, keep = []) {
   for (const o of gone) { before += 1 + o.children.filter((c) => c.name === 'ink').length; o.parent.remove(o); }
   let after = 0;
   for (const b of bodies.values()) {
-    const m = new THREE.Mesh(mergeGeometries(b.list), toonMat(b.color, { shiny: b.shiny }));
-    m.material.side = b.side;
+    const m = new THREE.Mesh(mergeGeometries(b.list), b.mat || toonMat(b.color, { shiny: b.shiny }));
+    if (!b.mat) m.material.side = b.side;
     m.name = 'batch';
     root.add(m);
     after++;
