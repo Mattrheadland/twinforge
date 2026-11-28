@@ -240,7 +240,7 @@ export function buildModelRig(def, flash) {
 
   root.updateMatrixWorld(true);
   poseSkins();
-  const face = art.face ? addFace(B.head || model, root, art.face, model) : null;
+  const face = art.face ? addFace(B.head || model, root, art.face, model, art.yaw || 0) : null;
 
   let current = null, lastT = null;
   const rig = {

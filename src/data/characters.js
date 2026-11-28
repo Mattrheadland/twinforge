@@ -35,7 +35,7 @@ export const CHARACTERS = {
       anchors: { muzzle: [64, 186, 0] },
       armScale: 0.6,
       // swappable eyes over the painted ones, one on each side of the snout
-      face: { pair: true, pos: [96, 146, 20], yaw: 1.0, size: [16, 16], style: { iris: '#7A4A20', lid: '#C8202E', brow: '#14111A', size: 0.34 } },
+      face: { pair: true, dome: true, pos: [97, 145, 13], yaw: 0.8, size: [20, 20], style: { iris: '#C8761E', lid: '#C8202E', brow: '#14111A', size: 0.37 } },
       joints: {
         head: { pivot: [74, 128, 0], box: [[74, 118, -60], [150, 200, 60]] },
         jaw: { pivot: [86, 127, 0], box: [[84, 92, -40], [150, 127, 40]] },
@@ -235,7 +235,7 @@ export const CHARACTERS = {
       // open lower jaw, head, pectoral fins as arms, tail fin; he stands on his pelvic fins
       anchors: { muzzle: [111, 63, 0] },
       armScale: 0.5,
-      face: { pair: true, pos: [88, 84, 28], yaw: 1.0, size: [13, 13], style: { iris: '#E8B33A', lid: '#3E8E2E', brow: '#14111A', size: 0.34 } },
+      face: { pair: true, pos: [89.4, 86.4, -1.5], yaw: 1.04, size: [24, 24], style: { iris: '#E8B33A', lid: '#3E8E2E', brow: '#14111A', size: 0.4 } }, // v7: painted over his sculpted eye
       joints: {
         jaw: { pivot: [73, 58, 0], box: [[73, 20, -36], [118, 57, 36]] },
         head: { pivot: [47, 79, 0], box: [[47, 57, -47], [118, 158, 47]] },
