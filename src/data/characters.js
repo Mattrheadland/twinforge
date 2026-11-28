@@ -215,16 +215,16 @@ export const CHARACTERS = {
   // the talking wall fish: sings, flops, and hides on his plaque
   bass: {
     id: 'bass',
-    name: 'Billy Bass',
+    name: 'William Bassford', // never shortened to 'Billy' (trademark); 'Bassford' is fine (research doc, Nov 25)
     color: '#3E8E2E',
     accent: '#E8B33A',
     maxHp: 104,
     attackBonus: 2,
     moves: [
       { slot: 'quick', id: 'tailFlop', name: 'Tail Flop', icon: 'fin', color: '#C8E63C', anim: 'lunge', word: 'FLOP!' },
-      { slot: 'power', id: 'takeMeToTheRiver', name: 'Take Me to the River', icon: 'notes', color: '#33AFE4', anim: 'river', word: 'SPLOOSH!' },
+      { slot: 'power', id: 'takeMeToTheRiver', name: 'Walk-By Serenade', icon: 'notes', color: '#33AFE4', anim: 'river', word: 'SPLOOSH!' },
       { slot: 'guard', id: 'wallMount', name: 'Wall Mount', icon: 'plaque', color: '#B57A4A', guard: 'block' },
-      { slot: 'special', id: 'encore', name: 'Encore!', icon: 'note', color: '#FFC914', power: 1, effect: 'dizzy', hits: 3 },
+      { slot: 'special', id: 'encore', name: 'Fresh Batteries', icon: 'note', color: '#FFC914', power: 1, effect: 'dizzy', hits: 3 },
     ],
     foePattern: ['power', 'quick', 'charge', 'slam'],
     art: {
@@ -350,7 +350,7 @@ export const MINIONS = {
   }),
   crab: minion('crab', {
     name: 'Bubble Crab', boss: 'bass', color: '#E8503A', accent: '#FFE7A0', maxHp: 58,
-    lore: 'a sideways-scuttling pier crab who sings along with Billy',
+    lore: 'a sideways-scuttling pier crab who sings along with Bassford',
     moves: [
       { slot: 'quick', id: 'pinch', name: 'Pinch', icon: 'claw', color: '#FF7A1A', anim: 'lunge', word: 'PINCH!' },
       { slot: 'power', id: 'bubbleBurst', name: 'Bubble Burst', icon: 'wave', color: '#9FD8FF', anim: 'shot', shots: 2, word: 'BLOOP!' },
