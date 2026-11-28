@@ -19,6 +19,7 @@ import { QualityGovernor } from './quality-governor.js';
 import { Room3D } from './room.js';
 import { ImageArena3D } from './arena-image.js';
 import { ARENAS } from '../data/arenas.js';
+import { makePlaque } from './plaque.js';
 
 export const RETRO_H = 720; // 3D render height in retro mode: was 400 (chunky); 720 keeps a light retro softness and shows model detail (Founder, 2026-10-17)
 const FOV = 30;
@@ -58,6 +59,15 @@ class Fighter3D extends Fighter {
     this.evoScale = (look && look.scale) || 1;
     this.gear = makeGearLook(def, look);
     if (this.gear) stage.scene.add(this.gear);
+    // William Bassford guards with his wall plaque (Plaque Attack) instead of the energy shield
+    if (def.shieldStyle === 'plaque') {
+      this.plaque = makePlaque();
+      this.facing.add(this.plaque.root, this.plaque.fx);
+    }
+  }
+
+  drawShield(ctx, t) {
+    if (!this.plaque) super.drawShield(ctx, t);
   }
 
   setPx(px) { this.px = px; }
@@ -102,6 +112,7 @@ class Fighter3D extends Fighter {
     r.scale.set(this.sx * big, this.sy * big, this.sx * big);
     this.facing.rotation.y = show ? show.yaw : this.side === 'hero' ? -TURN : TURN;
     this.facing.scale.x = this.flip;
+    if (this.plaque) this.plaque.update(t, this.guardType === 'dodge' ? 0 : this.shield, this.flip);
     this.rig.flash.value = Math.min(1, this.flash) * 0.85;
     // shadow shrinks as the toy leaves the floor
     const lift = Math.max(0, -this.oy * this.k3);
@@ -164,6 +175,7 @@ class Fighter3D extends Fighter {
   drawAura() {}
 
   dispose() {
+    if (this.plaque) this.plaque.dispose();
     for (const o of [this.root, this.shadow, this.auraMesh, this.gear].filter(Boolean)) {
       this.stage3.scene.remove(o);
       disposeTree(o);

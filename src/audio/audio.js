@@ -325,6 +325,13 @@ export const SFX = {
     [660, 990, 1320].forEach((f, i) => a.tone(f, 0.5, { type: 'sine', gain: 0.12, attack: 0.04, delay: i * 0.06, slide: f * 1.12 }));
     a.noise(0.4, { filter: 'highpass', freq: 5000, gain: 0.06, attack: 0.1 });
   },
+  // Plaque Attack: a heavy wooden whoosh, then a hollow knock as the plaque lands in front of him
+  plaqueSwing: (a) => {
+    a.noise(0.34, { filter: 'bandpass', freq: 320, sweep: 1600, q: 1.1, gain: 0.32, attack: 0.12, delay: 0.12 });
+    a.tone(300, 0.08, { type: 'square', gain: 0.13, lp: 900, delay: 0.6, slide: 230 });
+    a.tone(150, 0.18, { type: 'sine', gain: 0.42, delay: 0.6, slide: 80 });
+    a.noise(0.05, { filter: 'bandpass', freq: 1300, q: 3, gain: 0.26, delay: 0.6 });
+  },
   blocksStack: (a) => [0, 0.08, 0.16, 0.24, 0.32].forEach((d, i) => a.tone(520 + i * 70, 0.09, { type: 'square', gain: 0.1, lp: 1800, delay: d, slide: 300 })),
   block: (a) => {
     a.tone(1500, 0.25, { type: 'triangle', gain: 0.22, slide: 1200 });
