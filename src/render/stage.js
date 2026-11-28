@@ -1,5 +1,6 @@
 // Canvas stage: virtual 450-unit-tall world scaled to the screen, camera with
 // shake/zoom, arena layers, fighters and effects.
+import { PerfMeter } from '../engine/perf-meter.js';
 import { Clock } from '../engine/time.js';
 import { FX } from './fx.js';
 import { BedroomArena } from './arena-bedroom.js';
@@ -32,6 +33,7 @@ export class Stage {
     this.px = 1;
     this.onFrame = null;
     this.fps = { frames: 0, acc: 0, value: 0, worst: 0, worstAcc: 0 };
+    this.meter = new PerfMeter(); // the last 10 s of frame times, for the speed readout (engine/perf-meter.js)
   }
 
   resize(cssW, cssH, dpr) {
@@ -128,6 +130,7 @@ export class Stage {
   }
 
   trackFps(ft) {
+    this.meter.add(ft);
     const f = this.fps;
     f.frames++;
     f.acc += ft;

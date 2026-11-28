@@ -6,6 +6,7 @@ import { h, onTap, onTapUp } from './dom.js';
 import { ICON } from './icons.js';
 import { qualityFor, PICS, wordLabel } from '../logic/challenges.js';
 import { say, speechOn, onVoiceTrouble } from '../audio/speech.js';
+import { PRAISE, HELPED, pick } from '../audio/lines.js';
 import { answerGate } from './answer-gate.js';
 import { UPPER_KINDS, UPPER_MATH_KINDS } from '../logic/challenges-upper.js';
 
@@ -18,6 +19,8 @@ const ITEM_SVG = {
 };
 const ITEM_COLORS = ['#D7263D', '#1B4FD8', '#2E9E44', '#6A3FA0', '#F46036'];
 const OPT_COLORS = ['#FF8A5C', '#6CC4F0', '#8FE07A', '#C9A0F2'];
+// answer gems in the strike fight (opts.strike): the same crystal colours as the grove and the 3D bolt
+export const GEM_COLORS = ['#5FE3FF', '#FF6FD8', '#B58CFF', '#FFC94A'];
 const TOKEN_HEX = { red: '#D7263D', blue: '#1B4FD8', yellow: '#FFC914', green: '#2E9E44', purple: '#6A3FA0' };
 
 const SHAPE_PATH = {
@@ -237,7 +240,13 @@ export class ChallengeUI {
   // Resolves with a quality ('indep' | 'hint' | 'support') once answered correctly.
   // Afterwards this.lastStats = { wrongPicks, firstMs, totalMs } for the learning report.
   // Spelling is answered in steps (one letter at a time); everything else is one step.
-  run(ch, actionKind, move) {
+  // cfg.strike: the answer-is-the-attack fight (docs/decisions/007-answer-is-the-attack.md).
+  //   The question sits in a slim banner at the top, the fight stays on screen, and the
+  //   answers float in the arena as crystal gems. cfg.onRight(button, quality) fires the
+  //   moment the right gem is tapped (the gem flies into the toy); cfg.onWrong(button) when
+  //   a wrong gem cracks. Hints and the second-try help are exactly the same as the card.
+  run(ch, actionKind, move, cfg = {}) {
+    const strike = !!cfg.strike;
     return new Promise((resolve) => {
       let wrongs = 0; // across all steps
       let stepWrongs = 0;
@@ -255,7 +264,7 @@ export class ChallengeUI {
       const slots = this.slots, wordLetters = this.wordLetters;
       // what hides after a moment: the quick-look dots, or the peeked word
       const coverEl = ch.kind === 'flash' ? target : this.coverEl;
-      const optsBox = h('div', { class: `ch-opts ${(ch.options || []).length > 3 ? 'four' : ''}` });
+      const optsBox = h('div', { class: `ch-opts ${(ch.options || []).length > 3 ? 'four' : ''} ${strike ? 'gems' : ''}` });
       let opts = [];
       const isMath = MATH_KINDS.has(ch.kind);
       const badge = h('div', { class: `ch-badge ch-badge-${actionKind}`, style: move ? { '--mc': move.color } : null, html: actionKind === 'special' ? ICON.bolt : ICON.fist });
@@ -283,8 +292,8 @@ export class ChallengeUI {
         badge, speak,
         promptEl,
         h('div', { class: 'ch-body' }, body),
-        optsBox);
-      const root = h('div', { class: 'challenge' }, card);
+        strike ? null : optsBox);
+      const root = h('div', { class: `challenge ${strike ? 'strike' : ''}` }, card, strike ? optsBox : null);
       // the card covers the whole screen, so every tap while it is up lands here
       // first (capture) and the gate sees the whole burst, not just answer taps
       const gate = answerGate(t0);
@@ -311,11 +320,14 @@ export class ChallengeUI {
         stepWrongs = 0;
         opts = steps[si].options.map((o, i) => {
           const c = this.optionContent(ch, o);
-          const b = h('button', {
-            class: `opt opt-${ch.optType}`,
-            style: { '--c': OPT_COLORS[i], '--d': (si ? 60 : 250) + i * 90 + 'ms' },
-            html: c.html,
-          }, c.text || null, c.node || null);
+          const b = strike
+            ? h('button', { class: `opt gem opt-${ch.optType}`, style: { '--c': GEM_COLORS[i], '--d': (si ? 60 : 250) + i * 90 + 'ms', '--i': i } },
+              h('span', { class: 'gem-cut' }), h('span', { class: 'gem-val', html: c.html }, c.text || null, c.node || null))
+            : h('button', {
+              class: `opt opt-${ch.optType}`,
+              style: { '--c': OPT_COLORS[i], '--d': (si ? 60 : 250) + i * 90 + 'ms' },
+              html: c.html,
+            }, c.text || null, c.node || null);
           b.dataset.value = String(o);
           onTap(b, () => choose(o, b), 200);
           return b;
@@ -331,6 +343,7 @@ export class ChallengeUI {
         const q = qualityFor(Math.min(2, wrongs));
         this.lastStats = { wrongPicks, firstMs, totalMs: performance.now() - t0 };
         b.classList.add('right');
+        if (strike && cfg.onRight) cfg.onRight(b, q);
         card.classList.remove('support');
         card.classList.add('solved');
         if (coverEl) coverEl.classList.remove('covered');
@@ -338,12 +351,14 @@ export class ChallengeUI {
         this.audio.sfx(q === 'support' ? 'supportCorrect' : 'correct');
         this.buzz('light');
         card.classList.add(q === 'indep' ? 'win-big' : 'win');
+        // the narrator says the finished word, or cheers ("Great job!"; gentler after a helped answer)
         if (ch.kind === 'spell' || ch.kind === 'missing') say(ch.word);
+        else say(pick(q === 'support' ? HELPED : PRAISE));
         if (countable && q !== 'support') await this.countAlong(items, Math.min(140, 1300 / Math.max(1, items.length)));
-        await wait(q === 'indep' ? 650 : 560);
+        await wait(strike ? 280 : q === 'indep' ? 650 : 560);
         root.classList.remove('in');
         root.classList.add('out');
-        await wait(260);
+        await wait(strike ? 180 : 260);
         root.remove();
         onVoiceTrouble(null);
         resolve(q);
@@ -376,6 +391,7 @@ export class ChallengeUI {
         wrongPicks.push(o);
         this.audio.sfx('tryAgain');
         b.classList.add('nope');
+        if (strike && cfg.onWrong) cfg.onWrong(b);
         await wait(420);
         b.classList.add('gone');
         if (stepWrongs === 1) {

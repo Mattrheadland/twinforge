@@ -2,9 +2,10 @@
 // Director, questions from ChallengeUI. Input is only accepted in CHOOSE, and the
 // first accepted tap locks it until the whole turn has resolved.
 import { arenaFor } from '../data/arenas.js';
+import { wordStyle } from '../render/pixel.js';
 import { battleTrackFor } from '../audio/music.js';
 import { BOSS_SCALE } from './modes.js';
-import { createBattle, heroAct, foeAct, canAct, foeIntent, RULES, moveFor, learningFor, meterOf } from '../logic/battle.js';
+import { createBattle, heroAct, foeAct, canAct, foeIntent, RULES, moveFor, learningFor, meterOf, strikeSlots } from '../logic/battle.js';
 import { settleBattle } from '../logic/outcome.js';
 import { pickQuestion } from '../logic/question-picker.js';
 import { recordResult, playLevel, bandFor } from '../logic/difficulty.js';
@@ -14,12 +15,17 @@ import { recordAnswer, noteLevel } from '../logic/learning-log.js';
 import { offInputFor, xpQualityFor } from '../logic/skill-input.js';
 import { Rng } from '../logic/rng.js';
 import { Hud } from '../ui/hud.js';
-import { ChallengeUI } from '../ui/challenge.js';
+import { ChallengeUI, GEM_COLORS } from '../ui/challenge.js';
+import { StrikeHud } from '../ui/strike-hud.js';
+import { StrikeFX } from '../render3d/strike-fx.js';
+import { strikeSet, strikeStep } from '../data/strike-moves.js';
+import { h } from '../ui/dom.js';
 import { SkillInputUI } from '../ui/skill-input.js';
 import { Director } from './director.js';
 import { buzz } from '../haptics.js';
 import { say } from '../audio/speech.js';
 import { COACH } from '../logic/first-session.js';
+import { CALLS } from '../audio/lines.js';
 
 export const PHASE = {
   INTRO: 'intro', CHOOSE: 'choose', CHALLENGE: 'challenge', HERO_ANIM: 'hero-anim',
@@ -37,7 +43,8 @@ export class BattleController {
     this.save = app.save;
     this.rng = new Rng((Date.now() ^ 0x5eed) >>> 0);
     // the player's pathway sets the stakes (charge meter, foe strength); a resumed battle keeps its own
-    this.state = resume || createBattle({ heroId, foeId, chars, arenaId: stop?.arenaId || arenaFor(foeId), boss: !!stop?.boss, pathway: this.save.pathway, startEnergy, guided: !!stop?.guided });
+    // stop.strike: the answer-is-the-attack fight (docs/decisions/007-answer-is-the-attack.md)
+    this.state = resume || createBattle({ heroId, foeId, chars, arenaId: stop?.arenaId || arenaFor(foeId), boss: !!stop?.boss, pathway: this.save.pathway, startEnergy, guided: !!stop?.guided, strike: !!stop?.strike });
     if (!resume && stop?.scale) this.state.foeScale = stop.scale;
     this.resumed = !!resume;
     this.phase = PHASE.INTRO;
@@ -67,7 +74,17 @@ export class BattleController {
     this.stage.setArena(s.arenaId || arenaFor(s.foeId));
     this.stage.setFighters(heroDef, foeDef, { foeBig: s.foeScale || (s.boss ? BOSS_SCALE : 1) });
     this.director = new Director(this.stage, this.audio);
-    this.hud = new Hud(this.app.ui.layer, { heroDef, foeDef, px: this.app.px, toVirtual: this.app.ui.toVirtual, learning: this.learning });
+    this.strike = !!s.strike;
+    const hudOpts = { heroDef, foeDef, px: this.app.px, toVirtual: this.app.ui.toVirtual, learning: this.learning };
+    this.hud = this.strike ? new StrikeHud(this.app.ui.layer, { ...hudOpts, slots: strikeSlots(s), pathway: s.pathway }) : new Hud(this.app.ui.layer, hudOpts);
+    if (this.strike && this.stage.scene) {
+      this.stage.fx3d && this.stage.fx3d.dispose();
+      this.stage.fx3d = new StrikeFX(this.stage);
+      if (s.foe.braced) this.stage.fx3d.brace(this.stage.fighters.foe);
+    }
+    document.documentElement.classList.toggle('strike', this.strike);
+    this.director.strikeLook = this.strike;
+    wordStyle.round = this.strike;
     this.challenge = new ChallengeUI(this.app.ui.layer, this.audio, buzz);
     this.skillInput = new SkillInputUI(this.app.ui.layer, this.audio, buzz);
     this.hud.on('action', (k) => this.guard(this.onAction(k)));
@@ -82,6 +99,7 @@ export class BattleController {
     this.app.wakeLock(true);
     const tok = ++this.token;
     this.setPhase(PHASE.INTRO);
+    say(this.state.boss || vsCzernobog ? CALLS.boss : CALLS.fight); // the narrator calls the fight
     await this.director.intro();
     if (tok !== this.token) return;
     // restore visual statuses when resuming
@@ -130,8 +148,41 @@ export class BattleController {
   syncStatus() {
     const s = this.state;
     this.hud.setStatus('hero', { shield: !!(s.hero.guard || s.hero.shield) });
-    this.hud.setStatus('foe', { charged: s.foe.charged, dizzy: s.foe.dizzy });
+    this.hud.setStatus('foe', { charged: s.foe.charged, dizzy: s.foe.dizzy, braced: !!s.foe.braced });
+    if (this.strike) {
+      this.hud.setCombo(s.hero.combo || 0);
+      this.hud.setNextAttack(this.moveOf('power'));
+    }
     this.hud.setMeter(meterOf(s));
+  }
+
+  // The move a slot plays. In the strike fight the Attack button climbs through the toy's three
+  // named attacks with the first-try streak (data/strike-moves.js); with questions off it steps
+  // through them one Attack at a time. landed: the hit just happened.
+  moveOf(kind, { landed = false } = {}) {
+    const def = this.chars[this.state.heroId];
+    if (this.strike && kind === 'power') {
+      const set = strikeSet(def);
+      if (set.length && !this.learning) {
+        // questions off: no first-try streak to climb with, so each Attack plays the next of the three
+        const n = (this.offN || 0) - (landed ? 1 : 0);
+        return set[((n % set.length) + set.length) % set.length];
+      }
+      if (set.length) return set[Math.min(strikeStep(this.state.hero.combo || 0, landed), set.length - 1)];
+    }
+    return moveFor(def, kind);
+  }
+
+  // As the foe, a toy cycles through its three named attacks in order.
+  foeMove(action) {
+    const def = this.chars[this.state.foeId];
+    if (this.strike && action === 'power') {
+      const set = strikeSet(def);
+      const i = this.foeN || 0;
+      this.foeN = i + 1;
+      if (set.length) return set[i % set.length];
+    }
+    return moveFor(def, action);
   }
 
   // the foe shows its red "!" while it's charged up (its own charge, or a full meter)
@@ -162,6 +213,7 @@ export class BattleController {
     this.hud.showActions(true, {
       suggestDefend: threat,
       suggestSpecial: canAct(s, 'special'),
+      breakIt: !!s.foe.braced && canAct(s, 'special'), // strike: a Special breaks the brace
     });
     // first-battle helper hand
     const first = 'power';
@@ -194,6 +246,9 @@ export class BattleController {
     this.hud.showActions(false);
     this.director.setTurn(null);
     const tok = this.token;
+    // the attack the button showed when it was pressed is the one the toy plays, even on a
+    // second try (the miss then drops the button back to attack 1 for the next turn)
+    this.pressedMove = this.strike && kind === 'power' ? this.moveOf('power') : null;
 
     let quality = 'none';
     const domain = this.learning ? learningFor(kind) : null;
@@ -207,8 +262,9 @@ export class BattleController {
       const L = this.save.data.learning;
       const ch = pickQuestion(domain === 'math' ? 'math' : 'reading', lvl, this.rng, { force: domain === 'math' ? force.math : force.reading, off, mem: L && L.mem, pathway });
       this.currentChallenge = ch;
-      this.stage.dim = 0.35;
-      quality = await this.challenge.run(ch, kind === 'special' ? 'special' : 'attack', moveFor(this.chars[this.state.heroId], kind));
+      this.stage.dim = this.strike ? 0 : 0.35;
+      const strikeOpts = this.strike ? { strike: true, onRight: (b, q) => this.fireGem(b, q, kind), onWrong: (b) => this.crackGem(b) } : undefined;
+      quality = await this.challenge.run(ch, kind === 'special' ? 'special' : 'attack', this.moveOf(kind), strikeOpts);
       this.currentChallenge = null;
       this.stage.dim = 0;
       if (tok !== this.token) return;
@@ -224,7 +280,7 @@ export class BattleController {
       this.setPhase(PHASE.CHALLENGE);
       const input = offInputFor(this.save.pathway, { timing: this.save.data.settings.offTiming !== false });
       this.stage.dim = 0.25;
-      quality = await this.skillInput.run(input, kind === 'special' ? 'special' : 'attack', moveFor(this.chars[this.state.heroId], kind));
+      quality = await this.skillInput.run(input, kind === 'special' ? 'special' : 'attack', this.moveOf(kind));
       this.stage.dim = 0;
       if (tok !== this.token) return;
       const xp = xpForAnswer(xpQualityFor(quality)); // same toy and player XP as an answer of that quality
@@ -247,9 +303,13 @@ export class BattleController {
   async playHeroEvents(kind, quality, events, before) {
     const d = this.director;
     const { hero, foe } = this.stage.fighters;
-    const move = moveFor(this.chars[this.state.heroId], kind) || { slot: kind, name: kind, color: '#FFC914' };
+    if (this.strike && kind === 'power' && !this.learning) this.offN = (this.offN || 0) + 1;
+    const shown = kind === 'power' ? this.pressedMove : null;
+    this.pressedMove = null;
+    const move = shown || this.moveOf(kind, { landed: true }) || { slot: kind, name: kind, color: '#FFC914' };
     const dmg = events.find((e) => e.type === 'damage');
-    const applyHit = () => dmg && this.hud.setHP('foe', dmg.hp, dmg.maxHp);
+    let applyHit = () => dmg && this.hud.setHP('foe', dmg.hp, dmg.maxHp);
+    if (this.strike) applyHit = await this.strikeLead(kind, quality, dmg, events, move, applyHit);
     if (kind === 'quick' || kind === 'power') {
       await d.attack(hero, foe, move, { quality, applyHit });
       const heal = kind === 'power' && events.find((e) => e.type === 'heal'); // HEAL power style (logic/gear.js)
@@ -260,6 +320,8 @@ export class BattleController {
     } else if (kind === 'guard') await d.guardUp(hero, move);
     else if (kind === 'special') {
       this.hud.setEnergy(this.state.hero.energy); // a FAST special leaves the extra pip
+      say(CALLS.special);
+      this.audio.sfx('whooshBig');
       await d.special(hero, foe, move, { quality, applyHit });
       const dz = events.find((e) => e.type === 'dizzy');
       if (dz) {
@@ -300,6 +362,73 @@ export class BattleController {
     }
   }
 
+  // ---------- strike fight (docs/decisions/007-answer-is-the-attack.md) ----------
+
+  // 3D point under a DOM element's centre, at depth z (in front of the toys).
+  pointOf(el, z = 210) {
+    const r = this.hud.toVirtual(el.getBoundingClientRect());
+    return this.stage.unprojectAt(this.app.toStage({ x: r.x + r.w / 2, y: r.y + r.h / 2 }), z);
+  }
+
+  // The right gem was tapped: it flies into the toy as a crystal (the toy then attacks with it).
+  fireGem(b, q, kind) {
+    const fx = this.stage.fx3d, hero = this.stage.fighters.hero;
+    if (!fx || !hero) return;
+    const color = getComputedStyle(b).getPropertyValue('--c').trim() || GEM_COLORS[0];
+    const big = q === 'indep' || kind === 'special';
+    const to = hero.world('center');
+    this.strikeColor = color;
+    this.audio.sfx('select');
+    this.boltP = fx.bolt(this.pointOf(b), to, color, { big }).then(() => {
+      fx.charge(hero.world('center'), color, { big });
+      this.audio.sfx(big ? 'powerUp' : 'pop');
+      this.stage.lightPulse(color, 0.9, 380);
+    });
+  }
+
+  crackGem(b) {
+    const fx = this.stage.fx3d;
+    if (fx) fx.crack(this.pointOf(b), getComputedStyle(b).getPropertyValue('--c').trim() || '#ffffff');
+  }
+
+  // A short word that pops up over a toy (DOM, crisp at any size). at: stage 2D point.
+  popWord(text, at, cls = '') {
+    const p = this.app.fromStage(at);
+    const el = h('div', { class: `strike-pop ${cls}`, style: { left: p.x + 'px', top: p.y + 'px' } }, text);
+    this.app.ui.layer.appendChild(el);
+    setTimeout(() => el.remove(), 1300);
+  }
+
+  // Before the hero's move plays: wait for the gem to land in the toy (learning off: the move
+  // button's crystal flies instead), and return applyHit wrapped with the 3D impact.
+  async strikeLead(kind, quality, dmg, events, move, applyHit) {
+    const fx = this.stage.fx3d, { hero, foe } = this.stage.fighters;
+    if (!fx) return applyHit;
+    const asks = kind === 'power' || kind === 'special';
+    if (asks && !this.boltP && this.hud.btn[kind]) this.fireGem(this.hud.btn[kind], quality, kind);
+    if (this.boltP) { await this.boltP; this.boltP = null; }
+    const color = asks ? this.strikeColor || move.color : move.color || '#FFC914';
+    this.strikeColor = null;
+    if (!dmg) return applyHit;
+    const shatter = events.some((e) => e.type === 'shatter');
+    return () => {
+      applyHit();
+      const at = foe.world('center');
+      const power = kind === 'special' ? 2 : kind === 'quick' ? 0.7 : quality === 'indep' ? 1.4 : 1;
+      fx.impact(at, color, { power, combo: dmg.combo || 0, armored: !!dmg.armored, shatter });
+      // hit words sit on the foe's body, under the move's name and the dizzy stars above its head
+      const c = foe.center(), hd = { x: c.x - 60, top: c.y + 70 };
+      if (shatter) {
+        fx.shatter();
+        this.stage.shake && this.stage.shake(0.9);
+        this.popWord('SHATTERED!', { x: hd.x, y: hd.top - 40 }, 'big');
+        this.director.setDizzy(foe, true);
+      } else if (dmg.armored) this.popWord('Braced: half!', { x: hd.x, y: hd.top - 30 }, 'dim');
+      else if (dmg.combo >= 2) this.popWord(`COMBO x${dmg.combo}!`, { x: hd.x, y: hd.top - 36 }, 'combo');
+      this.hud.setCombo(this.state.hero.combo || 0, true);
+    };
+  }
+
   async foeTurn() {
     if (this.phase === PHASE.GONE) return;
     this.setPhase(PHASE.FOE);
@@ -326,17 +455,27 @@ export class BattleController {
       const applyHit = () => this.hud.setHP('hero', dmg.hp, dmg.maxHp);
       // a charged attack (full meter) plays as the foe's big special, wind-up and all
       if (act.action === 'slam' || act.charged) await d.special(foe, hero, moveFor(foeDef, 'special'), { ev: dmg, applyHit });
-      else await d.attack(foe, hero, moveFor(foeDef, act.action), { ev: dmg, applyHit });
+      else await d.attack(foe, hero, this.foeMove(act.action), { ev: dmg, applyHit });
       if (reflect) d.singe(foe, () => this.hud.setHP('foe', reflect.hp, reflect.maxHp));
       foe.aura = 0;
     }
     if (tok !== this.token) return;
     this.syncFoeLook();
+    if (this.stage.fx3d) {
+      const br = events.find((e) => e.type === 'brace');
+      if (br && br.on) {
+        this.stage.fx3d.brace(foe);
+        this.audio.sfx('blockDrop');
+        const hd = foe.head();
+        this.popWord('Braced!', { x: hd.x, y: hd.top - 36 }, 'brace');
+      } else if (br) this.stage.fx3d.unbrace();
+    }
     for (const e of events) {
       if (e.type === 'meter') this.hud.setMeter({ meter: e.meter, max: e.max, windup: false });
       if (e.type === 'secondwind') { // once a battle, at low health: a breath, not a rescue
         this.stage.fx.word('HANG ON!', hero.center().x, hero.center().y - 150, { size: 40, color: '#FFC914' });
         this.audio.sfx('powerUp');
+        say(CALLS.hangOn);
         await d.wait(350);
       }
       if (e.type === 'energy' && e.gained > 0) {
@@ -369,7 +508,9 @@ export class BattleController {
     // a broken victory dance must never cost the stars or the results screen
     try {
       this.audio.stopMusic(s.result === 'win' ? 0.2 : 0.4);
-      if (s.guided && s.result === 'win') say(COACH.win);
+      // the narrator calls the result, and a crowd of kids cheers a win
+      say(s.result === 'win' ? (s.guided ? COACH.win : CALLS.win) : CALLS.lose);
+      this.audio.sfx(s.result === 'win' ? 'cheer' : 'ooh');
       await (s.result === 'win' ? this.director.win() : this.director.lose());
       this.audio.play(s.result === 'win' ? 'victory' : 'nap');
       await this.director.wait(500);
@@ -414,6 +555,10 @@ export class BattleController {
     this.stage.vignette = 0;
     this.director.storm = null;
     this.stage.fx.clear();
+    if (this.stage.fx3d) { this.stage.fx3d.dispose(); this.stage.fx3d = null; }
+    document.documentElement.classList.remove('strike');
+    wordStyle.round = false;
+    if (this.director) this.director.strikeLook = false;
     this.app.wakeLock(false);
   }
 }

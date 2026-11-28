@@ -1,6 +1,6 @@
 // TwinForge: Toy Box Tactics — app shell: layout, screens, audio unlock, saves, PWA.
 import { CHARACTERS, ROSTER, opponentFor } from './data/characters.js';
-import { isFirstSession, FIRST_BATTLE } from './logic/first-session.js';
+import { isFirstSession, FIRST_BATTLE, COACH } from './logic/first-session.js';
 import { VH } from './render/stage.js';
 import { createStage, headFrame } from './render3d/stage3d.js';
 import { preloadModels } from './render3d/models.js';
@@ -10,7 +10,9 @@ import { SaveStore } from './save.js';
 import { UI } from './ui/screens.js';
 import { BattleController } from './game/battle-controller.js';
 import { buzz, setHaptics } from './haptics.js';
-import { setSpeech, unlockSpeech, onSpeaking } from './audio/speech.js';
+import { setSpeech, unlockSpeech, onSpeaking, phrases, say } from './audio/speech.js';
+import { useEngine, loadVoice, warm } from './audio/voice.js';
+import { PRAISE, HELPED, CALLS } from './audio/lines.js';
 import { showReport, showPreview } from './ui/learning-report.js';
 import { newRun, winStop, current, recordRun, BOSS_SCALE } from './game/modes.js';
 import { buildBoard, move, rollDie, winSpace, stopFor, newCampaign } from './game/campaign.js';
@@ -26,6 +28,13 @@ import { awardXp, XP } from './logic/progression.js';
 import { retryStop, retryHand } from './logic/outcome.js';
 import { kitChars, kitDef, normalizeKit, hasChoices } from './logic/gear.js';
 import { showGear } from './ui/gear-ui.js';
+import { grade, short } from './engine/perf-meter.js';
+import { readDevice } from './engine/device-info.js';
+import { showSlicePicker, showSliceResult } from './ui/slice-ui.js';
+
+// The /fight/ preview build (SLICE=1 node build.mjs) or ?fight: boots straight into the
+// answer-is-the-attack fight and keeps nothing on the device (docs/decisions/007-answer-is-the-attack.md).
+const SLICE = (typeof __SLICE__ !== 'undefined' && __SLICE__) || /[?&]fight\b/.test(location.search);
 
 const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
 const MIN_W = 976; // narrowest UI world (the select grid + GO button); the iPhone landscape is ~978 wide, so it is never scaled
@@ -40,14 +49,17 @@ class App {
     preloadFxSprites();
     this.audio = new Audio();
     onSpeaking((on) => this.audio.duck(on)); // the music dips while the narrator reads
-    this.save = new SaveStore(CHARACTERS);
+    useEngine(this.audio); // Emma's recorded voice plays through the game's audio
+    this.save = new SaveStore(CHARACTERS, { memory: SLICE });
     this.ui = new UI(this.layerEl, this);
     this.battle = null;
     this.buzz = buzz;
     this.debug = /[?&]debug/.test(location.search) || !!window.__TBB_TEST__;
+    // speed readout: Settings > Speed readout, or ?fps in the address for one visit (nothing saved)
+    this.fpsFlag = /[?&]fps\b/.test(location.search);
     this.fpsEl = h('div', { class: 'fps hidden' });
     this.layerEl.appendChild(this.fpsEl);
-    window.__tbb = { app: this, phase: null, chars: CHARACTERS, roster: ROSTER, headFrame };
+    window.__tbb = { app: this, phase: null, chars: CHARACTERS, roster: ROSTER, headFrame, say };
   }
 
   init() {
@@ -61,18 +73,58 @@ class App {
     setInterval(() => this.updateFps(), 500);
     document.addEventListener('visibilitychange', () => this.onVisibility());
     // iOS audio unlock: every gesture tries until the context is running
+    let warmed = false;
     const unlock = () => {
       this.audio.unlock();
+      if (!warmed && this.audio.ctx) {
+        warmed = true; // the short cheers and calls are fetched once audio is on, so they play instantly
+        loadVoice().then(() => warm([...PRAISE, ...HELPED, ...Object.values(CALLS), ...Object.values(COACH)], phrases));
+        this.audio.loadSamples();
+      }
     };
     document.addEventListener('pointerdown', unlock, true);
     document.addEventListener('touchend', unlock, true);
     this.safetyNet();
     loadWords();
+    loadVoice();
     this.keyboard();
     this.requestPersistence();
     this.registerSW();
     if (this.save.recovered) setTimeout(() => this.ui.toast('Save restored from backup'), 800);
+    if (SLICE) return this.goSlice();
     this.goTitle();
+  }
+
+  // ---------- the /fight/ preview ----------
+  goSlice() {
+    this.endBattle();
+    const s = this.save.data.settings;
+    // the locked art direction: no pixel grid, no TV scanlines (docs/ART_BIBLE.md)
+    s.pixelArt = false;
+    s.tvLook = false;
+    this.applySettings();
+    this.stage.setArena('grove');
+    const hero = this.slice?.hero || 'rex';
+    this.stage.setFighters(CHARACTERS[hero], CHARACTERS.tree);
+    showSlicePicker(this.ui, {
+      band: this.slice?.band || 'early',
+      learning: this.slice ? this.slice.learning : true,
+      // any roster toy against Spooky Tree, each with its three named attacks (data/strike-moves.js)
+      heroes: ROSTER.filter((id) => id !== 'tree').map((id) => CHARACTERS[id]),
+      hero,
+      onHero: (id) => this.stage.setFighters(CHARACTERS[id], CHARACTERS.tree),
+      onGo: (pick) => this.startSlice(pick),
+    });
+  }
+
+  startSlice({ band, learning, hero = 'rex' }) {
+    this.slice = { band, learning, hero };
+    const prof = this.save.index.profiles[this.save.slot];
+    if (prof) prof.pathway = band;
+    this.save.data.settings.learning = learning;
+    this.save.data.progress.tutorial = { power: true, special: band !== 'early', guard: band !== 'early' };
+    this.audio.unlock && this.audio.unlock();
+    this.startBattle(hero, 'tree', null, { kind: 'slice', strike: true, arenaId: 'grove' });
   }
 
   // Last line of defence: log anything that slips through, and make sure there
@@ -239,7 +291,7 @@ class App {
     setSpeech(st.readAloud !== false, st.voice ?? 1, st.voiceSlow ? 'slow' : 'normal');
     this.stage.setReduced(!!st.reducedMotion);
     setHaptics(st.haptics);
-    this.fpsEl && this.fpsEl.classList.toggle('hidden', !st.showFps);
+    this.fpsEl && this.fpsEl.classList.toggle('hidden', !(st.showFps || this.fpsFlag));
     document.documentElement.classList.toggle('reduced', !!st.reducedMotion);
     document.documentElement.classList.toggle('tv', st.tvLook !== false);
     const pix = st.pixelArt !== false;
@@ -249,10 +301,26 @@ class App {
     }
   }
 
+  // Three short lines a grown-up can read off the screen, or screenshot and send:
+  //   58 fps · worst 41 ms · slow 0.4% · SMOOTH      (last 10 seconds, judged against docs/PERFORMANCE_BUDGET.md)
+  //   1.2M triangles · 210 draws · 2556×1179 sharp · build 202611281943
+  //   iPhone 14 Pro / 15 / 15 Pro / 16 iOS 18.1 · 393x852@3x · Apple GPU
   updateFps() {
-    if (!this.save.data.settings.showFps) return;
-    const f = this.stage.fps;
-    this.fpsEl.textContent = `${f.value} fps · worst ${f.worst}ms · ${this.canvas.width}×${this.canvas.height}`;
+    if (!(this.save.data.settings.showFps || this.fpsFlag)) return;
+    const s = this.stage.meter ? this.stage.meter.stats() : { fps: this.stage.fps.value, worst: this.stage.fps.worst, slow: 0, frames: 1 };
+    const g = grade(s);
+    const word = { good: 'SMOOTH', ok: 'OK', slow: 'SLOW', none: 'measuring' }[g];
+    const info = this.stage.speedInfo ? this.stage.speedInfo() : { w: this.canvas.width, h: this.canvas.height, look: this.stage.pixel ? 'retro' : 'sharp' };
+    if (!this._device) this._device = readDevice(info.gl);
+    const d = this._device;
+    const pic = [info.tris != null ? `${short(info.tris)} triangles` : null, info.calls != null ? `${info.calls} draws` : null, `${info.w}×${info.h} ${info.look}${info.steps ? ` (stepped down ${info.steps})` : ''}`, `build ${BUILD}`].filter(Boolean).join(' · ');
+    const lines = [
+      `${s.fps} fps · worst ${s.worst} ms · slow ${s.slow}% · ${word}`,
+      pic,
+      `${d.line}${d.gpu ? ' · ' + d.gpu : ''}`,
+    ];
+    this.fpsEl.textContent = '';
+    lines.forEach((t, i) => this.fpsEl.appendChild(h('div', { class: i === 0 ? `fps-main ${g}` : 'fps-sub' }, t)));
   }
 
   onVisibility() {
@@ -286,7 +354,7 @@ class App {
 
   registerSW() {
     try {
-      if ('serviceWorker' in navigator && location.protocol === 'https:' && !this.debug) {
+      if ('serviceWorker' in navigator && location.protocol === 'https:' && !this.debug && !SLICE) { // the /fight/ preview never installs a worker of its own
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
       }
     } catch {}
@@ -330,6 +398,7 @@ class App {
 
   // ---------------- screens ----------------
   goTitle() {
+    if (SLICE) return this.goSlice();
     this.endBattle();
     const d = this.save.data;
     const heroId = CHARACTERS[d.progress.lastHero] ? d.progress.lastHero : ROSTER[0];
@@ -434,6 +503,7 @@ class App {
   }
 
   goModes() {
+    if (SLICE) return this.goSlice();
     this.endBattle();
     if (this._reloadWhenIdle) { const go = this._reloadWhenIdle; this._reloadWhenIdle = null; return go(); } // a new build arrived mid-battle
     this.leaveGallery();
@@ -586,6 +656,9 @@ class App {
   // Called by the battle when it's over.
   // xpStart: the player's XP when the battle began (a level gained since then is celebrated)
   onBattleEnd({ win, stars, total, state, xpStart = null, toy = null }) {
+    if (state.from === 'slice') {
+      return showSliceResult(this.ui, { win, turns: state.stats.turns, onAgain: () => this.startSlice(this.slice), onChange: () => this.goSlice() });
+    }
     const home = () => this.goModes();
     const toyResult = toy && CHARACTERS[toy.id] ? { ...toy, name: CHARACTERS[toy.id].name } : null;
     const result = (opts) => showRunResult(this.ui, { ...opts, xp: { from: xpStart ?? this.save.data.player.xp, to: this.save.data.player.xp }, toy: toyResult });

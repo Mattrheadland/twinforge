@@ -39,9 +39,13 @@ await page.evaluateOnNewDocument(() => {
   const next = () => { const u = q[0]; if (!u) return; setTimeout(() => { q.shift(); u.onend && u.onend(); next(); }, 120); };
   Object.defineProperty(window, 'speechSynthesis', { value: {
     speak(u) { window.__said.push(u.text); q.push(u); if (q.length === 1) next(); },
-    cancel() { q.length = 0; }, getVoices() { return []; }, onvoiceschanged: null,
+    cancel() { q.length = 0; }, resume() {}, speaking: false, pending: false, getVoices() { return []; }, onvoiceschanged: null,
   } });
 });
+// this test checks the phone-voice path (the stand-in above), so keep Emma's clips out of it;
+// test/audio-e2e.mjs checks Emma's recorded voice
+await page.setRequestInterception(true);
+page.on('request', (r) => (/voice\/emma\//.test(r.url()) ? r.abort() : r.continue()));
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -66,10 +70,14 @@ await page.screenshot({ path: path.join(SHOTS, 'slice-pumpkin-patch.png') });
 await app(() => { window.__said.length = 0; window.__duck = []; const au = window.__tbb.app.audio; const d = au.duck.bind(au); au.duck = (on) => { window.__duck.push(on); d(on); }; });
 await (await page.waitForSelector('.move-power', { visible: true })).tap();
 await page.waitForFunction(() => window.__tbb.phase === 'challenge', { timeout: 20000 });
-await sleep(1500);
+// the new fight plays its camera move first, so the question can start a few seconds in
+await page.waitForFunction(() => window.__said.length > 0, { timeout: 10000 }).catch(() => {});
+await sleep(600);
 const said = await app(() => window.__said.slice());
 check('the question was read aloud', said.length >= 1, JSON.stringify(said));
 check('no digits or symbols reach the voice', said.every((t) => !/[0-9+=_]/.test(t)), JSON.stringify(said));
+// Emma's recorded question takes a few seconds to say, so give her time to finish before checking
+await page.waitForFunction(() => window.__tbb.app.audio.ducked === false, { timeout: 15000 }).catch(() => {});
 const duck = await app(() => window.__duck.slice());
 check('music dipped while the narrator talked, then came back', duck[0] === true && duck.at(-1) === false, JSON.stringify(duck));
 check('music is not left ducked', await app(() => window.__tbb.app.audio.ducked === false));

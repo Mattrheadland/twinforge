@@ -50,7 +50,9 @@ export function xpProgress(xp) {
   return { level, into: x - base, needed: xpForLevel(level + 1) - base, max: false };
 }
 
-export const xpForAnswer = (quality) => XP[quality] || 0; // 'none' (learning off) earns nothing
+// 'none' means no move input at all and earns nothing. Learning off is NOT 'none': its timing ring and
+// cheer tap map to an answer quality (logic/skill-input.js xpQualityFor), so both modes earn the same XP.
+export const xpForAnswer = (quality) => XP[quality] || 0;
 export const xpForWin = (stars = 0) => XP.win + XP.star * Math.max(0, Math.min(3, stars | 0));
 
 // Add XP to a save's `player` ({ xp, level }). Negative or junk amounts add nothing.

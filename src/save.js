@@ -28,7 +28,19 @@ export const PATHWAYS = ['early', 'growing', 'older']; // Early (3–5), Growing
 export const MAX_PLAYER_LEVEL = 100;
 export const NAME_MAX = 12;
 // settings that belong to the device, not to a child: switching players keeps these
-export const DEVICE_SETTINGS = ['music', 'sfx', 'reducedMotion', 'haptics', 'showFps', 'tvLook', 'pixelArt'];
+export const DEVICE_SETTINGS = ['music', 'sfx', 'reducedMotion', 'haptics', 'showFps', 'tvLook', 'pixelArt', 'lookRev'];
+// Look revision. Rev 2 (Nov 28 2026, designer review quick win): the TV scanlines and the retro
+// resolution start off. Every device saved before rev 2 had them on (the old default was written into
+// the save), so a save below rev 2 switches both off once. They stay in Settings, and a choice made
+// after that is kept.
+export const LOOK_REV = 2;
+export function resetLook(st) {
+  if (!st || (+st.lookRev || 0) >= LOOK_REV) return false;
+  st.tvLook = false;
+  st.pixelArt = false;
+  st.lookRev = LOOK_REV;
+  return true;
+}
 const KEY = 'tbb.save';
 const IDX = 'tbb.profiles';
 const INDEX_VERSION = 1;
@@ -48,13 +60,14 @@ export function defaultSave() {
       reducedMotion: matchMediaSafe('(prefers-reduced-motion: reduce)'),
       haptics: true,
       showFps: false,
-      tvLook: true,
+      tvLook: false, // scanlines (Settings > TV look); off by default since look rev 2
       learning: true,
       offTiming: true, // learning off: power moves and specials use the timing ring (off = the cheer star)
       readAloud: true, // the phone's voice reads each question (audio/speech.js)
       voice: 1, // narration volume (0–1), separate from the effects
       voiceSlow: false, // a slower narrator for the youngest
-      pixelArt: true,
+      pixelArt: false, // chunky retro 3D (Settings > Retro resolution); off by default since look rev 2
+      lookRev: LOOK_REV,
       offKinds: [], // question types switched off in the learning report
     },
     progress: { stars: 0, wins: 0, battles: 0, lastHero: null, tutorial: {} },
@@ -112,6 +125,7 @@ export function migrate(raw, chars) {
   for (const k of ['math', 'letters']) out.skills[k].level = int(out.skills[k].level, MIN_SKILL, MAX_SKILL);
   out.learning = normalizeLearning(raw.learning);
   if (!Array.isArray(out.settings.offKinds)) out.settings.offKinds = [];
+  resetLook(out.settings);
   if (out.battle && !isValidBattle(out.battle, chars)) out.battle = null;
   // one run per mode; older saves kept a single shared `run`
   const runs = { ...base.runs };
@@ -183,9 +197,10 @@ function pickDevice(settings) {
 }
 
 export class SaveStore {
-  constructor(chars) {
+  // memory: keep nothing on the device (the /fight/ preview, so it never touches a real save)
+  constructor(chars, { memory = false } = {}) {
     this.chars = chars;
-    this.ls = storage();
+    this.ls = memory ? null : storage();
     this.available = !!this.ls;
     this.index = this.loadIndex();
     this.slot = this.index.active;
@@ -228,7 +243,10 @@ export class SaveStore {
   // household settings (sound, motion, look) live in the index and follow every player
   adoptDevice() {
     const dev = this.index.device;
-    if (Object.keys(dev).length) Object.assign(this.data.settings, dev);
+    if (Object.keys(dev).length) {
+      resetLook(dev);
+      Object.assign(this.data.settings, dev);
+    }
     else this.index.device = pickDevice(this.data.settings);
   }
 
