@@ -17,6 +17,7 @@ Where every generated or imported asset came from, what its terms allow, and who
 
 - **Cleared (own work):** made by the game's own code, scripts or renders. Matt owns it. The repo has no licence file, so nobody else gets rights to it.
 - **Cleared (OpenAI terms):** made with Astra, the image assistant run in ChatGPT (`docs/HANDOFF.md` records that the Astra images are made and downloaded in ChatGPT). OpenAI's Terms of Use say the user owns Output and assign OpenAI's rights in it to the user, with no ban on commercial use (section 4).
+- **Cleared (open licence):** taken from or made with free material whose licence (CC0, Apache 2.0 or the SoundFont licence named in the row) allows any use, commercial included. The source and licence are in the row and section 4.
 - **Open:** usable for family play, but not cleared for sharing outside the family. The row says why and what closes it.
 
 ## 3. Register
@@ -94,10 +95,25 @@ Backdrops, floors and props are Astra output, cut by `scripts/build-arenas.py` i
 | DOC-posters | `docs/art/official-poster.png`, `official-poster-v1.png` | Cast reference posters | 2026-10-15 (ebc898c, 6f63530) | Astra | Cleared (OpenAI terms). The six real-toy characters on it follow CHR-original-8 | Not recorded |
 | DOC-renders | `docs/v6/*.jpg`, `docs/SITREP_2026-10-14.pdf` | Before/after screenshots and a status report | 2026-10-14 to 10-19 | Game screenshots and own write-ups | Cleared (own work) | Not recorded |
 
+### 3g. Recorded voice, sounds and music (added 2026-11-28, PR 27)
+
+The synthesized sounds and music in 3e stay in the code as the fallback.
+
+| Entry | Asset path | What it is | Date | Source | Status | Approved by |
+|---|---|---|---|---|---|---|
+| VOX-emma | `public/voice/emma/manifest.json`, `public/voice/emma/c/*.mp3` (1,119 clips: lines, pieces and numbers 0 to 100) | Emma, the narrator: every question, coaching line, cheer and battle call | 2026-11-28 | Kokoro-82M text-to-speech run offline by `tools/voice_build.py` from the game's own lines (`scripts/voice-lines.mjs`); model from npm `kokoro-q8-shards@1.0.0`, voice `bf_emma` from npm `kokoro-js@1.2.1`. No online service, no personal data | Cleared (open licence: Apache 2.0) | Voice picked by Matt, 2026-11-28, Novus Studios channel ("Emma"); clip set pending his listen |
+| SFX-designed | `public/sfx/*.mp3` except `cheer` and `ooh` (28 files: three hit takes, impact, boom, landing, whooshes, power-up, star, coin, answer chimes, taps, countdown, perfect, charge, jump, fall, shield block, pop, turn chimes, thunder) | The game's sound effects, rebuilt 2026-11-28 after Matt asked for an upgrade | 2026-11-28 | Designed in layers by `tools/sfx_design.py`: synthesis (bells, mallets, sweeps, filtered noise, a synthetic room) plus three recorded CC0 layers from the Kenney packs (`hit`, `impact`, `land` from npm `@netforge/asset-library-files@0.2.0`, used inside the hits) | Cleared (own work on CC0 material; Kenney packs are CC0, the package NOTICE quotes each pack's License.txt) | Pending Matt's listen |
+| SFX-crafted | `public/sfx/{cheer,ooh}.mp3` | A kids' crowd cheer with applause, a crowd "ooh" | 2026-11-28 | Made by `tools/sfx_craft.py` from filtered noise and Kokoro voices (see VOX-emma), pitched up and layered; level-matched by `tools/sfx_collect.py` | Cleared (own work; Kokoro is Apache 2.0) | Pending Matt's listen |
+| SFX-uisfx (retired) | none (replaced by SFX-designed, 2026-11-28) | Menu and answer sounds used in the first version of PR 27 | 2026-11-28 | uisfx via npm `@wubbleai/community-sfx@0.1.0` | Retired: no longer shipped | n/a |
+| MUS-sampled | `public/music/*.mp3` (15 tracks) | The game's own tunes from `src/audio/music.js`, unchanged, played on sampled instruments as seamless loops | 2026-11-28 | `tools/music_render.mjs`: spessasynth_core 4.4.5 (Apache 2.0) playing the GeneralUser GS 1.471 SoundFont (npm `generaluser@1.47.1`) | Cleared (own compositions, see MUS rows in 3e; SoundFont licence allows commercial music, see section 4) | Pending Matt's listen |
+
 ## 4. Tool notes and sources
 
 - **Astra / ChatGPT.** OpenAI Terms of Use (effective 2026-01-01, read 2026-11-28 at https://openai.com/policies/terms-of-use/): "you (a) retain your ownership rights in Input and (b) own the Output. We hereby assign to you all our right, title, and interest, if any, in and to Output." No general ban on commercial use. Limits that matter here: don't present output as human-made, and the assignment doesn't cover third-party material in the input (which is why CHR-original-8 stays open). Images made only by AI may get little or no copyright protection in the US, so others could copy them; that doesn't limit Matt's own use.
 - **Hunyuan 3D.** Tencent Hunyuan 3D 2.0 Community License (released 2025-01-21, read 2026-11-28 at https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE): Tencent "claims no rights in Outputs You generate"; the licence "does not apply in the European Union, United Kingdom and South Korea", and outputs may not be used or distributed there; above 1 million monthly users a separate licence is needed. The hosted site (3d.hunyuanglobal.com, which now forwards to hy3d.tencent.ai) shows no readable terms without JavaScript.
+- **Kokoro-82M** (VOX-emma, SFX-crafted). Apache 2.0 weights and voices, run on our own machine; nothing is sent anywhere.
+- **Kenney sound packs** (SFX-designed) and **uisfx** (retired). CC0 1.0: no permission or credit needed, commercial use included. Credited anyway.
+- **GeneralUser GS** (MUS-sampled). Licence v2.0, read 2026-11-28 in the npm package: "You may use GeneralUser GS without restriction for your own music creation, private or commercial." Its author adds that he can't be 100% sure where every sample came from, though none came from commercial packs and he has never had a complaint since 2000. **spessasynth_core**, the player, is Apache 2.0.
 - **Suno and Udio.** Not used. Suno's free tier is non-commercial (`docs/HANDOFF.md`). Nothing from either may be added until its row is cleared.
 - **No paid licence was bought or needed** for anything in this review.
 

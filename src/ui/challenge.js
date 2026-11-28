@@ -6,6 +6,7 @@ import { h, onTap, onTapUp } from './dom.js';
 import { ICON } from './icons.js';
 import { qualityFor, PICS, wordLabel } from '../logic/challenges.js';
 import { say, speechOn, onVoiceTrouble } from '../audio/speech.js';
+import { PRAISE, HELPED, pick } from '../audio/lines.js';
 import { answerGate } from './answer-gate.js';
 import { UPPER_KINDS, UPPER_MATH_KINDS } from '../logic/challenges-upper.js';
 
@@ -350,7 +351,9 @@ export class ChallengeUI {
         this.audio.sfx(q === 'support' ? 'supportCorrect' : 'correct');
         this.buzz('light');
         card.classList.add(q === 'indep' ? 'win-big' : 'win');
+        // the narrator says the finished word, or cheers ("Great job!"; gentler after a helped answer)
         if (ch.kind === 'spell' || ch.kind === 'missing') say(ch.word);
+        else say(pick(q === 'support' ? HELPED : PRAISE));
         if (countable && q !== 'support') await this.countAlong(items, Math.min(140, 1300 / Math.max(1, items.length)));
         await wait(strike ? 280 : q === 'indep' ? 650 : 560);
         root.classList.remove('in');

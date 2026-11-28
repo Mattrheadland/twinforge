@@ -1,4 +1,6 @@
-// Reads questions aloud with the phone's built-in voice (Web Speech API, works offline on iPhone).
+// Reads questions aloud. First choice is Emma, the game's recorded narrator (audio/voice.js, Nov 28);
+// the phone's built-in voice (Web Speech API, works offline on iPhone) is the fallback for any
+// line without clips, or when the game's audio hasn't started yet.
 // Grown-up settings: "Read questions aloud", "Voice" volume and "Voice speed".
 // iOS only lets a page speak after a tap, so unlockSpeech() runs on taps until the phone's voice has
 // really started once (Nov 28: it used to try only on the very first touch, and a touch that didn't
@@ -13,6 +15,8 @@
 // while the voice talks (onSpeaking → audio.duck), and the voice has its own volume and speed.
 // What a question SAYS is decided in logic/challenges.js; test/narration.test.mjs checks that no
 // reading or spelling question gives its answer away by sound.
+import { clipVoicePossible, clipVoiceReady, planLine, playLine, stopClips } from './voice.js';
+
 let enabled = true;
 let volume = 1;
 let rate = 0.88; // a touch slower than normal for little ears; 'slow' is 0.74
@@ -37,7 +41,7 @@ export function setSpeech(on, vol = 1, speed = 'normal') {
   rate = RATES[speed] || RATES.normal;
   if (!enabled) stopSpeech();
 }
-export const speechOn = () => enabled && volume > 0 && canSpeak();
+export const speechOn = () => enabled && volume > 0 && (canSpeak() || clipVoicePossible());
 export function onSpeaking(fn) { duck = typeof fn === 'function' ? fn : null; }
 export function onVoiceTrouble(fn) { trouble = typeof fn === 'function' ? fn : null; }
 export const voiceStarted = () => started;
@@ -159,11 +163,32 @@ function queue(parts, my, retried) {
 
 export function say(text) {
   if (!text || !speechOn()) return;
+  const my = ++gen;
+  const parts = phrases(text);
+  if (!parts.length) return;
+  const plans = clipVoiceReady() ? planLine(parts) : null;
+  if (plans) {
+    stopDevice();
+    talking = 1;
+    if (duck) duck(true);
+    playLine(plans, {
+      volume, slow: rate < RATES.normal, current: () => my === gen,
+      onStart: () => { started = true; },
+      onEnd: () => { if (my === gen) { talking = 0; if (duck) duck(false); } },
+    }).then((ok) => { if (!ok && my === gen) { talking = 0; deviceSay(parts, my); } });
+    return;
+  }
+  deviceSay(parts, my);
+}
+
+function stopDevice() {
+  try { if (canSpeak()) { const s = window.speechSynthesis; if (s.speaking || s.pending) s.cancel(); } } catch { /* ignore */ }
+}
+
+function deviceSay(parts, my) {
+  if (!canSpeak()) { if (duck) duck(false); if (trouble) trouble(parts.join(' ')); return; }
   try {
     const s = window.speechSynthesis;
-    const my = ++gen;
-    const parts = phrases(text);
-    if (!parts.length) return;
     s.resume(); // a voice left paused (app sent to the background) stays silent until resumed
     if (s.speaking || s.pending) {
       // Safari drops a speak() made straight after cancel(): give it a moment
@@ -175,6 +200,7 @@ export function say(text) {
 
 export function stopSpeech() {
   gen++;
+  stopClips();
   try { if (canSpeak()) window.speechSynthesis.cancel(); } catch { /* ignore */ }
   if (talking && duck) duck(false);
   talking = 0;
