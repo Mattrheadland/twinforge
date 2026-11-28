@@ -21,6 +21,7 @@ import { Board3D } from './render3d/board3d.js';
 import { Director } from './game/director.js';
 import { h } from './ui/dom.js';
 import { loadWords } from './logic/words.js';
+import { setFavoriteLetters } from './logic/challenges.js';
 import { awardXp, XP } from './logic/progression.js';
 import { retryStop, retryHand } from './logic/outcome.js';
 import { kitChars, kitDef, normalizeKit, hasChoices } from './logic/gear.js';
@@ -233,6 +234,7 @@ class App {
 
   applySettings() {
     const st = this.save.data.settings;
+    setFavoriteLetters(this.save.profile?.name);
     this.audio.setVolumes(st.music, st.sfx);
     setSpeech(st.readAloud !== false, st.voice ?? 1, st.voiceSlow ? 'slow' : 'normal');
     this.stage.setReduced(!!st.reducedMotion);
@@ -314,7 +316,7 @@ class App {
         await new Promise((r) => { const t = setTimeout(r, 4000); navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); r(); }, { once: true }); });
       }
       const go = () => { try { sessionStorage.setItem('tbb.reloadedFor', live); } catch {} location.replace(location.pathname + '?b=' + live); };
-      if (this.battle) this._reloadWhenIdle = go; // never yank a battle away from Luca
+      if (this.battle) this._reloadWhenIdle = go; // never yank a battle away from the player
       else go();
     } catch { /* offline: keep playing the build we have */ }
   }
@@ -405,6 +407,7 @@ class App {
         try {
           if (profile) this.save.updateProfile(slot, changes);
           else this.save.createProfile(slot, changes);
+          if (slot === this.save.slot) setFavoriteLetters(this.save.profile?.name);
           this.ui.toast(profile ? 'Player saved' : 'Player added');
         } catch {
           this.ui.toast('Couldn’t save that player (storage full?)');

@@ -12,7 +12,7 @@ Style: STYLE_GUIDE v5 (low-poly early-3D, '80s cartoon shading). File locations 
 ```
 ASTRA REQUEST — <TOY NAME> COMPLETE CHARACTER PACK (TwinForge v5)
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his real toys. Each toy becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. Each toy becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
 
 The toy: <TOY NAME> — <one line: what it is>. Use the attached photos for likeness: same silhouette, proportions, colors, markings and accessories. Don't invent new details; if the photos don't show something, keep it simple.
 
@@ -35,7 +35,7 @@ If you can only make one image per reply, make IMAGE 1 now, then make IMAGE 2 wh
 ```
 ASTRA REQUEST — ARENA PACK: <ARENA NAME>
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his real toys. The game is a 2.5D arena fighter: two toys fight side by side on a flat stage, seen from the front at toy eye level, like a 1996 PlayStation / Sega Saturn fighting game. The stage art is shaded like a 1980s action cartoon (He-Man, ThunderCats).
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. The game is a 2.5D arena fighter: two toys fight side by side on a flat stage, seen from the front at toy eye level, like a 1996 PlayStation / Sega Saturn fighting game. The stage art is shaded like a 1980s action cartoon (He-Man, ThunderCats).
 
 The arena: <one or two lines describing it>.
 

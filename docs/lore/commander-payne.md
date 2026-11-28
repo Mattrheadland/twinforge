@@ -4,7 +4,7 @@
 
 > The armored star tyrant who rules the battle station hidden behind the glow-in-the-dark stars on the bedroom ceiling.
 
-## Read-aloud lore (for Luca)
+## Read-aloud lore (for the player)
 Look up at the glow-in-the-dark stars on the ceiling. Behind the biggest one, too small to see, is the Star Fortress *Iron Halo*, and Commander Payne is in charge of it.
 
 Payne wants every toy in the toy box to join his Star Legion and march in perfect lines. He wears a heavy gold-and-gunmetal suit of armor, flies on shoulder rockets and carries a plasma halberd that hums and crackles.

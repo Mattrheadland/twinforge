@@ -5,7 +5,7 @@
 import { MINION_OF } from '../data/characters.js';
 
 export const BOARD_VERSION = 1;
-export const DIE_MAX = 3; // small numbers: Luca counts the hops
+export const DIE_MAX = 3; // small numbers: the player counts the hops
 export const MINION_SCALE = 1.2; // wild creatures are built small; this brings them to fighting size
 export const MINION_GIANT_SCALE = 1.6; // a giant wild creature (when you'd fight yourself)
 export const BOSS_SCALE = 1.22;

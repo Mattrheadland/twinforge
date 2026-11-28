@@ -17,7 +17,7 @@
   - A tap that lands on an answer in the first 0.8 s doesn't count (kids hammer the move button)
 - **Six characters in 3D**: Battle Rex, Spooky Tree, Ragin' Rockfish, Young Arthur (from Matt's sheets), plus two originals, Wanda Wickwhistle (witch) and Czernobog (night creature), standing in for Hocus Pocus and The Chernabog, which are Disney characters and aren't modeled as-is.
 - **Learning report** (grown-up settings → Learning report): every question is logged in the save (`src/logic/learning-log.js`) with its type, level, first try / after a hint / needed help, the wrong answers tapped and seconds to first tap. The report shows today / 7-day / all-time first-try rates, where each level is parked and why it last moved, a per-type table (asked, first try, last 10, think time, Solid / Learning / Tough / Slow), recent misses and slow ones, and plain-language notes. Each type can be switched off. "Copy as text" gives a summary to paste to Claude for tuning.
-- **Question preview** (settings or the report): any question type at any level, exactly as Luca sees it. Nothing in preview is recorded.
+- **Question preview** (settings or the report): any question type at any level, exactly as the player sees it. Nothing in preview is recorded.
 - **Question fixes**: starts-with never offers K for cat or C for kite; lowercase levels 3–4 never pair a letter with its mirror twin (b/d/p/q, m/w, n/u); the level descriptions in settings now match what each level actually asks.
 - Signature specials: Rex Cannon, Haunted Forest, Tidal Rage (wave + rockfish school), Sword in the Stone, Potion Storm, Midnight Storm (ghost storm). Czernobog's power move is Flame Dance.
 
@@ -71,10 +71,10 @@
 - Deploy the music engine + arena tracks + Czernobog piece after Matt's listen.
 - Campaign board: free look, Czernobog alive on the peak, ambient animation, fly-over, between-turn cutscenes (Mario Party-style).
 - Czernobog fight extras; fire dancers and shadow peekers (original spin-offs of the Fantasia ghost storm / dancing fire / shadow minions).
-1. Matt reviews the sounds mp3; Luca plays the spelling ladder; tune both.
+1. Matt reviews the sounds mp3; the player tries the spelling ladder; tune both.
 2. Send Astra the new-four packs; Hunyuan for each toy as the painted sheets come back. Wanda and Czernobog too (ASTRA_REQUESTS.md).
 2. ~~Arenas for the new four~~ done 2026-10-15 10 PM: Skull Cove, Midnight Pumpkin Patch, Grandma's Woods, Star Fortress Bridge are live (READY_NEW_ARENAS in arenas.js; Star Bridge floor cropped to whole hex repeats so it tiles). Optional: per-arena battle tracks for them (TRACKS[`battle-<id>`]).
-3. Matt plays the new modes with Luca, then sends the learning report ("Copy as text") plus what felt too hard, too long or confusing, and any moves or questions that feel off. Confirm or rename Wanda Wickwhistle and Czernobog.
+3. Matt plays the new modes with the player, then sends the learning report ("Copy as text") plus what felt too hard, too long or confusing, and any moves or questions that feel off. Confirm or rename Wanda Wickwhistle and Czernobog.
 
 ## v6 Phase 1 visual benchmark, rest of the slice (branch v6/slice, on top of the new-four bodies)
 The directive's benchmark is one redesigned character + one arena + combat + lighting + HUD + effects + music + narration.

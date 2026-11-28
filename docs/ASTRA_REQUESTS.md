@@ -19,7 +19,7 @@ Save as `assets/characters/wanda-wickwhistle/wanda-wickwhistle-turnaround.png` a
 ```
 ASTRA REQUEST — WANDA WICKWHISTLE COMPLETE CHARACTER PACK (TwinForge v5)
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
 
 The character: Wanda Wickwhistle, an ORIGINAL friendly little witch action figure (not based on any movie, show or brand). About 4 heads tall. Big round teal curls poking out from under a tall floppy purple witch hat with a wide dark-purple brim, an orange hat band and a small gold buckle. Rosy cheeks, warm amber eyes, teal eyebrows, a cheeky grin. Long purple dress that flares into a bell shape, sprinkled with a few gold stars, dark-purple collar. Orange-and-black striped stockings, black boots with curly pointed toes. Holds a straw broom in one hand. Mischievous and fun, never scary.
 
@@ -43,7 +43,7 @@ Save as `assets/characters/czernobog/czernobog-turnaround.png` and `-faces.png`.
 ```
 ASTRA REQUEST — CZERNOBOG COMPLETE CHARACTER PACK (TwinForge v5)
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
 
 The character: Czernobog, an ORIGINAL chubby night creature toy (not based on any movie, show or brand): a round, egg-shaped body in deep midnight blue-purple with a pale lavender belly sprinkled with tiny glowing yellow stars. Two tall pointed ears with pink insides and a little tuft between them. Big friendly yellow eyes with dark-purple lids, a wide grin with two small white fangs. Bat-like wings for arms (purple membrane between three finger bones), short stubby legs with little pale claws, a short pointed tail. Grumpy-cute, a big softie, never scary.
 

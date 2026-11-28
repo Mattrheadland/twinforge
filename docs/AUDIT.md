@@ -86,7 +86,7 @@ Found and fixed during the run:
 - Without WebGL, minions draw with the generic 2D toy (Blocko). Fine for a fallback; nobody plays that way on the iPhone.
 
 ## 6. Learning pool round (2026-10-14, evening)
-Target: enough variety that Luca learns the skill instead of memorising answers, plus early spelling.
+Target: enough variety that the player learns the skill instead of memorising answers, plus early spelling.
 
 | Check | Result |
 |---|---|

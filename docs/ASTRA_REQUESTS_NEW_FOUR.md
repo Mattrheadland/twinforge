@@ -17,7 +17,7 @@ Save as `assets/characters/capn-crookhook/capn-crookhook-turnaround.png` and `-f
 ```
 ASTRA REQUEST — CAPT'N CROOKHOOK COMPLETE CHARACTER PACK (TwinForge v5)
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
 
 I've attached two images: (1) a rough 3D concept render of this character: match its DESIGN, proportions, colors and parts exactly, but paint it at the quality of (2), an existing character sheet from the same game: match that STYLE.
 
@@ -43,7 +43,7 @@ Save as `assets/characters/jack-knife/jack-knife-turnaround.png` and `-faces.png
 ```
 ASTRA REQUEST — JACK-KNIFE COMPLETE CHARACTER PACK (TwinForge v5)
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
 
 I've attached two images: (1) a rough 3D concept render of this character: match its DESIGN, proportions, colors and parts exactly, but paint it at the quality of (2), an existing character sheet from the same game: match that STYLE.
 
@@ -69,7 +69,7 @@ Save as `assets/characters/big-bad-wolfgang/big-bad-wolfgang-turnaround.png` and
 ```
 ASTRA REQUEST — BIG BAD WOLFGANG COMPLETE CHARACTER PACK (TwinForge v5)
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
 
 I've attached two images: (1) a rough 3D concept render of this character: match its DESIGN, proportions, colors and parts exactly, but paint it at the quality of (2), an existing character sheet from the same game: match that STYLE.
 
@@ -95,7 +95,7 @@ Save as `assets/characters/commander-payne/commander-payne-turnaround.png` and `
 ```
 ASTRA REQUEST — COMMANDER PAYNE COMPLETE CHARACTER PACK (TwinForge v5)
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. Each character becomes a LOW-POLY 3D model (like a 1996 PlayStation / Sega Saturn fighting game) shaded like a 1980s action cartoon (He-Man, ThunderCats). Your images are the blueprints a 3D modeler builds from, so clarity beats drama.
 
 I've attached two images: (1) a rough 3D concept render of this character: match its DESIGN, proportions, colors and parts exactly, but paint it at the quality of (2), an existing character sheet from the same game: match that STYLE.
 
@@ -125,7 +125,7 @@ Use this block four times, swapping in the arena name, the "arena" lines and the
 ```
 ASTRA REQUEST — ARENA PACK: <ARENA NAME>
 
-Context: "TwinForge: Toy Box Tactics" is a battle game for my 4-year-old starring his real toys. The game is a 2.5D arena fighter: two toys fight side by side on a flat stage, seen from the front at toy eye level, like a 1996 PlayStation / Sega Saturn fighting game. The stage art is shaded like a 1980s action cartoon (He-Man, ThunderCats).
+Context: "TwinForge: Toy Box Tactics" is a battle game for young children starring toys. The game is a 2.5D arena fighter: two toys fight side by side on a flat stage, seen from the front at toy eye level, like a 1996 PlayStation / Sega Saturn fighting game. The stage art is shaded like a 1980s action cartoon (He-Man, ThunderCats).
 
 I've attached two images: (1) a rough 3D layout of this arena: match its LAYOUT (what goes left, right and in the middle); (2) an existing arena backdrop from the same game: match that STYLE and quality.
 

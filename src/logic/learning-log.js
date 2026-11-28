@@ -1,4 +1,4 @@
-// What Luca was asked, how it went and how long he thought about it.
+// What the player was asked, how it went and how long they thought about it.
 // Plain data kept in the save (save.data.learning); pure functions only, so the
 // report can be tested without a browser.
 //

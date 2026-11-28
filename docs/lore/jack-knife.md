@@ -4,7 +4,7 @@
 
 > A lanky toy skeleton with a jack-o'-lantern for a head, who folds up like a pocketknife and springs right back.
 
-## Read-aloud lore (for Luca)
+## Read-aloud lore (for the player)
 Every Halloween, the biggest pumpkin in the Midnight Patch gets carved. One year, the biggest pumpkin got tired of waiting and carved **himself**. Then he rummaged through the Halloween decorations bin, found a box of spare skeleton bones and clicked them together into a body. He named himself Jack-Knife, because he can fold up flat like a pocketknife and spring back out, *SNIKT!*
 
 Jack-Knife loves pranks, cartwheels and riddles. His grin glows ghost-green, and he thinks green is the spookiest color there is. Spooky Tree says orange is spookier. They have argued about it every Halloween since, and the only way to settle it is a battle.

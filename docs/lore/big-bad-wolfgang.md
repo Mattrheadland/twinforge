@@ -4,7 +4,7 @@
 
 > The storybook wolf who huffs and puffs, and has been chased out of the backyard by Remy more times than he can count.
 
-## Read-aloud lore (for Luca)
+## Read-aloud lore (for the player)
 You know the story. Wolfgang huffed and puffed and blew the straw house down. He huffed and puffed and blew the stick house down. Then he huffed and puffed at the brick house all night long, until he got so dizzy he fell asleep on the doorstep.
 
 Now he practices his huffing every single day, with push-ups, howling and blowing out birthday candles from across the room. His favorite snack is Grandma's cookies, and his least favorite thing in the whole world is Remy Roo, who chases him out of the backyard every time he sneaks in to sniff the barbecue.
