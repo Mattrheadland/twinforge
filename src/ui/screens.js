@@ -406,7 +406,7 @@ export class UI {
           toggle('Haptics', 'haptics', 'Light taps on iPhone (iOS 18+), where supported'),
           toggle('Retro resolution', 'pixelArt', 'Chunky low-res 3D like an early arcade game (off = sharp)'),
           toggle('TV look', 'tvLook', 'Scanlines, like an old arcade screen'),
-          toggle('Show FPS', 'showFps', 'Frame-rate readout for testing')),
+          toggle('Speed readout', 'showFps', 'Shows how smoothly the game runs on this device (frames per second, worst frame, triangles). Screenshot it during a fight to check speed. You can also add ?fps to the address.')),
         h('section', {}, h('h3', {}, save.profile ? `Progress: ${save.profile.name}` : 'Progress'),
           h('p', { class: 'note' }, `${p.stars} stars · ${p.wins} wins · ${p.battles} battles`),
           storageOk ? null : h('p', { class: 'note warn' }, 'Storage is unavailable here (private browsing?). Progress won’t be kept.'),

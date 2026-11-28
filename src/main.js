@@ -26,6 +26,8 @@ import { awardXp, XP } from './logic/progression.js';
 import { retryStop, retryHand } from './logic/outcome.js';
 import { kitChars, kitDef, normalizeKit, hasChoices } from './logic/gear.js';
 import { showGear } from './ui/gear-ui.js';
+import { grade, short } from './engine/perf-meter.js';
+import { readDevice } from './engine/device-info.js';
 
 const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
 const MIN_W = 976; // narrowest UI world (the select grid + GO button); the iPhone landscape is ~978 wide, so it is never scaled
@@ -45,6 +47,8 @@ class App {
     this.battle = null;
     this.buzz = buzz;
     this.debug = /[?&]debug/.test(location.search) || !!window.__TBB_TEST__;
+    // speed readout: Settings > Speed readout, or ?fps in the address for one visit (nothing saved)
+    this.fpsFlag = /[?&]fps\b/.test(location.search);
     this.fpsEl = h('div', { class: 'fps hidden' });
     this.layerEl.appendChild(this.fpsEl);
     window.__tbb = { app: this, phase: null, chars: CHARACTERS, roster: ROSTER, headFrame };
@@ -239,7 +243,7 @@ class App {
     setSpeech(st.readAloud !== false, st.voice ?? 1, st.voiceSlow ? 'slow' : 'normal');
     this.stage.setReduced(!!st.reducedMotion);
     setHaptics(st.haptics);
-    this.fpsEl && this.fpsEl.classList.toggle('hidden', !st.showFps);
+    this.fpsEl && this.fpsEl.classList.toggle('hidden', !(st.showFps || this.fpsFlag));
     document.documentElement.classList.toggle('reduced', !!st.reducedMotion);
     document.documentElement.classList.toggle('tv', st.tvLook !== false);
     const pix = st.pixelArt !== false;
@@ -249,10 +253,26 @@ class App {
     }
   }
 
+  // Three short lines a grown-up can read off the screen, or screenshot and send:
+  //   58 fps · worst 41 ms · slow 0.4% · SMOOTH      (last 10 seconds, judged against docs/PERFORMANCE_BUDGET.md)
+  //   1.2M triangles · 210 draws · 2556×1179 sharp · build 202611281943
+  //   iPhone 14 Pro / 15 / 15 Pro / 16 iOS 18.1 · 393x852@3x · Apple GPU
   updateFps() {
-    if (!this.save.data.settings.showFps) return;
-    const f = this.stage.fps;
-    this.fpsEl.textContent = `${f.value} fps · worst ${f.worst}ms · ${this.canvas.width}×${this.canvas.height}`;
+    if (!(this.save.data.settings.showFps || this.fpsFlag)) return;
+    const s = this.stage.meter ? this.stage.meter.stats() : { fps: this.stage.fps.value, worst: this.stage.fps.worst, slow: 0, frames: 1 };
+    const g = grade(s);
+    const word = { good: 'SMOOTH', ok: 'OK', slow: 'SLOW', none: 'measuring' }[g];
+    const info = this.stage.speedInfo ? this.stage.speedInfo() : { w: this.canvas.width, h: this.canvas.height, look: this.stage.pixel ? 'retro' : 'sharp' };
+    if (!this._device) this._device = readDevice(info.gl);
+    const d = this._device;
+    const pic = [info.tris != null ? `${short(info.tris)} triangles` : null, info.calls != null ? `${info.calls} draws` : null, `${info.w}×${info.h} ${info.look}${info.steps ? ` (stepped down ${info.steps})` : ''}`, `build ${BUILD}`].filter(Boolean).join(' · ');
+    const lines = [
+      `${s.fps} fps · worst ${s.worst} ms · slow ${s.slow}% · ${word}`,
+      pic,
+      `${d.line}${d.gpu ? ' · ' + d.gpu : ''}`,
+    ];
+    this.fpsEl.textContent = '';
+    lines.forEach((t, i) => this.fpsEl.appendChild(h('div', { class: i === 0 ? `fps-main ${g}` : 'fps-sub' }, t)));
   }
 
   onVisibility() {

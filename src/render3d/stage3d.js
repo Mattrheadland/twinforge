@@ -285,9 +285,32 @@ export class Stage3D extends Stage {
   // it makes the 3D pixels one size chunkier. A phone holding 60 fps never trips it.
   trackFps(ft) {
     super.trackFps(ft);
-    if (!this.pixel || !this._size || window.__TBB_TEST__) return; // screenshot scripts run on a slow software GPU
+    if (!this._size || window.__TBB_TEST__) return; // screenshot scripts run on a slow software GPU
     const [w, h, dpr] = this._size, dev = h * Math.min(dpr || 1, 3);
-    if (this.governor.sample(ft, (x) => dev / (this._k0 + x))) this.resize(w, h, dpr);
+    if (this.governor.sample(ft, (x) => dev / (this._k0 + x * this._kStep))) this.resize(w, h, dpr);
+  }
+
+  // What the last frame drew, for the speed readout. Taken right after the main render, because a toy
+  // portrait drawn off screen (renderHead) would otherwise overwrite three.js's counters.
+  noteFrameStats() {
+    const r = this.renderer.info.render;
+    const st = this.frameStats || (this.frameStats = {});
+    st.tris = r.triangles;
+    st.calls = r.calls;
+  }
+
+  // Everything the speed readout shows about the picture: triangles, draw calls, render size, look.
+  speedInfo() {
+    const c = this.glCanvas;
+    return {
+      tris: this.frameStats?.tris ?? 0,
+      calls: this.frameStats?.calls ?? 0,
+      w: c.width,
+      h: c.height,
+      look: this.pixel ? 'retro' : 'sharp',
+      steps: this.governor?.extraK || 0,
+      gl: this.renderer.getContext(),
+    };
   }
 
   // 2D world position of a 3D point (no shake/zoom).
@@ -314,7 +337,11 @@ export class Stage3D extends Stage {
     this.full = s * r;
     this._size = [cssW, cssH, dpr];
     const k0 = this.pixel ? Math.max(1, Math.round((cssH * r) / RETRO_H)) : 1;
-    const k = k0 + (this.pixel ? this.governor?.extraK || 0 : 0);
+    // The safety net works in both looks. Retro steps one whole pixel size chunkier; the sharp look
+    // (the default since Nov 28) steps by half a size, so a slow phone drops from full resolution to
+    // 2/3 of it first, not straight to half. A phone that keeps up never steps at all.
+    this._kStep = this.pixel ? 1 : 0.5;
+    const k = k0 + (this.governor?.extraK || 0) * this._kStep;
     this._k0 = k0;
     this.renderer.setPixelRatio(r / k);
     this.renderer.setSize(cssW, cssH, false);
@@ -393,6 +420,41 @@ export class Stage3D extends Stage {
     this.fighters.foe = foeDef ? new Fighter3D(foeDef, 'foe', this.homes.foe, this) : null;
     if (this.fighters.foe) this.fighters.foe.big = opts.foeBig || 1;
     for (const f of Object.values(this.fighters)) f && f.setPx(this.px);
+    this.warmShaders();
+  }
+
+  // Get every toy's look onto the graphics chip now, while the intro plays, not the first time an
+  // effect shows. Some parts stay hidden until they are needed (a power-up aura, Billy's wall plaque
+  // and its wood chips), and three.js only builds a hidden thing's shader and uploads its shape and
+  // pictures the moment it first appears. On an iPhone that was one 136 ms freeze in the middle of a
+  // fight. Here every hidden part is switched on for one tiny off-screen draw, then switched back, so
+  // nothing on screen changes and nothing looks different; the phone just does the work up front.
+  warmShaders() {
+    if (this.lost || !this.renderer) return;
+    const changed = [];
+    for (const f of Object.values(this.fighters)) {
+      if (!f) continue;
+      for (const top of [f.root, f.auraMesh, f.gear, f.shadow]) {
+        top && top.traverse((o) => {
+          if (o.visible && !o.frustumCulled) return;
+          changed.push([o, o.visible, o.frustumCulled]);
+          o.visible = true;
+          o.frustumCulled = false; // a part parked off camera still gets drawn once
+        });
+      }
+    }
+    try {
+      this.renderer.compile(this.scene, this.camera);
+      const rt = this._warmRT || (this._warmRT = new THREE.WebGLRenderTarget(1, 1));
+      const prev = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.setRenderTarget(prev);
+    } catch (e) {
+      console.warn('warm-up skipped', e);
+    } finally {
+      for (const [o, vis, cull] of changed) { o.visible = vis; o.frustumCulled = cull; }
+    }
   }
 
   render() {
@@ -420,6 +482,7 @@ export class Stage3D extends Stage {
       this.board.update(t);
       if (!this.lost) this.renderer.render(this.board.scene, this.board.camera);
     } else if (!this.lost) this.renderer.render(this.scene, this.rcam);
+    this.noteFrameStats();
 
     // 2D overlay: effects, words, shields, status
     ctx.setTransform(1, 0, 0, 1, 0, 0);
