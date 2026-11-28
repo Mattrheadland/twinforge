@@ -43,6 +43,19 @@ lowers the 3D render resolution one step (the readout then says "stepped down").
 never trips it. Since Nov 28 it works in the sharp look too (half a step at a time), not only in retro mode.
 A reading taken after a step-down is a fail for the budget, even if the fps number looks fine.
 
+## First-time freezes (worst frame)
+
+A smooth average with one long "worst" frame is nearly always the phone building a shader the first
+time something appears. Matt's first iPhone reading (Nov 28 2026, build 202611282021) was 58 fps with
+one 136 ms frame. A scripted fight traced it to the power-up aura: it is hidden until a toy charges, so
+three.js built its shader at that moment, mid-fight.
+
+The fix keeps every effect exactly as it looks: `Stage3D.warmShaders()` runs when the fighters are
+placed, switches hidden effects on for one tiny off-screen draw, and builds all their shaders during the
+intro. A new effect that starts hidden (a prop, a glow, a special-move mesh) must be in the scene by
+then, or be added to the warm-up list. Check with `node scripts/battle-hitch.mjs` (it plays one fight by itself): no new
+shader programs should appear after the intro.
+
 ## Every graphics PR
 
 Attach a speed readout screenshot from Luca's device, taken in a fight, before and after the change.

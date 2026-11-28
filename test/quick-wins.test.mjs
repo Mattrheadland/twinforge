@@ -142,3 +142,18 @@ test('device: iPhones are named by screen size, iPads by touch', () => {
   const odd = describeDevice({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)', sw: 999, sh: 2000, dpr: 3 });
   assert.equal(odd.name, 'iPhone', 'an unknown size still says iPhone');
 });
+
+test('speed: shaders are built when the fighters are placed, not mid-fight', async () => {
+  // A source check: three.js builds a hidden thing's shader the first time it shows, which froze an
+  // iPhone for 136 ms when a power-up aura first appeared. setFighters must warm them all up front,
+  // with the hidden auras switched on for the warm-up and back off after.
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/render3d/stage3d.js', import.meta.url), 'utf8');
+  const setF = src.slice(src.indexOf('  setFighters('), src.indexOf('  warmShaders()'));
+  assert.match(setF, /this\.warmShaders\(\)/);
+  const warm = src.slice(src.indexOf('  warmShaders()'), src.indexOf('  render() {'));
+  assert.match(warm, /renderer\.compile\(this\.scene/);
+  assert.match(warm, /auraMesh/);
+  assert.match(warm, /f\.root/);
+  assert.match(warm, /finally[\s\S]*o\.visible = vis/);
+});

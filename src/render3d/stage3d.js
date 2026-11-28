@@ -420,6 +420,41 @@ export class Stage3D extends Stage {
     this.fighters.foe = foeDef ? new Fighter3D(foeDef, 'foe', this.homes.foe, this) : null;
     if (this.fighters.foe) this.fighters.foe.big = opts.foeBig || 1;
     for (const f of Object.values(this.fighters)) f && f.setPx(this.px);
+    this.warmShaders();
+  }
+
+  // Get every toy's look onto the graphics chip now, while the intro plays, not the first time an
+  // effect shows. Some parts stay hidden until they are needed (a power-up aura, Billy's wall plaque
+  // and its wood chips), and three.js only builds a hidden thing's shader and uploads its shape and
+  // pictures the moment it first appears. On an iPhone that was one 136 ms freeze in the middle of a
+  // fight. Here every hidden part is switched on for one tiny off-screen draw, then switched back, so
+  // nothing on screen changes and nothing looks different; the phone just does the work up front.
+  warmShaders() {
+    if (this.lost || !this.renderer) return;
+    const changed = [];
+    for (const f of Object.values(this.fighters)) {
+      if (!f) continue;
+      for (const top of [f.root, f.auraMesh, f.gear, f.shadow]) {
+        top && top.traverse((o) => {
+          if (o.visible && !o.frustumCulled) return;
+          changed.push([o, o.visible, o.frustumCulled]);
+          o.visible = true;
+          o.frustumCulled = false; // a part parked off camera still gets drawn once
+        });
+      }
+    }
+    try {
+      this.renderer.compile(this.scene, this.camera);
+      const rt = this._warmRT || (this._warmRT = new THREE.WebGLRenderTarget(1, 1));
+      const prev = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.setRenderTarget(prev);
+    } catch (e) {
+      console.warn('warm-up skipped', e);
+    } finally {
+      for (const [o, vis, cull] of changed) { o.visible = vis; o.frustumCulled = cull; }
+    }
   }
 
   render() {
