@@ -146,116 +146,90 @@ func path_dist(x: float, z: float) -> float:
 func world_at(x: float) -> int:
 	return clampi(int(round(x / BoardData.WORLD_GAP)), 0, 4)
 
-## One chunk of terrain (world wi), or null. The height field is sampled every CELL and
-## at CELL / FINE so terraces read as carved steps with rounded, sculpted edges. Shared vertices with smooth normals; COLOR = palette tint, UV.x = path mask,
-## UV.y = baked ambient occlusion (height-field horizon plus contact shade under props).
-const FINE := 2
-
-func build_world(wi: int, contact: Array = []) -> ArrayMesh:
+## One chunk of terrain (world wi) as a faceted vertex-coloured mesh, or null.
+func build_world(wi: int) -> ArrayMesh:
 	var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
 	var xa := o.x - BoardData.WORLD_GAP * 0.5 - (6.0 if wi == 0 else 0.0)
 	var xb := o.x + BoardData.WORLD_GAP * 0.5 + (6.0 if wi == 4 else 0.0)
 	var nx := int((xb - xa) / CELL)
 	var nz := int((Z1 - Z0) / CELL)
-	# fine grid, sampled straight from the height function so terrace edges stay crisp
-	# but get a small rounded bevel from the smooth normals (sculpted, not blobby)
-	var fc := CELL / FINE
-	var fx := nx * FINE
-	var fz := nz * FINE
-	var W := fx + 1
-	var fh := PackedFloat32Array()
-	fh.resize(W * (fz + 1))
-	var fd := PackedFloat32Array()
-	fd.resize(fh.size())
-	for j in fz + 1:
-		for i in fx + 1:
-			var x := xa + i * fc
-			var z := Z0 + j * fc
-			fh[j * W + i] = height(x, z)
-			fd[j * W + i] = path_dist(x, z)
-	# normals
+	var hs := PackedFloat32Array()
+	hs.resize((nx + 1) * (nz + 1))
+	var dps := PackedFloat32Array()
+	dps.resize((nx + 1) * (nz + 1))
+	for j in nz + 1:
+		for i in nx + 1:
+			var x := xa + i * CELL
+			var z := Z0 + j * CELL
+			hs[j * (nx + 1) + i] = height(x, z)
+			dps[j * (nx + 1) + i] = path_dist(x, z)
+	# smooth normals for the rolling tops (sculpted, not low-poly); cliffs stay carved
 	var ns := PackedVector3Array()
-	ns.resize(fh.size())
-	for j in fz + 1:
-		for i in fx + 1:
-			var hl := fh[j * W + maxi(i - 1, 0)]
-			var hr := fh[j * W + mini(i + 1, fx)]
-			var hd := fh[maxi(j - 1, 0) * W + i]
-			var hu := fh[mini(j + 1, fz) * W + i]
-			ns[j * W + i] = Vector3(hl - hr, 2.0 * fc, hd - hu).normalized()
-	# ambient occlusion: horizon angle in 8 directions, plus soft contact shade under props
-	var ao := PackedFloat32Array()
-	ao.resize(fh.size())
-	var dirs := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
-	var steps := [1, 3, 6, 11]
-	for j in fz + 1:
-		for i in fx + 1:
-			var h0 := fh[j * W + i]
-			var occ := 0.0
-			for dvec in dirs:
-				var dv: Vector2i = dvec
-				var best := 0.0
-				var dl := Vector2(dv).length() * fc
-				for s: int in steps:
-					var ii := i + dv.x * s
-					var jj := j + dv.y * s
-					if ii < 0 or jj < 0 or ii > fx or jj > fz:
-						break
-					var rise := (fh[jj * W + ii] - h0) / (dl * s)
-					best = maxf(best, rise)
-				occ += best / sqrt(1.0 + best * best) # sin of the horizon angle
-			var a := clampf(1.0 - occ / 8.0 * 1.15, 0.0, 1.0)
-			var px := xa + i * fc
-			var pz := Z0 + j * fc
-			for c in contact:
-				var cp: Vector2 = c[0]
-				var cr: float = c[1]
-				var d := Vector2(px, pz).distance_to(cp)
-				if d < cr * 1.25:
-					a *= 1.0 - 0.42 * smoothstep(cr * 1.25, cr * 0.35, d)
-			ao[j * W + i] = a
+	ns.resize(hs.size())
+	for j in nz + 1:
+		for i in nx + 1:
+			var hl := hs[j * (nx + 1) + maxi(i - 1, 0)]
+			var hr := hs[j * (nx + 1) + mini(i + 1, nx)]
+			var hd := hs[maxi(j - 1, 0) * (nx + 1) + i]
+			var hu := hs[mini(j + 1, nz) * (nx + 1) + i]
+			ns[j * (nx + 1) + i] = Vector3(hl - hr, 2.0 * CELL, hd - hu).normalized()
 	var pal: Dictionary = PALETTES[wi]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var vid := PackedInt32Array()
-	vid.resize(fh.size())
-	vid.fill(-1)
-	var nv := 0
 	var any := false
-	for j in fz:
-		for i in fx:
-			var idx := [j * W + i, j * W + i + 1, (j + 1) * W + i + 1, (j + 1) * W + i]
-			var hmax := maxf(maxf(fh[idx[0]], fh[idx[1]]), maxf(fh[idx[2]], fh[idx[3]]))
+	for j in nz:
+		for i in nx:
+			var idx := [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i]
+			var hmax := maxf(maxf(hs[idx[0]], hs[idx[1]]), maxf(hs[idx[2]], hs[idx[3]]))
 			if hmax < WATER - 1.0:
 				continue
 			any = true
-			for q in idx:
-				if vid[q] < 0:
-					var qi: int = q % W
-					var qj: int = q / W
-					var p := Vector3(xa + qi * fc, maxf(fh[q], -3.4), Z0 + qj * fc)
-					var n: Vector3 = ns[q]
-					st.set_color(_color(pal, n, p.y, p.x, p.z, fd[q]))
-					st.set_normal(n)
-					st.set_uv(Vector2(clampf(1.0 - fd[q] / 2.0, 0.0, 1.0), ao[q]))
-					st.add_vertex(p)
-					vid[q] = nv
-					nv += 1
-			# split each quad along its flatter diagonal
-			var d02 := absf(fh[idx[0]] - fh[idx[2]])
-			var d13 := absf(fh[idx[1]] - fh[idx[3]])
-			if d02 <= d13:
-				for t in [0, 1, 2, 0, 2, 3]:
-					st.add_index(vid[idx[t]])
-			else:
-				for t in [0, 1, 3, 1, 2, 3]:
-					st.add_index(vid[idx[t]])
+			var v := []
+			for q in 4:
+				var ii := i + (1 if q == 1 or q == 2 else 0)
+				var jj := j + (1 if q >= 2 else 0)
+				v.append(Vector3(xa + ii * CELL, maxf(hs[idx[q]], -3.4), Z0 + jj * CELL))
+			# alternate the diagonal for a less gridded facet pattern
+			var tris := [[0, 2, 1], [0, 3, 2]] if (i + j) % 2 == 0 else [[0, 3, 1], [1, 3, 2]]
+			for tr in tris:
+				var a: Vector3 = v[tr[0]]
+				var b: Vector3 = v[tr[1]]
+				var c: Vector3 = v[tr[2]]
+				var n := (b - a).cross(c - a).normalized()
+				if n.y < 0:
+					n = -n
+				var cy := (a.y + b.y + c.y) / 3.0
+				var cx := (a.x + b.x + c.x) / 3.0
+				var cz := (a.z + b.z + c.z) / 3.0
+				var dp := (dps[idx[tr[0]]] + dps[idx[tr[1]]] + dps[idx[tr[2]]]) / 3.0
+				var col := _color(pal, n, cy, cx, cz, dp)
+				var ia: int = idx[tr[0]]
+				var ib: int = idx[tr[1]]
+				var ic: int = idx[tr[2]]
+				var smooth := n.y >= 0.62 and ns[ia].y >= 0.62 and ns[ib].y >= 0.62 and ns[ic].y >= 0.62
+				if (c - a).cross(b - a).y < 0:
+					var tmp := b
+					b = c
+					c = tmp
+					var ti := ib
+					ib = ic
+					ic = ti
+				if smooth:
+					st.set_color(col)
+					st.set_normal(ns[ia])
+					st.add_vertex(a)
+					st.set_normal(ns[ib])
+					st.add_vertex(b)
+					st.set_normal(ns[ic])
+					st.add_vertex(c)
+				else:
+					Art.tri(st, a, b, c, col)
 	if not any:
 		return null
 	return st.commit()
 
 func _color(pal: Dictionary, n: Vector3, y: float, x: float, z: float, dp: float) -> Color:
-	var jitter := (Art.hash2(floor(x * 1.3), floor(z * 1.3)) - 0.5) * 0.04
+	var jitter := (Art.hash2(x * 3.1, z * 2.7) - 0.5) * 0.06
 	var c: Color
 	if y < WATER + 0.18:
 		c = pal.sand.darkened(0.25 if y < WATER - 0.1 else 0.0)
@@ -267,13 +241,15 @@ func _color(pal: Dictionary, n: Vector3, y: float, x: float, z: float, dp: float
 		if pal.get("rug", false):
 			# rug: big soft stripes with a cream border
 			# wooden floorboards
-			var patch := Art.hash2(floor(x * 0.25), floor(z * 0.25))
-			c = pal.top.lerp(pal.top2, 0.5 * patch)
+			var s := posmod(int(floor(x / 0.9)), 3)
+			c = pal.top if s == 0 else (pal.top2 if s == 1 else pal.top.darkened(0.06))
 		else:
 			var patch := Art.hash2(floor(x * 0.4), floor(z * 0.4))
 			c = pal.top.lerp(pal.top2, 0.35 * patch)
 		if y < WATER + 0.45:
 			c = c.lerp(pal.sand, 0.6)
+		if dp < 1.25:
+			c = c.lerp(pal.path, smoothstep(1.25, 0.6, dp))
 	return Color(clampf(c.r + jitter, 0, 1), clampf(c.g + jitter, 0, 1), clampf(c.b + jitter, 0, 1))
 
 ## Height image for the water shader (shallows and surf). R channel: height mapped

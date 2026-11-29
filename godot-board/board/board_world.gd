@@ -44,8 +44,9 @@ func setup(b: Dictionary) -> void:
 	for wi in BoardData.WORLD_DEFS.size():
 		var t: Mesh = load("res://board/baked/terrain_%d.res" % wi)
 		if t:
-			Art.mesh_instance(t, terrain_mat(wi), self)
+			Art.mesh_instance(t, Look.ground(wi), self)
 		Art.mesh_instance(load("res://board/baked/props_%d.res" % wi), Art.vmat(0.7, 0.28), self)
+		Look.add_scatter(wi, self)
 		var g := Art.mesh_instance(load("res://board/baked/glow_%d.res" % wi), glow, self, Vector3.ZERO, false)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_clouds()
@@ -614,36 +615,3 @@ func _process(dt: float) -> void:
 ## Speed the train up (the bedroom event).
 func toot() -> void:
 	train_speed = 9.0
-
-## Ground layers per world: [texture, metres per tile, bump] for top, path, cliff, shore.
-const GROUND := [
-	{"top": ["planks", 3.6, 1.0], "path": ["fabric", 0.9, 1.2], "cliff": ["planks", 3.0, 1.0], "shore": ["planks", 3.6, 0.8], "top_rot": 0.0, "sheen": 0.35, "border": Color("#FFF1D0"), "border_w": 0.16, "cliff_lo": 0.72, "cliff_hi": 0.9},
-	{"top": ["grass", 2.2, 1.0], "path": ["cobble", 1.8, 1.0], "border": Color("#9A8C78"), "border_w": 0.12, "cliff": ["rock", 3.2, 1.2], "shore": ["sand", 3.0, 0.8]},
-	{"top": ["sand", 3.2, 0.9], "path": ["planks", 2.6, 1.0], "cliff": ["rock", 3.4, 1.1], "shore": ["sand", 3.0, 0.8], "path_rot": 1.5708},
-	{"top": ["moss", 2.4, 1.0], "path": ["mud", 2.2, 1.0], "cliff": ["rock", 3.0, 1.1], "shore": ["mud", 2.4, 0.9]},
-	{"top": ["moss", 2.6, 1.0], "path": ["cobble", 1.8, 1.0], "border": Color("#6A5E8C"), "border_w": 0.12, "cliff": ["rock", 2.8, 1.3], "shore": ["mud", 2.6, 0.9]},
-]
-static var _ground_shader: Shader
-
-static func terrain_mat(wi: int) -> ShaderMaterial:
-	if _ground_shader == null:
-		_ground_shader = load("res://board/terrain_pbr.gdshader")
-	var m := ShaderMaterial.new()
-	m.shader = _ground_shader
-	var g: Dictionary = GROUND[wi]
-	for layer in ["top", "path", "cliff", "shore"]:
-		var spec: Array = g[layer]
-		m.set_shader_parameter(layer + "_a", load("res://assets/tex/%s_a.png" % spec[0]))
-		m.set_shader_parameter(layer + "_n", load("res://assets/tex/%s_n.png" % spec[0]))
-		m.set_shader_parameter(layer + "_size", spec[1])
-		m.set_shader_parameter(layer + "_bump", spec[2])
-	m.set_shader_parameter("top_rot", g.get("top_rot", 0.0))
-	m.set_shader_parameter("path_rot", g.get("path_rot", 0.0))
-	m.set_shader_parameter("sheen", g.get("sheen", 0.0))
-	m.set_shader_parameter("water_level", Terrain.WATER)
-	m.set_shader_parameter("path_col", Terrain.PALETTES[wi].path)
-	var bc: Color = g.get("border", Color.WHITE)
-	m.set_shader_parameter("path_border", Color(bc.r, bc.g, bc.b, g.get("border_w", 0.0)))
-	m.set_shader_parameter("cliff_lo", g.get("cliff_lo", 0.6))
-	m.set_shader_parameter("cliff_hi", g.get("cliff_hi", 0.78))
-	return m
