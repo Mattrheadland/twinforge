@@ -9,7 +9,7 @@ const LOOKS := {
 	"rockfish": {"gloss_k": 1.0, "fill_k": 0.38, "rim_pow": 2.0, "contrast": 1.12, "rim_k": 1.15, "sat": 1.2, "rim_color": Color(0.5, 0.85, 1.0)},
 	"arthur": {"gloss_k": 1.0, "fill_k": 0.45, "rim_pow": 2.0, "contrast": 1.12, "metal_k": 0.6, "rim_k": 1.04, "sat": 1.15},
 	"witch": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "emit_energy": 1.5, "rim_k": 1.27, "sat": 1.2, "rim_color": Color(0.8, 0.55, 1.0), "emit_color": Color(0.6, 1.0, 0.4)},
-	"nightwing": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "emit_energy": 2.0, "rim_k": 1.38, "sat": 1.1, "rim_color": Color(1.0, 0.4, 0.35)},
+	"nightwing": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "emit_energy": 2.0, "rim_k": 1.38, "sat": 1.1, "emit_color": Color(1.0, 0.18, 0.12), "emit_pulse": 0.12, "rim_color": Color(1.0, 0.4, 0.35)},
 	"roo": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "rim_k": 1.04, "sat": 1.2},
 	"bass": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "metal_k": 0.3, "rim_k": 1.15, "sat": 1.2, "rim_color": Color(0.6, 0.9, 1.0)},
 }
