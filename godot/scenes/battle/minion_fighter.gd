@@ -21,8 +21,10 @@ func setup_minion(id: String) -> void:
 	holder.rotation.y = PI * 0.5   # figures face +Z, fighters face +X
 	add_child(holder)
 	fig = Minions.build(id) as MinionFigure
-	# 50-70% of a fight toy's height, per minion (board/minion_size.gd)
-	var stand := MinionSize.scale_for(id, fig, MinionSize.FIGHT_TOY)
+	# 50-70% of a fight toy's height, per minion (board/minion_size.gd), measured
+	# against its own boss when the boss is smaller than a standard toy, so no
+	# minion outgrows its boss (Remy's squirrels, Bassford's crabs)
+	var stand := MinionSize.scale_for(id, fig, MinionSize.FIGHT_TOY * minf(1.0, _boss_size(id)))
 	holder.scale = Vector3.ONE * stand
 	holder.add_child(fig)
 	fig.set_process(false)   # posed from pose() so the fight's swings land after its idle
@@ -40,6 +42,13 @@ func setup_minion(id: String) -> void:
 	for k in POSE_KEYS:
 		_home[k] = get(k)
 	_home["children"] = get_children()
+
+## The size of the toy whose minion this is (Data.minion_of: boss -> minion); 1.0 if none.
+static func _boss_size(id: String) -> float:
+	for boss in Data.minion_of:
+		if String(Data.minion_of[boss]) == id:
+			return TFLook.size(String(boss))
+	return 1.0
 
 func reset() -> void:
 	for k in POSE_KEYS:
