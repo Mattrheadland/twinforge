@@ -3,6 +3,7 @@
 class_name Arenas
 
 const BUILDERS := {
+	"haunted-forest": preload("res://scenes/battle/arenas/haunted_forest.gd"),
 	"bedroom": preload("res://scenes/battle/arenas/bedroom.gd"),
 	"castle": preload("res://scenes/battle/arenas/castle.gd"),
 	"fishing-pier": preload("res://scenes/battle/arenas/fishing_pier.gd"),
