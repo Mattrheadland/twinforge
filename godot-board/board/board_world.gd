@@ -1,0 +1,613 @@
+## The 3D party board: baked islands and props, sea, sky, light, and the moving parts
+## (train, flags, lighthouse, boats, lily pads, gates, fireflies, clouds).
+## Static art comes from board/baked/ (tools/bake.gd), so this stays light on the phone.
+class_name BoardWorld
+extends Node3D
+
+const SKIES := [
+	# top, horizon, sun colour, light energy, ambient, night
+	{"top": Color("#4F94F0"), "hor": Color("#FFE6C4"), "sun": Color("#FFE9C2"), "e": 1.05, "amb": Color("#BFD4F0"), "night": 0.0},
+	{"top": Color("#3E86F0"), "hor": Color("#D6EEFF"), "sun": Color("#FFF2D6"), "e": 1.1, "amb": Color("#B8D2F2"), "night": 0.0},
+	{"top": Color("#2C9CF4"), "hor": Color("#C4F2FF"), "sun": Color("#FFF4DA"), "e": 1.1, "amb": Color("#BFE4F2"), "night": 0.0},
+	{"top": Color("#5E7C8A"), "hor": Color("#E2D2A2"), "sun": Color("#FFD48A"), "e": 1.0, "amb": Color("#A8B494"), "night": 0.25},
+	{"top": Color("#120E2E"), "hor": Color("#5A3478"), "sun": Color("#B8B4FF"), "e": 0.55, "amb": Color("#6A5A9E"), "night": 1.0},
+]
+
+var board: Dictionary
+var shore: Image
+var sun: DirectionalLight3D
+var env: Environment
+var sky_mat: ShaderMaterial
+var water_mat: ShaderMaterial
+var cloud_mat: ShaderMaterial
+var sky_dome: MeshInstance3D
+var gates := {}        # lock name -> {node, kind, open}
+var lily_nodes: Array = []
+var train_cars: Array = []
+var train_curve: Curve3D
+var train_t := 0.0
+var train_speed := 2.2
+var beam: Node3D
+var boats: Array = []
+var fish: Node3D
+var fish_t := 0.0
+var cam_x := 0.0
+
+func setup(b: Dictionary) -> void:
+	board = b
+	shore = (load("res://board/baked/shore.png") as Texture2D).get_image()
+	_environment()
+	_sea()
+	_sky()
+	var glow := ShaderMaterial.new()
+	glow.shader = load("res://board/glow_vc.gdshader")
+	for wi in BoardData.WORLD_DEFS.size():
+		var t: Mesh = load("res://board/baked/terrain_%d.res" % wi)
+		if t:
+			Art.mesh_instance(t, Art.vmat(0.85, 0.18), self)
+		Art.mesh_instance(load("res://board/baked/props_%d.res" % wi), Art.vmat(0.7, 0.28), self)
+		var g := Art.mesh_instance(load("res://board/baked/glow_%d.res" % wi), glow, self, Vector3.ZERO, false)
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_clouds()
+	_train()
+	_flags()
+	_gates()
+	_lighthouse()
+	_boats_and_fish()
+	_particles()
+
+## Ground height from the baked shore map (cheap; good to a couple of centimetres).
+func ground(x: float, z: float) -> float:
+	var u := (x - Terrain.X0) / Terrain.CELL
+	var v := (z - Terrain.Z0) / Terrain.CELL
+	if u < 0 or v < 0 or u >= shore.get_width() - 1 or v >= shore.get_height() - 1:
+		return -3.2
+	var i := int(u)
+	var j := int(v)
+	var fu := u - i
+	var fv := v - j
+	var a := lerpf(shore.get_pixel(i, j).r, shore.get_pixel(i + 1, j).r, fu)
+	var c := lerpf(shore.get_pixel(i, j + 1).r, shore.get_pixel(i + 1, j + 1).r, fu)
+	return lerpf(a, c, fv) * 4.2 - 3.2
+
+# ------------------------------------------------------------------ light and air
+
+func _environment() -> void:
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#9CC8F4")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = SKIES[0].amb
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.95
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.2
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.04
+	env.fog_enabled = true
+	env.fog_light_color = SKIES[0].hor
+	env.fog_density = 0.0012
+	env.fog_sky_affect = 0.0
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.light_color = SKIES[0].sun
+	sun.light_energy = SKIES[0].e
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 42.0
+	sun.shadow_normal_bias = 1.2
+	add_child(sun)
+	# soft fill from the other side so shadowed faces keep their colour
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-25, 140, 0)
+	fill.light_color = Color("#B8C8FF")
+	fill.light_energy = 0.28
+	add_child(fill)
+
+func _sky() -> void:
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://board/sky.gdshader")
+	var sm := SphereMesh.new()
+	sm.radius = 240.0
+	sm.height = 480.0
+	sm.radial_segments = 24
+	sm.rings = 12
+	sky_dome = Art.mesh_instance(sm, sky_mat, self, Vector3.ZERO, false)
+	sky_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sky_dome.extra_cull_margin = 1000.0
+
+func _sea() -> void:
+	water_mat = ShaderMaterial.new()
+	water_mat.shader = load("res://board/water.gdshader")
+	water_mat.set_shader_parameter("shore", load("res://board/baked/shore.png"))
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(320, 140)
+	pm.subdivide_width = 160
+	pm.subdivide_depth = 56
+	var w := Art.mesh_instance(pm, water_mat, self, Vector3(70, Terrain.WATER, 0), false)
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _clouds() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = 99
+	for k in 22:
+		var cx := -40.0 + k * 10.5 + rnd.randf_range(-3, 3)
+		var cz := rnd.randf_range(-48, -24) if k % 3 != 0 else rnd.randf_range(26, 40)
+		var cy := rnd.randf_range(13, 20)
+		var speed := rnd.randf()
+		var tmp := SurfaceTool.new()
+		tmp.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var s := rnd.randf_range(1.6, 3.0)
+		for b in 5:
+			var off := Vector3(rnd.randf_range(-2.2, 2.2), rnd.randf_range(0, 1.0), rnd.randf_range(-1.0, 1.0)) * s
+			var r := rnd.randf_range(1.0, 1.7) * s
+			Art.add_ball(tmp, Vector3(cx, cy, cz) + off, Vector3(r, r * 0.7, r), Color.WHITE, 8, 5)
+		var arr := tmp.commit_to_arrays()
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for i in verts.size():
+			st.set_uv(Vector2(cx, speed))
+			st.set_normal(norms[i])
+			st.add_vertex(verts[i])
+	cloud_mat = ShaderMaterial.new()
+	cloud_mat.shader = load("res://board/cloud.gdshader")
+	var m := Art.mesh_instance(st.commit(), cloud_mat, self, Vector3.ZERO, false)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = 400.0
+
+# ------------------------------------------------------------------ moving parts
+
+## Bedroom: a toy train loops on a trestle behind the block towers.
+func _train() -> void:
+	var o: Vector3 = BoardData.WORLD_DEFS[0].origin
+	train_curve = Curve3D.new()
+	train_curve.bake_interval = 0.1
+	var n := 48
+	var pts: Array = []
+	for k in n:
+		var a := TAU * k / n
+		var x := o.x + 2.0 + cos(a) * 11.0
+		var z := -10.6 + sin(a) * 2.3
+		var y := maxf(ground(x, z), Terrain.WATER + 0.35) + 0.22
+		pts.append(Vector3(x, y, z))
+	# smooth the heights so the train glides
+	for _it in 3:
+		var sm: Array = []
+		for k in n:
+			sm.append(Vector3(pts[k].x, (pts[(k - 1 + n) % n].y + pts[k].y * 2.0 + pts[(k + 1) % n].y) / 4.0, pts[k].z))
+		pts = sm
+	for k in n + 1:
+		train_curve.add_point(pts[k % n])
+	# track: rails, ties, trestle legs
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var length := train_curve.get_baked_length()
+	var d := 0.0
+	while d < length:
+		var p := train_curve.sample_baked(d, true)
+		var q := train_curve.sample_baked(fmod(d + 0.2, length), true)
+		var fwd := (q - p).normalized()
+		var side := fwd.cross(Vector3.UP).normalized()
+		var basis := Basis(side, Vector3.UP, fwd)
+		Art.add_bevel_box(st, p - Vector3(0, 0.06, 0), Vector3(0.9, 0.07, 0.16), 0.02, Color("#9A6A3E"), Color(0, 0, 0, 0), basis)
+		if int(d / 0.35) % 6 == 0:
+			var g := ground(p.x, p.z)
+			var top := p.y - 0.1
+			var bot := maxf(g, Terrain.WATER - 1.0)
+			if top - bot > 0.15:
+				for sx in [-0.38, 0.38]:
+					var lp: Vector3 = p + side * sx
+					Art.add_prism(st, Vector3(lp.x, bot, lp.z), 0.06, 0.06, top - bot, 6, Color("#E8473A"))
+		d += 0.35
+	# rails as thin strips
+	var steps := int(length / 0.2)
+	for k in steps:
+		var a := train_curve.sample_baked(k * 0.2, true)
+		var b := train_curve.sample_baked(minf((k + 1) * 0.2, length), true)
+		var side := (b - a).normalized().cross(Vector3.UP).normalized()
+		for sx in [-0.26, 0.26]:
+			var o1: Vector3 = side * sx
+			Art.add_bevel_box(st, (a + b) * 0.5 + o1, Vector3(0.06, 0.06, (b - a).length() + 0.02), 0.0, Color("#C8CCD8"), Color(0, 0, 0, 0), Basis(side, Vector3.UP, (b - a).normalized()))
+	Art.mesh_instance(st.commit(), Art.vmat(0.5, 0.25), self)
+	# engine and two cars
+	var cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E")]
+	for c in 3:
+		var cst := SurfaceTool.new()
+		cst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var col: Color = cols[c]
+		Art.add_bevel_box(cst, Vector3(0, 0.32, 0), Vector3(0.62, 0.3, 1.0), 0.06, col.darkened(0.2))
+		if c == 0:
+			Art.add_prism(cst, Vector3(0, 0.62, 0.42), 0.26, 0.26, 0.8, 12, col, Color(0, 0, 0, 0), 0.0, Basis(Vector3.RIGHT, -PI / 2))
+			Art.add_bevel_box(cst, Vector3(0, 0.8, -0.28), Vector3(0.6, 0.6, 0.45), 0.06, col, Color("#FFF6E0"))
+			Art.add_prism(cst, Vector3(0, 0.8, 0.62), 0.09, 0.14, 0.4, 8, Color("#2E2E38"))
+			Art.add_bevel_box(cst, Vector3(0, 1.12, -0.28), Vector3(0.7, 0.08, 0.55), 0.03, Color("#2E2E38"))
+		else:
+			Art.add_bevel_box(cst, Vector3(0, 0.62, 0), Vector3(0.56, 0.3, 0.9), 0.05, col)
+			for b in 2:
+				Art.add_bevel_box(cst, Vector3(0.1 - 0.2 * b, 0.86, 0.15 - 0.3 * b), Vector3(0.3, 0.3, 0.3), 0.05, cols[(c + b + 1) % 3])
+		for w in 4:
+			var wp := Vector3(-0.34 if w % 2 == 0 else 0.34, 0.16, -0.3 if w < 2 else 0.3)
+			Art.add_prism(cst, wp - Vector3(0.05 * sign(wp.x), 0, 0), 0.15, 0.15, 0.1, 10, Color("#2E2E38"), Color("#F3C21E"), 0.0, Basis(Vector3.FORWARD, PI / 2))
+		var car := Art.mesh_instance(cst.commit(), Art.vmat(0.45, 0.3), self)
+		train_cars.append(car)
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 14
+	smoke.lifetime = 1.6
+	smoke.mesh = _ball_mesh(0.16, Color("#F4F1EA"))
+	smoke.direction = Vector3.UP
+	smoke.spread = 18.0
+	smoke.initial_velocity_min = 0.8
+	smoke.initial_velocity_max = 1.2
+	smoke.gravity = Vector3(0, 0.2, 0)
+	smoke.scale_amount_min = 0.8
+	smoke.scale_amount_max = 1.6
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.6))
+	curve.add_point(Vector2(0.4, 1.0))
+	curve.add_point(Vector2(1, 0.0))
+	smoke.scale_amount_curve = curve
+	smoke.position = Vector3(0, 1.2, 0.62)
+	train_cars[0].add_child(smoke)
+
+func _ball_mesh(r: float, col: Color) -> Mesh:
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 2.0
+	sm.radial_segments = 8
+	sm.rings = 4
+	sm.material = Art.cmat(col, 0.9)
+	return sm
+
+## Castle: pennants on every tower top.
+func _flags() -> void:
+	var o: Vector3 = BoardData.WORLD_DEFS[1].origin
+	var tops := [[Vector2(1, -0.5), 5.6 + 1.25 * 1.6, Color("#F3C21E")], [Vector2(-7, -7), 3.4 + 0.9 * 1.6, Color("#3E7FE0")], [Vector2(9, -7), 3.4 + 0.9 * 1.6, Color("#3E7FE0")]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pole := SurfaceTool.new()
+	pole.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for t in tops:
+		var base := o + Vector3(t[0].x, 0, t[0].y)
+		base.y = ground(base.x, base.z) + float(t[1]) - (0.4 if t[0].x == 1 else 0.0)
+		Art.add_prism(pole, base, 0.04, 0.03, 1.4, 5, Color("#4A3A2A"))
+		var p0 := base + Vector3(0, 1.35, 0)
+		var col: Color = t[2]
+		# a pennant: triangle strip with UV.x = distance from pole
+		var n := 6
+		for k in n:
+			var u0 := float(k) / n
+			var u1 := float(k + 1) / n
+			var a := p0 + Vector3(u0 * 1.1, -0.25 * u0, 0)
+			var b := p0 + Vector3(u1 * 1.1, -0.25 * u1, 0)
+			var a2 := p0 + Vector3(u0 * 1.1, -0.5 + 0.25 * u0, 0)
+			var b2 := p0 + Vector3(u1 * 1.1, -0.5 + 0.25 * u1, 0)
+			for v in [[a, u0], [b, u1], [b2, u1], [a, u0], [b2, u1], [a2, u0]]:
+				st.set_color(col if k % 2 == 0 else col.lightened(0.15))
+				st.set_uv(Vector2(v[1], 0))
+				st.set_normal(Vector3.BACK)
+				st.add_vertex(v[0])
+	Art.mesh_instance(pole.commit(), Art.vmat(0.8, 0.1), self)
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://board/flag.gdshader")
+	Art.mesh_instance(st.commit(), fm, self)
+
+## A visible barrier on each locked branch: castle portcullis, boathouse gate, sunken lily pads.
+func _gates() -> void:
+	for seg in board.segs:
+		if seg.lock == "":
+			continue
+		var first: Dictionary = board.spaces[seg.ids[0]]
+		var prev_id := -1
+		for sp in board.spaces:
+			if seg.ids[0] in sp.next:
+				prev_id = sp.id
+		if seg.lock == "lilies":
+			_lilies(seg)
+			continue
+		var prev: Dictionary = board.spaces[prev_id]
+		var mid: Vector3 = (prev.pos + first.pos) * 0.5
+		mid.y = minf(prev.pos.y, first.pos.y) + 0.02
+		var fwd: Vector3 = first.pos - prev.pos
+		fwd.y = 0
+		fwd = fwd.normalized()
+		var side := fwd.cross(Vector3.UP).normalized()
+		var root := Node3D.new()
+		root.position = mid
+		root.basis = Basis(side, Vector3.UP, fwd)
+		add_child(root)
+		var posts := SurfaceTool.new()
+		posts.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var moving := SurfaceTool.new()
+		moving.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if seg.lock == "drawbridge":
+			for sx in [-1.2, 1.2]:
+				Art.add_bevel_box(posts, Vector3(sx, 1.1, 0), Vector3(0.55, 2.2, 0.6), 0.06, Color("#A8A2AE"))
+				Art.add_bevel_box(posts, Vector3(sx, 2.35, 0), Vector3(0.7, 0.3, 0.7), 0.05, Color("#B4AEB8"))
+			Art.add_bevel_box(posts, Vector3(0, 2.4, 0), Vector3(2.4, 0.4, 0.5), 0.05, Color("#9A94A2"))
+			for k in 5:
+				Art.add_bevel_box(moving, Vector3(-0.8 + 0.4 * k, 1.0, 0), Vector3(0.08, 2.0, 0.08), 0.01, Color("#4A4A58"))
+			for k in 4:
+				Art.add_bevel_box(moving, Vector3(0, 0.25 + 0.5 * k, 0), Vector3(1.8, 0.07, 0.07), 0.01, Color("#4A4A58"))
+			for k in 5:
+				Art.add_prism(moving, Vector3(-0.8 + 0.4 * k, 0.02, 0), 0.06, 0.0, -0.18, 4, Color("#4A4A58"))
+		else: # key gate
+			for sx in [-1.1, 1.1]:
+				Art.add_prism(posts, Vector3(sx, 0, 0), 0.12, 0.1, 1.6, 6, Color("#7A5534"))
+				Art.add_ball(posts, Vector3(sx, 1.65, 0), Vector3(0.15, 0.12, 0.15), Color("#F3C21E"), 6, 3)
+			for k in 8:
+				Art.add_bevel_box(moving, Vector3(0.18 + 0.25 * k, 0.65, 0), Vector3(0.18, 1.0, 0.06), 0.02, Color("#B88A56").darkened(0.06 * (k % 2)))
+			for ry in [0.95, 0.4]:
+				Art.add_bevel_box(moving, Vector3(1.05, ry, 0.03), Vector3(1.95, 0.12, 0.06), 0.02, Color("#9A6A3E"))
+			# padlock on the latch side
+			Art.add_bevel_box(moving, Vector3(1.95, 0.7, 0.1), Vector3(0.26, 0.22, 0.1), 0.03, Color("#F3C21E"))
+			Art.add_prism(moving, Vector3(1.95, 0.8, 0.1), 0.08, 0.08, 0.14, 8, Color("#C8CCD8"))
+		Art.mesh_instance(posts.commit(), Art.vmat(0.8, 0.2), root)
+		var pivot := Node3D.new()
+		root.add_child(pivot)
+		if seg.lock != "drawbridge":
+			pivot.position = Vector3(-1.05, 0, 0) # hinge on the left post
+		Art.mesh_instance(moving.commit(), Art.vmat(0.5, 0.3), pivot)
+		gates[seg.lock] = {"node": pivot, "kind": seg.lock, "open": false}
+
+func _lilies(seg: Dictionary) -> void:
+	var c: Curve3D = seg.curve
+	var length := c.get_baked_length()
+	var d := 0.0
+	var space_pos: Array = []
+	for id in seg.ids:
+		space_pos.append(board.spaces[id].pos)
+	# one big pad per space, small stepping pads in between
+	var spots: Array = []
+	for p in space_pos:
+		spots.append([p, true])
+	while d < length:
+		var p := c.sample_baked(d, true)
+		var near := false
+		for q in space_pos:
+			if p.distance_to(q) < 1.3:
+				near = true
+		if not near:
+			spots.append([p, false])
+		d += 0.9
+	var i := 0
+	for s in spots:
+		var big: bool = s[1]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var r := 1.15 if big else 0.45
+		var n := 16
+		for k in n:
+			if k == 0:
+				continue # the notch
+			var a0 := TAU * k / n
+			var a1 := TAU * (k + 1) / n if k < n - 1 else TAU
+			var g := Color("#5FB04A").lerp(Color("#3E8E3C"), float(k % 3) / 3.0)
+			Art.tri(st, Vector3(0, 0.05, 0), Vector3(cos(a0) * r, 0, sin(a0) * r), Vector3(cos(a1) * r, 0, sin(a1) * r), g)
+			Art.tri(st, Vector3(cos(a0) * r, 0, sin(a0) * r), Vector3(cos(a0) * r, -0.12, sin(a0) * r), Vector3(cos(a1) * r, 0, sin(a1) * r), g.darkened(0.3))
+		if big:
+			var sp_type := ""
+			for id in seg.ids:
+				if board.spaces[id].pos.distance_to(s[0]) < 0.01:
+					sp_type = board.spaces[id].type
+			var gl := SurfaceTool.new()
+			gl.begin(Mesh.PRIMITIVE_TRIANGLES)
+			Dress.disc(st, gl, Vector3(0, 0.25, 0), sp_type)
+		else:
+			# a little flower on some stepping pads
+			if i % 3 == 0:
+				for k in 5:
+					var a := TAU * k / 5.0
+					Art.add_ball(st, Vector3(cos(a) * 0.1, 0.12, sin(a) * 0.1), Vector3(0.09, 0.05, 0.09), Color("#FF8AB4"), 5, 2)
+				Art.add_ball(st, Vector3(0, 0.15, 0), Vector3(0.06, 0.05, 0.06), Color("#FFD23A"), 5, 2)
+		var node := Art.mesh_instance(st.commit(), Art.vmat(0.6, 0.25), self)
+		var p: Vector3 = s[0]
+		node.position = Vector3(p.x, Terrain.WATER - 1.4, p.z)
+		node.rotation.y = i * 1.7
+		node.set_meta("up_y", Terrain.WATER + 0.02 + (0.0 if big else 0.0))
+		node.set_meta("order", i)
+		node.visible = false
+		lily_nodes.append(node)
+		i += 1
+	gates["lilies"] = {"node": null, "kind": "lilies", "open": false}
+
+## Open or close a locked branch's barrier (animated unless instant).
+func set_open(lock: String, open: bool, instant: bool = false) -> void:
+	if not gates.has(lock) or gates[lock].open == open:
+		return
+	gates[lock].open = open
+	var dur := 0.0 if instant else 1.4
+	match lock:
+		"drawbridge":
+			var tw := create_tween()
+			tw.tween_property(gates[lock].node, "position:y", 2.3 if open else 0.0, maxf(dur, 0.01)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		"lilies":
+			for n in lily_nodes:
+				n.visible = true
+				var tw := create_tween()
+				var y: float = n.get_meta("up_y") if open else Terrain.WATER - 1.4
+				tw.tween_interval(0.0 if instant else 0.12 * float(n.get_meta("order")))
+				tw.tween_property(n, "position:y", y, maxf(dur * 0.7, 0.01)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_:
+			var tw := create_tween()
+			tw.tween_property(gates[lock].node, "rotation:y", -1.9 if open else 0.0, maxf(dur, 0.01)).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+## Pier: a turning lighthouse beam.
+func _lighthouse() -> void:
+	var o: Vector3 = BoardData.WORLD_DEFS[2].origin
+	var p := o + Vector3(13.5, 0, -6.5)
+	p.y = ground(p.x, p.z) + 4.8
+	beam = Node3D.new()
+	beam.position = p
+	add_child(beam)
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.15
+	cone.bottom_radius = 1.6
+	cone.height = 9.0
+	cone.radial_segments = 12
+	cone.material = Art.glow_mat(Color(1.0, 0.95, 0.6, 0.18), 1.2)
+	var m := MeshInstance3D.new()
+	m.mesh = cone
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.rotation_degrees = Vector3(0, 0, 90)
+	m.position = Vector3(4.6, 0, 0)
+	beam.add_child(m)
+
+func _boats_and_fish() -> void:
+	var o: Vector3 = BoardData.WORLD_DEFS[2].origin
+	var spots := [Vector2(-16, 10), Vector2(16, 3), Vector2(-15, -9), Vector2(9, 13)]
+	var cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#F4F1EA")]
+	var k := 0
+	for s in spots:
+		var p := o + Vector3(s.x, Terrain.WATER, s.y)
+		if ground(p.x, p.z) > Terrain.WATER - 0.8:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var col: Color = cols[k % 4]
+		# hull: a stretched half ball, deck, mast and sail
+		Art.add_ball(st, Vector3(0, 0.05, 0), Vector3(0.55, 0.32, 1.25), col, 10, 4)
+		Art.add_bevel_box(st, Vector3(0, 0.26, 0), Vector3(0.8, 0.06, 1.9), 0.02, Color("#C89A66"))
+		Art.add_prism(st, Vector3(0, 0.26, 0.1), 0.04, 0.03, 2.0, 5, Color("#6A4428"))
+		Art.tri(st, Vector3(0.02, 0.5, 0.15), Vector3(0.02, 2.2, 0.15), Vector3(0.02, 0.55, 1.1), Color("#FFF6E0"))
+		Art.tri(st, Vector3(0.02, 0.5, 0.0), Vector3(0.02, 1.8, 0.0), Vector3(0.02, 0.55, -0.9), cols[(k + 1) % 4])
+		var b := Art.mesh_instance(st.commit(), Art.vmat(0.6, 0.25), self, p)
+		b.rotation.y = k * 1.3
+		b.set_meta("phase", k * 1.7)
+		boats.append(b)
+		k += 1
+	var fst := SurfaceTool.new()
+	fst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Art.add_ball(fst, Vector3.ZERO, Vector3(0.12, 0.16, 0.36), Color("#FF9A3A"), 8, 4)
+	Art.tri(fst, Vector3(0, 0, -0.3), Vector3(0, 0.18, -0.55), Vector3(0, -0.18, -0.55), Color("#FFC24A"))
+	fish = Art.mesh_instance(fst.commit(), Art.vmat(0.4, 0.3), self)
+	fish.visible = false
+
+func _particles() -> void:
+	# fireflies over the bog and the haunted forest
+	for spec in [[3, 26, Vector3(0, 1.4, 1), Vector3(14, 1.2, 9)], [4, 70, Vector3(0, 1.8, 0), Vector3(17, 2.0, 11)]]:
+		var o: Vector3 = BoardData.WORLD_DEFS[spec[0]].origin
+		var p := CPUParticles3D.new()
+		p.amount = spec[1]
+		p.lifetime = 5.0
+		p.preprocess = 5.0
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = spec[3]
+		p.direction = Vector3.UP
+		p.spread = 180.0
+		p.gravity = Vector3.ZERO
+		p.initial_velocity_min = 0.1
+		p.initial_velocity_max = 0.4
+		p.mesh = _glow_dot(0.07, Color("#D8FF6A") if spec[0] == 3 else Color("#FFE27A"))
+		var curve := Curve.new()
+		curve.add_point(Vector2(0, 0))
+		curve.add_point(Vector2(0.2, 1))
+		curve.add_point(Vector2(0.8, 1))
+		curve.add_point(Vector2(1, 0))
+		p.scale_amount_curve = curve
+		p.position = o + spec[2]
+		p.visibility_aabb = AABB(-spec[3] - Vector3.ONE * 2, spec[3] * 2 + Vector3.ONE * 4)
+		add_child(p)
+	# bubbles in the bog pond and the cauldron
+	var ob: Vector3 = BoardData.WORLD_DEFS[3].origin
+	for spot in [[ob + Vector3(1.5, Terrain.WATER, 2.5), Vector3(3, 0, 1.5), Color("#CFF7A8"), 10], [ob + Vector3(8, 0, -6.5), Vector3(0.4, 0, 0.4), Color("#9CFF8A"), 8]]:
+		var b := CPUParticles3D.new()
+		b.amount = spot[3]
+		b.lifetime = 1.4
+		b.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		b.emission_box_extents = spot[1]
+		b.direction = Vector3.UP
+		b.spread = 10.0
+		b.initial_velocity_min = 0.3
+		b.initial_velocity_max = 0.7
+		b.gravity = Vector3(0, 0.3, 0)
+		b.mesh = _glow_dot(0.06, spot[2])
+		var p0: Vector3 = spot[0]
+		if p0.y > Terrain.WATER:
+			p0.y = ground(p0.x, p0.z) + 0.85
+		b.position = p0
+		add_child(b)
+
+func _glow_dot(r: float, col: Color) -> Mesh:
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 2.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	sm.material = Art.glow_mat(col, 3.0)
+	return sm
+
+# ------------------------------------------------------------------ per frame
+
+## The camera tells the world where it is, so sky and light can shift world to world.
+func follow(cam: Camera3D) -> void:
+	cam_x = cam.global_position.x
+	sky_dome.global_position = cam.global_position
+
+func _process(dt: float) -> void:
+	var w := clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0)
+	var i := int(floor(w))
+	var f := smoothstep(0.55, 0.95, w - i)
+	var a: Dictionary = SKIES[i]
+	var b: Dictionary = SKIES[mini(i + 1, 4)]
+	var top: Color = a.top.lerp(b.top, f)
+	var hor: Color = a.hor.lerp(b.hor, f)
+	var night := lerpf(a.night, b.night, f)
+	sky_mat.set_shader_parameter("top", top)
+	sky_mat.set_shader_parameter("horizon", hor)
+	sky_mat.set_shader_parameter("night", night)
+	sky_mat.set_shader_parameter("sun_dir", -sun.global_transform.basis.z)
+	water_mat.set_shader_parameter("sky_col", hor.lerp(top, 0.5))
+	water_mat.set_shader_parameter("night", night)
+	cloud_mat.set_shader_parameter("night", night)
+	sun.light_color = a.sun.lerp(b.sun, f)
+	sun.light_energy = lerpf(a.e, b.e, f)
+	env.ambient_light_color = a.amb.lerp(b.amb, f)
+	env.fog_light_color = hor
+	env.background_color = hor
+	# train
+	if train_curve:
+		var length := train_curve.get_baked_length()
+		train_t = fmod(train_t + dt * train_speed, length)
+		for c in train_cars.size():
+			var d := fmod(train_t - c * 1.15 + length, length)
+			var p := train_curve.sample_baked(d, true)
+			var q := train_curve.sample_baked(fmod(d + 0.3, length), true)
+			train_cars[c].global_position = p
+			if q.distance_to(p) > 0.01:
+				train_cars[c].look_at(q, Vector3.UP, true)
+		train_speed = move_toward(train_speed, 2.2, dt * 1.5)
+	if beam:
+		beam.rotation.y += dt * 0.9
+	var t := Time.get_ticks_msec() / 1000.0
+	for bt in boats:
+		var ph: float = bt.get_meta("phase")
+		bt.position.y = Terrain.WATER + sin(t * 1.3 + ph) * 0.06
+		bt.rotation.z = sin(t * 1.1 + ph) * 0.07
+		bt.rotation.x = sin(t * 0.9 + ph * 1.3) * 0.05
+	# a fish jumps by the boardwalk every few seconds
+	fish_t += dt
+	var cycle := 5.0
+	var ft := fmod(fish_t, cycle)
+	if ft < 1.0:
+		var o: Vector3 = BoardData.WORLD_DEFS[2].origin
+		var start := o + Vector3(-1.0 + 6.0 * fmod(floor(fish_t / cycle) * 0.37, 1.0), Terrain.WATER, 12.5)
+		fish.visible = true
+		fish.position = start + Vector3(ft * 1.6, sin(ft * PI) * 1.4, 0)
+		fish.rotation = Vector3(0, PI / 2, -cos(ft * PI) * 1.1)
+	else:
+		fish.visible = false
+
+## Speed the train up (the bedroom event).
+func toot() -> void:
+	train_speed = 9.0

@@ -42,7 +42,7 @@ const WORLD_DEFS := [
 		"segs": [
 			{"id": "a", "codes": "fs$", "pts": [Vector3(-12, 0, 2), Vector3(-9, 0, 5.5), Vector3(-5.5, 0, 5)]},
 			{"id": "boards", "codes": "eflg", "from": "a", "join": "b",
-				"pts": [Vector3(-3.5, -0.6, 7.5), Vector3(0, -0.6, 10), Vector3(4, -0.6, 9.5), Vector3(6, -0.3, 6.5)]},
+				"pts": [Vector3(-3.5, -0.4, 7.5), Vector3(0, -0.45, 10), Vector3(4, -0.45, 9.5), Vector3(6, -0.35, 6.5)]},
 			{"id": "boathouse", "codes": "ss", "from": "a", "join": "b", "lock": "key",
 				"pts": [Vector3(-3, 0, 2), Vector3(0.5, 0.2, 0.5), Vector3(4, 0, 2.5)]},
 			{"id": "b", "codes": "MfsB", "pts": [Vector3(8, 0, 4), Vector3(10.5, 0, 6), Vector3(12.5, 0.6, 3), Vector3(11.5, 1.6, -1)]},
