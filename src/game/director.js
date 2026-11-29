@@ -4,6 +4,7 @@ import { Ease } from '../engine/time.js';
 import { buzz } from '../haptics.js';
 import * as FXM from '../render/fx-moves.js';
 import { VH } from '../render/stage.js';
+import { SPECIAL_FINISH } from '../audio/recorded.js';
 
 const WORDS = { indep: ['WHAM!', 'POW!!', 'KAPOW!'], hint: ['POW!', 'BAM!'], support: ['pow!', 'bop!'] };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -675,7 +676,7 @@ export class Director {
   async finishSpecial(att, def, ev, color, word, applyHit) {
     this.strike(def, ev, { power: 1.4, word, big: true, color });
     if (!ev.blocked && !ev.dodged) {
-      this.audio.sfx('boom');
+      this.audio.sfx(SPECIAL_FINISH[this.specialId] || 'boom'); // each toy's own finishing hit (audio/recorded.js)
       buzz('heavy');
       this.stage.hitStop(140);
       if (!this.strikeLook) this.stage.flash(0.3);
@@ -694,7 +695,12 @@ export class Director {
       powerPaws: this.spPowerPaws, encore: this.spEncore,
       cannonBroadside: this.spCannonBroadside, pumpkinBarrage: this.spPumpkinBarrage, huffAndPuff: this.spHuffAndPuff, orbitalStrike: this.spOrbitalStrike,
     }[move.id] || this.spGeneric;
-    await fn.call(this, att, def, move, quality, ev, applyHit);
+    this.specialId = move.id;
+    try {
+      await fn.call(this, att, def, move, quality, ev, applyHit);
+    } finally {
+      this.specialId = null;
+    }
   }
 
   async spGeneric(att, def, move, q, ev, applyHit) {

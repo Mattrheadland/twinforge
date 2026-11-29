@@ -4,7 +4,7 @@
 // the original synthesized sound plays instead, so the game is never silent and works offline.
 // Add ?synth to the address to hear the old synthesized audio. Sounds are triggered by game events.
 import { TRACKS } from './music.js';
-import { MUSIC, loopSeconds, sampleFiles, layersFor, filesForSound, fighterFiles, MOVE_SAMPLES } from './recorded.js';
+import { MUSIC, loopSeconds, sampleFiles, layersFor, filesForSound, fighterFiles, MOVE_SAMPLES, FALLBACK_SAMPLE } from './recorded.js';
 import { INST, drumModern, riser, setupMusicFx } from './synth.js';
 export { TRACKS, setupMusicFx };
 
@@ -71,8 +71,12 @@ export class Audio {
     const layers = this.recorded && layersFor(name);
     if (!layers) return false;
     // a layer is ready when its file, or at least one of its round-robin takes, has loaded
-    const pick = layers.map((l) => {
-      const ready = (l.files || [l.file]).filter((f) => this.samples.has(f));
+    // with several takes, never the same one twice in a row
+    this.lastTake ||= new Map();
+    const pick = layers.map((l, i) => {
+      let ready = (l.files || [l.file]).filter((f) => this.samples.has(f));
+      const last = this.lastTake.get(`${name}:${i}`);
+      if (ready.length > 1) ready = ready.filter((f) => f !== last);
       return ready.length ? ready[Math.floor(Math.random() * ready.length)] : null;
     });
     if (pick.includes(null)) {
@@ -81,7 +85,9 @@ export class Audio {
       return false;
     }
     const c = this.ctx, t = c.currentTime + 0.005;
+    const isMove = !!MOVE_SAMPLES[name];
     for (const [i, l] of layers.entries()) {
+      this.lastTake.set(`${name}:${i}`, pick[i]);
       const src = c.createBufferSource();
       src.buffer = this.samples.get(pick[i]);
       let rate = l.rate || 1;
@@ -89,10 +95,12 @@ export class Audio {
       if (l.byArg && Number.isFinite(+arg)) rate *= Math.pow(2, (Math.min(+arg, 20) - (name === 'count' ? 1 : 0)) * l.byArg);
       src.playbackRate.value = rate;
       const g = c.createGain();
-      g.gain.value = l.gain ?? 1;
+      // move sounds vary their level by up to 1 dB as well as their pitch, so repeats never sound copied
+      g.gain.value = (l.gain ?? 1) * (isMove ? Math.pow(10, (Math.random() * 2 - 1) / 20) : 1);
       src.connect(g);
       g.connect(this.sfxBus);
       src.start(t);
+      if (l.duck) this.duckFor(l.duck);
     }
     return true;
   }
@@ -118,10 +126,16 @@ export class Audio {
       // the music dips while the voice reads a question (duck), on its own gain so the volume setting is untouched
       this.duckGain = c.createGain();
       this.musicBus.connect(this.duckGain);
-      this.duckGain.connect(this.comp);
+      // a second dip for big special moves (duckFor), so it never fights the voice's dip
+      this.moveDuck = c.createGain();
+      this.duckGain.connect(this.moveDuck);
+      this.moveDuck.connect(this.comp);
       this.sfxBus = c.createGain();
       this.sfxBus.gain.value = this.sfxVol;
-      this.sfxBus.connect(this.comp);
+      // sound effects ease back a little while the narrator talks, so her words stay clear
+      this.sfxDuck = c.createGain();
+      this.sfxBus.connect(this.sfxDuck);
+      this.sfxDuck.connect(this.comp);
       const len = c.sampleRate * 1.5;
       this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
@@ -155,6 +169,20 @@ export class Audio {
     const now = this.ctx.currentTime;
     this.duckGain.gain.cancelScheduledValues(now);
     this.duckGain.gain.setTargetAtTime(on ? 0.32 : 1, now, on ? 0.06 : 0.35);
+    if (this.sfxDuck) {
+      this.sfxDuck.gain.cancelScheduledValues(now);
+      this.sfxDuck.gain.setTargetAtTime(on ? 0.6 : 1, now, on ? 0.05 : 0.3);
+    }
+  }
+
+  // Music dips under a big special move for `sec` seconds, then comes back up gently.
+  duckFor(sec, depth = 0.5) {
+    if (!this.ctx || !this.moveDuck) return;
+    const now = this.ctx.currentTime, g = this.moveDuck.gain;
+    this.moveDuckUntil = Math.max(this.moveDuckUntil || 0, now + sec);
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(depth, now, 0.04);
+    g.setTargetAtTime(1, this.moveDuckUntil, 0.4);
   }
 
   setVolumes(music, sfx) {
@@ -223,7 +251,11 @@ export class Audio {
   // ---------- sound effects ----------
   sfx(name, arg) {
     if (!this.ready || this.sfxVol <= 0) return;
-    try { if (this.playSample(name, arg)) return; } catch { /* fall back to the synth */ }
+    try {
+      if (this.playSample(name, arg)) return;
+      // a toy's finishing hit that hasn't loaded yet plays the shared boom instead
+      if (FALLBACK_SAMPLE[name] && this.playSample(FALLBACK_SAMPLE[name], arg)) return;
+    } catch { /* fall back to the synth */ }
     const fn = SFX[name] || SFX[SYNTH_STANDIN[name]];
     if (fn) {
       try {
@@ -408,6 +440,7 @@ const SYNTH_STANDIN = {
   rexRoar: 'charge', rexCannon: 'boom', hauntedForest: 'warn', tidalRage: 'boom', stoneRumble: 'boom',
   swordDraw: 'perfect', midnightStorm: 'jump', freshBatteries: 'powerUp', cannonShot: 'boom', splash: 'land',
   babyRoar: 'charge', leafSwirl: 'whoosh', toyTrumpet: 'squeezebox', crabClack: 'pop', nutStash: 'pop', impJig: 'giggle',
+  ...FALLBACK_SAMPLE, // each toy's finishing hit falls back to the boom
 };
 
 export const SFX = {

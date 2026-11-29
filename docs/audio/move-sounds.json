@@ -1,375 +1,569 @@
 {
- "note": "TwinForge character move sounds (own work, docs/ASSET_RIGHTS.md 3h). Each sound is one or more layers played together: file (public/sfx/<file>.mp3), gain (linear), rate (playback speed), jitter (random +/- on rate). files = pick one at random.",
- "sounds": {
-  "rexRoar": [
-   {
-    "file": "rex-roar",
-    "gain": 0.8
-   }
-  ],
-  "rexCannon": [
-   {
-    "file": "rex-cannon",
-    "gain": 0.95
-   }
-  ],
-  "hauntedForest": [
-   {
-    "file": "haunted-forest",
-    "gain": 0.8
-   }
-  ],
-  "tidalRage": [
-   {
-    "file": "tidal-rage",
-    "gain": 0.95
-   }
-  ],
-  "splash": [
-   {
-    "file": "splash",
-    "gain": 0.75,
-    "jitter": 0.05
-   }
-  ],
-  "splashSmall": [
-   {
-    "file": "splash",
-    "gain": 0.32,
-    "rate": 1.4,
-    "jitter": 0.1
-   }
-  ],
-  "stoneRumble": [
-   {
-    "file": "stone-rumble",
-    "gain": 0.8
-   }
-  ],
-  "swordDraw": [
-   {
-    "file": "sword-draw",
-    "gain": 0.75
-   }
-  ],
-  "potionStorm": [
-   {
-    "file": "potion-storm",
-    "gain": 0.7
-   }
-  ],
-  "glassPop": [
-   {
-    "file": "glass-pop",
-    "gain": 0.55,
-    "jitter": 0.08
-   }
-  ],
-  "midnightStorm": [
-   {
-    "file": "midnight-storm",
-    "gain": 0.8
-   }
-  ],
-  "powerPaws": [
-   {
-    "file": "power-paws",
-    "gain": 0.75
-   }
-  ],
-  "pawStamp": [
-   {
-    "file": "paw-stamp",
-    "gain": 0.55,
-    "jitter": 0.08
-   }
-  ],
-  "freshBatteries": [
-   {
-    "file": "fresh-batteries",
-    "gain": 0.75
-   }
-  ],
-  "plaqueSwing": [
-   {
-    "file": "plaque-swing",
-    "gain": 0.75
-   }
-  ],
-  "hookShing": [
-   {
-    "file": "hook-shing",
-    "gain": 0.65,
-    "jitter": 0.04
-   }
-  ],
-  "squawk": [
-   {
-    "file": "squawk",
-    "gain": 0.6,
-    "jitter": 0.04
-   }
-  ],
-  "barrelClonk": [
-   {
-    "file": "barrel-clonk",
-    "gain": 0.8
-   }
-  ],
-  "cannonShot": [
-   {
-    "file": "cannon-shot",
-    "gain": 0.75,
-    "jitter": 0.05
-   }
-  ],
-  "boneRattle": [
-   {
-    "file": "bone-rattle",
-    "gain": 0.6,
-    "jitter": 0.05
-   }
-  ],
-  "giggle": [
-   {
-    "file": "giggle",
-    "gain": 0.7
-   }
-  ],
-  "pumpkinThonk": [
-   {
-    "file": "pumpkin-thonk",
-    "gain": 0.85,
-    "jitter": 0.08
-   }
-  ],
-  "snikt": [
-   {
-    "file": "snikt",
-    "gain": 0.7
-   }
-  ],
-  "slideWhistle": [
-   {
-    "file": "slide-whistle",
-    "gain": 0.6
-   }
-  ],
-  "sniff": [
-   {
-    "file": "sniff",
-    "gain": 0.7
-   }
-  ],
-  "pawThud": [
-   {
-    "file": "paw-stamp",
-    "gain": 0.75,
-    "rate": 0.78,
-    "jitter": 0.05
-   }
-  ],
-  "howl": [
-   {
-    "file": "howl",
-    "gain": 0.65
-   }
-  ],
-  "baa": [
-   {
-    "file": "baa",
-    "gain": 0.65
-   }
-  ],
-  "huffPuff": [
-   {
-    "file": "huff-puff",
-    "gain": 0.85
-   }
-  ],
-  "halberdHum": [
-   {
-    "file": "plasma-sweep",
-    "gain": 0.6,
-    "jitter": 0.04
-   }
-  ],
-  "gravityVwoom": [
-   {
-    "file": "gravity-vwoom",
-    "gain": 0.7
-   }
-  ],
-  "shieldZap": [
-   {
-    "file": "shield-zap",
-    "gain": 0.65
-   }
-  ],
-  "orbitalStrike": [
-   {
-    "file": "orbital-strike",
-    "gain": 0.95
-   }
-  ],
-  "servoStep": [
-   {
-    "file": "servo-step",
-    "gain": 0.75,
-    "jitter": 0.04
-   }
-  ],
-  "babyRoar": [
-   {
-    "file": "rex-roar",
-    "gain": 0.5,
-    "rate": 1.7
-   }
-  ],
-  "leafSwirl": [
-   {
-    "file": "leaf-swirl",
-    "gain": 0.65
-   }
-  ],
-  "toyTrumpet": [
-   {
-    "file": "toy-trumpet",
-    "gain": 0.6
-   }
-  ],
-  "ribbit": [
-   {
-    "file": "ribbit",
-    "gain": 0.75
-   }
-  ],
-  "impJig": [
-   {
-    "file": "imp-jig",
-    "gain": 0.6
-   }
-  ],
-  "nutStash": [
-   {
-    "file": "nut-stash",
-    "gain": 0.65
-   }
-  ],
-  "crabClack": [
-   {
-    "file": "crab-clack",
-    "gain": 0.8
-   }
-  ]
- },
- "fighters": {
-  "rex": [
-   "rexRoar",
-   "rexCannon"
-  ],
-  "tree": [
-   "hauntedForest"
-  ],
-  "rockfish": [
-   "tidalRage",
-   "splash",
-   "splashSmall"
-  ],
-  "arthur": [
-   "stoneRumble",
-   "swordDraw"
-  ],
-  "witch": [
-   "potionStorm",
-   "glassPop"
-  ],
-  "nightwing": [
-   "midnightStorm"
-  ],
-  "roo": [
-   "powerPaws",
-   "pawStamp"
-  ],
-  "bass": [
-   "freshBatteries",
-   "plaqueSwing"
-  ],
-  "crookhook": [
-   "hookShing",
-   "squawk",
-   "barrelClonk",
-   "cannonShot",
-   "splash"
-  ],
-  "jackknife": [
-   "boneRattle",
-   "giggle",
-   "pumpkinThonk",
-   "snikt",
-   "slideWhistle"
-  ],
-  "wolfgang": [
-   "sniff",
-   "pawThud",
-   "howl",
-   "baa",
-   "huffPuff"
-  ],
-  "payne": [
-   "halberdHum",
-   "gravityVwoom",
-   "shieldZap",
-   "orbitalStrike",
-   "servoStep"
-  ],
-  "rexlet": [
-   "babyRoar"
-  ],
-  "sprout": [
-   "leafSwirl"
-  ],
-  "minnow": [
-   "splash"
-  ],
-  "squire": [
-   "toyTrumpet"
-  ],
-  "frog": [
-   "ribbit"
-  ],
-  "imp": [
-   "impJig"
-  ],
-  "bones": [
-   "boneRattle"
-  ],
-  "squirrel": [
-   "nutStash"
-  ],
-  "crab": [
-   "crabClack"
-  ]
- },
- "timing": {
-  "rexRoar": "Play right after the charge-up, as the back cannon deploys (360 ms); the clunk is at 0.36 s. Fire 480 ms later with rexCannon.",
-  "rexCannon": "On the shot (beam leaves the muzzle). The crack is at 0 s.",
-  "hauntedForest": "As the shadow trees rise; snaps at 0.66 s line up with the first swats.",
-  "tidalRage": "As the wave starts across; the crash lands at 0.62 s, on the first hit.",
-  "splashSmall": "Each fish that lands.",
-  "splash": "The big final splash (Rockfish, Crookhook broadside end, Rock Minnow special).",
-  "stoneRumble": "As the stone rises.",
-  "swordDraw": "At the start of the 220 ms pull; the ring and chord land at 0.47 s, on the golden flash.",
-  "potionStorm": "As the swirl starts.",
-  "glassPop": "Each potion that hits.",
-  "midnightStorm": "As Czernobog rises; wings at 0 and 0.3 s, ghost wails from 0.5 s.",
-  "powerPaws": "As the paws light up.",
-  "pawStamp": "Each paw print that lands.",
-  "freshBatteries": "At the start of the special; battery snaps 0 and 0.13 s, motor 0.2 s, tune from 0.62 s for about 1.4 s (matches the 4-bob dance).",
-  "cannonShot": "Once per cannon shot, shots 220 ms apart (3, or 4 on a top answer).",
-  "slideWhistle": "As the pumpkin bombs are lobbed.",
-  "pumpkinThonk": "Each pumpkin that lands.",
-  "huffPuff": "At the start of the inhale; the gale hits at 1.1 s (inhale is 1050 ms).",
-  "orbitalStrike": "As the reticle appears; beeps at 0, 0.25, 0.5 s, lock tone 0.72 s, beam 0.95 s, slam 1.05 s."
- }
+  "note": "TwinForge character move sounds, second pass (own work, docs/ASSET_RIGHTS.md 3h). Each sound is one or more layers played together: file (public/sfx/<file>.mp3), gain (linear), rate (playback speed), jitter (random +/- on rate). files = several takes; pick one at random but never the same take twice in a row. duck = seconds to dip the music and voice to half while the sound plays. On top of jitter, vary each move sound's level by a random +/- 1 dB. specialFinish = which finishing-hit sound plays when each special lands (fall back to boom if it has not loaded).",
+  "sounds": {
+    "rexRoar": [
+      {
+        "file": "rex-roar",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 1.6
+      }
+    ],
+    "rexCannon": [
+      {
+        "file": "rex-cannon",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 1.4
+      }
+    ],
+    "rexFinish": [
+      {
+        "file": "rex-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "hauntedForest": [
+      {
+        "file": "haunted-forest",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2.2
+      }
+    ],
+    "treeFinish": [
+      {
+        "file": "tree-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "tidalRage": [
+      {
+        "file": "tidal-rage",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2.6
+      }
+    ],
+    "splash": [
+      {
+        "file": "splash",
+        "gain": 0.56,
+        "jitter": 0.04
+      }
+    ],
+    "splashSmall": [
+      {
+        "files": [
+          "splash-small",
+          "splash-small-b",
+          "splash-small-c"
+        ],
+        "gain": 0.45,
+        "jitter": 0.04
+      }
+    ],
+    "rockfishFinish": [
+      {
+        "file": "rockfish-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "stoneRumble": [
+      {
+        "file": "stone-rumble",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2
+      }
+    ],
+    "swordDraw": [
+      {
+        "file": "sword-draw",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2.2
+      }
+    ],
+    "arthurFinish": [
+      {
+        "file": "arthur-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "potionStorm": [
+      {
+        "file": "potion-storm",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 1.8
+      }
+    ],
+    "glassPop": [
+      {
+        "files": [
+          "glass-pop",
+          "glass-pop-b",
+          "glass-pop-c"
+        ],
+        "gain": 0.56,
+        "jitter": 0.04
+      }
+    ],
+    "witchFinish": [
+      {
+        "file": "witch-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "midnightStorm": [
+      {
+        "file": "midnight-storm",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2.6
+      }
+    ],
+    "nightwingFinish": [
+      {
+        "file": "nightwing-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 2
+      }
+    ],
+    "powerPaws": [
+      {
+        "file": "power-paws",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 1.4
+      }
+    ],
+    "pawStamp": [
+      {
+        "files": [
+          "paw-stamp",
+          "paw-stamp-b",
+          "paw-stamp-c"
+        ],
+        "gain": 0.56,
+        "jitter": 0.04
+      }
+    ],
+    "rooFinish": [
+      {
+        "file": "roo-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "freshBatteries": [
+      {
+        "file": "fresh-batteries",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2
+      }
+    ],
+    "plaqueSwing": [
+      {
+        "file": "plaque-swing",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "bassFinish": [
+      {
+        "file": "bass-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "hookShing": [
+      {
+        "file": "hook-shing",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "squawk": [
+      {
+        "file": "squawk",
+        "gain": 0.75,
+        "jitter": 0.03
+      }
+    ],
+    "barrelClonk": [
+      {
+        "file": "barrel-clonk",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "cannonShot": [
+      {
+        "files": [
+          "cannon-shot",
+          "cannon-shot-b",
+          "cannon-shot-c"
+        ],
+        "gain": 0.56,
+        "jitter": 0.04,
+        "duck": 1
+      }
+    ],
+    "crookhookFinish": [
+      {
+        "file": "crookhook-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "boneRattle": [
+      {
+        "file": "bone-rattle",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "giggle": [
+      {
+        "file": "giggle",
+        "gain": 0.75,
+        "jitter": 0.03
+      }
+    ],
+    "pumpkinThonk": [
+      {
+        "files": [
+          "pumpkin-thonk",
+          "pumpkin-thonk-b",
+          "pumpkin-thonk-c"
+        ],
+        "gain": 0.56,
+        "jitter": 0.04
+      }
+    ],
+    "snikt": [
+      {
+        "file": "snikt",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "slideWhistle": [
+      {
+        "file": "slide-whistle",
+        "gain": 0.67,
+        "jitter": 0.03,
+        "duck": 1.2
+      }
+    ],
+    "jackknifeFinish": [
+      {
+        "file": "jackknife-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "sniff": [
+      {
+        "file": "sniff",
+        "gain": 0.7,
+        "jitter": 0.03
+      }
+    ],
+    "pawThud": [
+      {
+        "file": "paw-thud",
+        "gain": 0.56,
+        "jitter": 0.04
+      }
+    ],
+    "howl": [
+      {
+        "file": "howl",
+        "gain": 0.75,
+        "jitter": 0.03
+      }
+    ],
+    "baa": [
+      {
+        "file": "baa",
+        "gain": 0.75,
+        "jitter": 0.03
+      }
+    ],
+    "huffPuff": [
+      {
+        "file": "huff-puff",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2.4
+      }
+    ],
+    "wolfgangFinish": [
+      {
+        "file": "wolfgang-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "halberdHum": [
+      {
+        "file": "plasma-sweep",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "gravityVwoom": [
+      {
+        "file": "gravity-vwoom",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "shieldZap": [
+      {
+        "file": "shield-zap",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "orbitalStrike": [
+      {
+        "file": "orbital-strike",
+        "gain": 0.75,
+        "jitter": 0.012,
+        "duck": 2.2
+      }
+    ],
+    "servoStep": [
+      {
+        "file": "servo-step",
+        "gain": 0.56,
+        "jitter": 0.04
+      }
+    ],
+    "payneFinish": [
+      {
+        "file": "payne-finish",
+        "gain": 0.67,
+        "jitter": 0.01,
+        "duck": 1.6
+      }
+    ],
+    "babyRoar": [
+      {
+        "file": "baby-roar",
+        "gain": 0.75,
+        "jitter": 0.03
+      }
+    ],
+    "leafSwirl": [
+      {
+        "file": "leaf-swirl",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "toyTrumpet": [
+      {
+        "file": "toy-trumpet",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "ribbit": [
+      {
+        "file": "ribbit",
+        "gain": 0.75,
+        "jitter": 0.03
+      }
+    ],
+    "impJig": [
+      {
+        "file": "imp-jig",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "nutStash": [
+      {
+        "file": "nut-stash",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ],
+    "crabClack": [
+      {
+        "file": "crab-clack",
+        "gain": 0.67,
+        "jitter": 0.03
+      }
+    ]
+  },
+  "fighters": {
+    "rex": [
+      "rexRoar",
+      "rexCannon",
+      "rexFinish"
+    ],
+    "tree": [
+      "hauntedForest",
+      "treeFinish"
+    ],
+    "rockfish": [
+      "tidalRage",
+      "splash",
+      "splashSmall",
+      "rockfishFinish"
+    ],
+    "arthur": [
+      "stoneRumble",
+      "swordDraw",
+      "arthurFinish"
+    ],
+    "witch": [
+      "potionStorm",
+      "glassPop",
+      "witchFinish"
+    ],
+    "nightwing": [
+      "midnightStorm",
+      "nightwingFinish"
+    ],
+    "roo": [
+      "powerPaws",
+      "pawStamp",
+      "rooFinish"
+    ],
+    "bass": [
+      "freshBatteries",
+      "plaqueSwing",
+      "bassFinish"
+    ],
+    "crookhook": [
+      "hookShing",
+      "squawk",
+      "barrelClonk",
+      "cannonShot",
+      "splash",
+      "crookhookFinish"
+    ],
+    "jackknife": [
+      "boneRattle",
+      "giggle",
+      "pumpkinThonk",
+      "snikt",
+      "slideWhistle",
+      "jackknifeFinish"
+    ],
+    "wolfgang": [
+      "sniff",
+      "pawThud",
+      "howl",
+      "baa",
+      "huffPuff",
+      "wolfgangFinish"
+    ],
+    "payne": [
+      "halberdHum",
+      "gravityVwoom",
+      "shieldZap",
+      "orbitalStrike",
+      "servoStep",
+      "payneFinish"
+    ],
+    "rexlet": [
+      "babyRoar"
+    ],
+    "sprout": [
+      "leafSwirl"
+    ],
+    "minnow": [
+      "splash"
+    ],
+    "squire": [
+      "toyTrumpet"
+    ],
+    "frog": [
+      "ribbit"
+    ],
+    "imp": [
+      "impJig"
+    ],
+    "bones": [
+      "boneRattle"
+    ],
+    "squirrel": [
+      "nutStash"
+    ],
+    "crab": [
+      "crabClack"
+    ]
+  },
+  "timing": {
+    "rexRoar": "Play right after the charge-up, as the back cannon deploys (360 ms); the clunk is at 0.36 s. Fire 480 ms later with rexCannon.",
+    "rexCannon": "On the shot (beam leaves the muzzle). The crack is at 0 s.",
+    "hauntedForest": "As the shadow trees rise; snaps at 0.66 s line up with the first swats.",
+    "tidalRage": "As the wave starts across; the crash lands at 0.62 s, on the first hit.",
+    "splashSmall": "Each fish that lands.",
+    "splash": "The big final splash (Rockfish, Crookhook broadside end, Rock Minnow special).",
+    "stoneRumble": "As the stone rises.",
+    "swordDraw": "At the start of the 220 ms pull; the ring and chord land at 0.47 s, on the golden flash.",
+    "potionStorm": "As the swirl starts.",
+    "glassPop": "Each potion that hits.",
+    "midnightStorm": "As Czernobog rises; wings at 0 and 0.3 s, ghost wails from 0.5 s.",
+    "powerPaws": "As the paws light up.",
+    "pawStamp": "Each paw print that lands.",
+    "freshBatteries": "At the start of the special; battery snaps 0 and 0.13 s, motor 0.2 s, tune from 0.62 s for about 1.4 s (matches the 4-bob dance).",
+    "cannonShot": "Once per cannon shot, shots 220 ms apart (3, or 4 on a top answer).",
+    "slideWhistle": "As the pumpkin bombs are lobbed.",
+    "pumpkinThonk": "Each pumpkin that lands.",
+    "huffPuff": "At the start of the inhale; the gale hits at 1.1 s (inhale is 1050 ms).",
+    "orbitalStrike": "As the reticle appears; beeps at 0, 0.25, 0.5 s, lock tone 0.72 s, beam 0.95 s, slam 1.05 s.",
+    "rexFinish": "The finishing hit of Rex Cannon: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "treeFinish": "The finishing hit of Haunted Forest: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "rockfishFinish": "The finishing hit of Tidal Rage: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "arthurFinish": "The finishing hit of Sword in the Stone: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "witchFinish": "The finishing hit of Potion Storm: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "nightwingFinish": "The finishing hit of Midnight Storm: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "rooFinish": "The finishing hit of Power Paws: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "bassFinish": "The finishing hit of Encore: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "crookhookFinish": "The finishing hit of Cannon Broadside: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "jackknifeFinish": "The finishing hit of Pumpkin Barrage: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "wolfgangFinish": "The finishing hit of Huff and Puff: play it in place of boom when the special lands on the foe. The hit is at 0 s.",
+    "payneFinish": "The finishing hit of Orbital Strike: play it in place of boom when the special lands on the foe. The hit is at 0 s."
+  },
+  "specialFinish": {
+    "rexCannon": "rexFinish",
+    "hauntedForest": "treeFinish",
+    "tidalRage": "rockfishFinish",
+    "swordInStone": "arthurFinish",
+    "potionStorm": "witchFinish",
+    "midnightStorm": "nightwingFinish",
+    "powerPaws": "rooFinish",
+    "encore": "bassFinish",
+    "cannonBroadside": "crookhookFinish",
+    "pumpkinBarrage": "jackknifeFinish",
+    "huffAndPuff": "wolfgangFinish",
+    "orbitalStrike": "payneFinish"
+  }
 }
