@@ -2,7 +2,7 @@ extends SceneTree
 # Tap sweep: opens each menu screen at phone size, finds every visible button
 # and checks that a tap on its centre reaches that button, not something laid
 # over it. Prints TAP_OK / TAP_BLOCKED lines and exits 1 if anything is blocked.
-const SCREENS := ["title", "toy_pick", "settings", "result"]
+const SCREENS := ["title", "modes", "toy_pick", "arcade", "ladder", "settings", "result"]
 var bad := 0
 
 func _initialize() -> void:
@@ -30,6 +30,12 @@ func _run() -> void:
 		var args := {}
 		if name == "result":
 			args = {"result": "win", "hero": "rex", "foe": "tree", "stars": 3, "xp": 20, "turns": 6, "player": {"from": 0, "to": 20, "level": 1}}
+		if name == "ladder":
+			var data = root.get_node("/root/Data")
+			var save = root.get_node("/root/Save")
+			if not (save.data.get("runs") is Dictionary):
+				save.data["runs"] = {}
+			save.data["runs"]["tournament"] = TFModes.new_run("tournament", "rex", {"chars": data.characters, "roster": data.playable_ids()})
 		print("TAP_SCREEN ", name)
 		game.goto(name, args)
 		for i in 90: await process_frame

@@ -14,6 +14,9 @@ const SCENES := {
 	"settings": "res://scenes/settings/settings.gd",
 	"board": "res://scenes/board/board.gd",
 	"progression": "res://scenes/progression/progression.gd",
+	"modes": "res://scenes/modes/modes.gd",
+	"ladder": "res://scenes/modes/ladder.gd",
+	"arcade": "res://scenes/modes/arcade.gd",
 }
 
 var current: Node
@@ -69,6 +72,7 @@ func start_battle(opts: Dictionary) -> void:
 
 func finish_battle(result: Dictionary) -> void:
 	result["from"] = battle_opts.get("from", "menu")
+	_record_run(result)
 	last_result = result
 	battle_finished.emit(result)
 	if result["from"] == "board" and ResourceLoader.exists(SCENES["board"]):
@@ -76,6 +80,30 @@ func finish_battle(result: Dictionary) -> void:
 		goto("board", {"result": result})
 		return
 	goto("result", result)
+
+# Save a mode's run (tournament / arcade) so a closed app picks up where it left off.
+func set_run(mode: String, run) -> void:
+	if not (Save.data.get("runs") is Dictionary):
+		Save.data["runs"] = {}
+	Save.data["runs"][mode] = run
+	Save.write()
+
+# A win moves the tournament one stop on (and a finished run earns its trophy)
+# the moment the fight ends, so closing the app on the result screen keeps it.
+func _record_run(result: Dictionary) -> void:
+	var mode: String = result["from"]
+	if mode != "tournament" and mode != "arcade":
+		return
+	var run = Save.data.get("runs", {}).get(mode)
+	if not TFModes.is_valid_run(run, Data.characters) or run.get("done", false):
+		return
+	if result.get("result", "") != "win":
+		return
+	run = TFModes.win_stop(run, int(result.get("stars", 0)))
+	result["run"] = run
+	if run.get("done", false):
+		Save.data["records"] = TFModes.record_run(Save.data.get("records", {}), run)
+	set_run(mode, null if mode == "arcade" else run)
 
 # A foe with a Godot model, never the hero itself (src/data/characters.js opponentFor).
 func opponent_for(hero: String) -> String:

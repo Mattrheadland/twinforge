@@ -7,6 +7,10 @@ var stage: ToyStage
 var picked := ""
 var cards := {}
 var go: Button
+var mode := ""   # "tournament" | "arcade" | "" (straight into a fight)
+
+func setup(args: Dictionary) -> void:
+	mode = String(args.get("mode", ""))
 
 func _ready() -> void:
 	var back := CanvasLayer.new()
@@ -38,7 +42,7 @@ func _ready() -> void:
 		cards[id] = c
 	var home := Glass.pill("BACK", Color("#6A6F86"), Vector2(220, 100), 40)
 	home.position = Vector2(40, 30)  # top corner, away from the big GO
-	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("title"))
+	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("modes" if mode != "" else "title"))
 	ui.add_child(home)
 	go = Glass.pill("GO!", Color("#2E9E44"), Vector2(360, 130), 72)
 	go.position = Vector2(1232, 660)  # right under the names, where the thumb already is
@@ -76,4 +80,11 @@ func _go() -> void:
 	Sound.sfx("ready")
 	Save.data["lastToy"] = picked
 	Save.write()
+	if mode == "tournament":
+		Game.set_run("tournament", TFModes.new_run("tournament", picked, {"chars": Data.characters, "roster": Data.playable_ids()}))
+		Game.goto("ladder")
+		return
+	if mode == "arcade":
+		Game.goto("arcade", {"hero": picked})
+		return
 	Game.start_battle({"hero": picked, "arena": "haunted-forest", "from": "menu"})

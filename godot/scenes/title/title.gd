@@ -64,7 +64,7 @@ func _process(dt: float) -> void:
 
 func _play() -> void:
 	Sound.sfx("select")
-	Game.goto("toy_pick")
+	Game.goto("modes")
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_accept"):

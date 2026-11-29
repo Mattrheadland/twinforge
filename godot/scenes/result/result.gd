@@ -51,6 +51,13 @@ func _ready() -> void:
 			tw.tween_callback(func(): if i < stars: Sound.sfx("star", i))
 			tw.tween_property(s, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_xp_bar(ui)
+		var run = r.get("run")
+		if run is Dictionary and r.get("from", "") == "tournament":
+			var msg := "TOURNAMENT WON!" if run.get("done", false) else "Fight %d of %d done!" % [int(run.step), run.path.size()]
+			var tl := Glass.label(msg, 46, Glass.GOLD if run.get("done", false) else Color.WHITE, 12)
+			tl.position = Vector2(0, 610)
+			tl.size = Vector2(1920, 70)
+			ui.add_child(tl)
 	else:
 		var sub := Glass.label("TRY AGAIN?", 70, Color.WHITE, 16)
 		sub.position = Vector2(0, 240)
@@ -58,7 +65,7 @@ func _ready() -> void:
 		ui.add_child(sub)
 	var home := Glass.pill("HOME", Color("#6A6F86"), Vector2(300, 120), 52)
 	home.position = Vector2(960 - 340, 1080 - 170)
-	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("title"))
+	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("modes" if r.get("from", "menu") in ["tournament", "arcade"] else "title"))
 	ui.add_child(home)
 	var next := Glass.pill("NEXT" if win else "RETRY", Color("#2E9E44"), Vector2(300, 120), 52)
 	next.position = Vector2(960 + 40, 1080 - 170)
@@ -68,9 +75,17 @@ func _ready() -> void:
 
 func _next(win: bool) -> void:
 	Sound.sfx("select")
+	var from: String = r.get("from", "menu")
+	if win and from == "tournament":
+		Game.goto("ladder")
+		return
+	if win and from == "arcade":
+		Game.goto("arcade", {"hero": r.get("hero", "rex")})
+		return
 	var o: Dictionary = Game.battle_opts.duplicate()
 	o.erase("guided")
-	o["from"] = "menu"
+	if from != "tournament" and from != "arcade":
+		o["from"] = "menu"
 	if win:
 		o.erase("foe")   # a new foe
 		Game.start_battle(o)
