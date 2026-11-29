@@ -13,20 +13,30 @@ self.addEventListener('fetch', (event) => {
 	}
 	if (req.method === 'GET' && url.origin === location.origin && url.pathname.endsWith('/board.pck') && req.url.startsWith(self.registration.scope)) {
 		event.stopImmediatePropagation();
+		// Answer from the saved copy if there is one. Otherwise hand the download to the
+		// game straight away (so its progress bar moves and a slow phone connection doesn't
+		// wait for the whole file first), and save a copy alongside. Saving can fail on a
+		// phone that is short of storage; that must never stop the board loading.
+		const name = 'TwinForge-board:' + new URL(self.registration.scope).pathname + ':' + CACHE_VERSION;   // per build: a re-export never serves an old board.pck
 		event.respondWith((async () => {
-			const name = 'TwinForge-board:' + new URL(self.registration.scope).pathname + ':' + CACHE_VERSION;   // per build: a re-export never serves an old board.pck
-			const cache = await caches.open(name);
-			const hit = await cache.match(url.href, { ignoreSearch: true });
-			if (hit) return hit;
+			try {
+				const hit = await (await caches.open(name)).match(url.href, { ignoreSearch: true });
+				if (hit) return hit;
+			} catch (e) {}
 			const res = await fetch(req);
 			if (res.ok) {
-				await cache.put(url.href, res.clone());
-				for (const k of await caches.keys()) {
-					if (k.startsWith('TwinForge-board:' + TF_FOLDER) && k !== name) caches.delete(k);
-				}
+				const copy = res.clone();
+				event.waitUntil((async () => {
+					try {
+						for (const k of await caches.keys()) {
+							if (k.startsWith('TwinForge-board:' + TF_FOLDER) && k !== name) await caches.delete(k);   // drop older builds' copies first, to make room
+						}
+						await (await caches.open(name)).put(url.href, copy);
+					} catch (e) {}
+				})());
 			}
 			return res;
-		})());
+		})().catch(() => fetch(req)));
 		return;
 	}
 	if (url.origin !== location.origin || !TF_AUDIO.test(url.pathname) || (req.method !== 'GET' && req.method !== 'HEAD')) return;
@@ -50,7 +60,7 @@ self.addEventListener('fetch', (event) => {
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1795985866|4851843';
+const CACHE_VERSION = '1795991193|4519090';
 /** @type {string} */
 const TF_FOLDER = new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
 const CACHE_PREFIX = 'TwinForge-' + TF_FOLDER + '-sw-cache-';
