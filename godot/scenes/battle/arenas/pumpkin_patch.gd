@@ -6,10 +6,17 @@
 # doors, a lit hayloft and a weathervane; strawy hay bales with twine; a
 # foreground pumpkin cluster and a broken wheelbarrow; warm rim light on the
 # fighters against a darker, bluer background.
+# Round 4: clod soil with real furrow normals instead of felt; pumpkins are
+# smooth lathed gourds with ribbed lobes, woody twisted stems and curled
+# tendrils, their carved faces cut with a bevel of yellow flesh; the scarecrow
+# is the hero, holding a hanging lantern that lights him, with a stitched grin,
+# glowing button eyes and two crows; a real wheelbarrow spills pumpkins
+# front-right; clods and straw line the furrows.
 extends ArenaKit
 
 const GLOW_SH := preload("res://shaders/arenas/pumpkin_patch_glow.gdshader")
 const PROP := preload("res://shaders/arenas/pumpkin_patch_prop.gdshader")
+const SOIL := preload("res://shaders/arenas/pumpkin_patch_soil.gdshader")
 const CAM := Vector3(0, 1.95, 8.3)
 
 func theme() -> Dictionary:
@@ -27,14 +34,68 @@ func theme() -> Dictionary:
 		"rim": Color(1.0, 0.58, 0.22), "rim_e": 4.0, "rim_rot": Vector3(-18, 150, 0),
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.6, "sat": 1.12,
 		"fog": Color("#2A2E6A"), "fog_h": 0.3, "fog_hd": 0.2,
-		"ground": {"dust": Color("#4A3A30"), "puddles": 0.2, "wear": 0.35, "pattern": 5, "hill": 1.4,
-			"c1": Color("#33221A"), "c2": Color("#7E5A40"), "c3": Color("#2A4426"), "c4": Color("#A88A4A"), "glow_col": Color(1.0, 0.5, 0.15),
-			"furrow_h": 0.13, "breakup": 0.55, "lane_col": Color("#8A6446"), "lane_amt": 0.8},
+		"ground": {"hill": 1.4, "furrow_h": 0.17, "c1": Color("#2A1C0E"), "c2": Color("#5C4628"), "c3": Color("#2E4426"),
+			"moon_col": Color("#8A94C8"), "lane_col": Color("#886C44"), "lane_amt": 0.85, "glow_col": Color(1.0, 0.5, 0.15)},
 		"motes": [{"amount": 50, "col": Color(1.0, 0.7, 0.3), "energy": 4.5, "size": 0.05, "box": Vector3(12, 2.0, 7), "pos": Vector3(0, 1.6, -3)}],
 		"mist": {"col": Color(0.55, 0.58, 0.95), "alpha": 0.07, "amount": 40, "y": 0.1},
 	}
 
+## The kit floor with the clod-soil surface swapped in (same lift, furrows
+## included, so ground_y still matches), on a grid that spends its vertices
+## where the furrows are: dense across them near the camera, coarse far off.
+## It casts no shadow (it never shaded anything; the shadow passes were
+## drawing all of it twice).
+func _ground() -> void:
+	super._ground()
+	ground_mat.shader = SOIL
+	ground_mat.set_shader_parameter("noise_tex", noise_tex)
+	for k in T.ground:
+		ground_mat.set_shader_parameter(k, T.ground[k])
+	_stage(ground_mat)
+	for c in get_children():
+		if c is MeshInstance3D and c.material_override == ground_mat:
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.mesh = _soil_grid(c.position)
+
+static var _grid_cache: ArrayMesh
+func _soil_grid(origin: Vector3) -> ArrayMesh:
+	if _grid_cache:
+		return _grid_cache
+	var xs := PackedFloat32Array()
+	var x := -40.0
+	while x < 40.01:
+		xs.append(x)
+		x += 0.5 if absf(x) < 16.0 else 2.0
+	var zs := PackedFloat32Array()
+	var z := -42.0
+	while z < 18.01:
+		zs.append(z)
+		z += 0.2 if (z > -11.0 and z < 6.0) else (0.6 if z > -16.0 and z < 12.0 else 1.5)
+	var V := PackedVector3Array(); var N := PackedVector3Array(); var UV := PackedVector2Array()
+	for zz in zs:
+		for xx in xs:
+			V.append(Vector3(xx, 0.0, zz) - origin)
+			N.append(Vector3.UP)
+			UV.append(Vector2((xx + 40.0) / 80.0, (zz + 42.0) / 60.0))
+	var I := PackedInt32Array()
+	var nx := xs.size()
+	for r in zs.size() - 1:
+		for c in nx - 1:
+			var a := r * nx + c
+			I.append_array(PackedInt32Array([a, a + 1, a + nx, a + 1, a + nx + 1, a + nx]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_TEX_UV] = UV
+	arr[Mesh.ARRAY_INDEX] = I
+	_grid_cache = ArrayMesh.new()
+	_grid_cache.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_grid_cache.custom_aabb = AABB(Vector3(-40, -3, -30), Vector3(80, 10, 60))
+	return _grid_cache
+
 var faces := SurfaceTool.new()
+var _warm: Array = []   # Vector4(x, y, z, radius): warm lights the prop shader paints on nearby props
 var _pa := {}   # hay bales and the burlap head: one vertex-coloured mesh (pumpkin_patch_prop)
 static var _fn: FastNoiseLite
 
@@ -49,14 +110,18 @@ func dress() -> void:
 	# corn row behind, a dark blue-green wall the fighters read against
 	for i in 64:
 		var x := -24.0 + i * 0.75 + rng.randf_range(-0.2, 0.2)
-		_corn(Vector3(x, 0, -11.0 + rng.randf_range(-0.8, 0.8)), rng.randf_range(2.6, 3.4))
-	fence(Vector3(-14, 0, -7.5), Vector3(-4, 0, -7.8), Color("#4A3A36"), 7)
-	fence(Vector3(4, 0, -7.8), Vector3(14, 0, -7.5), Color("#4A3A36"), 7)
-	_scarecrow(Vector3(-3.0, 0, -8.8))
+		var cz := -11.0 + rng.randf_range(-0.8, 0.8)
+		_corn(Vector3(x, ground_y(x, cz) - 0.1, cz), rng.randf_range(2.6, 3.4))
+	_fence(Vector3(-14, 0, -7.5), Vector3(-4, 0, -7.8), Color("#4A3A36"), 7)
+	_fence(Vector3(4, 0, -7.8), Vector3(14, 0, -7.5), Color("#4A3A36"), 7)
+	# the hero: a scarecrow holding up a lantern, between the fighters at the back
+	_scarecrow(Vector3(0.3, 0, -7.0), 0.96)
+	_crow(Vector3(-4.0, ground_y(-4.0, -7.8) + 0.86, -7.8), 0.9, 0.25)
 	_bales(Vector3(8.8, 0, -5.2))
-	# jack-o'-lanterns lighting the ring edge
-	for p in [Vector3(-6.4, 0, -3.6), Vector3(6.0, 0, -3.4), Vector3(-8.4, 0, 0.6), Vector3(8.4, 0, 0.9), Vector3(0.6, 0, -6.2)]:
+	# jack-o'-lanterns lighting the ring edge and the scarecrow's feet
+	for p in [Vector3(-6.4, 0, -3.6), Vector3(6.0, 0, -3.4), Vector3(-8.4, 0, 0.6), Vector3(8.4, 0, 0.9), Vector3(-1.5, 0, -6.4)]:
 		_pumpkin(p, rng.randf_range(0.75, 0.95), true)
+	_pumpkin(Vector3(1.6, 0, -6.6), 0.45, false)
 	# pumpkins and vines along both lane edges
 	for side in [-1.0, 1.0]:
 		var zl: float = -2.0 if side < 0 else 2.15
@@ -65,16 +130,19 @@ func dress() -> void:
 		var p := Vector3(rng.randf_range(-13, 13), 0, rng.randf_range(-9.5, -2.6))
 		if absf(p.x) < 4.0 and p.z > -5.0:
 			continue
+		if absf(p.x - 0.3) < 1.6 and p.z < -5.5:
+			continue
 		_pumpkin(p, rng.randf_range(0.35, 0.7), false)
-	# foreground: a pumpkin cluster bottom-left, a broken wheelbarrow bottom-right
+	# foreground: a pumpkin cluster bottom-left, a wheelbarrow spilling pumpkins bottom-right
 	_pumpkin(Vector3(-4.3, 0, 3.15), 0.95, true)
 	_pumpkin(Vector3(-3.35, 0, 3.55), 0.6, false)
 	_pumpkin(Vector3(-4.9, 0, 2.5), 0.55, false)
-	_wheelbarrow(Vector3(4.1, 0, 3.0))
+	_wheelbarrow(Vector3(4.3, 0, 3.1))
 	_front_vine()
 	_tree(Vector3(-13.5, 0, -6.5))
 	_tree(Vector3(13.0, 0, -8.0))
 	_barn(Vector3(-12.5, 0, -23.0))
+	_clods()
 	var fm := MeshInstance3D.new()
 	fm.mesh = faces.commit()
 	var gm := ShaderMaterial.new()
@@ -87,11 +155,66 @@ func dress() -> void:
 	_prop_commit()
 	grass({"count": 1400, "rect": Rect2(-16, -10.5, 32, 15), "root": Color("#2A3A22"), "tip": Color("#8A8A50"), "smin": 0.8, "smax": 1.5,
 		"skip": func(x, z): return absf(x) < 9.0 and z > -9.0})
-	# soil clods and straw along the furrows, never in the lane
-	litter({"count": 46, "rect": Rect2(-11, -6, 22, 10), "kinds": ["pebble"], "scale": 1.0, "cols": [Color("#5A4434"), Color("#6A5040"), Color("#4A3A2E")], "skip": func(x, z): return absf(z - 0.1) < 1.5 and absf(x) < 6.0})
-	litter({"count": 16, "rect": Rect2(-12, -8, 24, 11.5), "kinds": ["straw", "leaf"], "cols": [Color("#C8A04A"), Color("#B8702E"), Color("#8A4A2A")], "skip": func(x, z): return absf(z - 0.1) < 1.6 and absf(x) < 5.0})
 	skyline(-40.0, 0.5, 7.0, Color("#141838"), "trees", 21)
 	skyline(-58.0, 0.5, 11.0, Color("#20245A"), "hills", 22)
+
+func _fence(from: Vector3, to: Vector3, col: Color, posts: int) -> void:
+	from.y = ground_y(from.x, from.z) - 0.05
+	to.y = ground_y(to.x, to.z) - 0.05
+	fence(from, to, col, posts)
+
+## Soil clods (two sizes of squashed lumpy ball) and dry straw bits scattered
+## along the furrow flanks, never in the lane; both in the prop mesh.
+func _clods() -> void:
+	var placed := 0
+	var tries := 0
+	while placed < 70 and tries < 1500:
+		tries += 1
+		var x := rng.randf_range(-12.0, 12.0)
+		var z := rng.randf_range(-7.0, 4.6)
+		if absf(z - 0.2) < 1.8 and absf(x) < 6.8:
+			continue
+		var ph := z * 3.0 + sin(x * 0.35) * 0.9
+		if absf(sin(ph)) > 0.6:
+			continue
+		placed += 1
+		var big := rng.randf() < 0.35
+		var r := rng.randf_range(0.09, 0.14) if big else rng.randf_range(0.04, 0.07)
+		var y := ground_y(x, z)
+		var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3(1.2, 0.6, 1.0)), Vector3(x, y + r * 0.25, z))
+		var c := Color("#4A3424").lerp(Color("#6E5038"), rng.randf())
+		_pkit(lumpy(_sphere(r, 5 if big else 4), r * 0.35, 6.0 / maxf(r, 0.05) * 0.1, rng.randi() % 6), xf, c.darkened(0.3), c, y, y + r, 3.0)
+	# straw bits
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var ix := PackedInt32Array()
+	placed = 0
+	tries = 0
+	while placed < 140 and tries < 1500:
+		tries += 1
+		var x := rng.randf_range(-12.0, 12.0)
+		var z := rng.randf_range(-7.0, 4.6)
+		if absf(z - 0.2) < 1.7 and absf(x) < 6.6:
+			continue
+		var ph := z * 3.0 + sin(x * 0.35) * 0.9
+		if absf(sin(ph)) > 0.75:
+			continue
+		placed += 1
+		var a := rng.randf() * TAU
+		var d := Vector3(cos(a), 0, sin(a))
+		var sd := Vector3(-d.z, 0, d.x) * 0.008
+		var ln := rng.randf_range(0.12, 0.3)
+		var p0 := Vector3(x, ground_y(x, z) + 0.02, z)
+		var p1 := p0 + d * ln + Vector3(0, rng.randf_range(0.0, 0.05), 0)
+		var i0 := P.size()
+		var col := Color("#D8C07A").lerp(Color("#A88A4A"), rng.randf())
+		for q in [p0 - sd, p0 + sd, p1 + sd, p1 - sd]:
+			P.append(q)
+			N.append(Vector3.UP)
+			C.append(_lin(col, 1.0))
+			U.append(Vector2(1.0, 0))
+			U2.append(Vector2.ZERO)
+		ix.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]))
+	_padd(P, N, C, U, U2, ix)
 
 # ---- vertex-coloured mesh helper -------------------------------------------------
 func _vc(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, uv := Vector2.ZERO) -> void:
@@ -115,58 +238,145 @@ func _vc(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, uv := Vector2
 		st.add_vertex(xf * v[i])
 
 # ---- pumpkins --------------------------------------------------------------------
+## A pumpkin (round 4): one smooth lathed gourd in the prop mesh with 10 to 12
+## lobes and smooth normals, squashed, dimpled at the stem and the bottom, true
+## orange with lighter shoulders and a pale yellow-green belly patch where it
+## lay on the soil; the crevices between lobes are darkened in the shader from
+## the same radial sine. A woody twisted stem and a curled tendril on top. Lit
+## ones get a carved face with a bevel of yellow flesh round each cut-out.
+## at.y is a height above the soil.
 func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
-	var col := Color("#F07A1E") if rng.randf() > 0.25 else Color("#E89A30")
-	if not lit and rng.randf() < 0.15:
-		col = Color("#C8C0A0")  # a pale ghost pumpkin now and then
-	var m := mat(col.darkened(0.45), col.lightened(0.05), at.y, at.y + 1.1 * s, 0.5)
+	at.y += ground_y(at.x, at.z)
+	var cols := [Color("#FF8A1E"), Color("#F77A14"), Color("#FF9A30"), Color("#F08A2A")]
+	var col: Color = cols[rng.randi() % cols.size()]
+	if not lit and rng.randf() < 0.12:
+		col = Color("#E8DEC2")  # a pale ghost pumpkin now and then
 	var ry := atan2(CAM.x - at.x, CAM.z - at.z) if lit else rng.randf() * TAU
-	# ribbed lobes round a core, with deep grooves between them
-	var nl := 10 if s > 0.6 else 8
-	var seg := 10 if s > 0.6 else 8
-	for k in nl:
-		var a := TAU * k / nl + ry + 0.31
-		ball(at + Vector3(cos(a) * 0.33 * s, 0.48 * s, sin(a) * 0.33 * s), 0.46 * s, m, Vector3(0.52 * 10.0 / nl, 0.98, 0.62), seg, Vector3(0, -a, 0), lit or s > 0.7)
-	ball(at + Vector3(0, 0.48 * s, 0), 0.6 * s, mat(col.darkened(0.6), col.darkened(0.25), at.y, at.y + 1.0 * s, 0.6), Vector3(1, 0.8, 1), 10, Vector3.ZERO, false)
-	# curly stem and a little tendril
-	var sm := mat(Color("#4A5A26"), Color("#8A9A4A"), at.y + 0.8 * s, at.y + 1.3 * s, 0.85)
-	tube(at + Vector3(0, 0.86 * s, 0), [Vector3.ZERO, Vector3(0.03, 0.14, 0.01) * s, Vector3(0.12, 0.26, 0.05) * s, Vector3(0.22, 0.27, 0.1) * s], [0.085 * s, 0.065 * s, 0.05 * s, 0.035 * s], sm, 6, false)
-	var pts := []
-	var rad := []
-	for k in 9:
-		var a := k * 0.9
-		pts.append(Vector3(0.05 + cos(a) * 0.08 + k * 0.03, 0.18 + k * 0.012, sin(a) * 0.08) * s)
-		rad.append(0.012 * s)
-	tube(at + Vector3(0, 0.86 * s, 0), pts, rad, sm, 4, false)
+	var nl := 12 if s > 0.6 else 10
+	var seg := nl * 3 if s > 0.45 else nl * 2 + 4
+	var rings := 10 if s > 0.45 else 7
+	var R := 0.62 * s
+	var H := 0.92 * s
+	var sd := rng.randf() * 20.0
+	var belly := rng.randf() * TAU
+	var tilt := Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(), rng.randf_range(0.0, 0.12)) if not lit else Basis()
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	for r in rings + 1:
+		var ph := PI * r / rings
+		var x := sin(ph)
+		var y := 0.5 - 0.5 * cos(ph)
+		if ph > PI * 0.5:
+			y -= 0.17 * exp(-pow(x / 0.4, 2.0))
+		else:
+			y += 0.08 * exp(-pow(x / 0.42, 2.0))
+		for j in seg:
+			var th := TAU * j / seg
+			var L := th * nl / TAU
+			var lobe := sqrt(absf(cos(PI * L)))
+			var irr := 1.0 + 0.035 * sin(th * 3.0 + sd) + 0.02 * sin(th * 7.0 + sd * 2.0)
+			var rr := R * x * (0.9 + 0.1 * lobe) * irr
+			var d := Vector3(sin(th + ry), 0, cos(th + ry))
+			P.append(at + tilt * (d * rr + Vector3.UP * (H * y + 0.01 * s * sin(th * 5.0 + sd) * x)))
+			var c := col.darkened(0.18 * (1.0 - smoothstep(0.0, 0.45, y)))
+			c = c.lightened(0.14 * smoothstep(0.55, 0.85, y) * smoothstep(0.25, 0.5, x))
+			var bp := smoothstep(0.35, 0.0, y) * smoothstep(-0.2, 0.9, cos(th + ry - belly))
+			c = c.lerp(Color("#D6C25A"), bp * 0.75)
+			c = c.lerp(Color("#7A6A2A"), (1.0 - smoothstep(0.08, 0.3, x)) * smoothstep(0.6, 0.9, y) * 0.8)
+			C.append(_lin(c, lerpf(0.5, 1.0, smoothstep(0.05, 0.4, y)) * lerpf(0.7, 1.0, lobe)))
+			U.append(Vector2(4.0 + nl * 0.01, y))
+			U2.append(Vector2(cos(th), sin(th)))
+	var ix := PackedInt32Array()
+	for r in rings:
+		for j in seg:
+			var a0 := r * seg + j
+			var b0 := r * seg + (j + 1) % seg
+			ix.append_array(PackedInt32Array([a0, b0, a0 + seg, b0, b0 + seg, a0 + seg]))
+	var N := _normals(P, ix, Vector3.ZERO)
+	_padd(P, N, C, U, U2, ix)
+	var top := at + tilt * Vector3(0, H * (1.0 - 0.17) - 0.01 * s, 0)
+	_stem(top, tilt * Vector3.UP, s)
 	if lit:
-		_face(at + Vector3(0, 0.48 * s, 0), s, ry)
+		_carve(at + Vector3(0, H * 0.5, 0), R, H, s, ry)
 		lamp(at + Vector3(0, 0.6 * s, 0) + Basis(Vector3.UP, ry) * Vector3(0, 0, 0.9 * s), Color(1.0, 0.55, 0.2), 1.6, 3.5)
+		_warm.append(Vector4(at.x, at.y + H * 0.5, at.z, 2.2 * s + 0.6))
 
-## A carved face that follows the pumpkin's curve: glowing cut-outs, each in
-## a slightly bigger pale "cut wall" so the carving reads as real depth.
-func _face(c: Vector3, s: float, ry: float) -> void:
+## A woody, twisted, ridged stem that flares where it meets the pumpkin and
+## ends in a pale cut, plus a thin vine tendril curling away from its foot.
+func _stem(base: Vector3, up: Vector3, s: float) -> void:
+	var lean := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized()
+	var pts := PackedVector3Array(); var rad := PackedFloat32Array()
+	var K := 6
+	for q in K:
+		var t := float(q) / (K - 1)
+		pts.append(base + up * (0.24 * s * t) + lean * (0.07 * s * t * t))
+		rad.append(lerpf(0.11, 0.05, pow(t, 0.6)) * s)
+	_ptube(pts, rad, 7, Color("#4E5A26"), Color("#9A8A58"), 5.0, 0.22, 2.2, true)
+	var tp := PackedVector3Array(); var tr := PackedFloat32Array()
+	var a0 := rng.randf() * TAU
+	var o := base + up * 0.03 * s
+	for q in 16:
+		var t := float(q) / 15.0
+		var a := a0 + t * 9.0
+		var rr := (0.03 + 0.1 * t) * s
+		tp.append(o + Vector3(cos(a0), 0, sin(a0)) * (0.1 + 0.28 * t) * s + Vector3(cos(a), 0, sin(a)) * rr * 0.6 + up * (0.02 + 0.07 * sin(t * PI)) * s)
+		tr.append(lerpf(0.016, 0.007, t) * s)
+	_ptube(tp, tr, 4, Color("#4E7A2A"), Color("#8AAE48"), 6.0)
+
+## A carved face that follows the pumpkin's curve: each cut-out is a bevelled
+## hole, a sloping wall of candle-lit yellow flesh stepping down to the glowing
+## inside. Built in the faces mesh (its own flicker shader).
+func _carve(c: Vector3, R: float, H: float, s: float, ry: float) -> void:
 	var b := Basis(Vector3.UP, ry)
+	var fwd := b * Vector3(0, 0, 1)
+	var right := b * Vector3(1, 0, 0)
 	var ph := rng.randf()
-	var fire := Color(1.0, 0.62, 0.16, ph)
-	var flesh := Color(0.85, 0.5, 0.18, ph)
-	var r := 0.63 * s
-	var put := func(mesh: Mesh, ang: float, pit: float, rot_z: float, scl: Vector3):
-		var d := b * Vector3(sin(ang) * cos(pit), sin(pit) * 0.8, cos(ang) * cos(pit))
-		var basis := Basis.looking_at(-d, Vector3.UP).rotated(d.normalized(), rot_z)
-		_vc(faces, mesh, Transform3D(basis * Basis.from_scale(scl * Vector3(1.3, 1.3, 1.0)), c + d * (r - 0.012 * s)), flesh, Vector2(0.5, 0))
-		_vc(faces, mesh, Transform3D(basis * Basis.from_scale(scl), c + d * (r + 0.006 * s)), fire, Vector2(3.0, 0))
-	var tri := PrismMesh.new()
-	tri.size = Vector3(1, 1, 0.04)
-	var bx := BoxMesh.new()
-	bx.size = Vector3(1, 1, 0.04)
+	var fire := Color(1.0, 0.6, 0.14, ph)
+	var flesh := Color(1.0, 0.8, 0.36, ph)
+	var polys := []
 	for sx in [-1.0, 1.0]:
-		put.call(tri, sx * 0.36, 0.22, 0.0, Vector3(0.24, 0.2, 1) * s)
-	put.call(tri, 0.0, 0.02, 0.0, Vector3(0.1, 0.09, 1) * s)
-	# jagged grin: segments along a smile, two teeth left standing
-	for k in 7:
-		var t := (k - 3.0) / 3.0
-		var tall := 0.07 if k == 2 or k == 4 else 0.13
-		put.call(bx, t * 0.5, -0.24 + t * t * 0.1 + (0.03 if tall < 0.1 else 0.0), -t * 0.35, Vector3(0.075, tall, 1) * s)
+		var e := PackedVector2Array()
+		for q in [Vector2(-0.12, -0.065), Vector2(0.12, -0.065), Vector2(0.015 * sx, 0.11)]:
+			e.append(q + Vector2(sx * 0.21, 0.12))
+		polys.append(e)
+	polys.append(PackedVector2Array([Vector2(-0.055, -0.035), Vector2(0.055, -0.035), Vector2(0.0, 0.05)]))
+	polys.append(PackedVector2Array([Vector2(-0.34, -0.05), Vector2(-0.28, -0.15), Vector2(-0.18, -0.23), Vector2(-0.06, -0.27), Vector2(0.06, -0.27), Vector2(0.18, -0.23), Vector2(0.28, -0.15), Vector2(0.34, -0.05),
+		Vector2(0.2, -0.11), Vector2(0.15, -0.12), Vector2(0.15, -0.19), Vector2(0.07, -0.19), Vector2(0.07, -0.13), Vector2(-0.07, -0.13), Vector2(-0.07, -0.19), Vector2(-0.15, -0.19), Vector2(-0.15, -0.12), Vector2(-0.2, -0.11)]))
+	var hh := H * 0.5
+	var proj := func(q: Vector2, k: float) -> Vector3:
+		var d := (fwd * R + right * q.x * s + Vector3.UP * q.y * s).normalized()
+		var re := 1.0 / sqrt((d.x * d.x + d.z * d.z) / (R * R) + d.y * d.y / (hh * hh))
+		return c + d * re * k
+	for poly: PackedVector2Array in polys:
+		var ctr := Vector2.ZERO
+		for q in poly:
+			ctr += q
+		ctr /= poly.size()
+		var n := poly.size()
+		var outer := []
+		var inner := []
+		for q in poly:
+			outer.append(proj.call(q, 1.05))
+			inner.append(proj.call(ctr + (q - ctr) * 0.74, 1.062))
+		for i in n:
+			var j := (i + 1) % n
+			var nrm: Vector3 = (outer[i] - c).normalized()
+			# the cut wall: the lower lip catches the candle, the upper lip is in shadow
+			var em: Vector2 = (poly[i] + poly[j]) * 0.5 - ctr
+			var lit_w := clampf(0.5 - em.y / maxf(em.length(), 0.001) * 0.5, 0.0, 1.0)
+			var fl := flesh.lerp(Color(0.62, 0.36, 0.1, ph), (1.0 - lit_w) * 0.6)
+			for v in [outer[i], outer[j], inner[j], outer[i], inner[j], inner[i]]:
+				faces.set_color(fl)
+				faces.set_uv(Vector2(0.5 + 1.1 * lit_w, 0))
+				faces.set_uv2(Vector2.ZERO)
+				faces.set_normal(nrm)
+				faces.add_vertex(v)
+		var tri := Geometry2D.triangulate_polygon(poly)
+		for k in tri:
+			faces.set_color(fire)
+			faces.set_uv(Vector2(4.2, 0))
+			faces.set_uv2(Vector2.ZERO)
+			faces.set_normal(fwd)
+			faces.add_vertex(inner[k])
 
 func _corn(at: Vector3, h: float) -> void:
 	var stalk := mat(Color("#4A4232"), Color("#9A8A5A"), 0, h, 0.85)
@@ -206,8 +416,8 @@ func _front_vine() -> void:
 		_leaf(p + Vector3(0, 0, rng.randf_range(-0.2, 0.25)), rng.randf_range(1.1, 1.5), leaf)
 		if rng.randf() < 0.6:
 			_tendril(p, 1.0)
-	_pumpkin(Vector3(-1.2, ground_y(-1.2, 3.7), 3.7), 0.42, false)
-	_pumpkin(Vector3(1.9, ground_y(1.9, 3.6), 3.6), 0.36, false)
+	_pumpkin(Vector3(-1.2, 0, 3.7), 0.42, false)
+	_pumpkin(Vector3(1.9, 0, 3.6), 0.36, false)
 
 
 func _vine_row(zl: float, side: float) -> void:
@@ -221,14 +431,16 @@ func _vine_row(zl: float, side: float) -> void:
 		var wob := rng.randf() * TAU
 		while x < seg[1]:
 			var z := zl + side * (0.35 * sin(x * 1.3 + wob) + 0.15 * sin(x * 3.1))
-			pts.append(Vector3(x, 0.05 + 0.03 * sin(x * 4.0), z))
+			pts.append(Vector3(x, ground_y(x, z) + 0.05 + 0.03 * sin(x * 4.0), z))
 			rad.append(0.035)
 			x += 0.35
 		tube(Vector3.ZERO, pts, rad, stem, 5, false)
 		for i in range(1, pts.size() - 1, 2):
 			var p: Vector3 = pts[i]
 			var lm := leaf if i % 4 == 1 else leaf2
-			_leaf(p + Vector3(rng.randf_range(-0.1, 0.1), 0.0, side * rng.randf_range(0.15, 0.4)), rng.randf_range(1.2, 1.7), lm)
+			var lp := p + Vector3(rng.randf_range(-0.1, 0.1), 0.0, side * rng.randf_range(0.15, 0.4))
+			lp.y = ground_y(lp.x, lp.z) + 0.03
+			_leaf(lp, rng.randf_range(1.2, 1.7), lm)
 			if rng.randf() < 0.45:
 				_tendril(p, side)
 		# pumpkins growing on the vine, kept low and off the fighters' feet
@@ -382,6 +594,60 @@ func _pkit(mesh: Mesh, xf: Transform3D, lo: Color, hi: Color, y0: float, y1: flo
 		ix = idx
 	_padd(P, N, C, U, U2, ix)
 
+## A tube through pts into the prop mesh: optionally ridged (ridge = depth of
+## five flutes) and twisted (radians over its length), shaded c0 -> c1 along
+## it, with a pale cut cap at the end if asked. UV2 = (round, metres along).
+func _ptube(pts: PackedVector3Array, rad: PackedFloat32Array, sides: int, c0: Color, c1: Color, id: float, ridge := 0.0, twist := 0.0, cap := false) -> void:
+	var n := pts.size()
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var nx := Vector3.ZERO
+	var along := 0.0
+	if ridge > 0.0:
+		sides = maxi(sides, 10)
+	for i in n:
+		var t := float(i) / (n - 1)
+		var tg := (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		if i == 0:
+			nx = tg.cross(Vector3.UP if absf(tg.y) < 0.9 else Vector3.RIGHT).normalized()
+		else:
+			nx = (nx - tg * nx.dot(tg)).normalized()
+			along += pts[i].distance_to(pts[i - 1])
+		var ny := tg.cross(nx).normalized()
+		for j in sides:
+			var a0 := TAU * j / sides
+			var fl := cos(a0 * 5.0)
+			var a := a0 + twist * t
+			var d := nx * cos(a) + ny * sin(a)
+			P.append(pts[i] + d * rad[i] * (1.0 + ridge * fl))
+			N.append(d)
+			C.append(_lin(c0.lerp(c1, t), lerpf(1.0, 0.5 + 0.5 * fl, signf(ridge))))
+			U.append(Vector2(id, 0))
+			U2.append(Vector2(a0, along))
+	var ix := PackedInt32Array()
+	for r in n - 1:
+		for j in sides:
+			var a0 := r * sides + j
+			var b0 := r * sides + (j + 1) % sides
+			ix.append_array(PackedInt32Array([a0, b0, a0 + sides, b0, b0 + sides, a0 + sides]))
+	if cap:
+		var tg := (pts[n - 1] - pts[n - 2]).normalized()
+		var ci := P.size()
+		P.append(pts[n - 1] + tg * rad[n - 1] * 0.15)
+		N.append(tg)
+		C.append(_lin(Color("#C8B888"), 0.8))
+		U.append(Vector2(id, 0))
+		U2.append(Vector2.ZERO)
+		var base := (n - 1) * sides
+		for j in sides:
+			P.append(P[base + j])
+			N.append(tg)
+			C.append(_lin(Color("#B0A070"), 0.9))
+			U.append(Vector2(id, 0))
+			U2.append(Vector2.ZERO)
+		for j in sides:
+			ix.append_array(PackedInt32Array([ci, ci + 1 + j, ci + 1 + (j + 1) % sides]))
+	_padd(P, N, C, U, U2, ix)
+
 func _prop_commit() -> void:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
@@ -396,6 +662,17 @@ func _prop_commit() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = PROP
 	_stage(m, true)
+	# the lantern first, then the jack-o'-lanterns nearest the camera
+	var rest := _warm.slice(1)
+	rest.sort_custom(func(p, q): return p.z > q.z)
+	var keep := _warm.slice(0, 1) + rest
+	var lv := PackedVector4Array()
+	for l in keep.slice(0, 6):
+		lv.append(l)
+	while lv.size() < 6:
+		lv.append(Vector4(0, -100, 0, 0.001))
+	m.set_shader_parameter("lights", lv)
+	m.set_shader_parameter("light_count", mini(_warm.size(), 6))
 	var mi := MeshInstance3D.new()
 	mi.mesh = am
 	mi.material_override = m
@@ -415,11 +692,14 @@ func _tendril(at: Vector3, side: float) -> void:
 
 # ---- farm ------------------------------------------------------------------------
 func _bales(at: Vector3) -> void:
+	at.y = ground_y(at.x, at.z) - 0.05
 	_bale(at + Vector3(-0.2, 0, 0), 0.3)
 	_bale(at + Vector3(0.9, 0, 1.0), -0.2)
 	_bale(at + Vector3(0.35, 0.9, 0.5), 0.1)
-	_pumpkin(at + Vector3(0.35, 1.8, 0.5), 0.55, true)
-	hay_clump(at + Vector3(-1.4, 0, 1.2), 0.8)
+	_pumpkin(at + Vector3(0.35, 1.8 - ground_y(at.x + 0.35, at.z + 0.5), 0.5), 0.55, true)
+	var hc := at + Vector3(-1.4, 0, 1.2)
+	hc.y = ground_y(hc.x, hc.z)
+	hay_clump(hc, 0.8)
 
 ## A hay bale: pale straw (not orange), soft rounded edges, the straw
 ## bulging between two twine bands that bite into it, a slight sag on top,
@@ -499,67 +779,219 @@ func _bale(at: Vector3, ry: float) -> void:
 		wi.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]))
 	_padd(P, N, C, U, U2, wi)
 
-func _scarecrow(at: Vector3) -> void:
-	var wood := mat(Color("#4E3A2A"), Color("#6A5038"), 0, 4, 0.85)
-	box(at + Vector3(0, 1.6, 0), Vector3(0.16, 3.2, 0.16), wood, Vector3.ZERO, 0.04)
-	box(at + Vector3(0, 2.5, 0), Vector3(2.4, 0.14, 0.14), wood, Vector3.ZERO, 0.04)
-	# patched denim overalls over a red plaid shirt
-	var denim := mat(Color("#2E4A7A"), Color("#4A6AA0"), 1.4, 2.8, 0.95)
-	box(at + Vector3(0, 2.15, 0), Vector3(0.95, 1.05, 0.5), mat(Color("#8A2A26"), Color("#B8443A"), 1.6, 2.8, 0.9), Vector3(0, 0, 0.04), 0.15)
-	box(at + Vector3(0, 1.85, 0.03), Vector3(0.98, 0.7, 0.52), denim, Vector3(0, 0, 0.04), 0.12)
-	box(at + Vector3(0, 2.3, 0.25), Vector3(0.6, 0.45, 0.06), denim, Vector3(0, 0, 0.04), 0.03)
+## The hero scarecrow (round 4): plaid flannel shirt and patched denim
+## overalls, straw bursting from cuffs, collar and boots, a burlap sack head
+## with a wide stitched grin and two glowing button eyes, a floppy hat, a crow
+## on one arm and a lantern hanging from the other that lights him (the prop
+## shader paints its light on everything in the prop mesh nearby).
+func _scarecrow(at: Vector3, k: float) -> void:
+	at.y = ground_y(at.x, at.z) - 0.05
+	var S := func(v: Vector3) -> Vector3: return at + v * k
+	var X := func(v: Vector3) -> Transform3D: return Transform3D(Basis.from_scale(Vector3.ONE * k), at + v * k)
+	var wood_lo := Color("#3E2E20")
+	var wood_hi := Color("#6E5238")
+	var y0 := at.y
+	var y1 := at.y + 4.0 * k
+	_pkit(rbox_mesh(Vector3(0.16, 3.2, 0.16), 0.04), X.call(Vector3(0, 1.6, 0)), wood_lo, wood_hi, y0, y1, 5.0)
+	_pkit(rbox_mesh(Vector3(2.4, 0.14, 0.14), 0.04), X.call(Vector3(0, 2.5, 0)), wood_lo, wood_hi, y0, y1, 5.0)
+	var plaid_lo := Color("#9A2622")
+	var plaid_hi := Color("#D8483A")
+	var den_lo := Color("#2A4472")
+	var den_hi := Color("#5A7CB0")
+	_pkit(rbox_mesh(Vector3(0.95, 1.05, 0.5), 0.15), Transform3D(Basis(Vector3(0, 0, 1), 0.04).scaled(Vector3.ONE * k), S.call(Vector3(0, 2.15, 0))), plaid_lo, plaid_hi, y0 + 1.6 * k, y0 + 2.8 * k, 8.0)
+	_pkit(rbox_mesh(Vector3(0.98, 0.7, 0.52), 0.12), Transform3D(Basis(Vector3(0, 0, 1), 0.04).scaled(Vector3.ONE * k), S.call(Vector3(0, 1.85, 0.03))), den_lo, den_hi, y0 + 1.4 * k, y0 + 2.6 * k, 9.0)
+	_pkit(rbox_mesh(Vector3(0.6, 0.45, 0.06), 0.03), X.call(Vector3(0, 2.3, 0.25)), den_lo, den_hi, y0 + 1.4 * k, y0 + 2.6 * k, 9.0)
 	for sx in [-1.0, 1.0]:
-		box(at + Vector3(sx * 0.22, 2.55, 0.25), Vector3(0.09, 0.4, 0.04), denim, Vector3(0, 0, sx * -0.08), 0.01)
-		box(at + Vector3(sx * 0.18, 1.3, 0.0), Vector3(0.34, 0.5, 0.38), denim, Vector3(0, 0, sx * 0.08), 0.1)
-		cyl(at + Vector3(sx * 0.2, 1.0, 0.0), 0.06, 0.16, 0.3, mat(Color("#C8A040"), Color("#F0D070"), 0.8, 1.2, 0.9), 6, Vector3(0, 0, 0))
-	box(at + Vector3(0.22, 1.95, 0.3), Vector3(0.22, 0.2, 0.02), mat(Color("#C8A040"), Color("#E0C060")), Vector3(0, 0, 0.2), 0.01)
-	box(at + Vector3(-0.25, 1.68, 0.3), Vector3(0.18, 0.18, 0.02), mat(Color("#A84A3A"), Color("#C8604A")), Vector3(0, 0, -0.15), 0.01)
+		_pkit(rbox_mesh(Vector3(0.09, 0.4, 0.04), 0.01), Transform3D(Basis(Vector3(0, 0, 1), sx * -0.08).scaled(Vector3.ONE * k), S.call(Vector3(sx * 0.22, 2.55, 0.25))), den_lo, den_hi, y0 + 1.4 * k, y0 + 2.6 * k, 9.0)
+		_pkit(rbox_mesh(Vector3(0.34, 0.5, 0.38), 0.1), Transform3D(Basis(Vector3(0, 0, 1), sx * 0.08).scaled(Vector3.ONE * k), S.call(Vector3(sx * 0.18, 1.3, 0.0))), den_lo, den_hi, y0 + 1.0 * k, y0 + 2.2 * k, 9.0)
+		ball(S.call(Vector3(sx * 0.12, 2.42, 0.29)), 0.03 * k, mat(Color("#C8A040"), Color("#F0D878"), 0, 9, 0.3), Vector3.ONE, 6)
+		# straw bursting out of the trouser legs
+		for q in 6:
+			var a := TAU * q / 6.0
+			cyl(S.call(Vector3(sx * 0.2 + cos(a) * 0.08, 0.96, sin(a) * 0.08)), 0.008 * k, 0.03 * k, 0.32 * k, mat(Color("#C8A040"), Color("#F0D070"), y0 + 0.7 * k, y0 + 1.2 * k, 0.9), 3, Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5 - sx * 0.2), false)
+	box(S.call(Vector3(0.22, 1.95, 0.3)), Vector3(0.22, 0.2, 0.02) * k, mat(Color("#C8A040"), Color("#E0C060")), Vector3(0, 0, 0.2), 0.01)
+	box(S.call(Vector3(-0.25, 1.68, 0.3)), Vector3(0.18, 0.18, 0.02) * k, mat(Color("#A84A3A"), Color("#C8604A")), Vector3(0, 0, -0.15), 0.01)
 	for sx in [-1.0, 1.0]:
-		box(at + Vector3(sx * 0.85, 2.45, 0), Vector3(0.7, 0.32, 0.32), mat(Color("#8A2A26"), Color("#B8443A"), 2, 3, 0.9), Vector3(0, 0, sx * 0.1), 0.12)
-		# straw tufts poking out of the cuffs
-		for k in 5:
-			cyl(at + Vector3(sx * (1.28 + rng.randf() * 0.06), 2.43 + rng.randf_range(-0.1, 0.1), rng.randf_range(-0.1, 0.1)), 0.006, 0.02, rng.randf_range(0.2, 0.32), mat(Color("#C8A040"), Color("#F0D070"), 2.2, 2.7, 0.9), 3, Vector3(rng.randf_range(-0.4, 0.4), 0, sx * (PI * 0.5 + rng.randf_range(-0.4, 0.4))), false)
-	# collar straw
-	for k in 9:
-		var a := TAU * k / 9.0
-		cyl(at + Vector3(cos(a) * 0.18, 2.72, sin(a) * 0.14), 0.006, 0.02, 0.24, mat(Color("#C8A040"), Color("#F0D070"), 2.5, 3.0, 0.9), 3, Vector3(sin(a) * 0.6, 0, -cos(a) * 0.6), false)
-	# burlap sack head with stitched eyes and mouth, cinched with twine
-	_pkit(lumpy(_sphere(0.42, 14), 0.04, 5.0, 2), Transform3D(Basis.from_scale(Vector3(1, 1.05, 0.95)), at + Vector3(0, 3.18, 0)), Color("#7A6040"), Color("#C8A878"), at.y + 2.8, at.y + 3.6, 2.0)
-	torus(at + Vector3(0, 2.86, 0), 0.16, 0.2, mat(Color("#5A3A22")), Vector3.ZERO, 12)
-	var thread := mat(Color("#1E1A22"))
+		_pkit(rbox_mesh(Vector3(0.7, 0.32, 0.32), 0.12), Transform3D(Basis(Vector3(0, 0, 1), sx * 0.1).scaled(Vector3.ONE * k), S.call(Vector3(sx * 0.85, 2.45, 0))), plaid_lo, plaid_hi, y0 + 2.0 * k, y0 + 3.0 * k, 8.0)
+		for q in 7:
+			cyl(S.call(Vector3(sx * (1.28 + rng.randf() * 0.06), 2.43 + rng.randf_range(-0.12, 0.12), rng.randf_range(-0.12, 0.12))), 0.006 * k, 0.022 * k, rng.randf_range(0.22, 0.36) * k, mat(Color("#C8A040"), Color("#F0D070"), y0 + 2.2 * k, y0 + 2.7 * k, 0.9), 3, Vector3(rng.randf_range(-0.5, 0.5), 0, sx * (PI * 0.5 + rng.randf_range(-0.5, 0.5))), false)
+	for q in 11:
+		var a := TAU * q / 11.0
+		cyl(S.call(Vector3(cos(a) * 0.18, 2.72, sin(a) * 0.14)), 0.006 * k, 0.022 * k, 0.26 * k, mat(Color("#C8A040"), Color("#F0D070"), y0 + 2.5 * k, y0 + 3.0 * k, 0.9), 3, Vector3(sin(a) * 0.7, 0, -cos(a) * 0.7), false)
+	# burlap sack head, cinched with twine
+	var hc: Vector3 = S.call(Vector3(0, 3.18, 0))
+	_pkit(lumpy(_sphere(0.42, 16), 0.04, 5.0, 2), Transform3D(Basis.from_scale(Vector3(1, 1.05, 0.95) * k), hc), Color("#A6855A"), Color("#EACC9A"), y0 + 2.8 * k, y0 + 3.6 * k, 2.0)
+	torus(S.call(Vector3(0, 2.86, 0)), 0.16 * k, 0.2 * k, mat(Color("#5A3A22")), Vector3.ZERO, 12)
+	var thread := mat(Color("#1A1418"))
+	var surf := func(x: float, y: float) -> Vector3:
+		var zz := sqrt(maxf(0.0, 0.42 * 0.42 - x * x - y * y)) * 0.95
+		return hc + Vector3(x, y, zz + 0.01) * k
+	# glowing button eyes: a dark button rim round a warm glow, cross-stitched on
+	var ph := rng.randf()
 	for sx in [-1.0, 1.0]:
-		var e := at + Vector3(sx * 0.15, 3.28, 0.38)
-		box(e, Vector3(0.12, 0.025, 0.02), thread, Vector3(0, 0, 0.78), 0.005, false)
-		box(e, Vector3(0.12, 0.025, 0.02), thread, Vector3(0, 0, -0.78), 0.005, false)
-	tube(at + Vector3(0, 3.06, 0.37), [Vector3(-0.17, 0.04, -0.02), Vector3(0, -0.03, 0.02), Vector3(0.17, 0.04, -0.02)], [0.015, 0.015, 0.015], thread, 4, false)
-	for k in 5:
-		var x := -0.12 + k * 0.06
-		box(at + Vector3(x, 3.05 + 0.05 * pow(x / 0.17, 2.0), 0.39), Vector3(0.012, 0.07, 0.015), thread, Vector3.ZERO, 0.004, false)
-	var hat := mat(Color("#3E2E22"), Color("#5A4632"), 3.4, 4.2, 0.9)
-	cyl(at + Vector3(0, 3.52, 0), 0.75, 0.75, 0.05, hat, 16, Vector3(0.08, 0, 0))
-	cyl(at + Vector3(0, 3.85, 0), 0.08, 0.36, 0.7, hat, 14, Vector3(0.08, 0, 0.1))
-	torus(at + Vector3(0, 3.6, 0.02), 0.32, 0.37, mat(Color("#7A2A6A")), Vector3(0.08, 0, 0), 14)
-	var crow := mat(Color("#14121C"), Color("#2E2A3A"), 0, 9, 0.5)
-	ball(at + Vector3(1.0, 2.68, 0), 0.16, crow, Vector3(1.4, 1, 0.9), 8)
-	ball(at + Vector3(1.18, 2.82, 0), 0.1, crow, Vector3.ONE, 8)
-	box(at + Vector3(0.82, 2.66, 0), Vector3(0.25, 0.04, 0.12), crow, Vector3(0, 0, 0.3), 0.01)
-	cyl(at + Vector3(1.32, 2.81, 0), 0.0, 0.035, 0.12, mat(Color("#E8A030")), 5, Vector3(0, 0, -PI * 0.5))
-	ball(at + Vector3(1.24, 2.85, 0.07), 0.018, glowmat(Color(1.0, 0.85, 0.3), 2.0), Vector3.ONE, 4, Vector3.ZERO, false)
+		var e: Vector3 = surf.call(sx * 0.15, 0.09)
+		var en := (e - hc).normalized()
+		var eb := Basis.looking_at(-en, Vector3.UP)
+		_pkit(_torus_mesh(0.045, 0.075), Transform3D(eb * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3.ONE * k), e), Color("#1E1612"), Color("#3A2A20"), 0, 1, 6.0)
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.05
+		disc.bottom_radius = 0.05
+		disc.height = 0.012
+		disc.radial_segments = 12
+		disc.rings = 1
+		_vc(faces, disc, Transform3D(eb * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3.ONE * k), e + en * 0.006 * k), Color(1.0, 0.82, 0.3, ph), Vector2(4.5, 0))
+		for sg in [-1.0, 1.0]:
+			box(e + en * 0.014 * k, Vector3(0.09, 0.012, 0.01) * k, thread, (eb * Basis(Vector3(0, 0, 1), sg * 0.78)).get_euler(), 0.003, false)
+	# a wide stitched grin
+	var gp := []
+	var gr := []
+	for q in 9:
+		var x := -0.24 + q * 0.06
+		gp.append(surf.call(x, -0.12 + 0.11 * pow(x / 0.24, 2.0)) - hc)
+		gr.append(0.012 * k)
+	tube(hc, gp, gr, thread, 4, false)
+	for q in 7:
+		var x := -0.18 + q * 0.06
+		var c0: Vector3 = surf.call(x, -0.12 + 0.11 * pow(x / 0.24, 2.0))
+		box(c0 + (c0 - hc).normalized() * 0.006 * k, Vector3(0.012, 0.075, 0.012) * k, thread, Vector3(0, 0, -x * 1.6), 0.003, false)
+	# floppy hat
+	var hat_lo := Color("#3A2A1E")
+	var hat_hi := Color("#6A5034")
+	var brim := CylinderMesh.new()
+	brim.top_radius = 0.72
+	brim.bottom_radius = 0.76
+	brim.height = 0.05
+	brim.radial_segments = 18
+	brim.rings = 1
+	_pkit(brim, Transform3D(Basis(Vector3.RIGHT, 0.1).scaled(Vector3.ONE * k), S.call(Vector3(0, 3.52, 0))), hat_lo, hat_hi, y0 + 3.4 * k, y0 + 3.7 * k, 6.0)
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.2
+	cone.bottom_radius = 0.36
+	cone.height = 0.42
+	cone.radial_segments = 14
+	cone.rings = 2
+	_pkit(cone, Transform3D(Basis.from_euler(Vector3(0.08, 0, 0.14)).scaled(Vector3.ONE * k), S.call(Vector3(0.03, 3.74, 0))), hat_lo, hat_hi, y0 + 3.5 * k, y0 + 4.0 * k, 6.0)
+	_pkit(_torus_mesh(0.33, 0.38), Transform3D(Basis(Vector3.RIGHT, 0.08).scaled(Vector3.ONE * k), S.call(Vector3(0, 3.6, 0.02))), Color("#C85A1A"), Color("#F07A2A"), 0, 1, 6.0)
+	# the lantern hanging from his right arm
+	var hook: Vector3 = S.call(Vector3(1.08, 2.43, 0))
+	var iron := mat(Color("#1A1A20"), Color("#3A3A44"), 0, 9, 0.5)
+	for q in 3:
+		torus(hook - Vector3(0, (0.06 + q * 0.07) * k, 0), 0.015 * k, 0.03 * k, iron, Vector3(0, q * PI * 0.5, PI * 0.5), 8)
+	var lc := hook - Vector3(0, 0.48 * k, 0)
+	cyl(lc + Vector3(0, 0.2, 0) * k, 0.02 * k, 0.14 * k, 0.1 * k, iron, 8)
+	box(lc + Vector3(0, 0.14, 0) * k, Vector3(0.22, 0.03, 0.22) * k, iron, Vector3(0, 0.3, 0), 0.01)
+	box(lc - Vector3(0, 0.14, 0) * k, Vector3(0.22, 0.04, 0.22) * k, iron, Vector3(0, 0.3, 0), 0.01)
+	for q in 4:
+		var a := 0.3 + PI * 0.25 + q * PI * 0.5
+		cyl(lc + Vector3(cos(a) * 0.14, 0, sin(a) * 0.14) * k, 0.012 * k, 0.012 * k, 0.28 * k, iron, 4)
+	torus(lc + Vector3(0, 0.29, 0) * k, 0.03 * k, 0.045 * k, iron, Vector3(PI * 0.5, 0, 0), 8)
+	var glass := BoxMesh.new()
+	glass.size = Vector3(0.2, 0.27, 0.2)
+	_vc(faces, glass, Transform3D(Basis(Vector3.UP, 0.3).scaled(Vector3.ONE * k), lc), Color(1.0, 0.74, 0.32, ph), Vector2(5.0, 0))
+	lamp(lc + Vector3(0, 0.2, 0.5), Color(1.0, 0.65, 0.3), 3.2, 6.5)
+	_warm.append(Vector4(lc.x, lc.y, lc.z + 0.15, 4.2))
+	_crow(S.call(Vector3(-1.02, 2.58, 0.02)), k, 0.15)
 
-func _wheelbarrow(at: Vector3) -> void:
-	# tipped on its side with a cracked tray, a loose wheel and spilled pumpkins
-	var tray := mat(Color("#5A3E30"), Color("#8A3A2E"), at.y, at.y + 0.7, 0.6)
-	var rust := mat(Color("#4A2E22"), Color("#7A4A2E"), at.y, at.y + 0.7, 0.9)
-	box(at + Vector3(0, 0.36, 0), Vector3(1.1, 0.08, 0.72), tray, Vector3(0.1, 0.4, 1.15), 0.03)
-	box(at + Vector3(-0.32, 0.22, -0.05), Vector3(0.08, 0.42, 0.72), tray, Vector3(0.1, 0.4, 0.25), 0.03)
-	box(at + Vector3(0.36, 0.5, 0.1), Vector3(0.08, 0.3, 0.6), rust, Vector3(0.2, 0.4, 0.9), 0.02)
-	var wood := mat(Color("#4E3A2A"), Color("#7A5E42"), at.y, at.y + 0.5, 0.85)
+func _torus_mesh(r_in: float, r_out: float) -> TorusMesh:
+	var t := TorusMesh.new()
+	t.inner_radius = r_in
+	t.outer_radius = r_out
+	t.rings = 14
+	t.ring_segments = 6
+	return t
+
+## A crow: plump body, round head with a glinting eye, a stout beak, folded
+## wings with a blue-black sheen and a fanned tail, perched on two thin legs.
+func _crow(at: Vector3, s: float, yaw: float) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	var lo := Color("#0E0C14")
+	var hi := Color("#2E2A40")
+	var X := func(v: Vector3, sc: Vector3, rot: Basis) -> Transform3D: return Transform3D(b * rot * Basis.from_scale(sc * s), at + b * (v * s))
+	_pkit(_sphere(0.16, 10), X.call(Vector3(0, 0.1, 0), Vector3(1.45, 1.0, 0.95), Basis(Vector3(0, 0, 1), 0.25)), lo, hi, at.y, at.y + 0.3 * s, 6.0)
+	_pkit(_sphere(0.1, 10), X.call(Vector3(0.2, 0.24, 0), Vector3.ONE, Basis()), lo, hi, at.y, at.y + 0.35 * s, 6.0)
 	for sz in [-1.0, 1.0]:
-		box(at + Vector3(0.75, 0.08, sz * 0.28), Vector3(1.3, 0.07, 0.07), wood, Vector3(0, 0.35 + sz * 0.08, 0.05), 0.02)
-	torus(at + Vector3(-0.85, 0.24, 0.55), 0.14, 0.24, mat(Color("#1E1E22"), Color("#3A3A40")), Vector3(PI * 0.5, 0.6, 0.2), 16)
-	cyl(at + Vector3(-0.85, 0.24, 0.55), 0.05, 0.05, 0.1, rust, 8, Vector3(PI * 0.5, 0.6, 0.2))
-	_pumpkin(at + Vector3(-0.05, 0, 0.45), 0.42, false)
-	_pumpkin(at + Vector3(0.55, 0, -0.35), 0.36, false)
+		_pkit(_sphere(0.12, 8), X.call(Vector3(-0.03, 0.13, sz * 0.1), Vector3(1.5, 0.55, 0.35), Basis(Vector3(0, 0, 1), 0.3)), lo, hi.lightened(0.08), at.y, at.y + 0.3 * s, 6.0)
+		cyl(at + b * (Vector3(0.02, -0.04, sz * 0.05) * s), 0.008 * s, 0.008 * s, 0.1 * s, mat(Color("#2A2620")), 4, Vector3.ZERO, false)
+		ball(at + b * (Vector3(0.26, 0.27, sz * 0.07) * s), 0.016 * s, glowmat(Color(1.0, 0.85, 0.3), 2.0), Vector3.ONE, 4, Vector3.ZERO, false)
+	_pkit(rbox_mesh(Vector3(0.26, 0.03, 0.14), 0.01), X.call(Vector3(-0.26, 0.06, 0), Vector3.ONE, Basis(Vector3(0, 0, 1), 0.35)), lo, hi, 0, 1, 6.0)
+	var beak := CylinderMesh.new()
+	beak.top_radius = 0.0
+	beak.bottom_radius = 0.035
+	beak.height = 0.13
+	beak.radial_segments = 6
+	beak.rings = 1
+	_pkit(beak, X.call(Vector3(0.33, 0.23, 0), Vector3.ONE, Basis(Vector3(0, 0, 1), -PI * 0.5 - 0.15)), Color("#C88A2A"), Color("#F0B040"), 0, 1, 6.0)
+
+## A proper wheelbarrow resting on its wheel and legs: a tapered steel tray
+## with a rolled rim, red paint chipped to rust, two wooden handles with worn
+## grips, a spoked wheel on a fork, and pumpkins piled in and spilling out.
+func _wheelbarrow(at: Vector3) -> void:
+	at.y = ground_y(at.x, at.z)
+	var f := Vector3(-0.94, 0, 0.34).normalized()   # toward the wheel
+	var sd := Vector3.UP.cross(f).normalized()
+	var L := func(fw: float, sw: float, h: float) -> Vector3: return at + f * fw + sd * sw + Vector3.UP * h
+	var paint := Color("#C8342A")
+	var top := [L.call(0.38, 0.34, 0.64), L.call(0.38, -0.34, 0.64), L.call(-0.48, -0.4, 0.62), L.call(-0.48, 0.4, 0.62)]
+	var bot := [L.call(0.12, 0.2, 0.3), L.call(0.12, -0.2, 0.3), L.call(-0.36, -0.26, 0.3), L.call(-0.36, 0.26, 0.3)]
+	var panels := [[bot[0], bot[1], bot[2], bot[3]], [top[0], top[1], bot[1], bot[0]], [top[1], top[2], bot[2], bot[1]], [top[2], top[3], bot[3], bot[2]], [top[3], top[0], bot[0], bot[3]]]
+	var ctr := Vector3.ZERO
+	for v in top + bot:
+		ctr += v
+	ctr /= 8.0
+	for pn in panels:
+		var nrm: Vector3 = (pn[1] - pn[0]).cross(pn[3] - pn[0]).normalized()
+		var pc: Vector3 = (pn[0] + pn[1] + pn[2] + pn[3]) * 0.25
+		if nrm.dot(pc - ctr) < 0.0:
+			nrm = -nrm
+		for side in 2:
+			var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+			for v in pn:
+				var vv: Vector3 = v - nrm * (0.012 if side == 1 else 0.0)
+				P.append(vv)
+				N.append(nrm if side == 0 else -nrm)
+				var cc := paint if side == 0 else paint.darkened(0.25)
+				var cav := 1.0 if side == 0 else lerpf(0.45, 0.8, smoothstep(at.y + 0.3, at.y + 0.62, vv.y))
+				C.append(_lin(cc, cav))
+				U.append(Vector2(7.0, 0))
+				U2.append(Vector2.ZERO)
+			_padd(P, N, C, U, U2, PackedInt32Array([0, 1, 2, 0, 2, 3]))
+	# rolled rim
+	var rim := PackedVector3Array(); var rr := PackedFloat32Array()
+	for q in 5:
+		rim.append(top[q % 4] + Vector3(0, 0.01, 0))
+		rr.append(0.024)
+	_ptube(rim, rr, 6, paint.lightened(0.05), paint.lightened(0.05), 7.0)
+	# handles
+	for sw in [-1.0, 1.0]:
+		var hp := PackedVector3Array([L.call(0.28, sw * 0.18, 0.27), L.call(-0.2, sw * 0.25, 0.36), L.call(-0.75, sw * 0.3, 0.48), L.call(-1.2, sw * 0.32, 0.56)])
+		_ptube(hp, PackedFloat32Array([0.026, 0.03, 0.03, 0.028]), 6, Color("#6A4A30"), Color("#9A7650"), 5.0)
+		_ptube(PackedVector3Array([L.call(-1.0, sw * 0.315, 0.53), L.call(-1.24, sw * 0.32, 0.565)]), PackedFloat32Array([0.034, 0.034]), 6, Color("#3A2A1E"), Color("#4A3626"), 5.0)
+		# legs
+		_ptube(PackedVector3Array([L.call(-0.36, sw * 0.24, 0.32), L.call(-0.42, sw * 0.27, 0.03)]), PackedFloat32Array([0.016, 0.016]), 5, Color("#7A2A22"), Color("#5A2A20"), 7.0)
+		_ptube(PackedVector3Array([L.call(-0.52, sw * 0.27, 0.025), L.call(-0.32, sw * 0.27, 0.025)]), PackedFloat32Array([0.02, 0.02]), 5, Color("#4A2A22"), Color("#4A2A22"), 7.0)
+		# fork from the tray to the axle
+		_ptube(PackedVector3Array([L.call(0.1, sw * 0.17, 0.3), L.call(0.48, sw * 0.07, 0.2)]), PackedFloat32Array([0.016, 0.014]), 5, paint, paint, 7.0)
+	# spoked wheel
+	var wc: Vector3 = L.call(0.5, 0.0, 0.2)
+	var tire := TorusMesh.new()
+	tire.inner_radius = 0.15
+	tire.outer_radius = 0.2
+	tire.rings = 20
+	tire.ring_segments = 8
+	_pkit(tire, Transform3D(Basis(f, PI * 0.5) * Basis.from_scale(Vector3(1, 1.4, 1)), wc), Color("#1E1C1A"), Color("#3A3632"), at.y, at.y + 0.4, 6.0)
+	_ptube(PackedVector3Array([wc - sd * 0.06, wc + sd * 0.06]), PackedFloat32Array([0.035, 0.035]), 8, Color("#5A5A60"), Color("#5A5A60"), 7.0)
+	for q in 8:
+		var a := TAU * q / 8.0
+		var d := f * cos(a) + Vector3.UP * sin(a)
+		_ptube(PackedVector3Array([wc + d * 0.03, wc + d * 0.15]), PackedFloat32Array([0.008, 0.008]), 4, Color("#8A8A92"), Color("#8A8A92"), 7.0)
+	# pumpkins piled in and spilling out
+	var g := Vector3(at.x, 0, at.z)
+	var gy := at.y
+	var inside := func(p: Vector3, h: float) -> Vector3: return Vector3(p.x, gy + h - ground_y(p.x, p.z), p.z)
+	_pumpkin(inside.call(g - f * 0.1 + sd * 0.07, 0.31), 0.34, false)
+	_pumpkin(inside.call(g + f * 0.17 - sd * 0.13, 0.36), 0.27, false)
+	_pumpkin(g + f * 0.95 + sd * 0.3, 0.36, false)
+	_pumpkin(g + f * 0.62 - sd * 0.45, 0.24, false)
 
 func _barn(at: Vector3) -> void:
 	var ry := 0.4
