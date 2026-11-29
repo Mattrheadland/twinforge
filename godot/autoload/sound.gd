@@ -121,6 +121,8 @@ func load_fighters(ids: Array) -> void:
 			var st = load("res://audio/moves/%s.mp3" % file)
 			if st:
 				_move_streams[file] = st
+	if Game.warmed:
+		register_samples()   # a later fight's new toys; the first fight registers in its warm-up
 
 ## Play a character move sound by its name in move_sounds.json (e.g. "rexCannon").
 func move(key: String) -> void:
@@ -139,6 +141,17 @@ func move(key: String) -> void:
 		p.pitch_scale = max(0.1, float(layer.get("rate", 1.0)) * (1.0 + randf_range(-j, j)))
 		p.volume_db = linear_to_db(max(0.0001, vol * float(layer.get("gain", 1.0))))
 		p.play()
+
+# On the web every effect plays as a browser "sample", and the browser decodes
+# the whole MP3 the first time one plays, which can stall a phone mid-hit.
+# Register them up front (behind the battle's warm-up cover) so the decode is
+# already done (the fight thread's audit).
+func register_samples() -> void:
+	if not OS.has_feature("web"):
+		return
+	for st in _streams.values() + _move_streams.values():
+		if st and not AudioServer.is_stream_registered_as_sample(st):
+			AudioServer.register_stream_as_sample(st)
 
 func _free_player() -> AudioStreamPlayer:
 	for p in _pool:
@@ -294,10 +307,26 @@ func _fetch_bytes(rel: String, cb: Callable) -> void:
 		cb.call(body if result == HTTPRequest.RESULT_SUCCESS and code == 200 else PackedByteArray()))
 	req.request(_site_url(rel))
 
+# Music and voice live at the site root (the live game's folder), and the page
+# may sit one or two folders below it (/twinforge/port/ or /twinforge/port/v2/).
+# Find the root once by asking which level up has the voice manifest; assuming
+# one level up left the versioned /port/v1/ preview with no music or voice.
+var _site_base := ""
+
 func _site_url(rel: String) -> String:
-	# the preview lives in a folder of the site (e.g. /twinforge/port/); audio is at the site root
-	var base = JavaScriptBridge.eval("new URL('../', window.location.href).href", true)
-	return str(base) + rel
+	if _site_base == "":
+		_site_base = str(JavaScriptBridge.eval("""(() => {
+			for (const up of ['./', '../', '../../']) {
+				try {
+					const x = new XMLHttpRequest();
+					x.open('HEAD', new URL(up + 'voice/emma/manifest.json', location.href), false);
+					x.send();
+					if (x.status === 200) return new URL(up, location.href).href;
+				} catch (e) {}
+			}
+			return new URL('../', location.href).href;
+		})()""", true))
+	return _site_base + rel
 
 # ---- voice keys (port of src/audio/voice-key.js + speech.js speakable/phrases) ----
 static var _tok_re: RegEx

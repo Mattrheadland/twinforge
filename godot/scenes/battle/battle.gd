@@ -196,6 +196,7 @@ func _ready() -> void:
 	_sync_status()
 	if not warmed and OS.get_environment("TF_NOWARM") == "":
 		await _warm_up()
+	_make_all_pcams()
 	_intro()
 
 func _make_view(path: String) -> Control:
@@ -325,6 +326,7 @@ func _fit_3d_resolution() -> void:
 func _warm_up() -> void:
 	if is_web():
 		_reserve_memory()
+	Sound.register_samples()
 	var cover := CanvasLayer.new()
 	cover.layer = 100
 	add_child(cover)
@@ -363,6 +365,11 @@ func _warm_up() -> void:
 	temp += fx.roots(Vector3(0, 0, 0.8), 3)
 	temp.append(fx.ghosts(Vector3(0, 0.4, 0), 1.0))
 	temp.append(fx.shield(at, 1.2))
+	for fs in WORD_SIZES:
+		var wl := Glass.label("WHAP! BAM! POW! BONK! ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 ?'-", fs, col, int(fs * 0.3))
+		wl.modulate.a = 0.01
+		word_layer.add_child(wl)
+		temp.append(wl)
 	for side in F:
 		F[side].flash = 1.0
 		F[side].pose(0.016)
@@ -1210,23 +1217,7 @@ func _activate_pcam() -> void:
 	var key := shot_name + ":" + shot_side
 	var pc: Node3D = pcams.get(key)
 	if pc == null:
-		pc = PhantomCamera3D.new()
-		var tr := PhantomCameraTween.new()
-		var spec: Array = SHOT_TWEEN.get(shot_name, [0.4, 1])
-		tr.duration = 0.0 if calm and spec[0] < 0.3 else spec[0]
-		tr.transition = spec[1]
-		tr.ease = 1 if spec[1] == 7 else 2
-		pc.tween_resource = tr
-		var cr := Camera3DResource.new()
-		cr.near = 0.05
-		cr.far = 200.0
-		cr.fov = 40.0
-		pc.camera_3d_resource = cr
-		pc.attributes = cam_attr
-		pc.noise_emitter_layer = 1
-		pc.tween_on_load = false
-		add_child(pc)
-		pcams[key] = pc
+		pc = _make_pcam(shot_name, key)
 	var sv := _shot()
 	pc.global_position = sv[0]
 	if (sv[1] - sv[0]).length() > 0.01:
@@ -1236,6 +1227,38 @@ func _activate_pcam() -> void:
 	active_pcam = pc
 	pcam_n += 1
 	pc.priority = pcam_n
+
+func _make_pcam(name: String, key: String) -> Node3D:
+	var pc := PhantomCamera3D.new()
+	var tr := PhantomCameraTween.new()
+	var spec: Array = SHOT_TWEEN.get(name, [0.4, 1])
+	tr.duration = 0.0 if calm and spec[0] < 0.3 else spec[0]
+	tr.transition = spec[1]
+	tr.ease = 1 if spec[1] == 7 else 2
+	pc.tween_resource = tr
+	var cr := Camera3DResource.new()
+	cr.near = 0.05
+	cr.far = 200.0
+	cr.fov = 40.0
+	pc.camera_3d_resource = cr
+	pc.attributes = cam_attr
+	pc.noise_emitter_layer = 1
+	pc.tween_on_load = false
+	pc.inactive_update_mode = 1   # NEVER: shots are placed by hand, idle ones need no updates
+	add_child(pc)
+	pcams[key] = pc
+	return pc
+
+# Every shot's camera is made before the fight starts (after the warm-up, which
+# poses the real camera itself), so none is built in the middle of a hit.
+func _make_all_pcams() -> void:
+	if not use_pcam:
+		return
+	for name in SHOT_TWEEN:
+		for side in ["hero", "foe"]:
+			var key: String = name + ":" + side
+			if not pcams.has(key):
+				_make_pcam(name, key)
 
 func _orbit(center: Vector3, r: float, h: float, a_deg: float) -> Vector3:
 	var a := deg_to_rad(a_deg)
@@ -1311,20 +1334,34 @@ func ease_io(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
 
 # ---------------------------------------------------------------- words
+# Pop-up words draw at one of three fixed font sizes and are scaled to the size
+# the hit asks for, so a phone never has to draw a new size of the font in the
+# middle of a hit (the fight thread's audit). The warm-up draws all three.
+const WORD_SIZES := [64, 96, 136]
+
+static func word_font_size(px: float) -> int:
+	for fs in WORD_SIZES:
+		if px <= fs:
+			return fs
+	return WORD_SIZES[-1]
+
 func word(text: String, at: Vector3, col: Color, size := 1.0, life := 1.1) -> void:
-	var l := Glass.label(text, int(clamp(95.0 * size, 56.0, 136.0)), col, int(clamp(95.0 * size, 56.0, 136.0) * 0.3))
+	var px: float = clamp(95.0 * size, 56.0, 136.0)
+	var fs := word_font_size(px)
+	var k := px / float(fs)
+	var l := Glass.label(text, fs, col, int(fs * 0.3))
 	word_layer.add_child(l)
 	l.size = l.get_minimum_size()
 	l.pivot_offset = l.size * 0.5
-	l.scale = Vector2.ONE * 0.1
+	l.scale = Vector2.ONE * 0.1 * k
 	l.visible = false
 	var tw := create_tween()
-	tw.tween_property(l, "scale", Vector2.ONE * 1.22, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "scale", Vector2.ONE, 0.1)
+	tw.tween_property(l, "scale", Vector2.ONE * 1.22 * k, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "scale", Vector2.ONE * k, 0.1)
 	tw.tween_interval(max(0.0, life - 0.22))
 	tw.tween_property(l, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(l.queue_free)
-	words.append({"l": l, "at": at, "t0": t, "life": life, "placed": false})
+	words.append({"l": l, "at": at, "t0": t, "life": life, "placed": false, "k": k})
 
 func _layout_words() -> void:
 	var vis := get_viewport().get_visible_rect()
@@ -1338,7 +1375,7 @@ func _layout_words() -> void:
 		var l: Label = w.l
 		var rise: float = clamp((t - w.t0) / max(0.1, w.life), 0.0, 1.0) * 0.5
 		var anchor: Vector3 = w.at + Vector3(0, rise, 0)
-		var sz: Vector2 = l.size
+		var sz: Vector2 = l.size * float(w.get("k", 1.0))
 		var c: Vector2 = area.get_center() if cam.is_position_behind(anchor) else cam.unproject_position(anchor)
 		var r := Rect2(c - sz * 0.5, sz)
 		r.position = r.position.clamp(area.position, area.end - sz)
@@ -1352,7 +1389,7 @@ func _layout_words() -> void:
 			if not hit:
 				break
 		taken.append(r)
-		l.position = r.position
+		l.position = r.get_center() - l.size * 0.5   # scaled about its centre
 		l.visible = true
 		w.placed = true
 	words = keep
