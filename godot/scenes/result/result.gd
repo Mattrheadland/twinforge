@@ -4,6 +4,7 @@
 extends Node
 
 var r := {}
+const CX := 1300.0   # centre of the stars / XP / buttons column (page is 1920 wide)
 var stage: ToyStage
 
 func setup(args: Dictionary) -> void:
@@ -19,8 +20,10 @@ func _ready() -> void:
 	back.add_child(bd)
 	stage = ToyStage.mount(self)
 	stage.show_toy(r.get("hero", "rex"), _kitted(String(r.get("hero", "rex"))))
-	stage.cam.position = Vector3(0, 1.4, 7.4)
-	stage.cam.look_at(Vector3(0, 0.6, 0), Vector3.UP)
+	# the toy stands in the left part of the screen and the stars, XP and buttons
+	# sit beside it on the right, so the bars never cross the toy
+	stage.cam.position = Vector3(1.55, 1.4, 7.4)
+	stage.cam.look_at(Vector3(1.55, 0.6, 0), Vector3.UP)
 	var ui := CanvasLayer.new()
 	Glass.center_layer(ui)
 	add_child(ui)
@@ -36,7 +39,7 @@ func _ready() -> void:
 		var stars := int(r.get("stars", 1))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 40)
-		row.position = Vector2(960 - 330, 250)
+		row.position = Vector2(CX - 330, 250)
 		ui.add_child(row)
 		for i in 3:
 			var s := TextureRect.new()
@@ -56,21 +59,21 @@ func _ready() -> void:
 		if run is Dictionary and r.get("from", "") == "tournament":
 			var msg := "TOURNAMENT WON!" if run.get("done", false) else "Fight %d of %d done!" % [int(run.step), run.path.size()]
 			var tl := Glass.label(msg, 46, Glass.GOLD if run.get("done", false) else Color.WHITE, 12)
-			tl.position = Vector2(0, 610)
-			tl.size = Vector2(1920, 70)
+			tl.position = Vector2(CX - 560, 610)
+			tl.size = Vector2(1120, 70)
 			ui.add_child(tl)
 	else:
 		var sub := Glass.label("TRY AGAIN?", 70, Color.WHITE, 16)
-		sub.position = Vector2(0, 240)
-		sub.size = Vector2(1920, 100)
+		sub.position = Vector2(CX - 560, 240)
+		sub.size = Vector2(1120, 100)
 		ui.add_child(sub)
 	_toy_result(ui, win)
 	var home := Glass.pill("HOME", Color("#6A6F86"), Vector2(300, 120), 52)
-	home.position = Vector2(960 - 340, 1080 - 170)
+	home.position = Vector2(CX - 340, 1080 - 170)
 	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("modes" if r.get("from", "menu") in ["tournament", "arcade"] else "title"))
 	ui.add_child(home)
 	var next := Glass.pill("NEXT" if win else "RETRY", Color("#2E9E44"), Vector2(300, 120), 52)
-	next.position = Vector2(960 + 40, 1080 - 170)
+	next.position = Vector2(CX + 40, 1080 - 170)
 	next.pressed.connect(_next.bind(win))
 	ui.add_child(next)
 	next.grab_focus.call_deferred()
@@ -101,16 +104,16 @@ func _xp_bar(ui: CanvasLayer) -> void:
 	var to: float = p.get("to", 0.0)
 	var frame := Panel.new()
 	frame.add_theme_stylebox_override("panel", Glass.panel(Color(0.08, 0.06, 0.13, 0.9), 22))
-	frame.position = Vector2(560, 470)
+	frame.position = Vector2(CX - 400, 470)
 	frame.size = Vector2(800, 64)
 	ui.add_child(frame)
 	var fill := ColorRect.new()
 	fill.color = Color("#5FE3FF")
-	fill.position = Vector2(572, 482)
+	fill.position = Vector2(CX - 388, 482)
 	fill.size = Vector2(776 * from, 40)
 	ui.add_child(fill)
 	var lab := Glass.label("+%d XP" % int(r.get("xp", 0)), 44, Color.WHITE, 12)
-	lab.position = Vector2(560, 540)
+	lab.position = Vector2(CX - 400, 540)
 	lab.size = Vector2(800, 60)
 	ui.add_child(lab)
 	var tw := create_tween()
@@ -141,8 +144,8 @@ func _toy_result(ui: CanvasLayer, win: bool) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.position = Vector2(0, y)
-	row.size = Vector2(1920, 90)
+	row.position = Vector2(CX - 560, y)
+	row.size = Vector2(1120, 90)
 	ui.add_child(row)
 	row.add_child(Glass.label(String(toy.get("name", "")).to_upper(), 40, Color.WHITE, 10))
 	var coin := Panel.new()
@@ -180,8 +183,8 @@ func _toy_result(ui: CanvasLayer, win: bool) -> void:
 		news.append(String(x.name).to_upper() + (" ARMOR" if x.kind == "armor" else ""))
 	if not news.is_empty():
 		var nl := Glass.label("NEW: " + ", ".join(news), 32, Glass.GOLD, 8)
-		nl.position = Vector2(0, y + 92)
-		nl.size = Vector2(1920, 50)
+		nl.position = Vector2(CX - 560, y + 92)
+		nl.size = Vector2(1120, 50)
 		ui.add_child(nl)
 	if aw.evolved != null:
 		# the big moment: a cheer, the toy hops in its new look

@@ -84,10 +84,9 @@ func _card(p: Dictionary, i: int) -> Button:
 	disc.position = Vector2(120, 50)
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(disc)
-	var initial := Glass.label(String(p.name).substr(0, 1).to_upper(), 150, Color.WHITE, 22)
-	initial.size = disc.size
-	initial.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	disc.add_child(initial)
+	# the picture the grown-up picked: that toy's head and shoulders in the disc
+	disc.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	disc.add_child(_face(avatar, disc.size))
 	var nm := Glass.label(String(p.name).to_upper(), 58, Glass.GOLD, 16)
 	nm.position = Vector2(0, 320)
 	nm.size = Vector2(480, 90)
@@ -125,6 +124,49 @@ func _pick(i: int, name: String) -> void:
 	Sound.say(name)
 	Save.switch_to(i)
 	Game.goto("modes")
+
+## A small 3D shot of a toy, drawn a few frames and then frozen (no cost after).
+func _face(id: String, sz: Vector2) -> Control:
+	var svc := SubViewportContainer.new()
+	svc.stretch = true
+	svc.size = sz
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := SubViewport.new()
+	vp.size = Vector2i(256, 256)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	svc.add_child(vp)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#D8DCF0")
+	env.ambient_light_energy = 0.8
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+	var l := DirectionalLight3D.new()
+	l.rotation_degrees = Vector3(-30, -25, 0)
+	l.light_energy = 1.3
+	vp.add_child(l)
+	var f := ProcFighter.make_toy(id)
+	vp.add_child(f)
+	f.rotation.y = -PI / 2 + 0.45   # faces the camera, a little turned
+	var h: float = f.mesh.get_aabb().end.y if f.mesh else 1.9
+	var cam := Camera3D.new()
+	cam.fov = 30
+	vp.add_child(cam)
+	cam.position = Vector3(0, h * 0.74, h * 1.55)
+	cam.look_at(Vector3(0, h * 0.7, 0), Vector3.UP)
+	cam.current = true
+	var frames := {"n": 0}
+	var freeze := func():
+		frames.n += 1
+		if frames.n >= 4 and is_instance_valid(vp):
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			f.process_mode = Node.PROCESS_MODE_DISABLED
+	get_tree().process_frame.connect(freeze)
+	svc.tree_exiting.connect(func(): if get_tree().process_frame.is_connected(freeze): get_tree().process_frame.disconnect(freeze))
+	return svc
 
 static func _default_avatar(i: int) -> String:
 	var ids: Array = Data.playable_ids()
