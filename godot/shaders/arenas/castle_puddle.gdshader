@@ -4,6 +4,11 @@
 // glossy, painted by castle_cobble) show through and the rim stones poke out.
 // It mirrors a fake world (the warm wall low down, the sky above with a soft
 // cloud), bent by a slow ripple, with a sun glint on the ripples.
+// Round 8 (review: "a milky, low-reflection smear rather than water"): it now
+// reads as clear, dark, still water: a near-black body that deepens toward the
+// middle, a crisper (less blurred, calmer) reflection in a deeper sky tint, far
+// less cloud whitening and wall haze, and a thin bright rim of sky reflection
+// just inside the broken edge where the water meets the stones.
 // UV.x: 0 middle .. 1 outer edge of the sheet.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
@@ -30,8 +35,8 @@ void fragment() {
 	float dr = length(wpos.xz - dc);
 	float ph = fract(TIME * 0.22);
 	float ring = sin((dr - ph * 0.9) * 40.0) * exp(-abs(dr - ph * 0.9) * 14.0) * (1.0 - ph);
-	vec2 rn = (wpos.xz - dc) / max(dr, 0.001) * ring * 0.06;
-	vec3 nw = normalize(vec3(-(r2 - r1) * 0.12 - (r5 - r4) * 0.06 + rn.x, 1.0, -(r3 - r1) * 0.12 - (r5 - r4) * 0.05 + rn.y));
+	vec2 rn = (wpos.xz - dc) / max(dr, 0.001) * ring * 0.03;
+	vec3 nw = normalize(vec3(-(r2 - r1) * 0.06 - (r5 - r4) * 0.03 + rn.x, 1.0, -(r3 - r1) * 0.06 - (r5 - r4) * 0.025 + rn.y));
 	vec3 nv = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	NORMAL = nv;
 	vec3 rv = reflect(-VIEW, nv);
@@ -40,10 +45,10 @@ void fragment() {
 	float dz = max(-rw.z, 0.05);
 	float hy = wpos.y + rw.y * (wpos.z + 10.0) / dz;
 	float hx = wpos.x + rw.x * (wpos.z + 10.0) / dz;
-	vec3 sky = mix(sky_lo, sky_hi * 1.15, smoothstep(0.0, 0.5, rw.y));
-	float cl = smoothstep(0.45, 0.75, kn(vec3(rw.xz / max(rw.y, 0.15) * 1.5, 3.0)));
-	sky = mix(sky, vec3(1.0, 0.95, 0.88), cl * 0.45);
-	float blur = 0.3 + fwidth(hy) * 2.0;
+	vec3 sky = mix(sky_lo * 0.8, sky_hi, smoothstep(0.0, 0.35, rw.y));
+	float cl = smoothstep(0.5, 0.78, kn(vec3(rw.xz / max(rw.y, 0.15) * 1.5, 3.0)));
+	sky = mix(sky, vec3(0.9, 0.88, 0.85), cl * 0.18);
+	float blur = 0.06 + fwidth(hy) * 1.2;
 	// the wall, gatehouse and towers stand 6 to 9 m tall in the reflection
 	float ax = abs(hx);
 	// (pulled lower than life, so the warm wall sits under a band of sky)
@@ -56,16 +61,24 @@ void fragment() {
 	wallc *= 0.7 + 0.35 * smoothstep(0.0, 5.5, hy);
 	float gate = (1.0 - smoothstep(1.3, 1.6, abs(hx))) * (1.0 - smoothstep(4.2, 4.7, hy + 0.3 * (1.0 - hx * hx / 2.6)));
 	wallc = mix(wallc, vec3(1.0, 0.62, 0.28) * 1.3, gate);
-	vec3 refl = mix(wallc, sky * 1.2, smoothstep(top - blur, top + blur, hy));
+	vec3 refl = mix(wallc * 0.55, sky * 0.85, smoothstep(top - blur, top + blur, hy));
 	float nd = clamp(dot(nv, VIEW), 0.0, 1.0);
-	float fres = mix(0.4, 1.0, pow(1.0 - nd, 3.0));
-	float glint = pow(clamp(dot(rw, normalize(sun_dir)), 0.0, 1.0), 180.0) * 6.0;
+	float fres = mix(0.2, 1.0, pow(1.0 - nd, 3.0));
+	float glint = pow(clamp(dot(rw, normalize(sun_dir)), 0.0, 1.0), 260.0) * 6.0;
 	// the edge: the sheet thins out over a broken, noisy margin, no outline
 	float brk = (kn(vec3(wpos.xz * 3.2, 1.3)) - 0.5) * 0.35 + (kn(vec3(wpos.xz * 9.0, 5.1)) - 0.5) * 0.12;
-	float a = 1.0 - smoothstep(0.62, 0.98, rim + brk);
-	ALBEDO = vec3(0.012, 0.014, 0.018);
-	ROUGHNESS = 0.22;
-	SPECULAR = 0.12;
-	EMISSION = refl * fres * 1.15 + vec3(1.0, 0.85, 0.6) * glint;
-	ALPHA = clamp(a * mix(0.86, 0.96, fres), 0.0, 1.0);
+	float re = rim + brk;
+	float a = 1.0 - smoothstep(0.66, 0.98, re);
+	// deep in the middle: the reflection fades toward the dark body
+	float deep = 1.0 - smoothstep(0.05, 0.6, re);
+	// a thin bright line of sky reflection just inside the waterline
+	float edge = smoothstep(0.56, 0.62, re) * (1.0 - smoothstep(0.62, 0.68, re));
+	vec3 body = vec3(0.008, 0.012, 0.02);
+	vec3 em = body + refl * fres * mix(0.8, 0.32, deep);
+	em += mix(sky_hi, vec3(0.85, 0.92, 1.0), 0.3) * edge * 0.32;
+	ALBEDO = vec3(0.004, 0.005, 0.007);
+	ROUGHNESS = 0.06;
+	SPECULAR = 0.2;
+	EMISSION = em + vec3(1.0, 0.85, 0.6) * glint;
+	ALPHA = clamp(a * mix(0.93, 0.98, fres), 0.0, 1.0);
 }
