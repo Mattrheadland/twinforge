@@ -28,6 +28,16 @@ const CUES := {
 	"jackknife": {"charge": "giggle", "fire": "slideWhistle", "each": "pumpkinThonk", "attack": "snikt", "roar": "boneRattle"},
 	"wolfgang": {"charge": "huffPuff", "attack": "pawThud", "roar": "howl"},
 	"payne": {"charge": "orbitalStrike", "attack": "halberdHum", "guard": "shieldZap", "roar": "servoStep"},
+	# minions: their one signature sound on the intro roar and their super move
+	"rexlet": {"roar": "babyRoar", "charge": "babyRoar"},
+	"sprout": {"roar": "leafSwirl", "charge": "leafSwirl"},
+	"minnow": {"roar": "splash", "end": "splash"},
+	"squire": {"roar": "toyTrumpet", "charge": "toyTrumpet"},
+	"frog": {"roar": "ribbit", "charge": "ribbit"},
+	"imp": {"roar": "impJig", "charge": "impJig"},
+	"bones": {"roar": "boneRattle", "charge": "boneRattle"},
+	"squirrel": {"roar": "nutStash", "charge": "nutStash"},
+	"crab": {"roar": "crabClack", "charge": "crabClack"},
 }
 const HIT_WORDS := ["WHAP!", "BAM!", "POW!", "BONK!"]
 
@@ -1424,6 +1434,10 @@ static func word_font_size(px: float) -> int:
 
 func word(text: String, at: Vector3, col: Color, size := 1.0, life := 1.1) -> void:
 	var px: float = clamp(95.0 * size, 56.0, 136.0)
+	# words wear a dark ink outline, so a dark toy colour (Galactic Hunter's navy)
+	# would vanish: lift it until it reads on any sky, keeping its hue
+	if col.v < 0.6:
+		col = Color.from_hsv(col.h, col.s * 0.75, 0.92, col.a)
 	var fs := word_font_size(px)
 	var k := px / float(fs)
 	var l := Glass.label(text, fs, col, int(fs * 0.3))
