@@ -136,14 +136,441 @@
    "arm_front": 0.0,
    "arm_back": 0.0
   },
-  "smooth_iter": 30,
+  "smooth_iter": 10,
   "smooth_fac": 0.5,
-  "smooth_head": 0.1,
+  "smooth_head": 0.0,
   "smooth_bones": {
    "arm_front": 0.15,
    "arm_back": 0.15
   },
   "keep_low": 0.12,
+  "keep_low_min": 0.1,
+  "stray_w": 0.15
+ },
+ "spooky-tree:direct": {
+  "shapes": [
+   {
+    "fn": "twist",
+    "deg": 26,
+    "y_hold": 1.06,
+    "y_base": 0.05,
+    "cx": 0.0,
+    "cz": 0.03,
+    "rigid": {
+     "arm_front": 1.08,
+     "arm_back": 0.95
+    }
+   },
+   {
+    "fn": "taper",
+    "y_low": 0.3,
+    "y_high": 1.05,
+    "s_low": 1.14,
+    "s_high": 1.0,
+    "cx": 0.0,
+    "cz": 0.04,
+    "bones": [
+     "body",
+     "chest"
+    ]
+   },
+   {
+    "fn": "lobes",
+    "n": 5,
+    "phase": 15,
+    "y_top": 0.42,
+    "y_floor": 0.0,
+    "out": 0.1,
+    "in": 0.2,
+    "sharp": 0.6,
+    "r_in": 0.16,
+    "r_full": 0.32,
+    "lift": 0.035,
+    "cx": 0.0,
+    "cz": 0.03
+   },
+   {
+    "fn": "knuckles",
+    "bone": "arm_front",
+    "p0": [
+     0.06,
+     0.93,
+     0.23
+    ],
+    "p1": [
+     0.14,
+     1.5,
+     0.58
+    ],
+    "s0": 0.12,
+    "step": 0.17,
+    "amt": 0.2,
+    "sharp": 6
+   },
+   {
+    "fn": "knuckles",
+    "bone": "arm_back",
+    "p0": [
+     -0.07,
+     0.45,
+     -0.28
+    ],
+    "p1": [
+     0.03,
+     1.12,
+     -0.53
+    ],
+    "s0": 0.2,
+    "step": 0.17,
+    "amt": 0.2,
+    "sharp": 6
+   }
+  ],
+  "keep_boxes": [
+   {
+    "lo": [
+     -0.6,
+     1.1,
+     -0.7
+    ],
+    "hi": [
+     0.6,
+     2.0,
+     0.7
+    ],
+    "fall": 0.06
+   }
+  ],
+  "round_voxel": 0.035,
+  "round_body": 0.35,
+  "round_head": 0.0,
+  "round_bones": {
+   "arm_front": 0.35,
+   "arm_back": 0.35
+  },
+  "smooth_iter": 20,
+  "smooth_fac": 0.5,
+  "smooth_body": 0.25,
+  "smooth_head": 0.0,
+  "keep_low": 0.06,
+  "keep_low_min": 0.3
+ },
+ "battle-rex:direct": {
+  "shapes": [
+   {
+    "fn": "grow",
+    "centre": [
+     0.17,
+     0.6,
+     0.22
+    ],
+    "y_from": 0.3,
+    "y_full": 0.48,
+    "y_stop": 0.86,
+    "y_stop_fall": 0.1,
+    "scale": [
+     1.13,
+     1.0,
+     1.1
+    ],
+    "bone": "body",
+    "bone_pow": 2,
+    "side_z": 1
+   },
+   {
+    "fn": "grow",
+    "centre": [
+     0.17,
+     0.6,
+     -0.22
+    ],
+    "y_from": 0.3,
+    "y_full": 0.48,
+    "y_stop": 0.86,
+    "y_stop_fall": 0.1,
+    "scale": [
+     1.13,
+     1.0,
+     1.1
+    ],
+    "bone": "body",
+    "bone_pow": 2,
+    "side_z": -1
+   },
+   {
+    "fn": "grow",
+    "centre": [
+     0.02,
+     0.3,
+     0.23
+    ],
+    "y_from": 0.16,
+    "y_full": 0.24,
+    "y_stop": 0.42,
+    "y_stop_fall": 0.08,
+    "scale": [
+     1.12,
+     1.0,
+     1.12
+    ],
+    "bone": "body",
+    "bone_pow": 2,
+    "side_z": 1
+   },
+   {
+    "fn": "grow",
+    "centre": [
+     0.02,
+     0.3,
+     -0.23
+    ],
+    "y_from": 0.16,
+    "y_full": 0.24,
+    "y_stop": 0.42,
+    "y_stop_fall": 0.08,
+    "scale": [
+     1.12,
+     1.0,
+     1.12
+    ],
+    "bone": "body",
+    "bone_pow": 2,
+    "side_z": -1
+   }
+  ],
+  "keep_color": {
+   "h": [
+    150,
+    295
+   ],
+   "s_max": 0.75,
+   "v_min": 0.15,
+   "grow": 2,
+   "soft": 3
+  },
+  "round_voxel": 0.05,
+  "round_body": 0.85,
+  "round_head": 0.0,
+  "round_bones": {
+   "chest": 0.45,
+   "tail": 0.25,
+   "arm_front": 0.3,
+   "arm_back": 0.3
+  },
+  "smooth_iter": 30,
+  "smooth_fac": 0.5,
+  "smooth_body": 0.8,
+  "smooth_head": 0.0,
+  "smooth_bones": {
+   "chest": 0.4,
+   "tail": 0.3,
+   "arm_front": 0.3,
+   "arm_back": 0.3
+  },
+  "keep_low": 0.22,
+  "keep_low_min": 0.12
+ },
+ "young-arthur:direct": {
+  "shapes": [],
+  "keep_boxes": [
+   {
+    "lo": [
+     -0.6,
+     1.69,
+     -0.6
+    ],
+    "hi": [
+     0.6,
+     2.0,
+     0.6
+    ],
+    "fall": 0.04
+   }
+  ],
+  "boost_color": [
+   {
+    "h": [
+     30,
+     62
+    ],
+    "s_min": 0.45,
+    "bones": [
+     "head"
+    ],
+    "val": 0.55,
+    "grow": 1,
+    "soft": 2,
+    "x_max": 0.06
+   }
+  ],
+  "round_voxel": 0.028,
+  "round_body": 0.45,
+  "round_head": 0.0,
+  "round_bones": {
+   "arm_front": 0.55,
+   "arm_back": 0.55
+  },
+  "smooth_iter": 20,
+  "smooth_fac": 0.5,
+  "smooth_body": 0.4,
+  "smooth_head": 0.0,
+  "smooth_bones": {
+   "arm_front": 0.5,
+   "arm_back": 0.5
+  },
+  "keep_low": 0.05,
+  "keep_low_min": 0.4
+ },
+ "czernobog:direct": {
+  "shapes": [],
+  "boost_color": [
+   {
+    "bones": [
+     "arm_front",
+     "arm_back"
+    ],
+    "y_max": 0.8,
+    "val": 0.45,
+    "grow": 1,
+    "soft": 3,
+    "y_min": 0.62
+   },
+   {
+    "bones": [
+     "body"
+    ],
+    "y_max": 0.17,
+    "val": 0.5,
+    "grow": 1,
+    "soft": 3
+   }
+  ],
+  "round_voxel": 0.02,
+  "round_body": 0.0,
+  "round_head": 0.0,
+  "round_bones": {},
+  "smooth_iter": 15,
+  "smooth_fac": 0.5,
+  "smooth_body": 0.0,
+  "smooth_head": 0.0,
+  "keep_low": 0.1,
   "keep_low_min": 0.1
+ },
+ "ragin-rockfish:direct": {
+  "shapes": [],
+  "keep_color": [
+   {
+    "h": [
+     185,
+     250
+    ],
+    "s_min": 0.3,
+    "grow": 0,
+    "soft": 1
+   },
+   {
+    "h": [
+     10,
+     48
+    ],
+    "s_min": 0.5,
+    "v_min": 0.4,
+    "grow": 0,
+    "soft": 1
+   }
+  ],
+  "boost_color": [
+   {
+    "s_max": 0.28,
+    "bones": [
+     "arm_front",
+     "arm_back",
+     "tail"
+    ],
+    "val": 1.0,
+    "grow": 1,
+    "soft": 3
+   },
+   {
+    "s_max": 0.28,
+    "bones": [
+     "body"
+    ],
+    "y_max": 0.3,
+    "val": 0.8,
+    "grow": 1,
+    "soft": 3
+   }
+  ],
+  "round_voxel": 0.045,
+  "round_body": 0.0,
+  "round_head": 0.0,
+  "smooth_iter": 20,
+  "smooth_fac": 0.5,
+  "smooth_body": 0.0,
+  "smooth_head": 0.0,
+  "keep_low": 0.05,
+  "keep_low_min": 0.4,
+  "subdiv": {
+   "bones": [
+    "arm_front",
+    "arm_back"
+   ],
+   "y": [
+    0.4,
+    1.0
+   ],
+   "min_edge": 0.035,
+   "w_min": 0.6,
+   "color": {
+    "s_max": 0.3
+   }
+  }
+ },
+ "billy-bass:direct": {
+  "shapes": [],
+  "keep_color": [
+   {
+    "v_max": 0.18,
+    "grow": 1,
+    "soft": 2
+   }
+  ],
+  "boost_color": [
+   {
+    "h": [
+     38,
+     70
+    ],
+    "s_min": 0.45,
+    "v_min": 0.5,
+    "val": 0.6,
+    "grow": 0,
+    "soft": 2
+   },
+   {
+    "h": [
+     20,
+     60
+    ],
+    "s_max": 0.35,
+    "v_min": 0.7,
+    "bones": [
+     "head",
+     "jaw"
+    ],
+    "val": 0.45,
+    "grow": 0,
+    "soft": 2
+   }
+  ],
+  "round_voxel": 0.03,
+  "round_body": 0.15,
+  "round_head": 0.0,
+  "smooth_iter": 20,
+  "smooth_fac": 0.5,
+  "smooth_body": 0.2,
+  "smooth_head": 0.0,
+  "keep_low": 0.0
  }
 }
