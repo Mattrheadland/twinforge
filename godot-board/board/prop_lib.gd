@@ -10,6 +10,8 @@ const DIR := "res://assets/props/"
 ## name -> {"paint": [PackedVector3Array pos, PackedVector3Array nrm, PackedColorArray col], "glow": [...], "tris": int}
 ## or null when the GLB is missing.
 static var _cache := {}
+## name -> instances added since the last reset_stats() (for triangle reports).
+static var stats := {}
 
 ## True when the prop's GLB exists and loaded.
 static func has(name: String) -> bool:
@@ -21,11 +23,15 @@ static func add(st: SurfaceTool, gl: SurfaceTool, name: String, xf: Transform3D,
 	var d = _entry(name)
 	if d == null:
 		return
+	stats[name] = int(stats.get(name, 0)) + 1
 	_append(st, d.paint, xf, tint, tint2)
 	if gl != null:
 		_append(gl, d.glow, xf, tint, tint2)
 	else:
 		_append(st, d.glow, xf, tint, tint2)
+
+static func reset_stats() -> void:
+	stats.clear()
 
 ## Triangle count of a prop (painted + glow), 0 if missing.
 static func tris(name: String) -> int:

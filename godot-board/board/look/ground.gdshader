@@ -38,6 +38,14 @@ uniform float path_rot = 0.0;
 uniform float path_border = 0.0;
 uniform vec4 path_border_tint : source_color = vec4(1.0);    // radians, rotates path texture (planks across)
 
+// option B: extra detail and realism (worn edges, grime, moss, puddles)
+uniform float detail_b = 0.0;
+uniform float moss_amt = 0.0;
+uniform float puddle_amt = 0.0;
+uniform vec4 grime_col : source_color = vec4(0.35, 0.27, 0.18, 1.0);
+uniform float wear = 0.5;
+uniform vec4 dust : source_color = vec4(1.0);
+
 varying vec3 wpos;
 varying vec3 wnrm;
 
@@ -75,6 +83,11 @@ void fragment() {
 	vec4 ct; vec3 nt;
 	planar(top_alb, top_nrm, uv / top_scale, m, ct, nt);
 	ct.rgb *= top_tint.rgb * mix(1.0 - macro, 1.0 + macro, mv);
+	if (detail_b > 0.5) {
+		// broad dry and lush patches, the way real ground is never one colour
+		float dry = smoothstep(0.35, 0.8, vnoise(uv * 0.045 + 3.0));
+		ct.rgb *= mix(vec3(0.94, 1.03, 0.97), vec3(1.07, 1.01, 0.84), dry);
+	}
 	vec4 ca; vec3 na;
 	planar(alt_alb, alt_nrm, uv / alt_scale, m, ca, na);
 	ca.rgb *= alt_tint.rgb;
@@ -111,10 +124,27 @@ void fragment() {
 		float stitch = step(0.5, fract((wpos.x + wpos.z) * 3.0));
 		cp.rgb = mix(cp.rgb, cp.rgb / max(path_tint.rgb, vec3(0.05)) * path_border_tint.rgb * mix(0.85, 1.05, stitch), trim);
 	} else {
-		path_w = smoothstep(0.35, 0.65, COLOR.r + (ph - 0.35) * 0.5);
+		float pr = COLOR.r;
+		if (detail_b > 0.5) {
+			// broken, organic edge: grass creeps in, stones spill out
+			pr += (vnoise(uv * 2.2) - 0.5) * 0.42 + (vnoise(uv * 6.5 + 5.0) - 0.5) * 0.16;
+		}
+		path_w = smoothstep(0.35, 0.65, pr + (ph - 0.35) * 0.5);
 	}
 	col = mix(col, cp, path_w);
 	tn = normalize(mix(tn, np, path_w));
+	float puddle = 0.0;
+	if (detail_b > 0.5) {
+		// dirt packed along the path edge, a lighter worn track down the middle
+		float edge = smoothstep(0.15, 0.55, COLOR.r) * (1.0 - smoothstep(0.55, 0.85, COLOR.r));
+		float gn = vnoise(uv * 1.7 + 9.0);
+		col.rgb = mix(col.rgb, col.rgb * 0.55 + grime_col.rgb * 0.45, edge * (0.55 + 0.4 * gn));
+		float centre = smoothstep(0.75, 1.0, COLOR.r) * path_w;
+		col.rgb *= 1.0 + centre * wear * 0.12;
+		col.a = mix(col.a, col.a * 0.8, centre * wear);
+		// rain puddles sitting in the dips of the path
+		puddle = smoothstep(0.62, 0.68, vnoise(uv * 0.7 + 17.0)) * smoothstep(0.6, 0.9, COLOR.r) * puddle_amt;
+	}
 
 	float sand_w = smoothstep(0.3, 0.7, COLOR.g + (0.5 - dot(col.rgb, vec3(0.33))) * 0.3);
 	col = mix(col, cs, sand_w * (1.0 - path_w));
@@ -145,16 +175,40 @@ void fragment() {
 		vec3 nz_ = vec3(tz.x, tz.y, 0.0) * sign(n.z);
 		vec3 ny_ = vec3(ty.x, 0.0, -ty.y);
 		vec3 nc = normalize(n + (nx_ * bw.x + ny_ * bw.y + nz_ * bw.z) * nrm_strength * 1.4);
+		if (detail_b > 0.5) {
+			// worn, lighter edges where the carved stone turns a corner
+			float curv = clamp(length(fwidth(n)) * 6.0, 0.0, 1.0);
+			cc.rgb *= 1.0 + curv * 0.22;
+			// moss gathering on the up-facing ledges, grime streaks running down
+			float up = smoothstep(0.4, 0.75, nc.y) * smoothstep(0.3, 0.6, vnoise(wpos.xz * 1.3 + wpos.y));
+			cc.rgb = mix(cc.rgb, top_tint.rgb * vec3(0.55, 0.72, 0.42), up * moss_amt);
+			float streak = smoothstep(0.55, 0.9, vnoise(vec2(wpos.x * 3.0 + wpos.z * 3.0, wpos.y * 0.4)));
+			cc.rgb *= 1.0 - streak * 0.18;
+		}
 		col = mix(col, cc, cliff);
 		nw = normalize(mix(nw, nc, cliff));
 	}
 
 	// wet line and shallows
 	float wet = smoothstep(water_y + 0.35, water_y + 0.02, wpos.y);
+	if (detail_b > 0.5) {
+		// damp band above the wet line, ragged rather than a ruler-straight stripe
+		float damp = smoothstep(water_y + 0.9, water_y + 0.2, wpos.y + (vnoise(uv * 1.5) - 0.5) * 0.25);
+		wet = max(wet, damp * 0.45);
+	}
 	col.rgb *= mix(1.0, 0.62, wet);
 	float rough = mix(col.a, 0.18, wet);
+	if (puddle > 0.001) {
+		col.rgb = mix(col.rgb, col.rgb * 0.45 + dust.rgb * 0.08, puddle);
+		rough = mix(rough, 0.05, puddle);
+		nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0), puddle));
+	}
 
 	float ao = mix(1.0, COLOR.a, ao_strength);
+	if (detail_b > 0.5) {
+		// grime settles in the corners and creases
+		col.rgb = mix(col.rgb, col.rgb * grime_col.rgb * 1.6, (1.0 - smoothstep(0.45, 0.95, COLOR.a)) * 0.45);
+	}
 	ALBEDO = col.rgb * mix(0.55, 1.0, ao);
 	ROUGHNESS = rough;
 	SPECULAR = 0.4;

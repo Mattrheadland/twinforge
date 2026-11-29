@@ -57,6 +57,33 @@ const WORLDS := [
 
 static var _cache := {}
 
+## Look option for side-by-side review: "a" = the current look, "b" = the extra
+## detail and realism pass (worn path edges, grime, moss, puddles, leaf litter,
+## drifting motes). Pick B with the user arg --look=b or the web URL ?look=b.
+static var variant := ""
+
+static func is_b() -> bool:
+	if variant == "":
+		variant = "a"
+		for a in OS.get_cmdline_user_args():
+			if a == "--look=b":
+				variant = "b"
+		if OS.has_feature("web"):
+			var q: Variant = JavaScriptBridge.eval("window.location.search", true)
+			if q is String and (q as String).contains("look=b"):
+				variant = "b"
+	return variant == "b"
+
+# option B per world: moss on stone tops, puddles on the path, edge grime colour,
+# worn-centre strength and leaf litter colours
+const WORLDS_B := [
+	{"moss_amt": 0.0, "puddle_amt": 0.0, "grime_col": Color("#5A3E2A"), "wear": 0.5, "dust": Color("#FFF2D0")},
+	{"moss_amt": 0.55, "puddle_amt": 0.6, "grime_col": Color("#4E4A30"), "wear": 0.8, "dust": Color("#FFF6C8")},
+	{"moss_amt": 0.3, "puddle_amt": 0.0, "grime_col": Color("#6E5A3E"), "wear": 0.7, "dust": Color("#FFFFFF")},
+	{"moss_amt": 1.0, "puddle_amt": 1.0, "grime_col": Color("#3A3222"), "wear": 0.5, "dust": Color("#E8FFB0")},
+	{"moss_amt": 0.7, "puddle_amt": 0.8, "grime_col": Color("#2E2838"), "wear": 0.4, "dust": Color("#C8B8FF")},
+]
+
 static func tex(name: String, kind: String) -> Texture2D:
 	var p := TEX % [name, kind]
 	if ResourceLoader.exists(p):
@@ -76,6 +103,11 @@ static func ground(wi: int) -> ShaderMaterial:
 		if d[k] is Color or d[k] is float:
 			m.set_shader_parameter(k, d[k])
 	m.set_shader_parameter("water_y", Terrain.WATER)
+	if is_b():
+		m.set_shader_parameter("detail_b", 1.0)
+		var b: Dictionary = WORLDS_B[wi]
+		for k in b:
+			m.set_shader_parameter(k, b[k])
 	_cache[wi] = m
 	return m
 
@@ -116,6 +148,44 @@ static func scatter_kinds(wi: int) -> Array:
 			]
 	return []
 
+## Option B extra litter per world (baked separately so A stays untouched).
+static func scatter_kinds_b(wi: int) -> Array:
+	var S := ScatterBake
+	match wi:
+		0: # bedroom: toy bricks and dust by the skirting, marbles at the rug edge
+			return [
+				{"mesh": S.brick(51), "density": 0.10, "cols": [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#3DBA5A"), Color("#FFFFFF")], "scale": Vector2(1.92, 2.88), "where": "top", "mat": "still", "path_gap": 1.3},
+				{"mesh": S.pebble(52), "density": 0.25, "cols": [Color("#7FD0FF"), Color("#FF8AC8"), Color("#FFE27A")], "scale": Vector2(0.84, 1.32), "where": "top", "mat": "still", "path_gap": 0.95, "path_max": 1.5},
+			]
+		1: # castle: stones spilling from the cobble path, fallen leaves, twigs
+			return [
+				{"mesh": S.blade_tuft(9, 0.26, 0.12, 65), "density": 1.6, "cols": [Color("#7DBF4A"), Color("#93CC52"), Color("#A8C860")], "scale": Vector2(0.7, 1.1), "where": "top", "path_gap": 0.55, "path_max": 1.0},
+				{"mesh": S.pebble(53), "density": 0.9, "cols": [Color("#C8C2B8"), Color("#A8A29A"), Color("#D8D0C0")], "scale": Vector2(0.84, 2.16), "where": "top", "mat": "still", "path_gap": 0.75, "path_max": 1.35},
+				{"mesh": S.leaf(54), "density": 0.35, "cols": [Color("#D8A040"), Color("#C86A30"), Color("#9AB848"), Color("#E8C050")], "scale": Vector2(1.92, 3.12), "where": "top", "mat": "still", "path_gap": 0.8},
+				{"mesh": S.twig(55), "density": 0.06, "cols": [Color("#8A6A48"), Color("#6E5238")], "scale": Vector2(1.68, 2.88), "where": "top", "mat": "still", "path_gap": 1.0},
+			]
+		2: # pier: shells along the boardwalk, driftwood and sea glass on the shore
+			return [
+				{"mesh": S.pebble(56), "density": 0.6, "cols": [Color("#FFF0E0"), Color("#F8D8C0"), Color("#E8E0D0")], "scale": Vector2(0.72, 1.44), "where": "top", "mat": "still", "path_gap": 0.8, "path_max": 1.4},
+				{"mesh": S.twig(57, 0.5), "density": 0.12, "cols": [Color("#C8B8A0"), Color("#B0A08A"), Color("#D8CCB8")], "scale": Vector2(1.92, 3.36), "where": "shore", "mat": "still", "path_gap": 1.0},
+				{"mesh": S.pebble(58), "density": 0.18, "cols": [Color("#8AD8C8"), Color("#A8E0F0"), Color("#C0F0B0")], "scale": Vector2(0.72, 1.20), "where": "shore", "mat": "still", "path_gap": 1.0},
+			]
+		3: # bog: soggy leaves, sticks, dark stones at the boardwalk edge
+			return [
+				{"mesh": S.blade_tuft(9, 0.3, 0.12, 66), "density": 1.4, "cols": [Color("#6E9A44"), Color("#86A44E")], "scale": Vector2(0.7, 1.1), "where": "top", "path_gap": 0.6, "path_max": 1.0},
+				{"mesh": S.leaf(59), "density": 0.6, "cols": [Color("#8A6A38"), Color("#6E5A30"), Color("#9A8040"), Color("#5E6E30")], "scale": Vector2(1.92, 3.36), "where": "any", "mat": "still", "path_gap": 0.8},
+				{"mesh": S.twig(60), "density": 0.12, "cols": [Color("#5E4A32"), Color("#4A3A28")], "scale": Vector2(1.92, 3.36), "where": "top", "mat": "still", "path_gap": 1.0},
+				{"mesh": S.pebble(61), "density": 0.5, "cols": [Color("#7A6E5A"), Color("#5E5444")], "scale": Vector2(0.96, 2.16), "where": "top", "mat": "still", "path_gap": 0.8, "path_max": 1.4},
+			]
+		4: # haunted forest: purple and rust leaf litter, gnarled sticks, glowing pebbles
+			return [
+				{"mesh": S.blade_tuft(9, 0.3, 0.12, 67), "density": 1.4, "cols": [Color("#4E6A66"), Color("#56705E")], "scale": Vector2(0.7, 1.1), "where": "top", "mat": "glow", "path_gap": 0.6, "path_max": 1.0},
+				{"mesh": S.leaf(62), "density": 0.7, "cols": [Color("#8A5AA8"), Color("#A85A48"), Color("#6A4A88"), Color("#B8784A")], "scale": Vector2(1.92, 3.36), "where": "top", "mat": "still", "path_gap": 0.8},
+				{"mesh": S.twig(63), "density": 0.14, "cols": [Color("#4A3E52"), Color("#3A3042")], "scale": Vector2(1.92, 3.60), "where": "top", "mat": "still", "path_gap": 1.0},
+				{"mesh": S.pebble(64), "density": 0.3, "cols": [Color("#9A8ED0"), Color("#7A70A8")], "scale": Vector2(0.84, 1.92), "where": "top", "mat": "still", "path_gap": 0.75, "path_max": 1.3},
+			]
+	return []
+
 static var _fol := {}
 
 static func foliage(key: String) -> ShaderMaterial:
@@ -134,13 +204,17 @@ static func foliage(key: String) -> ShaderMaterial:
 	_fol[key] = m
 	return m
 
+static func _scatter_list(p: String) -> Array:
+	if not ResourceLoader.exists(p):
+		return []
+	var pack: Resource = load(p)
+	return pack.get_meta("list", [])
+
 ## Adds the baked ground cover of world wi under parent.
 static func add_scatter(wi: int, parent: Node3D) -> void:
-	var p := "res://board/look/baked/scatter_%d.res" % wi
-	if not ResourceLoader.exists(p):
-		return
-	var pack: Resource = load(p)
-	var list: Array = pack.get_meta("list", [])
+	var list: Array = _scatter_list("res://board/look/baked/scatter_%d.res" % wi)
+	if is_b():
+		list = list + _scatter_list("res://board/look/baked/scatter_b_%d.res" % wi)
 	for item in list:
 		var buf: PackedFloat32Array = item[1]
 		var mm := MultiMesh.new()

@@ -521,6 +521,34 @@ func _particles() -> void:
 		p.position = o + spec[2]
 		p.visibility_aabb = AABB(-spec[3] - Vector3.ONE * 2, spec[3] * 2 + Vector3.ONE * 4)
 		add_child(p)
+	# option B: dust motes and pollen drifting through the sunlight, a few more fireflies
+	if Look.is_b():
+		for wi in BoardData.WORLD_DEFS.size():
+			var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
+			var ext := Vector3(17, 1.6, 11)
+			var p := CPUParticles3D.new()
+			p.amount = 60
+			p.lifetime = 9.0
+			p.preprocess = 9.0
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			p.emission_box_extents = ext
+			p.direction = Vector3(1, 0.2, 0.3)
+			p.spread = 60.0
+			p.gravity = Vector3(0, -0.01, 0)
+			p.initial_velocity_min = 0.05
+			p.initial_velocity_max = 0.18
+			var dcol: Color = Look.WORLDS_B[wi].dust
+			p.mesh = _glow_dot(0.04, Color(dcol, 0.8))
+			var curve := Curve.new()
+			curve.add_point(Vector2(0, 0))
+			curve.add_point(Vector2(0.3, 1))
+			curve.add_point(Vector2(0.7, 1))
+			curve.add_point(Vector2(1, 0))
+			p.scale_amount_curve = curve
+			p.position = o + Vector3(0, 1.8, 0)
+			p.visibility_aabb = AABB(-ext - Vector3.ONE * 2, ext * 2 + Vector3.ONE * 4)
+			add_child(p)
+		_shafts_and_mist()
 	# bubbles in the bog pond and the cauldron
 	var ob: Vector3 = BoardData.WORLD_DEFS[3].origin
 	for spot in [[ob + Vector3(1.5, Terrain.WATER, 2.5), Vector3(3, 0, 1.5), Color("#CFF7A8"), 10], [ob + Vector3(8, 0, -6.5), Vector3(0.4, 0, 0.4), Color("#9CFF8A"), 8]]:
@@ -540,6 +568,83 @@ func _particles() -> void:
 			p0.y = ground(p0.x, p0.z) + 0.85
 		b.position = p0
 		add_child(b)
+
+## Option B atmosphere: soft light shafts slanting through the air and low mist
+## creeping over the bog and the haunted forest. Cheap: unshaded cards, no fog volumes.
+func _shafts_and_mist() -> void:
+	var shaft_sh: Shader = load("res://board/look/shaft.gdshader")
+	# world, colour, strength, spots (x, z offsets from the world centre)
+	var specs := [
+		[0, Color("#FFE8C0"), 0.14, [Vector2(-9, -6), Vector2(-5, -7)]],
+		[4, Color("#C8D0FF"), 0.20, [Vector2(-8, -4), Vector2(1, -7), Vector2(9, -5)]],
+	]
+	for sp in specs:
+		var o: Vector3 = BoardData.WORLD_DEFS[sp[0]].origin
+		var m := ShaderMaterial.new()
+		m.shader = shaft_sh
+		m.set_shader_parameter("col", sp[1])
+		m.set_shader_parameter("strength", sp[2])
+		for xz: Vector2 in sp[3]:
+			var holder := Node3D.new()
+			holder.position = o + Vector3(xz.x, ground(o.x + xz.x, o.z + xz.y) + 3.6, xz.y)
+			holder.rotation = Vector3(deg_to_rad(-24), deg_to_rad(-30), deg_to_rad(10))
+			add_child(holder)
+			for k in 2:
+				var q := QuadMesh.new()
+				q.size = Vector2(2.4, 8.0)
+				var mi := MeshInstance3D.new()
+				mi.mesh = q
+				mi.material_override = m
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.rotation.y = k * PI * 0.5
+				holder.add_child(mi)
+	# low mist
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 64
+	gt.height = 64
+	for mw in [[3, Color(0.92, 0.97, 0.9, 0.14)], [4, Color(0.82, 0.8, 1.0, 0.2)]]:
+		var o: Vector3 = BoardData.WORLD_DEFS[mw[0]].origin
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.albedo_texture = gt
+		mat.albedo_color = mw[1]
+		mat.vertex_color_use_as_albedo = true
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		var q := QuadMesh.new()
+		q.size = Vector2(4.5, 2.2)
+		q.material = mat
+		var p := CPUParticles3D.new()
+		p.amount = 22
+		p.lifetime = 16.0
+		p.preprocess = 16.0
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(17, 0.2, 11)
+		p.direction = Vector3(1, 0, 0.2)
+		p.spread = 30.0
+		p.gravity = Vector3.ZERO
+		p.initial_velocity_min = 0.08
+		p.initial_velocity_max = 0.2
+		p.scale_amount_min = 0.8
+		p.scale_amount_max = 1.6
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(1, 1, 1, 0))
+		ramp.add_point(0.25, Color(1, 1, 1, 1))
+		ramp.add_point(0.75, Color(1, 1, 1, 1))
+		ramp.set_color(ramp.get_point_count() - 1, Color(1, 1, 1, 0))
+		p.color_ramp = ramp
+		p.mesh = q
+		p.position = o + Vector3(0, Terrain.WATER + 0.7, 0)
+		p.visibility_aabb = AABB(Vector3(-20, -2, -14), Vector3(40, 5, 28))
+		add_child(p)
 
 func _glow_dot(r: float, col: Color) -> Mesh:
 	var sm := SphereMesh.new()

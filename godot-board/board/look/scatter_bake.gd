@@ -62,6 +62,74 @@ static func pebble(seed: int) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
+## Option B litter: a fallen leaf lying almost flat, with a midrib and a little curl.
+static func leaf(seed: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var L := 0.14
+	var W := 0.06
+	var segs := 5
+	var curl := rng.randf_range(0.01, 0.03)
+	for i in segs:
+		var t0 := float(i) / segs
+		var t1 := float(i + 1) / segs
+		var w0 := sin(t0 * PI) * W
+		var w1 := sin(t1 * PI) * W
+		var z0 := (t0 - 0.5) * L
+		var z1 := (t1 - 0.5) * L
+		var c0 := Vector3(0, 0.012, z0)
+		var c1 := Vector3(0, 0.012, z1)
+		for sx in [-1.0, 1.0]:
+			var e0 := Vector3(sx * w0, 0.012 + curl, z0)
+			var e1 := Vector3(sx * w1, 0.012 + curl, z1)
+			var col := Color(1, 1, 1, 0.9)
+			if sx < 0:
+				Art.tri(st, c0, e1, e0, col)
+				Art.tri(st, c0, c1, e1, col)
+			else:
+				Art.tri(st, c0, e0, e1, col)
+				Art.tri(st, c0, e1, c1, col)
+	st.generate_normals()
+	return st.commit()
+
+## Option B litter: a short twig or bit of driftwood with one side branch.
+static func twig(seed: int, length: float = 0.35) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := Vector3(-length * 0.5, 0.015, 0)
+	var b := Vector3(length * 0.5, 0.015, rng.randf_range(-0.03, 0.03))
+	var segs := 4
+	for i in segs:
+		var p0 := a.lerp(b, float(i) / segs)
+		var p1 := a.lerp(b, float(i + 1) / segs)
+		var r0 := 0.014 * (1.0 - 0.5 * float(i) / segs)
+		var r1 := 0.014 * (1.0 - 0.5 * float(i + 1) / segs)
+		for k in 5:
+			var q0 := TAU * k / 5.0
+			var q1 := TAU * (k + 1) / 5.0
+			var o00 := Vector3(0, sin(q0), cos(q0))
+			var o01 := Vector3(0, sin(q1), cos(q1))
+			var col := Color(1, 1, 1, 0.7)
+			Art.tri(st, p0 + o00 * r0, p1 + o00 * r1, p1 + o01 * r1, col)
+			Art.tri(st, p0 + o00 * r0, p1 + o01 * r1, p0 + o01 * r0, col)
+	st.generate_normals()
+	return st.commit()
+
+## Option B clutter for the bedroom: a little toy brick with two studs.
+static func brick(seed: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var col := Color(1, 1, 1, 0.8)
+	Art.add_bevel_box(st, Vector3(0, 0.03, 0), Vector3(0.11, 0.06, 0.055), 0.008, col)
+	for sx in [-1.0, 1.0]:
+		Art.add_prism(st, Vector3(sx * 0.027, 0.06, 0.0), 0.016, 0.016, 0.016, 8, col)
+	st.generate_normals()
+	return st.commit()
+
 ## kinds: Array of {mesh, density (per m2), cols: Array[Color], scale: Vector2, where: "top"/"shore"/"any"}
 static func build_world(t: Terrain, wi: int, kinds: Array, dress: Object = null) -> Array:
 	var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
@@ -85,6 +153,8 @@ static func build_world(t: Terrain, wi: int, kinds: Array, dress: Object = null)
 				continue
 			var dp := GroundBake.sample(wi, x, z, "dps")
 			if dp < float(kd.get("path_gap", 1.2)):
+				continue
+			if dp > float(kd.get("path_max", 1e9)):
 				continue
 			var gx := GroundBake.sample(wi, x + 0.3, z, "hs") - y
 			var gz := GroundBake.sample(wi, x, z + 0.3, "hs") - y

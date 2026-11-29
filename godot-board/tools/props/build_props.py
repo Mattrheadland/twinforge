@@ -149,11 +149,11 @@ def _block(name, letter, var):
         f0 = prim_box(bm, (0.78, 0.78, 0.05), (0, 0, 0.0))
         top = [f for f in f0 if f.normal.z > 0.9]
         bmesh.ops.inset_region(bm, faces=top, thickness=0.065, depth=-0.018)
-        p.part(bm, [cream], mods=[BEV(0.012, 2, 40)], smooth=35, mat=place, nz=0.02)
+        p.part(bm, [cream], mods=[BEV(0.012, 1, 40)], smooth=35, mat=place, nz=0.02)
         if fname in ("front", "back"):
             ch = letter if fname == "front" else "ABC"[(var + 1) % 3]
-            bm = text_bm(ch, 0.48, 0.05, bevel=0.008)
-            p.part(bm, [body], mat=place @ T(0, -0.01, 0.03), smooth=40)
+            bm = text_bm(ch, 0.48, 0.05, bevel=0.0)
+            p.part(bm, [body], mods=[BEV(0.01, 1, 30)], mat=place @ T(0, -0.01, 0.03), smooth=40)
         else:
             kind = syms[fname]
             bm = bm_new()
@@ -192,25 +192,25 @@ def crayon(name):
     prof = [(0, 0), (r * 0.7, 0.0), (r * 0.94, 0.02), (r, 0.06), (r, L), (r * 0.98, L + 0.02),
             (r * 0.42, L + 0.3), (r * 0.3, L + 0.33), (0, L + 0.345)]
     bm = bm_new()
-    lathe(bm, prof, 24)
+    lathe(bm, prof, 16)
     p.part(bm, [wax], mat=place, smooth=50, nz=0.03, nzf=8)
     # paper wrapper with fine fluting
     bm = bm_new()
     w0, w1 = 0.22, L - 0.12
-    lathe(bm, [(r + 0.012, w0), (r + 0.016, w0 + 0.01), (r + 0.016, w1 - 0.01), (r + 0.012, w1)], 24,
-          rfn=lambda th, z, rr: rr + 0.003 * math.cos(th * 12), cap_top=False, cap_bot=False)
+    lathe(bm, [(r + 0.012, w0), (r + 0.016, w0 + 0.01), (r + 0.016, w1 - 0.01), (r + 0.012, w1)], 16,
+          rfn=lambda th, z, rr: rr + 0.003 * math.cos(th * 8), cap_top=False, cap_bot=False)
     p.part(bm, [paper], mat=place, smooth=60, nz=0.03, nzf=6)
     # printed bands on the wrapper (thin raised rings) + zigzag band made of small diamonds
     for z in (w0 + 0.08, w0 + 0.13, w1 - 0.13, w1 - 0.08):
         bm = bm_new()
         lathe(bm, [(r + 0.017, z - 0.015), (r + 0.02, z - 0.012), (r + 0.02, z + 0.012), (r + 0.017, z + 0.015)],
-              24, cap_top=False, cap_bot=False)
+              16, cap_top=False, cap_bot=False)
         p.part(bm, [stripe], mat=place)
     bm = bm_new()
     zm = (w0 + w1) / 2
-    for k in range(12):
-        a = TAU * k / 12
-        for dz, sc in ((-0.11, 0.7), (0.0, 1.0), (0.11, 0.7)):
+    for k in range(8):
+        a = TAU * k / 8
+        for dz, sc in ((-0.1, 0.75), (0.1, 0.75)):
             pts = [(0, -0.05 * sc), (0.035 * sc, 0), (0, 0.05 * sc), (-0.035 * sc, 0)]
             m = R('Z', a) @ T(r + 0.016, 0, zm + dz) @ R('Y', math.pi / 2)
             extrude_poly(bm, pts, 0.004, mat=m)
@@ -418,6 +418,7 @@ def _house(name, style, scale=1.0, lift=0.0):
     ridge = H + (D / 2 + 0.12) * math.tan(pitch) - 0.02
     hx, hy = W / 2, D / 2
     planks = style in ("hut", "boat", "bog")
+    out = 0.04 if planks else 0.005    # how far fittings sit proud of the wall
     r = rnd(len(name) * 7 + 3)
     # walls with gables (one solid)
     bm = bm_new()
@@ -501,7 +502,7 @@ def _house(name, style, scale=1.0, lift=0.0):
     for side in (-1, 1):
         x = -hx - 0.05
         while x < hx + 0.05:
-            w = r.uniform(0.22, 0.34)
+            w = r.uniform(0.4, 0.6)
             w = min(w, hx + 0.06 - x)
             for f in prim_box(bm, (w - 0.015, 0.1, 0.17), (x + w / 2, side * (hy + 0.03), 0.085)):
                 f[lay] = k % 3
@@ -509,7 +510,7 @@ def _house(name, style, scale=1.0, lift=0.0):
             k += 1
         y = -hy - 0.05
         while y < hy + 0.05:
-            w = min(r.uniform(0.22, 0.34), hy + 0.06 - y)
+            w = min(r.uniform(0.4, 0.6), hy + 0.06 - y)
             for f in prim_box(bm, (0.1, w - 0.015, 0.17), (side * (hx + 0.03), y + w / 2, 0.085)):
                 f[lay] = k % 3
             y += w
@@ -531,7 +532,7 @@ def _house(name, style, scale=1.0, lift=0.0):
         p.part(bm, [hexc("#FFFFFF", TINT2) if style == "hut" else hexc("#6A4A30")], mods=[BEV(0.02, 1, 40)], smooth=35,
                colfn=lambda pp, n, c, pi: mul(c, 0.9))
     # roof: rows of shingles / slats on two slabs
-    rows = 5
+    rows = 4
     slab_w = (D / 2 + 0.14) / math.cos(pitch)
     for sgn in (-1, 1):
         bm = bm_new()
@@ -542,9 +543,9 @@ def _house(name, style, scale=1.0, lift=0.0):
                  T(0, sgn * (slab_w * (1 - t0) - slab_w / rows / 2), 0.035 + 0.012 * (rows - k)) @ R('X', sgn * 0.08))
             if style == "toy" or style == "cottage":
                 # scalloped: a row of rounded tiles
-                n = 9
+                n = 4
                 for j in range(n):
-                    x = -(W + 0.3) / 2 + (j + 0.5) * (W + 0.3) / n
+                    x = -(W + 0.3) / 2 + (j + 0.5) * (W + 0.3) / n + (0.12 if k % 2 else -0.12) * (0 < j < n - 1)
                     for f in prim_box(bm, ((W + 0.3) / n - 0.015, slab_w / rows + 0.05, 0.06), (x, 0, 0), mat=m):
                         f[lay] = (j + k) % 2
             elif style == "bog":
@@ -559,7 +560,7 @@ def _house(name, style, scale=1.0, lift=0.0):
         rcols = [roofc, mul(roofc, 0.93), mul(roofc, 0.82)]
         if style == "bog":
             rcols = [roofc, mix(roofc, hexc("#8A9A5A", TINT2), 0.4), mix(roofc, hexc("#6A5A3A", TINT2), 0.35)]
-        p.part(bm, rcols, mods=[BEV(0.02, 2 if style in ("toy", "cottage") else 1, 40)], smooth=35, nz=0.05, nzf=5,
+        p.part(bm, rcols, mods=[BEV(0.02, 1, 40)], smooth=35, nz=0.05, nzf=5,
                seed=sgn)
     # ridge cap + gable trim boards
     bm = bm_new()
@@ -587,7 +588,7 @@ def _house(name, style, scale=1.0, lift=0.0):
         sweep(bm, [(0.5, 0.25, ridge - 0.3), (0.5, 0.25, ridge + 0.25), (0.55, 0.22, ridge + 0.38)], [0.07, 0.07, 0.075], 8)
         p.part(bm, [hexc("#4A4440")], smooth=180, grad=(0.8, 1.1))
     # front: door (or boat doors)
-    fy = -hy - 0.005
+    fy = -hy - out
     if style == "boat":
         bm = bm_new()
         prim_box(bm, (1.04, 0.06, 0.06), (0, fy - 0.02, 1.0))
@@ -653,10 +654,10 @@ def _house(name, style, scale=1.0, lift=0.0):
             p.part(bm, [trim], smooth=180)
     # windows (frame + cross mullion + shutters; glass glows)
     if style == "boat":
-        wins = [((hx + 0.005, -0.25, 0.75), math.pi / 2), ((-hx - 0.005, 0.0, 0.75), -math.pi / 2)]
+        wins = [((hx + out, -0.25, 0.75), math.pi / 2), ((-hx - out, 0.0, 0.75), -math.pi / 2)]
     else:
-        wins = [((0.38, fy, 0.72), 0.0), ((hx + 0.005, 0.0, 0.7), math.pi / 2), ((-hx - 0.005, 0.0, 0.7), -math.pi / 2),
-                ((0.0, hy + 0.005, 0.72), math.pi)]
+        wins = [((0.38, fy, 0.72), 0.0), ((hx + out, 0.0, 0.7), math.pi / 2), ((-hx - out, 0.0, 0.7), -math.pi / 2),
+                ((0.0, hy + out, 0.72), math.pi)]
     for (x, y, z), a in wins:
         m = T(x, y, z) @ R('Z', a)
         if style == "bog":
@@ -666,9 +667,11 @@ def _house(name, style, scale=1.0, lift=0.0):
         prim_box(bm, (0.44, 0.09, 0.05), (0, -0.02, -0.18))
         prim_box(bm, (0.05, 0.06, 0.36), (-0.17, -0.01, 0))
         prim_box(bm, (0.05, 0.06, 0.36), (0.17, -0.01, 0))
+        p.part(bm, [trim], mods=[BEV(0.01, 1, 40)], smooth=35, mat=m)
+        bm = bm_new()
         prim_box(bm, (0.3, 0.035, 0.025), (0, -0.015, 0))
         prim_box(bm, (0.025, 0.035, 0.3), (0, -0.015, 0))
-        p.part(bm, [trim], mods=[BEV(0.01, 1, 40)], smooth=35, mat=m)
+        p.part(bm, [trim], smooth=35, mat=m)
         if style in ("toy", "cottage", "hut"):
             bm = bm_new()
             for sx in (-1, 1):
@@ -677,7 +680,7 @@ def _house(name, style, scale=1.0, lift=0.0):
                     prim_box(bm, (0.1, 0.012, 0.022), (sx * 0.27, -0.028, -0.12 + 0.08 * k))
             p.part(bm, [hexc("#FFFFFF", TINT2)], smooth=35, mat=m, colfn=lambda pp, n, c, pi: mul(c, 0.82))
         bm = bm_new()
-        prim_box(bm, (0.3, 0.01, 0.3), (0, 0.012, 0))
+        prim_box(bm, (0.3, 0.01, 0.3), (0, 0.0, 0))
         p.part(bm, [glow], glow=True, mat=m, colfn=lambda pp, n, c, pi: mul(c, 1.0 - 0.2 * max(0, -pp.z * 4)))
     # round attic window in the front gable
     if style != "boat":
@@ -968,6 +971,1029 @@ def tree_pine(name):
     return p
 
 
+@model("tower_keep")
+def tower_keep(name):
+    return _tower(name, 1.25, 5.6, "#B4AEB8", "#3E62C8", seg=26, merlons=10, door=True, sunk=0.4)
+
+
+@model("tower_small")
+def tower_small(name):
+    return _tower(name, 0.9, 3.4, "#A8A2AE", "#C8323A", seg=22, merlons=8, door=False, sunk=0.0)
+
+
+def _tower(name, r, h, stone_hex, roof_hex, seg, merlons, door, sunk):
+    """Round tower: flared plinth, coursed stone body, corbelled parapet with merlons, witch-hat
+    tiled roof whose apex stays at h + 1.6 r (+0.05) where board_world.gd plants the flag pole.
+    Glow: arched windows."""
+    p = Prop(name, ao=0.6, ao_dist=0.9)
+    rr = rnd(int(r * 100))
+    stone = hexc(stone_hex)
+    roofc = hexc(roof_hex)
+    light = hexc("#E8E2EA")
+    course = 0.42
+    prof = [(r * 1.14, -0.05), (r * 1.14, 0.22), (r * 1.08, 0.3), (r * 1.02, 0.36)]
+    z = 0.36 + course
+    top = h - 0.42
+    while z < top - 0.1:
+        t = z / h
+        rad = r * (1.0 - 0.05 * t)
+        prof += [(rad, z - 0.025), (rad - 0.022, z - 0.008), (rad - 0.022, z + 0.008), (rad, z + 0.025)]
+        z += course
+    rt = r * 0.95
+    prof += [(rt, top), (rt * 1.06, top + 0.06), (rt * 1.06, top + 0.16), (rt * 1.12, top + 0.22), (rt * 1.14, h),
+             (rt * 1.14, h + 0.24), (rt * 0.96, h + 0.24), (0, h + 0.24)]
+    bm = bm_new()
+    lathe(bm, prof, seg, cap_bot=False)
+
+    def pfn(c, n, col, pi):
+        # each face is a stone: course-and-bond brightness pattern
+        ci = int((c.z + 10) / course)
+        ang = math.atan2(c.y, c.x)
+        cell = int((ang / TAU * seg + 0.5 * (ci % 2)) // 1.5)
+        v = math.sin(ci * 12.9898 + cell * 78.233) * 43758.5453
+        v = v - math.floor(v)
+        k = 0.88 + 0.2 * v
+        if c.z > top - 0.02:
+            k = 1.04
+        return mul(col, k)
+    p.part(bm, [stone], smooth=40, pfn=pfn, nz=0.03, nzf=3,
+           colfn=lambda pp, n, c, pi: mix(c, hexc("#7A8A5A"), max(0.0, 0.5 - pp.z) * 0.5) if pp.z < 0.5 else c)
+    # loose accent stones on the wall
+    bm = bm_new()
+    lay = pal_layer(bm)
+    for k in range(16):
+        a = rr.uniform(0, TAU)
+        zz = rr.uniform(0.6, h - 0.8)
+        rad = r * (1.0 - 0.05 * zz / h)
+        sz = (rr.uniform(0.18, 0.3), 0.08, rr.uniform(0.12, 0.18))
+        m = R('Z', a) @ T(rad - 0.01, 0, zz) @ R('Z', math.pi / 2) @ R('Y', rr.uniform(-0.1, 0.1))
+        for f in prim_box(bm, sz, (0, 0, 0), mat=m):
+            f[lay] = k % 3
+    p.part(bm, [mul(stone, 1.08), mul(stone, 0.92), mul(stone, 1.0)], mods=[BEV(0.025, 1, 40)], smooth=35, nz=0.05)
+    # merlons on the parapet
+    bm = bm_new()
+    for k in range(merlons):
+        a = TAU * (k + 0.5) / merlons
+        m = R('Z', a) @ T(rt * 1.05, 0, h + 0.24 + 0.15)
+        prim_box(bm, (0.2 * r / 1.0, 0.5 * r / 1.25 * (10 / merlons), 0.3), (0, 0, 0), mat=m)
+    p.part(bm, [mul(stone, 1.04)], mods=[BEV(0.03, 2, 40)], smooth=35, nz=0.05)
+    # roof: stacked scalloped tile rows (witch hat) + eave lip
+    apex = h + 1.6 * r + 0.05
+    zb = h + 0.3
+    rows = 9 if r > 1 else 7
+    r_eave = rt * 1.02
+    for k in range(rows):
+        t0 = k / rows
+        t1 = (k + 1) / rows
+        z0 = zb + (apex - zb) * t0 ** 1.0
+        z1 = zb + (apex - zb) * t1 ** 1.0 + 0.04
+        ra = r_eave * (1 - t0) ** 1.25 + 0.04
+        rb = r_eave * (1 - t1) ** 1.25
+        lobes = max(6, int(seg * (1 - t0) * 0.75))
+
+        def zfn(th, z, rad, z0=z0, lobes=lobes):
+            if abs(z - z0) < 1e-6:
+                return z - 0.035 * (1 - abs(math.cos(lobes * th / 2)))
+            return z
+        bm = bm_new()
+        if k == rows - 1:
+            lathe(bm, [(ra, z0), (ra * 0.9, z0 + 0.04), (0, apex)], seg, zfn=zfn, cap_bot=False)
+        else:
+            lathe(bm, [(ra, z0), (ra * 0.96, z0 + 0.03), (rb, z1)], seg, zfn=zfn, cap_bot=False, cap_top=False)
+        p.part(bm, [mul(roofc, 1.0 if k % 2 else 0.93)], smooth=60, seed=k,
+               colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.25 * max(0.0, n.z)))
+    bm = bm_new()
+    lathe(bm, [(r_eave + 0.02, zb - 0.02), (r_eave + 0.06, zb + 0.03), (r_eave * 0.7, zb + 0.06)], seg, cap_top=False)
+    p.part(bm, [mul(roofc, 0.7)], smooth=60)
+    # apex collar (the flag pole stands here)
+    bm = bm_new()
+    lathe(bm, [(0, apex - 0.1), (0.09, apex - 0.1), (0.1, apex - 0.03), (0.06, apex + 0.02), (0, apex + 0.03)], 12)
+    p.part(bm, [hexc("#F3C21E")], smooth=40)
+    # arched windows (front + two around), stone frames, glowing panes
+    def arch(w, hh, n=8):
+        pts = [(w / 2, 0), (w / 2, hh - w / 2)]
+        for j in range(1, n):
+            a = math.pi * j / n
+            pts.append((math.cos(a) * w / 2, hh - w / 2 + math.sin(a) * w / 2))
+        pts += [(-w / 2, hh - w / 2), (-w / 2, 0)]
+        return pts
+    wz = h * 0.62
+    for a in (-math.pi / 2, -math.pi / 2 + TAU / 3, -math.pi / 2 - TAU / 3):
+        rad = r * (1.0 - 0.05 * wz / h)
+        m = R('Z', a + math.pi / 2) @ T(0, -rad + 0.02, wz - 0.2)
+        ww, hh = 0.2 * r / 1.0 + 0.05, 0.45 * r / 1.0 + 0.05
+        bm = bm_new()
+        pts = arch(ww + 0.12, hh + 0.06)
+        path = [(x, 0, z) for x, z in reversed(pts)]
+        sweep(bm, path, 0.045, 5, cap_start=True, cap_end=True)
+        p.part(bm, [light], smooth=180, mat=m @ T(0, -0.03, -0.03))
+        bm = bm_new()
+        extrude_poly(bm, arch(ww, hh), 0.02, mat=T(0, 0.0, 0) @ R('X', math.pi / 2))
+        p.part(bm, [hexc("#FFD27A")], glow=True, mat=m,
+               colfn=lambda pp, n, c, pi: mix(c, hexc("#FFF0B8"), max(0.0, 1 - pp.z * 3) * 0.4))
+        # sill
+        bm = bm_new()
+        prim_box(bm, (ww + 0.2, 0.12, 0.06), (0, -0.05, -0.03))
+        p.part(bm, [light], mods=[BEV(0.015, 1, 40)], smooth=35, mat=m)
+    # arrow slits lower down
+    for a in (-math.pi / 2 + 1.0, -math.pi / 2 - 1.0, math.pi / 2):
+        zz = h * 0.32
+        rad = r * (1.0 - 0.05 * zz / h)
+        m = R('Z', a + math.pi / 2) @ T(0, -rad + 0.015, zz)
+        bm = bm_new()
+        prim_box(bm, (0.14, 0.05, 0.42), (0, -0.01, 0))
+        p.part(bm, [light], mods=[BEV(0.015, 1, 40)], smooth=35, mat=m)
+        bm = bm_new()
+        prim_box(bm, (0.05, 0.03, 0.32), (0, -0.03, 0))
+        p.part(bm, [hexc("#2A2630")], smooth=35, mat=m, ao=0.0)
+    if door:
+        # arched oak door with iron bands at the base (above the sunk part)
+        m = R('Z', 0) @ T(0, -r * 1.0 + 0.02, sunk + 0.25)
+        bm = bm_new()
+        pts = arch(0.7, 1.0)
+        sweep(bm, [(x, 0, z) for x, z in reversed(pts)], 0.07, 6)
+        p.part(bm, [light], smooth=180, mat=m @ T(0, -0.04, -0.02), nz=0.05)
+        bm = bm_new()
+        extrude_poly(bm, arch(0.6, 0.94), 0.06, mat=R('X', math.pi / 2))
+        p.part(bm, [hexc("#7A4E2C")], mods=[BEV(0.012, 1, 40)], smooth=35, mat=m @ T(0, 0.02, 0), nz=0.08, nzf=12,
+               colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.15 * abs(math.sin(pp.x * 26))))
+        bm = bm_new()
+        for z in (0.22, 0.62):
+            prim_box(bm, (0.62, 0.03, 0.06), (0, -0.065, z))
+        prim_uvsphere(bm, 0.04, 8, 5, center=(0.18, -0.08, 0.45))
+        p.part(bm, [hexc("#3A3640")], smooth=40, mat=m)
+        # steps
+        bm = bm_new()
+        prim_box(bm, (0.9, 0.3, 0.1), (0, -r * 1.12 - 0.1, sunk + 0.05))
+        prim_box(bm, (0.8, 0.2, 0.1), (0, -r * 1.08 - 0.06, sunk + 0.15))
+        p.part(bm, [mul(stone, 0.95)], mods=[BEV(0.02, 1, 40)], smooth=35, nz=0.05)
+    return p
+
+
+@model("wall_a")
+def wall_a(name):
+    return _wall(name, True, 3)
+
+
+@model("wall_b")
+def wall_b(name):
+    return _wall(name, False, 7)
+
+
+def _wall(name, merlon, seed):
+    """Castle wall segment 1.12 wide (X), 0.7 deep, 1.6 tall, stone bricks over a mortar core.
+    wall_a carries a merlon on top (dress.gd puts one on every other segment). Stone = tint (ref #9A94A2)."""
+    p = Prop(name, ao=0.65, ao_dist=0.5)
+    r = rnd(seed)
+    stone = hexc("#9A94A2", TINT)
+    bm = bm_new()
+    prim_box(bm, (1.1, 0.6, 1.56), (0, 0, 0.78))
+    p.part(bm, [mul(hexc("#9A94A2", TINT), 0.62)], smooth=35)
+    bm = bm_new()
+    lay = pal_layer(bm)
+    rows = 4
+    rh = 1.52 / rows
+    for k in range(rows):
+        widths = [0.56, 0.56] if k % 2 == 0 else [0.28, 0.56, 0.28]
+        x = -0.56
+        for w in widths:
+            for side in (-1, 1):
+                sz = (w - 0.03, 0.34, rh - 0.03)
+                c = (x + w / 2 + r.uniform(-0.006, 0.006), side * 0.18 + r.uniform(-0.01, 0.01), 0.02 + rh * (k + 0.5))
+                m = T(*c) @ R('Z', r.uniform(-0.02, 0.02))
+                for f in prim_box(bm, sz, (0, 0, 0), mat=m):
+                    f[lay] = r.randrange(4)
+            x += w
+    # cap stones (walkway)
+    for j in range(2):
+        for f in prim_box(bm, (0.545, 0.76, 0.1), (-0.28 + 0.56 * j, 0, 1.58)):
+            f[lay] = 4
+    cols = [stone, mul(stone, 0.92), mul(stone, 1.06), mul(stone, 0.97), mul(stone, 1.1)]
+
+    def colfn(pp, n, c, pi):
+        if pp.z < 0.45:
+            v = noise.noise(pp * 4 + Vector((seed, 0, 0)))
+            if v > -0.1:
+                return mix(c, hexc("#6E9A3E"), min(0.7, (0.45 - pp.z) * 2.5) * min(1.0, (v + 0.1) * 3))[:3] + (0.0,)
+        return c
+    p.part(bm, cols, mods=[BEV(0.03, 1, 40)], smooth=35, nz=0.05, nzf=6, colfn=colfn)
+    if merlon:
+        bm = bm_new()
+        lay = pal_layer(bm)
+        for f in prim_box(bm, (0.5, 0.66, 0.2), (0, 0, 1.73)):
+            f[lay] = 0
+        for f in prim_box(bm, (0.48, 0.64, 0.17), (0.01, 0, 1.93)):
+            f[lay] = 1
+        p.part(bm, [mul(stone, 1.04), mul(stone, 0.96)], mods=[BEV(0.03, 2, 40)], smooth=35, nz=0.05)
+    return p
+
+
+@model("hay_bale")
+def hay_bale(name):
+    """Round straw bale standing up (r 0.45, h 0.55), twine bands, stray straws, spiral top."""
+    p = Prop(name, ao=0.55, ao_dist=0.35)
+    straw = hexc("#E2C468")
+    top = hexc("#F0D884")
+    prof = [(0, 0.0), (0.38, 0.0), (0.43, 0.03), (0.45, 0.09), (0.455, 0.275), (0.45, 0.46), (0.43, 0.52), (0.38, 0.55),
+            (0.25, 0.555), (0.12, 0.56), (0, 0.56)]
+    bm = bm_new()
+    lathe(bm, prof, 28, rfn=lambda th, z, rr: rr * (1 + 0.015 * math.sin(th * 23 + z * 40)))
+    displace(bm, 0.012, 14, seed=4)
+
+    def colfn(pp, n, c, pi):
+        rad = math.hypot(pp.x, pp.y)
+        ang = math.atan2(pp.y, pp.x)
+        if n.z > 0.6:
+            s = math.sin(rad * 55 - ang)
+            return mul(mix(c, top, 0.7), 0.9 + 0.12 * s)
+        s = math.sin(pp.z * 70 + ang * 3)
+        return mul(c, 0.92 + 0.1 * s)
+    p.part(bm, [straw], smooth=180, colfn=colfn)
+    bm = bm_new()
+    for z in (0.17, 0.39):
+        lathe(bm, [(0.458, z - 0.018), (0.468, z), (0.458, z + 0.018)], 28, cap_top=False, cap_bot=False)
+    p.part(bm, [hexc("#B05A3A")], smooth=180)
+    bm = bm_new()
+    r = rnd(9)
+    for k in range(10):
+        a = r.uniform(0, TAU)
+        z = r.uniform(0.05, 0.5)
+        b = Vector((math.cos(a) * 0.44, math.sin(a) * 0.44, z))
+        d = Vector((math.cos(a + r.uniform(-1, 1)), math.sin(a + r.uniform(-1, 1)), r.uniform(-0.6, 0.6))).normalized()
+        side = d.cross(Vector((0, 0, 1))).normalized() * 0.008
+        strip(bm, [[b - side, b + side], [b + d * 0.12, b + d * 0.12]])
+    p.part(bm, [mul(top, 1.05)], smooth=180)
+    return p
+
+
+@model("target")
+def target(name):
+    """Archery target: straw boss with painted rings on an A-frame easel, one arrow in it.
+    Centre 0.9 m up, face toward the front."""
+    p = Prop(name, ao=0.6, ao_dist=0.5)
+    cols = [hexc("#F3C21E"), hexc("#3E7FE0"), hexc("#E8473A"), hexc("#FFFFFF"), hexc("#D8B870")]
+    radii = [0.18, 0.32, 0.46, 0.6]
+    prof = [(0, 0.06, 0)]
+    for i, rr in enumerate(radii):
+        prof.append((rr - 0.012, 0.06, i))
+        prof.append((rr, 0.058, i + 1 if i < 3 else 3))
+    prof += [(0.625, 0.04, 4), (0.63, 0.0, 4), (0.625, -0.04, 4), (0.6, -0.06, 4), (0, -0.06, 4)]
+    bm = bm_new()
+    lathe(bm, prof, 36, rfn=lambda th, z, rr: rr * (1 + 0.006 * math.sin(th * 17)) if rr > 0.59 else rr)
+    p.part(bm, cols, mat=T(0, 0, 0.9) @ R('X', math.pi / 2), smooth=50, nz=0.03, nzf=9)
+    wood = hexc("#8A5A34")
+    bm = bm_new()
+    for sx in (-0.42, 0.42):
+        sweep(bm, [(sx * 1.25, -0.25, 0.0), (sx, 0.02, 1.5)], [0.045, 0.04], 6)
+    sweep(bm, [(0, 0.75, 0.0), (0, 0.1, 1.45)], [0.045, 0.04], 6)
+    sweep(bm, [(-0.55, -0.12, 0.45), (0.55, -0.12, 0.45)], 0.035, 6)
+    p.part(bm, [wood], smooth=180, colfn=bark(wood, hexc("#5A3A20")))
+    # arrow
+    bm = bm_new()
+    d = Vector((0.15, -0.95, 0.12)).normalized()
+    a0 = Vector((0.1, -0.06, 0.98))
+    sweep(bm, [a0, a0 + d * 0.65], 0.012, 5)
+    p.part(bm, [hexc("#C8A06A")], smooth=180)
+    bm = bm_new()
+    tail = a0 + d * 0.6
+    for k in range(3):
+        rot = Matrix.Rotation(TAU * k / 3, 4, d)
+        side = (rot @ Vector((0, 0, 1, 0))).to_3d() * 0.05
+        strip(bm, [[tail, tail + side], [tail + d * 0.1, tail + d * 0.1 + side * 0.8]])
+    p.part(bm, [hexc("#E8473A")], smooth=180)
+    return p
+
+
+# ================================================================== PIER / BEACH
+
+@model("lighthouse")
+def lighthouse(name):
+    """Striped lighthouse (dress.gd _pier): stone plinth, tapering red/white tower, gallery with
+    railing, lamp room (glow, centre 4.8 m where board_world.gd hangs the beam), dark dome."""
+    p = Prop(name, ao=0.6, ao_dist=0.8)
+    red, white = hexc("#E8473A"), hexc("#F4F1EA")
+    dark = hexc("#3A3A48")
+    # plinth stones
+    bm = bm_new()
+    lay = pal_layer(bm)
+    for k in range(12):
+        a = TAU * k / 12
+        for f in prim_box(bm, (0.5, 0.32, 0.32), (0, 0, 0), mat=R('Z', a) @ T(0.9, 0, 0.13) @ R('Z', 0.0)):
+            f[lay] = k % 3
+    p.part(bm, [hexc("#B9AFA4"), hexc("#A89E94"), hexc("#C8C0B4")], mods=[BEV(0.04, 1, 40)], smooth=35, nz=0.05)
+    prof = [(0.98, 0.0, 0), (0.98, 0.32, 0), (0.92, 0.34, 0)]
+    z = 0.34
+    k = 0
+    while z < 4.5 - 1e-6:
+        z1 = min(4.5, z + 0.9)
+        r0 = 0.9 - 0.3 * (z / 4.5) ** 1.15
+        r1 = 0.9 - 0.3 * (z1 / 4.5) ** 1.15
+        c = 1 + (k % 2)
+        prof += [(r0 - 0.01, z + 0.02, c), (r0, z + 0.04, c), (r1, z1 - 0.04, c), (r1 - 0.012, z1 - 0.01, c)]
+        z = z1
+        k += 1
+    prof += [(0.6, 4.5, 2), (0, 4.5, 2)]
+    bm = bm_new()
+    lathe(bm, prof, 24, cap_bot=False)
+    p.part(bm, [hexc("#B9AFA4"), white, red], smooth=40, nz=0.03, nzf=3)
+    # door + two windows (painted glass)
+    bm = bm_new()
+    extrude_poly(bm, [(-0.18, 0), (0.18, 0), (0.18, 0.5), (0.1, 0.62), (-0.1, 0.62), (-0.18, 0.5)], 0.06,
+                 mat=T(0, -0.86, 0.34) @ R('X', math.pi / 2) @ R('Z', 0))
+    p.part(bm, [hexc("#3E62C8")], mods=[BEV(0.012, 1, 40)], smooth=35)
+    for zz, a in ((1.9, -math.pi / 2), (3.2, -math.pi / 2 + 0.9)):
+        rad = 0.9 - 0.3 * (zz / 4.5) ** 1.15
+        m = R('Z', a + math.pi / 2) @ T(0, -rad + 0.01, zz)
+        bm = bm_new()
+        prim_box(bm, (0.24, 0.06, 0.34), (0, -0.01, 0))
+        p.part(bm, [white], mods=[BEV(0.02, 1, 40)], smooth=35, mat=m)
+        bm = bm_new()
+        prim_box(bm, (0.16, 0.04, 0.26), (0, -0.03, 0))
+        p.part(bm, [hexc("#2E4A7A")], smooth=35, mat=m, colfn=lambda pp, n, c, pi: mix(c, hexc("#9CC8F4"), max(0.0, pp.z - 1.8) * 0.0 + 0.25))
+    # gallery: corbels, deck, railing
+    bm = bm_new()
+    for k in range(16):
+        a = TAU * k / 16
+        prim_box(bm, (0.2, 0.08, 0.14), (0, 0, 0), mat=R('Z', a) @ T(0.66, 0, 4.42) @ R('Y', 0.5))
+    p.part(bm, [white], mods=[BEV(0.015, 1, 40)], smooth=35)
+    bm = bm_new()
+    lathe(bm, [(0, 4.5), (0.86, 4.5), (0.88, 4.54), (0.86, 4.6), (0, 4.6)], 28)
+    p.part(bm, [dark], smooth=40)
+    bm = bm_new()
+    for k in range(16):
+        a = TAU * k / 16
+        sweep(bm, [(math.cos(a) * 0.8, math.sin(a) * 0.8, 4.6), (math.cos(a) * 0.8, math.sin(a) * 0.8, 4.92)], 0.018, 5)
+    ring = [(math.cos(TAU * j / 28) * 0.8, math.sin(TAU * j / 28) * 0.8, 4.92) for j in range(29)]
+    sweep(bm, ring, 0.028, 6, cap_start=False, cap_end=False)
+    ring2 = [(math.cos(TAU * j / 28) * 0.8, math.sin(TAU * j / 28) * 0.8, 4.76) for j in range(29)]
+    sweep(bm, ring2, 0.016, 5, cap_start=False, cap_end=False)
+    p.part(bm, [dark], smooth=180)
+    # lamp room: frame + glass (glow) + lamp core
+    bm = bm_new()
+    lathe(bm, [(0.56, 4.6), (0.56, 4.66), (0.52, 4.68)], 24, cap_bot=False, cap_top=False)
+    lathe(bm, [(0.52, 5.12), (0.58, 5.14), (0.58, 5.2)], 24, cap_bot=False, cap_top=False)
+    for k in range(8):
+        a = TAU * k / 8
+        prim_box(bm, (0.05, 0.05, 0.48), (0, 0, 0), mat=R('Z', a) @ T(0.51, 0, 4.9))
+    p.part(bm, [dark], mods=[BEV(0.012, 1, 40)], smooth=40)
+    bm = bm_new()
+    lathe(bm, [(0.5, 4.66), (0.5, 5.14)], 24, cap_bot=False, cap_top=False)
+    p.part(bm, [hexc("#FFF0A8")], glow=True, colfn=lambda pp, n, c, pi: mix(c, hexc("#FFFFFF"), max(0.0, 1 - abs(pp.z - 4.85) * 4) * 0.5))
+    bm = bm_new()
+    prim_ico(bm, 0.2, 2, center=(0, 0, 4.85), scale=(1, 1, 1.15))
+    p.part(bm, [hexc("#FFFFFF")], glow=True)
+    # dome roof with vent and spike
+    bm = bm_new()
+    prof = [(0.7, 5.18), (0.72, 5.22)]
+    for j in range(1, 8):
+        a = math.pi / 2 * j / 8
+        prof.append((0.68 * math.cos(a), 5.22 + 0.55 * math.sin(a)))
+    prof += [(0.1, 5.78), (0.12, 5.86), (0.0, 5.92)]
+    lathe(bm, prof, 24, cap_bot=True)
+    p.part(bm, [dark], smooth=50, colfn=lambda pp, n, c, pi: mul(c, 0.9 + 0.35 * max(0.0, n.z)))
+    bm = bm_new()
+    prim_uvsphere(bm, 0.07, 10, 6, center=(0, 0, 5.98))
+    sweep(bm, [(0, 0, 6.0), (0, 0, 6.25)], [0.02, 0.0], 5)
+    p.part(bm, [hexc("#F3C21E")], smooth=60)
+    return p
+
+
+@model("palm_a")
+def palm_a(name):
+    return _palm(name, 0.42, 5)
+
+
+@model("palm_b")
+def palm_b(name):
+    return _palm(name, 0.18, 9)
+
+
+def _palm(name, lean, seed):
+    """Palm: curved ringed trunk (~2.75 m), coconuts, eight drooping serrated fronds, one dry frond."""
+    p = Prop(name, ao=0.6, ao_dist=0.6)
+    r = rnd(seed)
+    H = 2.75
+    segs = 6
+    pts, rad = [], []
+    n = segs * 4
+
+    def pos(t):
+        return Vector((lean * H * 0.5 * t ** 1.7, lean * H * 0.12 * t ** 2, H * t * (1 - 0.06 * t)))
+    for i in range(n + 1):
+        t = i / n
+        f = (i % 4) / 4.0
+        pts.append(pos(t))
+        rad.append(0.17 * (1 - 0.38 * t) * (0.9 + 0.16 * f ** 2) * (1.25 if i == 0 else 1.0))
+    bm = bm_new()
+    sweep(bm, pts, rad, 12, cap_start=False, rfn=lambda th, t, rr: rr * (1 + 0.04 * math.sin(th * 5 + t * 20)))
+
+    def tcol(pp, nn, c, pi):
+        t = pp.z / H
+        ring = (t * segs) % 1.0
+        k = 0.78 + 0.3 * ring ** 1.5
+        return mul(c, k * (1 + 0.06 * noise.noise(pp * 9)))
+    p.part(bm, [hexc("#9C7448")], smooth=180, colfn=tcol)
+    top = pos(1.0)
+    # crown knob and coconuts
+    bm = bm_new()
+    prim_ico(bm, 0.16, 2, center=tuple(top + Vector((0, 0, 0.02))), scale=(1, 1, 0.8))
+    p.part(bm, [hexc("#6B4A2A")], smooth=180, nz=0.1, nzf=12)
+    bm = bm_new()
+    for k in range(3):
+        a = TAU * k / 3 + 0.4
+        prim_ico(bm, 0.11, 2, center=tuple(top + Vector((math.cos(a) * 0.13, math.sin(a) * 0.13, -0.1))), scale=(1, 1, 1.1))
+    p.part(bm, [hexc("#5A3E22")], smooth=180, nz=0.08, nzf=15)
+    # fronds
+    greens = [hexc("#4FA34A"), hexc("#3E8E3C")]
+    for k in range(8):
+        a = TAU * k / 8 + r.uniform(-0.15, 0.15)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-d.y, d.x, 0))
+        L = 1.5 * r.uniform(0.9, 1.1)
+        rise = r.uniform(0.25, 0.45)
+        rows = []
+        m = 14
+        for j in range(m + 1):
+            t = j / m
+            c = top + d * (L * t) + Vector((0, 0, rise * math.sin(math.pi * t * 0.75) - 0.95 * t ** 2.2))
+            w = 0.3 * math.sin(math.pi * min(1.0, t * 1.08)) ** 0.7
+            if j % 2 == 1:
+                w *= 0.62     # serrated leaflet notches
+            fold = Vector((0, 0, 0.05 * w / 0.3))
+            if j == m:
+                rows.append([c, c, c])
+            else:
+                rows.append([c - side * w - fold, c + Vector((0, 0, 0.01)), c + side * w - fold])
+        bm = bm_new()
+        strip(bm, rows)
+        g = greens[k % 2]
+
+        def fcol(pp, nn, cc, pi, top=top, L=L):
+            t = min(1.0, (pp - top).length / L)
+            return mix(mul(cc, 0.62), mul(cc, 1.15), t ** 0.6)
+        p.part(bm, [g], smooth=180, colfn=fcol, seed=k)
+        bm = bm_new()
+        sweep(bm, [rr_[1] for rr_ in rows[:-1]], [0.022 * (1 - j / m) + 0.005 for j in range(m)], 4)
+        p.part(bm, [hexc("#8AC25A")], smooth=180)
+    # one dry hanging frond
+    a = r.uniform(0, TAU)
+    d = Vector((math.cos(a), math.sin(a), 0))
+    side = Vector((-d.y, d.x, 0))
+    rows = []
+    for j in range(7):
+        t = j / 6
+        c = top + d * (0.25 + 0.2 * t) + Vector((0, 0, -0.1 - 0.75 * t))
+        w = 0.14 * math.sin(math.pi * min(1.0, t * 1.1)) ** 0.7
+        rows.append([c - side * w, c, c + side * w] if j < 6 else [c, c, c])
+    bm = bm_new()
+    strip(bm, rows)
+    p.part(bm, [hexc("#B8915A")], smooth=180, grad=(0.75, 1.05))
+    return p
+
+
+@model("crate")
+def crate(name):
+    """Wooden crate 0.6 m: planked faces, edge battens, diagonal braces, nail heads."""
+    p = Prop(name, ao=0.6, ao_dist=0.35)
+    s = 0.6
+    bm = bm_new()
+    prim_box(bm, (s - 0.04, s - 0.04, s - 0.04), (0, 0, s / 2))
+    p.part(bm, [hexc("#7A5A36")], smooth=35)
+    bm = bm_new()
+    lay = pal_layer(bm)
+    for face in range(6):
+        if face < 4:
+            rot = R('Z', face * math.pi / 2)
+        elif face == 4:
+            rot = R('X', math.pi / 2)
+        else:
+            rot = R('X', -math.pi / 2)
+        for k in range(3):
+            m = T(0, 0, s / 2) @ rot @ T(0, -(s / 2 - 0.02), 0)
+            off = (-0.18 + 0.18 * k)
+            if face < 4:
+                b = prim_box(bm, (s - 0.12, 0.03, 0.16), (0, 0, off), mat=m)
+            else:
+                b = prim_box(bm, (0.16, 0.03, s - 0.12), (off, 0, 0), mat=m)
+            for f in b:
+                f[lay] = (face + k) % 3
+    p.part(bm, [hexc("#C89A62"), hexc("#B88A56"), hexc("#D0A46C")], smooth=35, nz=0.08, nzf=14,
+           colfn=lambda pp, n, c, pi: mul(c, 0.92 + 0.08 * math.sin((pp.x + pp.y + pp.z) * 60)))
+    bm = bm_new()
+    h = s / 2 - 0.03
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            prim_box(bm, (0.07, 0.07, s), (sx * h, sy * h, s / 2))
+            prim_box(bm, (s, 0.07, 0.07), (0, sx * h, s / 2 + sy * h))
+            prim_box(bm, (0.07, s - 0.14, 0.07), (sx * h, 0, s / 2 + sy * h))
+    for sy in (-1, 1):
+        prim_box(bm, (0.7, 0.035, 0.07), (0, 0, 0), mat=T(0, sy * (s / 2 + 0.005), s / 2) @ R('Y', sy * 0.79))
+    p.part(bm, [hexc("#9A6E42")], mods=[BEV(0.012, 1, 40)], smooth=35, nz=0.08, nzf=10)
+    bm = bm_new()
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            prim_box(bm, (0.025, 0.012, 0.025), (sx * h, -(s / 2 + 0.006), s / 2 + sz * h))
+    p.part(bm, [hexc("#5A5A62")], smooth=35)
+    return p
+
+
+@model("barrel")
+def barrel(name):
+    """Stave barrel (0.6 m footprint like the crates): bulged staves, three iron hoops, planked lid."""
+    p = Prop(name, ao=0.6, ao_dist=0.35)
+    H = 0.62
+    seg = 18
+    prof = [(0, 0.0), (0.24, 0.0)]
+    for j in range(9):
+        t = j / 8
+        prof.append((0.25 + 0.05 * math.sin(math.pi * t), 0.01 + (H - 0.02) * t))
+    prof += [(0.245, H), (0.22, H - 0.02), (0, H - 0.02)]
+    bm = bm_new()
+    lathe(bm, prof, seg, rfn=lambda th, z, rr: rr - 0.006 * (abs(math.cos(th * seg / 2)) ** 8))
+
+    def pfn(c, n, col, pi):
+        if n.z > 0.8:
+            return mul(col, 0.9 + 0.12 * math.sin(c.x * 60))
+        ang = math.atan2(c.y, c.x)
+        st = int((ang + math.pi) / TAU * seg)
+        v = math.sin(st * 91.7) * 43758.5
+        return mul(col, 0.88 + 0.18 * (v - math.floor(v)))
+    p.part(bm, [hexc("#B88A56")], smooth=50, pfn=pfn, nz=0.05, nzf=20)
+    bm = bm_new()
+    for z in (0.08, H / 2, H - 0.08):
+        t = (z - 0.01) / (H - 0.02)
+        rr = 0.25 + 0.05 * math.sin(math.pi * t) + 0.008
+        lathe(bm, [(rr - 0.004, z - 0.03), (rr, z - 0.025), (rr, z + 0.025), (rr - 0.004, z + 0.03)], seg,
+              cap_top=False, cap_bot=False)
+    p.part(bm, [hexc("#4A4650")], smooth=50, colfn=lambda pp, n, c, pi: mul(c, 1.0 + 0.3 * max(0.0, n.z)))
+    return p
+
+
+@model("umbrella")
+def umbrella(name):
+    """Beach umbrella: striped pole, scalloped red/white canopy with ribs, finial."""
+    p = Prop(name, ao=0.5, ao_dist=0.5)
+    bm = bm_new()
+    lathe(bm, [(0.05, -0.1), (0.04, 0.0), (0.035, 1.55), (0, 1.56)], 8)
+    p.part(bm, [hexc("#F4F1EA"), hexc("#3E7FE0")], smooth=60,
+           pfn=lambda c, n, col, pi: hexc("#3E7FE0") if int(c.z / 0.22) % 2 else hexc("#F4F1EA"))
+    panels = 8
+    prof = []
+    for j in range(9):
+        t = j / 8
+        prof.append((0.92 * t, 1.78 - 0.36 * t ** 1.3))
+    prof.append((0.93, 1.38))
+    bm = bm_new()
+    lathe(bm, prof, panels * 4, cap_bot=False, cap_top=False,
+          rfn=lambda th, z, rr: rr * (1 - 0.05 * (1 - abs(math.cos(panels * th / 2))) * (rr / 0.92)),
+          zfn=lambda th, z, rr: z + 0.04 * (1 - abs(math.cos(panels * th / 2))) * (rr / 0.92) ** 2)
+    p.part(bm, [hexc("#E8473A"), hexc("#FFF6E0")], smooth=180,
+           pfn=lambda c, n, col, pi: hexc("#E8473A") if int(((math.atan2(c.y, c.x) + TAU) % TAU) / (TAU / panels)) % 2 == 0 else hexc("#FFF6E0"),
+           colfn=lambda pp, n, c, pi: mul(c, 0.9 + 0.12 * max(0.0, n.z)))
+    bm = bm_new()
+    for k in range(panels):
+        a = TAU * k / panels
+        sweep(bm, [(0, 0, 1.2), (math.cos(a) * 0.86, math.sin(a) * 0.86, 1.39)], 0.012, 4)
+    p.part(bm, [hexc("#D8D4CC")], smooth=180)
+    bm = bm_new()
+    prim_uvsphere(bm, 0.06, 10, 6, center=(0, 0, 1.82))
+    p.part(bm, [hexc("#F3C21E")], smooth=180)
+    return p
+
+
+@model("rowboat")
+def rowboat(name):
+    """Small rowboat (2.2 m long along Y): planked hull, gunwale, two seats, oars. Hull = tint."""
+    p = Prop(name, ao=0.6, ao_dist=0.5)
+    rows_o, rows_i = [], []
+    m = 12
+    for i in range(m + 1):
+        y = -1.1 + 2.2 * i / m
+        u = y / 1.1
+        w = 0.5 * max(0.0, 1 - abs(u) ** 2.2) ** 0.55 + 0.01
+        d = 0.32 * max(0.0, 1 - abs(u) ** 3) ** 0.4 + 0.02
+        sheer = 0.5 + 0.12 * u ** 2
+        sec_o, sec_i = [], []
+        for j in range(9):
+            a = math.pi * j / 8
+            x = -math.cos(a) * w
+            z = sheer - math.sin(a) * d
+            sec_o.append((x, y, z))
+            sec_i.append((x * 0.9, y * 0.97, z + 0.04 * math.sin(a) + 0.01))
+        rows_o.append(sec_o)
+        rows_i.append(sec_i)
+    bm = bm_new()
+    strip(bm, rows_o)
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=180,
+           colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.15 * abs(math.sin((pp.z - 0.2) * 38))))
+    bm = bm_new()
+    strip(bm, rows_i)
+    p.part(bm, [hexc("#C89A66")], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.9 + 0.1 * math.sin(pp.x * 50)))
+    bm = bm_new()
+    for side in (0, 8):
+        sweep(bm, [rows_o[i][side] for i in range(m + 1)], 0.03, 5)
+    p.part(bm, [hexc("#F4F1EA")], smooth=180)
+    bm = bm_new()
+    for y in (-0.35, 0.4):
+        prim_box(bm, (0.82 if abs(y) < 0.38 else 0.8, 0.22, 0.04), (0, y, 0.42))
+    p.part(bm, [hexc("#A87A4C")], mods=[BEV(0.012, 1, 40)], smooth=35)
+    bm = bm_new()
+    for sx in (-1, 1):
+        sweep(bm, [(sx * 0.45, -0.3, 0.5), (sx * 0.6, 0.6, 0.42)], 0.02, 5)
+        prim_box(bm, (0.04, 0.32, 0.12), (sx * 0.62, 0.7, 0.41))
+    p.part(bm, [hexc("#C8A06A")], smooth=60)
+    return p
+
+
+@model("shell")
+def shell(name):
+    """Little scallop shell lying on the sand (~0.3 m)."""
+    p = Prop(name, ao=0.3, ao_dist=0.1, cavity=0.5)
+    rows = []
+    for j in range(6):
+        rr = 0.16 * j / 5
+        row = []
+        for i in range(15):
+            a = -1.15 + 2.3 * i / 14
+            rib = abs(math.sin(a * 7)) ** 0.7
+            edge = rr * (1 + 0.04 * rib * (j / 5))
+            z = 0.06 * (1 - (j / 5) ** 2) ** 0.8 + 0.008 * rib * (j / 5) + 0.004
+            row.append((math.sin(a) * edge, -0.06 + math.cos(a) * edge, z))
+        rows.append(row)
+    bm = bm_new()
+    strip(bm, rows)
+    bm2 = bm_new()
+    strip(bm2, [[(-0.05, -0.06, 0.03), (0.05, -0.06, 0.03)], [(-0.06, -0.1, 0.0), (0.06, -0.1, 0.0)]])
+    p.part(bm, [hexc("#FFD8C8")], smooth=180,
+           colfn=lambda pp, n, c, pi: mul(mix(c, hexc("#F2A07A"), 0.4 * max(0.0, math.sin(math.hypot(pp.x, pp.y + 0.06) * 70))), 1.0))
+    p.part(bm2, [hexc("#F2B8A0")], smooth=180)
+    return p
+
+
+@model("starfish")
+def starfish(name):
+    """Puffy five-armed starfish (~0.36 m) with dotted bumps."""
+    p = Prop(name, ao=0.3, ao_dist=0.1, cavity=0.6)
+    rows = []
+    n = 40
+    fr = [0.0, 0.3, 0.6, 0.85, 1.0]
+    for f in fr:
+        row = []
+        for i in range(n + 1):
+            a = TAU * i / n
+            arm = (0.5 + 0.5 * math.cos(5 * a)) ** 1.6
+            rmax = 0.06 + 0.12 * arm
+            z = (0.05 * (1 - f ** 2.2) * (0.55 + 0.45 * arm) + 0.004)
+            row.append((math.cos(a) * rmax * f, math.sin(a) * rmax * f, z))
+        rows.append(row)
+    bm = bm_new()
+    strip(bm, rows)
+    p.part(bm, [hexc("#FF8A4A")], smooth=180,
+           colfn=lambda pp, n, c, pi: mix(c, hexc("#FFD08A"), 0.6 if noise.noise(pp * 60) > 0.35 else 0.0))
+    return p
+
+
+# ================================================================== BOG
+
+@model("cauldron")
+def cauldron(name):
+    """Witch's cauldron: round iron pot on stubby feet, rolled rim, ring handles, a small log fire;
+    glowing bubbling brew, bubbles and a drip (glow)."""
+    p = Prop(name, ao=0.65, ao_dist=0.5)
+    iron = hexc("#2E2C36")
+    prof = [(0, 0.18), (0.3, 0.18), (0.55, 0.26), (0.7, 0.42), (0.72, 0.52), (0.67, 0.68), (0.58, 0.8), (0.57, 0.85),
+            (0.62, 0.87), (0.665, 0.9), (0.66, 0.95), (0.62, 0.975), (0.57, 0.96), (0.55, 0.92), (0.54, 0.8), (0, 0.79)]
+    bm = bm_new()
+    lathe(bm, prof, 28, cap_top=False, cap_bot=False)
+    p.part(bm, [iron], smooth=60, nz=0.1, nzf=6,
+           colfn=lambda pp, n, c, pi: mul(mix(c, hexc("#4A4060"), max(0.0, n.z) * 0.6), 1.0 + 0.35 * max(0.0, (pp.z - 0.86) * 8)))
+    bm = bm_new()
+    for k in range(3):
+        a = TAU * k / 3 + 0.5
+        d = Vector((math.cos(a), math.sin(a), 0))
+        sweep(bm, [d * 0.42 + Vector((0, 0, 0.26)), d * 0.5 + Vector((0, 0, 0.1)), d * 0.56 + Vector((0, 0, 0.0))],
+              [0.07, 0.06, 0.075], 7)
+    for sx in (-1, 1):
+        ring = [(sx * (0.66 + 0.09 + 0.09 * math.cos(TAU * j / 16)), 0.09 * math.sin(TAU * j / 16) * 0.0 + 0.0,
+                 0.7 + 0.09 * math.sin(TAU * j / 16)) for j in range(17)]
+        sweep(bm, ring, 0.022, 6, cap_start=False, cap_end=False)
+    p.part(bm, [mul(iron, 1.2)], smooth=180)
+    # logs and embers underneath
+    bm = bm_new()
+    r = rnd(4)
+    for k in range(3):
+        a = TAU * k / 3 + 0.2
+        d = Vector((math.cos(a), math.sin(a), 0))
+        sweep(bm, [d * -0.1 + Vector((0, 0, 0.07)), d * 0.75 + Vector((0, 0, 0.06))], 0.065, 7)
+    p.part(bm, [hexc("#6A4428")], smooth=180, colfn=bark(hexc("#6A4428"), hexc("#3A2414")))
+    bm = bm_new()
+    for k in range(5):
+        a = r.uniform(0, TAU)
+        prim_ico(bm, r.uniform(0.04, 0.07), 1, center=(math.cos(a) * 0.25, math.sin(a) * 0.25, 0.06), scale=(1.3, 1, 0.6))
+    p.part(bm, [hexc("#FF7A2A")], glow=True)
+    # brew surface, bubbles, drip
+    bm = bm_new()
+    lathe(bm, [(0, 0.84), (0.2, 0.84), (0.4, 0.84), (0.555, 0.84)], 24, cap_top=False, cap_bot=False,
+          zfn=lambda th, z, rr: z + 0.02 * math.sin(th * 3 + rr * 14) * (rr / 0.55))
+    p.part(bm, [hexc("#7CFF6A")], glow=True,
+           colfn=lambda pp, n, c, pi: mix(c, hexc("#E8FFB0"), max(0.0, 0.5 - math.hypot(pp.x, pp.y)) * 0.8))
+    bm = bm_new()
+    for k, (x, y, rr, z) in enumerate(((0.15, 0.1, 0.07, 0.88), (-0.2, -0.05, 0.05, 0.87), (0.05, -0.25, 0.045, 0.86),
+                                       (-0.05, 0.12, 0.035, 1.02), (0.1, -0.05, 0.025, 1.12))):
+        prim_ico(bm, rr, 1, center=(x, y, z))
+    pts = [(0.63 * math.cos(-0.9), 0.63 * math.sin(-0.9), 0.95), (0.69 * math.cos(-0.9), 0.69 * math.sin(-0.9), 0.85),
+           (0.7 * math.cos(-0.9), 0.7 * math.sin(-0.9), 0.7)]
+    sweep(bm, pts, [0.035, 0.03, 0.0], 6)
+    p.part(bm, [hexc("#A8FF8A")], glow=True)
+    return p
+
+
+@model("cypress")
+def cypress(name):
+    """Bald cypress: fluted buttress trunk, layered flat-topped canopy, hanging moss, knees."""
+    p = Prop(name, ao=0.7, ao_dist=0.9)
+    r = rnd(13)
+    bark_c = hexc("#5A4632")
+
+    def rfn(th, z, rr):
+        t = max(0.0, min(1.0, z / 1.4))
+        flute = 0.45 * (1 - t) ** 2.2
+        return rr * (1 + flute * (0.5 + 0.5 * math.cos(6 * th)) + 0.04 * math.sin(11 * th + z * 6))
+    bm = bm_new()
+    lathe(bm, [(0.4, -0.08), (0.38, 0.0), (0.3, 0.25), (0.24, 0.6), (0.2, 1.0), (0.17, 1.6), (0.13, 2.4), (0.0, 2.6)], 16,
+          rfn=rfn, cap_bot=False)
+    p.part(bm, [bark_c], smooth=180, colfn=bark(bark_c, hexc("#36281C")), grad=(0.7, 1.0))
+    # knees
+    bm = bm_new()
+    for k in range(4):
+        a = TAU * k / 4 + r.uniform(-0.4, 0.4)
+        d = r.uniform(0.6, 0.9)
+        h = r.uniform(0.15, 0.28)
+        lathe(bm, [(0.09, -0.05), (0.08, 0.0), (0.05, h * 0.7), (0.0, h)], 7, mat=T(math.cos(a) * d, math.sin(a) * d, 0))
+    p.part(bm, [mul(bark_c, 1.1)], smooth=180)
+    # canopy: stacked lumpy layers
+    balls = []
+    for layer, (z, rad) in enumerate(((1.45, 0.8), (1.95, 0.78), (2.45, 0.72), (2.95, 0.62), (3.45, 0.5), (3.85, 0.36))):
+        for k in range(6):
+            a = TAU * k / 6 + layer * 0.6
+            balls.append(((math.cos(a) * rad * 0.5, math.sin(a) * rad * 0.5, z + r.uniform(-0.06, 0.06)), rad * 0.66, (1, 1, 0.75)))
+        balls.append(((0.04 * layer, 0, z + 0.1), rad * 0.8, (1, 1, 0.8)))
+    bm = meta_bm(balls, resolution=0.07)
+    fit(bm, (0.05, 0.0, 2.7), (1.6, 1.5, 3.1))
+    displace(bm, 0.035, 4.5, seed=6)
+    leaf = hexc("#3C5E34")
+    p.part(bm, [leaf], smooth=180, target=1500, colfn=leafy(leaf, top_k=1.25, bot_k=0.55, warm=hexc("#6E8A3E"), cool=hexc("#24463A"), seed=2))
+    # hanging moss strands
+    bm = bm_new()
+    for k in range(9):
+        a = TAU * k / 9 + r.uniform(-0.2, 0.2)
+        zt = r.choice((1.45, 2.15, 2.8))
+        rad = 0.62 if zt < 2 else (0.55 if zt < 2.5 else 0.45)
+        base = Vector((math.cos(a) * rad, math.sin(a) * rad, zt))
+        L = r.uniform(0.45, 0.8)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-d.y, d.x, 0))
+        rows = []
+        for j in range(5):
+            t = j / 4
+            c = base + d * 0.04 * math.sin(t * 5) + Vector((0, 0, -L * t))
+            w = 0.07 * (1 - t) ** 0.7 + 0.004
+            rows.append([c - side * w, c + side * w] if j < 4 else [c, c])
+        strip(bm, rows)
+    p.part(bm, [hexc("#8FA868")], smooth=180, grad=(0.7, 1.05))
+    return p
+
+
+@model("cattails")
+def cattails(name):
+    """Clump of cattails: tall stalks with brown seed heads and long curving leaves."""
+    p = Prop(name, ao=0.4, ao_dist=0.3, cavity=0.3)
+    r = rnd(19)
+    stalks, heads, leaves = bm_new(), bm_new(), bm_new()
+    for k in range(6):
+        b = Vector((r.uniform(-0.3, 0.3), r.uniform(-0.3, 0.3), -0.02))
+        h = 0.9 + r.uniform(0, 0.4)
+        lean = Vector((r.uniform(-0.08, 0.08), r.uniform(-0.08, 0.08), 0))
+        top = b + lean + Vector((0, 0, h))
+        sweep(stalks, [b, b + lean * 0.3 + Vector((0, 0, h * 0.5)), top], [0.022, 0.018, 0.012], 4, cap_start=False)
+        hz = h * 0.72
+        hb = b + lean * (hz / h) ** 2 + Vector((0, 0, hz))
+        lathe(heads, [(0, -0.01), (0.045, 0.0), (0.06, 0.04), (0.06, 0.18), (0.045, 0.22), (0, 0.23)], 7,
+              mat=T(*hb) @ frame_to((lean * 2 + Vector((0, 0, 1)))))
+    for k in range(6):
+        a = r.uniform(0, TAU)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-d.y, d.x, 0))
+        b = Vector((r.uniform(-0.25, 0.25), r.uniform(-0.25, 0.25), -0.02))
+        h = r.uniform(0.6, 1.0)
+        rows = []
+        for j in range(5):
+            t = j / 4
+            c = b + d * (0.35 * t * t) + Vector((0, 0, h * t * (1 - 0.3 * t)))
+            w = 0.035 * (1 - t) ** 0.6 + 0.002
+            rows.append([c - side * w, c + side * w] if j < 4 else [c, c])
+        strip(leaves, rows)
+    p.part(stalks, [hexc("#7A8A4A")], smooth=180, grad=(0.6, 1.1))
+    p.part(heads, [hexc("#6A4A2A")], smooth=180, nz=0.1, nzf=30)
+    p.part(leaves, [hexc("#6E8A3E")], smooth=180, grad=(0.55, 1.15))
+    return p
+
+
+@model("lily_pad")
+def lily_pad(name):
+    """Floating lily pad (r 0.45) with a notch, raised veins colour and a little pink flower."""
+    p = Prop(name, ao=0.3, ao_dist=0.15)
+    rows = []
+    for f in (0.0, 0.35, 0.7, 0.92, 1.0):
+        row = []
+        for i in range(25):
+            a = 0.25 + (TAU - 0.5) * i / 24
+            rr = 0.45 * f
+            z = 0.02 + 0.015 * (f ** 6)
+            row.append((math.cos(a) * rr, math.sin(a) * rr, z))
+        rows.append(row)
+    bm = bm_new()
+    strip(bm, rows)
+    p.part(bm, [hexc("#4E9A3E")], smooth=180,
+           colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.25 * abs(math.sin(math.atan2(pp.y, pp.x) * 6)) ** 6 + 0.1 * math.hypot(pp.x, pp.y)))
+    bm = bm_new()
+    for k in range(8):
+        a = TAU * k / 8
+        lathe(bm, [(0, 0), (0.03, 0.02), (0.02, 0.09), (0, 0.11)], 5,
+              mat=T(-0.12, 0.08, 0.03) @ R('Z', a) @ R('X', 0.6))
+    p.part(bm, [hexc("#FF9AC8")], smooth=180, grad=(0.85, 1.1))
+    return p
+
+
+@model("mushroom")
+def mushroom(name):
+    return _mushroom(name, False)
+
+
+@model("mushroom_glow")
+def mushroom_glow(name):
+    return _mushroom(name, True)
+
+
+def _mushroom(name, glow):
+    """Toadstool: bulbed stem with a skirt, domed cap with rolled rim and gills, raised spots.
+    Glow variant: cap and spots glow (cap = tint), plus a baby mushroom."""
+    p = Prop(name, ao=0.5, ao_dist=0.3)
+    stem_c = hexc("#F2E8D8")
+
+    def build(scale, at, cap_glow, seg=18, nspots=9):
+        m = T(*at) @ S(scale)
+        bm = bm_new()
+        lathe(bm, [(0.13, -0.02), (0.12, 0.03), (0.09, 0.12), (0.08, 0.3), (0.085, 0.42), (0, 0.44)], 12,
+              rfn=lambda th, z, rr: rr * (1 + 0.04 * math.sin(th * 3 + z * 8)), mat=m)
+        p.part(bm, [stem_c], smooth=180, grad=(0.8, 1.0))
+        bm = bm_new()
+        lathe(bm, [(0.08, 0.3), (0.13, 0.27), (0.125, 0.25), (0.08, 0.27)], 12, cap_top=False, cap_bot=False, mat=m)
+        p.part(bm, [mul(stem_c, 0.95)], smooth=180)
+        prof = [(0.0, 0.37), (0.1, 0.38), (0.22, 0.385), (0.3, 0.39), (0.335, 0.41), (0.34, 0.44)]
+        for j in range(1, 6):
+            a = math.pi / 2 * j / 6
+            prof.append((0.335 * math.cos(a), 0.44 + 0.2 * math.sin(a)))
+        prof.append((0, 0.64))
+        bm = bm_new()
+        lathe(bm, prof, seg, rfn=lambda th, z, rr: rr * (1 + 0.03 * math.sin(th * 4)), mat=m)
+        if cap_glow:
+            p.part(bm, [hexc("#FFFFFF", TINT)], glow=True,
+                   colfn=lambda pp, n, c, pi: mul(c, 0.7 + 0.3 * max(0.0, n.z)) if n.z > -0.3 else mix(mul(c, 0.8), hexc("#FFFFFF"), 0.3))
+        else:
+            p.part(bm, [hexc("#E8473A"), hexc("#F6E2C8")], smooth=180,
+                   colfn=lambda pp, n, c, pi: hexc("#F2DCC0") if n.z < -0.5 else mul(c, 0.85 + 0.25 * max(0.0, n.z)))
+        # spots on the dome
+        bm = bm_new()
+        spots = [(0.0, 0.0), (0.5, 1.1), (0.55, 2.6), (0.6, 4.4), (0.5, 5.6), (0.85, 0.3), (0.85, 2.0), (0.82, 3.6), (0.85, 5.0)]
+        for ph, th in spots[:nspots]:
+            a = ph * math.pi / 2
+            cpos = Vector((0.335 * math.sin(a) * math.cos(th), 0.335 * math.sin(a) * math.sin(th), 0.44 + 0.2 * math.cos(a)))
+            nrm = Vector((math.sin(a) * math.cos(th) / 0.335, math.sin(a) * math.sin(th) / 0.335, math.cos(a) / 0.2)).normalized()
+            rr = 0.045 if ph > 0.1 else 0.06
+            lathe(bm, [(0, 0.012), (rr, 0.004), (rr, -0.01)], 6, mat=m @ T(*cpos) @ frame_to(nrm), cap_bot=False)
+        if cap_glow:
+            p.part(bm, [hexc("#FFFFFF")], glow=True)
+        else:
+            p.part(bm, [hexc("#FFF8F0")], smooth=60)
+    build(1.0, (0, 0, 0), glow)
+    if glow:
+        build(0.45, (0.26, -0.12, 0), True, seg=12, nspots=5)
+    return p
+
+
+# ================================================================== HAUNTED FOREST (more)
+
+@model("tree_twisted")
+def tree_twisted(name):
+    """Spooky twisted tree (~3.2 m): spiral-ridged leaning trunk with root flare, gnarled branches
+    with curled tips, sparse purple leaf clumps, a hollow with two glowing eyes."""
+    p = Prop(name, ao=0.7, ao_dist=0.8)
+    r = rnd(31)
+    barkc = hexc("#3A2E3E")
+    pts = []
+    rad = []
+    n = 14
+    for i in range(n + 1):
+        t = i / n
+        pts.append(Vector((0.28 * math.sin(t * 3.4) * t, 0.18 * math.sin(t * 2.2 + 1) * t, 2.85 * t)))
+        rad.append(0.3 * (1 - 0.6 * t) * (1.35 if i == 0 else 1.0))
+
+    def rfn(th, t, rr):
+        flare = 1 + 1.1 * (1 - t) ** 7 * max(0.0, math.cos(4 * th + 0.3)) ** 1.4
+        return rr * flare * (1 + 0.13 * math.sin(5 * th + t * 14))
+    bm = bm_new()
+    sweep(bm, pts, rad, 14, rfn=rfn, cap_start=False)
+    p.part(bm, [barkc], smooth=180, colfn=bark(barkc, hexc("#1E1622")), grad=(0.7, 1.05))
+    top = pts[-1]
+    # gnarled branches with curls
+    leaf_spots = []
+    bm = bm_new()
+    for k in range(4):
+        a = TAU * k / 4 + r.uniform(-0.3, 0.3)
+        zb = 2.0 + 0.25 * k
+        t0 = zb / 2.85
+        b0 = Vector((0.28 * math.sin(t0 * 3.4) * t0, 0.18 * math.sin(t0 * 2.2 + 1) * t0, zb))
+        d = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-d.y, d.x, 0))
+        L = r.uniform(0.8, 1.1)
+        bp = []
+        for j in range(9):
+            t = j / 8
+            c = b0 + d * L * t + Vector((0, 0, 0.55 * math.sin(t * 2.4)))
+            if t > 0.6:
+                u = (t - 0.6) / 0.4
+                c += side * 0.18 * math.sin(u * 4) - d * 0.12 * (1 - math.cos(u * 4)) + Vector((0, 0, 0.1 * u))
+            bp.append(c)
+        sweep(bm, bp, [0.11 * (1 - j / 8) ** 0.9 + 0.006 for j in range(9)], 6)
+        leaf_spots.append(bp[5])
+    p.part(bm, [barkc], smooth=180, colfn=bark(barkc, hexc("#1E1622")))
+    # sparse purple clumps
+    balls = []
+    for c in leaf_spots + [top + Vector((0, 0, 0.25))]:
+        for k in range(5):
+            balls.append((tuple(c + Vector((r.uniform(-0.3, 0.3), r.uniform(-0.3, 0.3), r.uniform(0.05, 0.3)))), r.uniform(0.34, 0.46)))
+    bm = meta_bm(balls, resolution=0.06)
+    displace(bm, 0.03, 5, seed=3)
+    leaf = hexc("#4A3A5E")
+    p.part(bm, [leaf], smooth=180, target=1300, colfn=leafy(leaf, top_k=1.3, bot_k=0.55, warm=hexc("#7A5AA0"), cool=hexc("#2A2040"), seed=5))
+    # hollow with glowing eyes on the front (-Y)
+    hz = 1.05
+    t0 = hz / 2.85
+    c0 = Vector((0.28 * math.sin(t0 * 3.4) * t0, 0.18 * math.sin(t0 * 2.2 + 1) * t0, hz))
+    rr = 0.3 * (1 - 0.6 * t0)
+    m = T(c0.x, c0.y - rr * 0.98, c0.z) @ R('X', math.pi / 2)
+    bm = bm_new()
+    ring = [(math.cos(TAU * j / 14) * 0.1, math.sin(TAU * j / 14) * 0.16, 0) for j in range(15)]
+    sweep(bm, ring, 0.035, 6, cap_start=False, cap_end=False)
+    p.part(bm, [mul(barkc, 1.25)], smooth=180, mat=m)
+    bm = bm_new()
+    extrude_poly(bm, circle_poly(0.1, 14, 1.0, 1.6), 0.02)
+    p.part(bm, [hexc("#120C16")], smooth=180, mat=m @ T(0, 0, 0.0), ao=0.0)
+    bm = bm_new()
+    for sx in (-0.035, 0.035):
+        prim_ico(bm, 0.022, 1, center=(sx, 0.03, -0.025), scale=(1, 1.3, 0.5))
+    p.part(bm, [hexc("#FFE24A")], glow=True, mat=m)
+    return p
+
+
+@model("lantern_post")
+def lantern_post(name):
+    """Lantern on a post (1.85 m): stone foot, turned iron post with rings, caged lantern with glass
+    and a candle flame (glow), pointed cap with a hanging ring."""
+    p = Prop(name, ao=0.55, ao_dist=0.4)
+    dark = hexc("#2E2838")
+    bm = bm_new()
+    prim_box(bm, (0.3, 0.3, 0.16), (0, 0, 0.06))
+    p.part(bm, [hexc("#4A4456")], mods=[BEV(0.03, 2, 40)], smooth=35, nz=0.1, nzf=8)
+    bm = bm_new()
+    lathe(bm, [(0.09, 0.14), (0.085, 0.2), (0.06, 0.24), (0.055, 0.3), (0.05, 1.2), (0.06, 1.24), (0.06, 1.28),
+               (0.045, 1.32), (0.045, 1.4), (0.1, 1.42), (0.1, 1.46), (0, 1.46)], 10)
+    p.part(bm, [dark], smooth=50, colfn=lambda pp, n, c, pi: mul(c, 1.0 + 0.5 * max(0.0, n.z)))
+    # lantern cage
+    bm = bm_new()
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            prim_box(bm, (0.035, 0.035, 0.32), (sx * 0.11, sy * 0.11, 1.62))
+    lathe(bm, [(0, 1.45), (0.16, 1.45), (0.17, 1.48), (0.15, 1.5), (0, 1.5)], 4, phase=math.pi / 4)
+    lathe(bm, [(0.15, 1.76), (0.2, 1.78), (0.2, 1.8), (0.06, 1.95), (0.03, 1.98), (0, 1.99)], 4, phase=math.pi / 4)
+    p.part(bm, [mul(dark, 1.25)], mods=[BEV(0.01, 1, 40)], smooth=40,
+           colfn=lambda pp, n, c, pi: mul(c, 1.0 + 0.6 * max(0.0, n.z)))
+    bm = bm_new()
+    ring = [(0.0, 0.035 * math.cos(TAU * j / 12), 2.03 + 0.035 * math.sin(TAU * j / 12)) for j in range(13)]
+    sweep(bm, ring, 0.01, 4, cap_start=False, cap_end=False)
+    p.part(bm, [hexc("#C8963A")], smooth=180)
+    bm = bm_new()
+    prim_box(bm, (0.2, 0.2, 0.28), (0, 0, 1.63))
+    p.part(bm, [hexc("#FFB84A")], glow=True,
+           colfn=lambda pp, n, c, pi: mix(c, hexc("#FFE8A0"), max(0.0, 1 - abs(pp.z - 1.6) * 6) * 0.5))
+    bm = bm_new()
+    lathe(bm, [(0, 1.5), (0.03, 1.5), (0.03, 1.58), (0, 1.58)], 6)
+    lathe(bm, [(0, 1.58), (0.02, 1.61), (0, 1.67)], 6)
+    p.part(bm, [hexc("#FFFFFF")], glow=True)
+    return p
+
+
 # ================================================================== HAUNTED FOREST
 
 @model("crystal")
@@ -985,12 +2011,10 @@ def crystal(name):
               (1.0, 0.27, 0.5, 0.08), (3.3, 0.28, 0.42, 0.07), (5.2, 0.26, 0.6, 0.09)]
     for a, d, h, rr in shards:
         bm = bm_new()
-        prof = [(rr * 0.8, -0.15), (rr, 0.0), (rr * 1.06, h * 0.68), (rr * 0.5, h * 0.88), (0.0, h)]
-        lathe(bm, prof, 6, phase=r.uniform(0, 1))
+        _shard(bm, rr, h, r.uniform(0, 1), chamfer=rr > 0.1)
         tilt = 0.3 if d < 0.2 else 0.55
         m = T(math.cos(a) * d, math.sin(a) * d, 0) @ R('Z', a) @ R('Y', tilt)
-        p.part(bm, [hexc("#FFFFFF", TINT)], glow=True, mods=[BEV(0.018, 1, 20)], smooth=0, mat=m,
-               grad=(0.8, 1.0), colfn=facet)
+        p.part(bm, [hexc("#FFFFFF", TINT)], glow=True, smooth=0, mat=m, grad=(0.8, 1.0), colfn=facet)
     # inner bright core seams (thin glowing spine inside each big shard, visible at the bevels)
     bm = bm_new()
     rock = hexc("#3A3046")
@@ -1004,10 +2028,33 @@ def crystal(name):
     for k in range(3):
         a = r.uniform(0, TAU)
         bm = bm_new()
-        lathe(bm, [(0.04, 0), (0.045, 0.08), (0, 0.15)], 6)
+        _shard(bm, 0.04, 0.16, a, chamfer=False)
         m = T(math.cos(a) * 0.42, math.sin(a) * 0.38, -0.02) @ R('Z', a) @ R('Y', 0.9)
         p.part(bm, [hexc("#FFFFFF", TINT)], glow=True, smooth=0, mat=m, grad=(0.8, 1.0), colfn=facet)
     return p
+
+
+def _shard(bm, rr, h, phase, chamfer=True):
+    """Hexagonal crystal with chamfered long edges (12-vertex rings) and a faceted point."""
+    lay = pal_layer(bm)
+    angs = []
+    for k in range(6):
+        c = phase + TAU * k / 6
+        angs += [c - 0.16, c + 0.16] if chamfer else [c]
+    rings = []
+    for k_r, k_z in ((0.8, -0.15), (1.0, 0.0), (1.06, h * 0.68), (0.5, h * 0.88)):
+        rad = rr * k_r
+        rings.append([bm.verts.new((math.cos(a) * rad / math.cos(0.16 if chamfer else 0), math.sin(a) * rad / math.cos(0.16 if chamfer else 0), k_z)) for a in angs])
+    tip = bm.verts.new((0, 0, h))
+    n = len(angs)
+    for i in range(len(rings) - 1):
+        for j in range(n):
+            j1 = (j + 1) % n
+            bm.faces.new((rings[i][j], rings[i][j1], rings[i + 1][j1], rings[i + 1][j]))[lay] = 0
+    for j in range(n):
+        bm.faces.new((rings[-1][j], rings[-1][(j + 1) % n], tip))[lay] = 0
+    bm.faces.new(list(reversed(rings[0])))[lay] = 0
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
 
 @model("pumpkin")
@@ -1059,11 +2106,11 @@ def _pumpkin(name, face):
     if face:
         cb = bm_new()
         polys = [
-            [(-0.17, 0.31), (-0.05, 0.33), (-0.12, 0.42)],             # left eye
-            [(0.05, 0.33), (0.17, 0.31), (0.12, 0.42)],                # right eye
-            [(-0.03, 0.25), (0.03, 0.25), (0.0, 0.3)],                 # nose
-            [(-0.2, 0.2), (-0.12, 0.15), (-0.06, 0.18), (-0.03, 0.13), (0.03, 0.13), (0.06, 0.18),
-             (0.12, 0.15), (0.2, 0.2), (0.1, 0.09), (0.0, 0.07), (-0.1, 0.09)],  # grin with two teeth
+            [(-0.2, 0.3), (-0.05, 0.32), (-0.13, 0.44)],               # left eye
+            [(0.05, 0.32), (0.2, 0.3), (0.13, 0.44)],                  # right eye
+            [(-0.035, 0.24), (0.035, 0.24), (0.0, 0.295)],             # nose
+            [(-0.23, 0.21), (-0.13, 0.15), (-0.07, 0.185), (-0.035, 0.14), (0.035, 0.14), (0.07, 0.185),
+             (0.13, 0.15), (0.23, 0.21), (0.11, 0.08), (0.0, 0.06), (-0.11, 0.08)],  # grin with two teeth
         ]
         for poly in polys:
             ccw = poly if _area(poly) > 0 else list(reversed(poly))
@@ -1073,7 +2120,7 @@ def _pumpkin(name, face):
         cutter = link(bpy.data.objects.new("cut", me))
         cutter.hide_render = True
         mods = [('BOOLEAN', dict(object=cutter, operation='DIFFERENCE', solver='EXACT'))]
-    p.part(bm, [orange, hexc("#F2B24A")], mods=mods, smooth=40 if face else 180, colfn=colfn)
+    p.part(bm, [orange, hexc("#8A3A0E")], mods=mods, smooth=40 if face else 180, colfn=colfn)
     if cutter is not None:
         bpy.data.objects.remove(cutter)
         gb = bm_new()
@@ -1084,8 +2131,8 @@ def _pumpkin(name, face):
             cz = sum(z for _, z in ccw) / len(ccw)
             q = [(cx + (x - cx) * sc, cz + (z - cz) * sc) for x, z in ccw]
             extrude_poly(gb, q, 0.01, mat=T(0, -0.275, 0) @ R('X', math.pi / 2))
-        p.part(gb, [hexc("#FFD24A")], glow=True,
-               colfn=lambda pp, nn, c, pi: mix(c, hexc("#FFF2B0"), max(0.0, 1 - abs(pp.x) * 5) * 0.5))
+        p.part(gb, [hexc("#FFE070")], glow=True,
+               colfn=lambda pp, nn, c, pi: mix(c, hexc("#FFF8D0"), max(0.0, 1 - abs(pp.x) * 4) * 0.6))
     # stem
     bm = bm_new()
     pts = [(0, 0, 0.44), (0.005, 0, 0.52), (0.02, 0.005, 0.6), (0.05, 0.01, 0.66), (0.085, 0.015, 0.69)]

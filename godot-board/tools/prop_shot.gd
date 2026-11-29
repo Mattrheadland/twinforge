@@ -64,6 +64,11 @@ func _init() -> void:
 		for it in items:
 			var box: AABB = it[1]
 			var key := "%s/%s" % [r[0], it[0]]
+			if not TINTS.has(key):
+				for k in TINTS:
+					if String(k).ends_with("/" + it[0]):
+						key = k
+						break
 			var px := x - box.position.x
 			PropLib.add(st, gl, it[0], Transform3D(Basis(), Vector3(px, 0, z)), TINTS.get(key, Color.WHITE), TINTS2.get(key, Color.WHITE))
 			x += box.size.x + 0.8
@@ -100,7 +105,7 @@ func _init() -> void:
 	var span: float = maxf(maxw, absf(float(row_info[-1][1]) - float(row_info[0][1])) * 1.6)
 	if pick.size() > 0:
 		var ri: Array = row_info[0]
-		var d: float = maxf(ri[2] * 1.05, ri[3] * 2.6) + 2.0
+		var d: float = maxf(ri[2] * 0.78, ri[3] * 2.4) + 1.0
 		shots.append(["/tmp/props_pick.png", Vector3(0, ri[3] * 0.5 + d * 0.32, ri[1] + d), Vector3(0, ri[3] * 0.4, ri[1])])
 	else:
 		shots.append(["/tmp/props_lineup.png", Vector3(0, span * 0.85, zc + span * 1.25), Vector3(0, 0, zc - 1.0)])
@@ -118,7 +123,7 @@ func _env() -> void:
 	env.ambient_light_color = Color("#B8D4FF")
 	env.ambient_light_energy = 0.5
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.95
+	env.tonemap_exposure = 0.8
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_hdr_threshold = 1.2

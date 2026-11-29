@@ -20,6 +20,11 @@ func _init() -> void:
 		pack.set_meta("list", cover)
 		DirAccess.make_dir_recursive_absolute("res://board/look/baked")
 		ResourceSaver.save(pack, "res://board/look/baked/scatter_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
+		# option B extra litter, kept in its own file so option A is unchanged
+		var cover_b := ScatterBake.build_world(terrain, wi, Look.scatter_kinds_b(wi), dress)
+		var pack_b := Resource.new()
+		pack_b.set_meta("list", cover_b)
+		ResourceSaver.save(pack_b, "res://board/look/baked/scatter_b_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
 		ResourceSaver.save(d.paint, "res://board/baked/props_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
 		ResourceSaver.save(d.glow, "res://board/baked/glow_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
 		tris += d.paint.surface_get_array_len(0) / 3 + d.glow.surface_get_array_len(0) / 3
