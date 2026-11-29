@@ -5,6 +5,9 @@
 # a toy's height, paints with one shared material, swings its arms and head on the
 # fight's values, changes face when hit and knocked out, and goes back to how it
 # was built on reset. Then each one fights a round, and shows in the toy box.
+# Since the sculpted models (characters thread) the four load as normal rigged
+# Fighters; the code-built ProcFighter is the fallback when a toy has no model,
+# so the ProcFighter checks run with art.model taken off for the duration.
 extends SceneTree
 
 var passed := 0
@@ -12,6 +15,8 @@ var failed := 0
 var G: Node
 
 const IDS := ["crookhook", "jackknife", "wolfgang", "payne"]
+const SCULPT_BONES := {"crookhook": ["body", "head", "arm_front", "arm_back"], "jackknife": ["body", "head", "arm_front", "arm_back"],
+	"wolfgang": ["body", "head", "jaw", "arm_front", "arm_back", "tail"], "payne": ["body", "head", "arm_front", "arm_back"]}
 const PARTS := {
 	"crookhook": ["root", "upper", "chest", "head", "beard", "plume", "skirt", "armF", "armB"],
 	"jackknife": ["root", "body", "chest", "head", "cape", "armF", "armB", "elbowF", "elbowB", "hip0b", "knee0b", "boot0b", "hip1f", "knee1f", "boot1f"],
@@ -41,12 +46,27 @@ func _main() -> void:
 	var D = root.get_node("Data")
 	var ids: Array = D.playable_ids()
 	ok(ids.size() == 12, "all twelve toys are playable (%d)" % ids.size())
-	for id in IDS:
-		ok(ids.has(id), id + " is playable")
-		ok(PF.is_proc(id), id + " is a code-built toy")
-	ok(not PF.is_proc("rex"), "Rex is still a rigged model")
 	var holder := Node3D.new()
 	root.add_child(holder)
+	# the sculpted models: each of the four loads as a rigged Fighter with its bones
+	var saved := {}
+	for id in IDS:
+		ok(ids.has(id), id + " is playable")
+		ok(not PF.is_proc(id), id + " has a sculpted model")
+		var sf = PF.make_toy(id)
+		ok(sf != null and sf.get_script() != PF and sf is Fighter, id + " makes a rigged Fighter")
+		holder.add_child(sf)
+		for bn in SCULPT_BONES[id]:
+			ok(sf.bones.has(bn), "%s has its bone %s" % [id, bn])
+		var sh: float = sf.mesh.get_aabb().end.y
+		ok(sh > 1.6 and sh < 2.2, "%s sculpt stands about a toy's height (%.2f)" % [id, sh])
+		sf.queue_free()
+		saved[id] = D.char_def(id).art.model
+		D.char_def(id).art.erase("model")
+	# the code-built fallback, with the models taken off
+	for id in IDS:
+		ok(PF.is_proc(id), id + " falls back to the code-built toy without a model")
+	ok(not PF.is_proc("rex"), "Rex is still a rigged model")
 	for id in IDS:
 		var f = PF.make_toy(id)
 		ok(f != null and f.get_script() == PF, id + " makes a ProcFighter")
@@ -103,6 +123,8 @@ func _main() -> void:
 		py.pose(1.0 / 60.0)
 	ok(absf(py.P.reactor.rotation.x) > 0.5, "the Hunter's reactor spins")
 	holder.queue_free()
+	for id in IDS:
+		D.char_def(id).art["model"] = saved[id]
 	await frames()
 	# each one fights: the battle builds it and it takes a hit and a turn
 	for pair in [["crookhook", "payne"], ["jackknife", "wolfgang"], ["rex", "crookhook"]]:
@@ -113,11 +135,11 @@ func _main() -> void:
 		for side in ["hero", "foe"]:
 			var id: String = pair[0] if side == "hero" else pair[1]
 			if IDS.has(id):
-				ok(b.F[side].get_script() == PF and b.F[side].toy_id == id, "%s fights as %s" % [id, side])
+				ok(b.F[side] is Fighter and b.F[side].get_script() != PF, "%s fights as %s with its sculpted model" % [id, side])
 				ok(b.info[side].height > 1.5, "%s has a fight height" % id)
 	G.goto("gallery", {"hero": "jackknife"})
 	await frames(10)
-	ok(G.current_name == "gallery" and G.current.stage.fighter.get_script() == PF, "the toy box shows Jack-Knife")
+	ok(G.current_name == "gallery" and G.current.stage.fighter is Fighter, "the toy box shows Jack-Knife")
 	if is_instance_valid(G.current):
 		G.current.queue_free()
 	await frames()
