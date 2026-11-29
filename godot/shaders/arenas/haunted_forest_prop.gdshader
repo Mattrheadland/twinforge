@@ -4,7 +4,7 @@
 // baked per vertex), COLOR.a = cavity (0 crevice .. 1 exposed).
 // UV.x = material: 0 stone, 1 mushroom cap (painted spots), 2 gills, 3 stem
 // and skirt, 4 cap with raised spot domes, 5 spot dome, 6 spore, 7 bark (roots
-// and logs), 8 log end grain and hollow. UV.y = per-piece seed (+ 10 for the
+// and logs), 8 log end grain and hollow, 9 fern frond (round 7). UV.y = per-piece seed (+ 10 for the
 // violet mushrooms; spore phase). UV2: cap coordinates (x round the cap 0..1,
 // y stem 0 .. crown 1); stone x = crack, y = cyan bounce from the nearest
 // cluster; bark x = round 0..1, y = metres along; end grain x = 0 rim .. 1
@@ -198,7 +198,7 @@ void fragment() {
 			g += clamp(dot(NORMAL, (VIEW_MATRIX * vec4(dv / max(dl, 0.01), 0.0)).xyz), 0.0, 1.0) * pow(1.0 - clamp(dl / cl_pts[i].w, 0.0, 1.0), 2.0);
 		}
 		em += glow_a * min(g, 1.2) * 0.5 * mix(0.6, 1.0, cav);
-	} else {
+	} else if (id < 8.5) {
 		// end grain: growth rings on the broken rim, then a black hollow
 		if (q.x <= 1.0) {
 			float rq = q.x * 7.0 + hf_n(wpos * 6.0) * 0.6;
@@ -208,6 +208,27 @@ void fragment() {
 			alb *= 0.6 + 0.4 * m;
 		}
 		rough = 0.92;
+	} else {
+		// round 7, fern (id 9): low fronds along the left lane edge. A pale
+		// midrib, soft leaflet mottling, a faint moonlit fresnel and a little
+		// cyan bounce from the nearby mushrooms; kept dim so the fighters stay
+		// the brightest things in the lane. UV2.x across the frond -1..1,
+		// UV2.y base 0 .. tip 1.
+		float vein = 1.0 - smoothstep(0.0, 0.14, abs(q.x));
+		alb *= 0.82 + 0.3 * hf_n(wpos * 11.0);
+		alb = mix(alb, alb * 1.5 + vec3(0.01, 0.02, 0.01), vein * 0.45);
+		alb *= mix(0.55, 1.0, smoothstep(0.0, 0.35, q.y));
+		em = vec3(0.14, 0.22, 0.45) * (fr * 0.7 + 0.04);
+		float g = 0.0;
+		for (int i = 0; i < cl_count; i++) {
+			vec3 dv = cl_pts[i].xyz - wpos;
+			float dl = length(dv);
+			g += pow(1.0 - clamp(dl / cl_pts[i].w, 0.0, 1.0), 2.0);
+		}
+		em += glow_a * min(g, 1.0) * 0.14;
+		rough = 0.7;
+		spec = 0.25;
+		soil = 0.3;
 	}
 	// wear: soil and damp creeping up from the floor
 	float foot = 1.0 - smoothstep(-0.05, 0.35, wpos.y);

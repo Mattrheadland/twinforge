@@ -13,6 +13,7 @@ extends ArenaKit
 const COBBLE := preload("res://shaders/arenas/castle_cobble.gdshader")
 const FLOOR := preload("res://shaders/arenas/castle_ground.gdshader")
 const BANNER := preload("res://shaders/arenas/castle_banner.gdshader")
+const PUDDLE_SH := preload("res://shaders/arenas/castle_puddle.gdshader")
 const WARM := Color(1.0, 0.62, 0.3)
 ## round 5: a faint bounce glow on the right-hand props (crates, barrels, rack,
 ## shields), which sit in the tower's cool shade and went muddy dark there
@@ -46,10 +47,12 @@ func theme() -> Dictionary:
 
 const COBBLES_WARM := ["#8A8278", "#9A8E7C", "#A08C70", "#86786A", "#B09A7E", "#7C7268"]
 const COBBLES_COOL := ["#7A7E82", "#6E7378", "#868A8C", "#646A70", "#8E9092", "#5E6266"]
-# warm greys and sandstone tans, cool blue-greys, and the odd dark or pale block
-const STONES_WARM := ["#A49A8C", "#ADA08C", "#BCAE98", "#9A8C7A", "#A89A86", "#B8AA94"]
-const STONES_COOL := ["#8E949A", "#9AA0A4", "#828A92", "#A4A6A6", "#7C848C", "#949A9C"]
-const STONES_ODD := ["#6E6A66", "#5E5C5A", "#C8C0B0", "#8A7A62"]
+# round 7: warmer and more varied: sandstone and honey tans, warm and neutral
+# greys (no blue), and the odd dark, pale or rusty block; a few go mossy
+const STONES_WARM := ["#B8A07E", "#C4AC88", "#A88E6C", "#BFA68A", "#9E8668", "#CDB896", "#B09272"]
+const STONES_COOL := ["#9C968C", "#8E8880", "#AAA49A", "#827C74", "#B2ACA2", "#958E84"]
+const STONES_ODD := ["#6C665E", "#5E5A54", "#D6CCB6", "#8E7A5C", "#A07A5A"]
+const STONE_MOSS := Color("#5E6E3E")
 const STONE_SH := preload("res://shaders/arenas/castle_stone.gdshader")
 var stone_a := Color("#A79F93")
 var stone_b := Color("#C8BFB0")
@@ -148,6 +151,8 @@ func _bblock(size: Vector3, b: float, jit := 0.0, variant := 0) -> ArrayMesh:
 		var u := (k + 1) % 3
 		var v := (k + 2) % 3
 		for s in [-1, 1]:
+			if variant > 0 and k == 2 and s == -1:
+				continue          # back face, buried in the wall
 			var q: Array = []
 			for sg in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 				var c := Vector3.ZERO
@@ -163,6 +168,10 @@ func _bblock(size: Vector3, b: float, jit := 0.0, variant := 0) -> ArrayMesh:
 			var k3 := 3 - k1 - k2
 			for s1 in [-1, 1]:
 				for s2 in [-1, 1]:
+					if variant > 0 and ((k1 == 2 and s1 == -1) or (k2 == 2 and s2 == -1)):
+						continue          # back chamfers, buried
+					if variant > 1 and k3 == 2:
+						continue          # chamfers running into the wall: hidden in the joint
 					var ca := Vector3.ZERO
 					ca[k1] = s1
 					ca[k2] = s2
@@ -176,6 +185,8 @@ func _bblock(size: Vector3, b: float, jit := 0.0, variant := 0) -> ArrayMesh:
 	for cx in [-1, 1]:
 		for cy in [-1, 1]:
 			for cz in [-1, 1]:
+				if variant > 0 and cz == -1:
+					continue
 				var c := Vector3(cx, cy, cz)
 				_tri(st, P[_pk(c, 0)], P[_pk(c, 1)], P[_pk(c, 2)], c)
 	var m := st.commit()
@@ -207,9 +218,11 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out:
 
 ## Place a block (or any mesh) under a parent transform, so grouped props can
 ## be turned as a whole and still bake into the static merge.
-func _bb(T0: Transform3D, lpos: Vector3, size: Vector3, m, lrot := Vector3.ZERO, b := 0.03, jit := 0.0, shadow := true) -> MeshInstance3D:
+## variant (stone mesh only): 1 drops the buried back of a coursed block, 2
+## also the chamfers running into the wall (round 7, for the smaller stones).
+func _bb(T0: Transform3D, lpos: Vector3, size: Vector3, m, lrot := Vector3.ZERO, b := 0.03, jit := 0.0, shadow := true, variant := 0) -> MeshInstance3D:
 	if m is Array:
-		_stone_block(T0 * Transform3D(Basis.from_euler(lrot), lpos), size, b, jit, m[0], m[1])
+		_stone_block(T0 * Transform3D(Basis.from_euler(lrot), lpos), size, b, jit, m[0], m[1], 0.0, variant)
 		return null
 	var mi := _place(_bblock(size, b, jit, 0), m, Vector3.ZERO, Vector3.ZERO, Vector3.ONE, shadow)
 	mi.transform = T0 * Transform3D(Basis.from_euler(lrot), lpos)
@@ -270,9 +283,14 @@ func _stone_col(dark := 0.0, p := Vector3(INF, 0, 0)) -> Color:
 	if p.x != INF:
 		cool = _patch.get_noise_3dv(p) + rng.randf_range(-0.35, 0.35) > 0.0
 	var pal: Array = STONES_COOL if cool else STONES_WARM
-	if rng.randf() < 0.08:
+	if rng.randf() < 0.09:
 		pal = STONES_ODD
-	return Color(pal[rng.randi() % pal.size()]).darkened(dark + rng.randf() * 0.07)
+	# pulled a little toward one warm mid tone so the smaller stones vary
+	# without turning into a patchwork
+	var c := Color(pal[rng.randi() % pal.size()]).lerp(Color("#A09484"), 0.3).darkened(dark + rng.randf() * 0.08)
+	if p.x != INF and rng.randf() < 0.07:
+		c = c.lerp(STONE_MOSS, rng.randf_range(0.3, 0.55))
+	return c
 
 ## Stone marker: blocks given this instead of a material go into the one
 ## weathered stone mesh (castle_stone shader) rather than the kit merge.
@@ -281,9 +299,11 @@ func _stone(lo: Color, hi: Color, _y0 := 0.0, _y1 := 0.0, _r := 0.0) -> Array:
 
 ## Append a bevelled block to the stone mesh. COLOR = linear colour (lo at the
 ## block's foot to hi at its top), COLOR.a = block id; UV.x = 1 on the chamfers
-## (worn edges), UV2.x = kind (0 stone, 1 puddle water).
-func _stone_block(xf: Transform3D, size: Vector3, b: float, jit: float, lo: Color, hi: Color, dressed := 0.0) -> void:
-	var mesh := _bblock(size, b, jit, 0)
+## (worn edges), UV.y = how far a face turns from the wall face (coursed
+## blocks: their sides sit in the mortar joint and darken), UV2.x = kind.
+func _stone_block(xf: Transform3D, size: Vector3, b: float, jit: float, lo: Color, hi: Color, dressed := 0.0, variant := 0) -> void:
+	var mesh := _bblock(size, b, jit, variant)
+	var nface := 36 if variant == 0 else 30
 	var arr := mesh.surface_get_arrays(0)
 	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var N: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -296,7 +316,7 @@ func _stone_block(xf: Transform3D, size: Vector3, b: float, jit: float, lo: Colo
 		var c := l0.lerp(l1, t)
 		c.a = id
 		_stone_st.set_color(c)
-		_stone_st.set_uv(Vector2(0.0 if i < 36 else 1.0, 0.0))
+		_stone_st.set_uv(Vector2(0.0 if i < nface else 1.0, (1.0 - clampf(N[i].z, 0.0, 1.0)) if variant > 0 else 0.0))
 		_stone_st.set_uv2(Vector2(0.0, dressed))
 		_stone_st.set_normal((nb * N[i]).normalized())
 		_stone_st.add_vertex(xf * V[i])
@@ -306,29 +326,46 @@ const WALL_Z := -10.0      # front face of the curtain wall
 const WALL_H := 5.2
 const COURSE := 0.58
 
+## Round 7: course heights for a run of walling: smaller stones in varied
+## courses (some thin, some deep) instead of one uniform 0.58 m course.
+func _courses(total: float) -> Array:
+	var out := []
+	var y := 0.0
+	while y < total - 0.01:
+		var h: float = [0.3, 0.36, 0.42, 0.46, 0.34, 0.4][rng.randi() % 6]
+		if total - y - h < 0.26:
+			h = total - y
+		out.append([y + h * 0.5, h])
+		y += h
+	return out
+
 func _wall() -> void:
-	var mortar := mat(Color("#2C2824"), Color("#3A342E"), 0, WALL_H, 0.95)
+	# round 7: a lighter lime mortar, so the deeper joints read as recessed
+	# mortar rather than black gaps
+	var mortar := mat(Color("#62574A"), Color("#76695A"), 0, WALL_H, 0.95)
 	for sx in [-1.0, 1.0]:
 		box(Vector3(sx * 8.9, WALL_H * 0.5, WALL_Z - 0.55), Vector3(12.2, WALL_H, 0.6), mortar, Vector3.ZERO, 0.02)
-	var rows := int(WALL_H / COURSE)
+	var cs := _courses(WALL_H)
+	var rows := cs.size()
 	for r in rows:
-		var y := COURSE * 0.5 + r * COURSE
-		var x := -15.0 - (0.55 if r % 2 else 0.0)
+		var y: float = cs[r][0]
+		var ch: float = cs[r][1]
+		var x := -15.0 - rng.randf() * 0.5
 		while x < 15.0:
-			var w: float = [0.9, 1.1, 1.3, 1.1][rng.randi() % 4]
+			var w: float = [0.45, 0.55, 0.62, 0.7, 0.8, 0.95][rng.randi() % 6]
 			var cx := x + w * 0.5
 			x += w
 			if absf(cx) < 2.95 + w * 0.5:
 				continue          # the gatehouse covers the middle
 			if absf(cx) > 7.0 and absf(cx) < 12.0:
 				continue          # hidden inside the towers
-			var miss := r > 1 and r < rows - 1 and rng.randf() < 0.035
+			var miss := r > 2 and r < rows - 2 and rng.randf() < 0.025
 			if miss:
 				# a fallen block: dark hole, a chunk of it on the floor below
-				box(Vector3(cx, y, WALL_Z - 0.32), Vector3(w - 0.1, COURSE - 0.1, 0.1), mat(Color("#1E1B18")), Vector3.ZERO, 0.02, false)
-				_bb(Transform3D.IDENTITY, Vector3(cx + rng.randf_range(-0.4, 0.4), 0.18, WALL_Z + 0.5 + rng.randf() * 0.4), Vector3(0.5, 0.32, 0.4), _stone(_stone_col(0.1), stone_b.darkened(0.1)), Vector3(rng.randf() * 0.3, rng.randf() * TAU, 0.2), 0.06, 0.03)
+				box(Vector3(cx, y, WALL_Z - 0.32), Vector3(w - 0.08, ch - 0.08, 0.1), mat(Color("#1E1B18")), Vector3.ZERO, 0.02, false)
+				_bb(Transform3D.IDENTITY, Vector3(cx + rng.randf_range(-0.4, 0.4), 0.15, WALL_Z + 0.5 + rng.randf() * 0.4), Vector3(w * 0.6, ch * 0.7, 0.36), _stone(_stone_col(0.1), stone_b.darkened(0.1)), Vector3(rng.randf() * 0.3, rng.randf() * TAU, 0.2), 0.05, 0.03)
 				continue
-			_wall_block(cx, y, w, r)
+			_wall_block(cx, y, w, r, ch)
 	# coping and merlons along the top
 	var x2 := -15.0
 	while x2 < 15.0:
@@ -341,12 +378,12 @@ func _wall() -> void:
 			_bb(Transform3D.IDENTITY, Vector3(x2, WALL_H + 0.62, WALL_Z - 0.3), Vector3(0.95, 0.9, 0.6), _stone(_stone_col(0.06, Vector3(x2, WALL_H, 0)), _stone_col(-0.06, Vector3(x2, WALL_H, 0))), Vector3(0, rng.randf_range(-0.04, 0.04), 0), 0.06, 0.025)
 		x2 += 1.65
 
-func _wall_block(cx: float, y: float, w: float, r: int) -> void:
+func _wall_block(cx: float, y: float, w: float, r: int, ch := COURSE) -> void:
 	var c := _stone_col(0.0, Vector3(cx, y, 0))
 	var lo := c.darkened(0.06)
 	var hi := c.lightened(0.06)
-	if r < 2:
-		lo = c.lerp(Color("#4E6A30"), 0.75 - r * 0.3)          # moss on the bottom courses
+	if y < 1.0:
+		lo = c.lerp(Color("#4E6A30"), clampf(0.75 - y * 0.6, 0.0, 0.75))          # moss on the bottom courses
 	for tx in torch_x:
 		var d := absf(cx - float(tx))
 		if d < 1.1 and y > 2.6 and y < 5.0:
@@ -358,10 +395,11 @@ func _wall_block(cx: float, y: float, w: float, r: int) -> void:
 	if rng.randf() < 0.06 and w > 1.0:
 		# cracked block: two halves with a slanted gap
 		var w1 := w * rng.randf_range(0.4, 0.6)
-		_bb(Transform3D.IDENTITY, Vector3(cx - w * 0.5 + w1 * 0.5 - 0.02, y, z), Vector3(w1 - 0.08, COURSE - 0.07, 0.5), m, Vector3(0, 0, 0.05), 0.05, 0.02)
-		_bb(Transform3D.IDENTITY, Vector3(cx + w1 * 0.5 + 0.02, y - 0.01, z + 0.02), Vector3(w - w1 - 0.08, COURSE - 0.08, 0.5), m, Vector3(0, 0.02, -0.04), 0.05, 0.02)
+		_bb(Transform3D.IDENTITY, Vector3(cx - w * 0.5 + w1 * 0.5 - 0.02, y, z), Vector3(w1 - 0.07, ch - 0.06, 0.5), m, Vector3(0, 0, 0.05), 0.04, 0.015, true, 1)
+		_bb(Transform3D.IDENTITY, Vector3(cx + w1 * 0.5 + 0.02, y - 0.01, z + 0.02), Vector3(w - w1 - 0.07, ch - 0.07, 0.5), m, Vector3(0, 0.02, -0.04), 0.04, 0.015, true, 1)
 	else:
-		_bb(Transform3D.IDENTITY, Vector3(cx, y, z), Vector3(w - 0.06, COURSE - 0.06, 0.5), m, Vector3(0, rng.randf_range(-0.015, 0.015), rng.randf_range(-0.012, 0.012)), 0.05, 0.022)
+		# round 7: a deeper raked joint (0.055) and a little more set and tilt
+		_bb(Transform3D.IDENTITY, Vector3(cx, y, z), Vector3(w - 0.055, ch - 0.055, 0.5), m, Vector3(0, rng.randf_range(-0.02, 0.02), rng.randf_range(-0.015, 0.015)), 0.04, 0.018, true, 1)
 
 # ---- gatehouse, portcullis and the sunlit inner yard -----------------------------------------
 const GATE_R := 1.6
@@ -372,16 +410,17 @@ func _arch_top(x: float, r: float) -> float:
 	return GATE_SPRING + sqrt(maxf(r * r - x * x, 0.0)) if absf(x) < r else -1.0
 
 func _gatehouse() -> void:
-	var mortar := mat(Color("#24201C"))
+	var mortar := mat(Color("#4A4036"))
 	box(Vector3(-2.25, 3.2, GZ - 0.45), Vector3(1.3, 6.4, 0.5), mortar, Vector3.ZERO, 0.02)
 	box(Vector3(2.25, 3.2, GZ - 0.45), Vector3(1.3, 6.4, 0.5), mortar, Vector3.ZERO, 0.02)
 	box(Vector3(0, 5.75, GZ - 0.45), Vector3(3.4, 1.3, 0.5), mortar, Vector3.ZERO, 0.02)
-	var rows := 11
-	for r in rows:
-		var y := COURSE * 0.5 + r * COURSE
-		var x := -3.0 + (0.35 if r % 2 else 0.0)
+	var gcs := _courses(11 * COURSE)
+	for r in gcs.size():
+		var y: float = gcs[r][0]
+		var ch: float = gcs[r][1]
+		var x := -3.0 + rng.randf() * 0.3
 		while x < 3.0:
-			var w: float = [0.7, 0.85, 0.7, 0.6][rng.randi() % 4]
+			var w: float = [0.42, 0.5, 0.58, 0.66, 0.5, 0.74][rng.randi() % 6]
 			w = minf(w, 3.0 - x)
 			var cx := x + w * 0.5
 			x += w
@@ -389,13 +428,13 @@ func _gatehouse() -> void:
 				continue
 			# keep clear of the arch and its ring of wedge stones
 			var xn := clampf(0.0, cx - w * 0.5, cx + w * 0.5)
-			if absf(xn) < GATE_R + 0.48 and y - COURSE * 0.5 < _arch_top(xn, GATE_R + 0.48):
+			if absf(xn) < GATE_R + 0.48 and y - ch * 0.5 < _arch_top(xn, GATE_R + 0.48):
 				continue
 			var c := _stone_col(-0.04, Vector3(cx, y, 0))
 			var lo := c.darkened(0.12)
-			if r < 2:
-				lo = c.lerp(Color("#4E6A30"), 0.7 - r * 0.3)
-			_bb(Transform3D.IDENTITY, Vector3(cx, y, GZ - 0.2 + rng.randf_range(-0.02, 0.02)), Vector3(w - 0.05, COURSE - 0.05, 0.42), _stone(lo, c.lightened(0.05)), Vector3(0, 0, rng.randf_range(-0.01, 0.01)), 0.05, 0.02)
+			if y < 1.0:
+				lo = c.lerp(Color("#4E6A30"), clampf(0.7 - y * 0.6, 0.0, 0.7))
+			_bb(Transform3D.IDENTITY, Vector3(cx, y, GZ - 0.2 + rng.randf_range(-0.02, 0.02)), Vector3(w - 0.05, ch - 0.05, 0.42), _stone(lo, c.lightened(0.05)), Vector3(0, 0, rng.randf_range(-0.012, 0.012)), 0.04, 0.018, true, 1)
 	# wedge stones round the arch, a gold-crowned keystone
 	var vm = _stone(Color("#A49886"), Color("#C8BCA6"))
 	for i in 13:
@@ -551,46 +590,73 @@ func _banners() -> void:
 
 # ---- towers --------------------------------------------------------------------------------
 func _tower(at: Vector3, r: float, h: float, roof: Color) -> void:
-	var core := mat(Color("#26221E"), Color("#34302A"), 0, h, 0.95)
+	var core := mat(Color("#6E6252"), Color("#807262"), 0, h, 0.95)
 	cyl(at + Vector3(0, h * 0.5, 0), r * 0.96, r * 0.98, h, core, 20)
 	var n := 18
 	var courses := int(h / COURSE)
 	var face := 1.0 if at.x < 0 else -1.0       # side that looks into the courtyard
 	var slit_a: Array = [PI * 0.5 + face * 0.35, PI * 0.5 + face * 1.1]
-	for cI in courses:
-		var y := COURSE * 0.5 + cI * COURSE
-		var rr := r + (0.12 if cI < 2 else 0.0)
-		for k in n:
-			var a := TAU * (k + (0.5 if cI % 2 else 0.0)) / n
-			var slit := false
-			for sa in slit_a:
-				var da := absf(wrapf(a - float(sa), -PI, PI))
-				if da < PI / n and ((cI >= 5 and cI <= 7) or (cI >= 10 and cI <= 12)):
-					slit = true
-			var bw := TAU * rr / n
+	# round 7: smaller stones in varied courses, each course laid round the
+	# drum in stones of mixed length; arrow slits in two height bands with a
+	# sill and lintel stone at each end
+	var bands := [Vector2(2.9, 4.6), Vector2(5.8, 7.5)]
+	var slit_w := 0.36
+	var cs := _courses(courses * COURSE)
+	for cI in cs.size():
+		var y: float = cs[cI][0]
+		var ch: float = cs[cI][1]
+		var rr := r + (0.12 if y < 1.1 else 0.0)
+		var in_band := false
+		var near_band := false
+		for bd: Vector2 in bands:
+			if y > bd.x and y < bd.y:
+				in_band = true
+			elif y > bd.x - 0.3 and y < bd.y + 0.3:
+				near_band = true
+		var circ := TAU * rr
+		var ws := []
+		var tot := 0.0
+		while tot < circ - 0.3:
+			var w: float = [0.48, 0.56, 0.64, 0.72, 0.84, 0.6][rng.randi() % 6]
+			ws.append(w)
+			tot += w
+		var a0 := rng.randf() * TAU
+		var acc := 0.0
+		for w0 in ws:
+			var bw: float = w0 * circ / tot
+			var a := a0 + (acc + bw * 0.5) / rr
+			acc += bw
 			var p := at + Vector3(cos(a) * rr, y, sin(a) * rr)
 			# blocks on the far side face away from every fight camera and hide
 			# behind the core: leave them out
 			var on := Vector3(cos(a), 0, sin(a))
 			if on.dot(Vector3(-5.0, 4.0, 13.0) - p) < -0.8 and on.dot(Vector3(5.0, 4.0, 13.0) - p) < -0.8:
 				continue
+			var slit := false
+			for sa in slit_a:
+				var da := absf(wrapf(a - float(sa), -PI, PI))
+				if da * rr < bw * 0.5 + slit_w * 0.5 and (in_band or near_band):
+					slit = true
 			var c := _stone_col(0.02, p)
 			var lo := c.darkened(0.12)
-			if cI < 2:
-				lo = c.lerp(Color("#4E6A30"), 0.7 - cI * 0.3)
+			if y < 1.0:
+				lo = c.lerp(Color("#4E6A30"), clampf(0.7 - y * 0.6, 0.0, 0.7))
 			var m = _stone(lo, c.lightened(0.04))
-			var rot := Vector3(0, -a + PI * 0.5, rng.randf_range(-0.01, 0.01))
+			var rot := Vector3(0, -a + PI * 0.5, rng.randf_range(-0.012, 0.012))
 			if slit:
-				# arrow slit: two narrow stones leave a dark gap down the middle
-				var tg := Vector3(-sin(a), 0, cos(a))
-				for sd in [-1.0, 1.0]:
-					_bb(Transform3D.IDENTITY, p + tg * sd * bw * 0.32, Vector3(bw * 0.32, COURSE - 0.06, 0.5), m, rot, 0.04, 0.015)
+				if in_band:
+					# arrow slit: stones either side leave a dark gap down the middle
+					var tg := Vector3(-sin(a), 0, cos(a))
+					for sd in [-1.0, 1.0]:
+						var sa2: float = a + sd * (slit_w * 0.5 + 0.16) / rr
+						_bb(Transform3D.IDENTITY, at + Vector3(cos(sa2) * rr, y, sin(sa2) * rr), Vector3(0.3, ch - 0.05, 0.5), m, Vector3(0, -sa2 + PI * 0.5, 0), 0.035, 0.012, true, 2)
 				continue
-			_bb(Transform3D.IDENTITY, p, Vector3(bw - 0.06, COURSE - 0.06, 0.5), m, rot, 0.05, 0.02)
-		for sa in slit_a:
-			if cI == 4 or cI == 8 or cI == 9 or cI == 13:
-				var p2 := at + Vector3(cos(sa) * (r + 0.05), y, sin(sa) * (r + 0.05))
-				_bb(Transform3D.IDENTITY, p2, Vector3(TAU * r / n * 1.5, COURSE - 0.04, 0.56), _stone(Color("#A49886"), Color("#C8BCA6")), Vector3(0, -float(sa) + PI * 0.5, 0), 0.05, 0.01)
+			_bb(Transform3D.IDENTITY, p, Vector3(bw - 0.04, ch - 0.045, 0.5), m, rot, 0.04, 0.016, true, 2)
+	for sa in slit_a:
+		for bd: Vector2 in bands:
+			for yy in [bd.x - 0.2, bd.y + 0.2]:
+				var p2 := at + Vector3(cos(sa) * (r + 0.05), yy, sin(sa) * (r + 0.05))
+				_bb(Transform3D.IDENTITY, p2, Vector3(1.05, 0.36, 0.56), _stone(Color("#A89070"), Color("#CDB896")), Vector3(0, -float(sa) + PI * 0.5, 0), 0.05, 0.01, true, 1)
 	# corbels, a projecting parapet and merlons
 	var top := courses * COURSE
 	for k in n:
@@ -1018,16 +1084,19 @@ func _apple_mesh() -> ArrayMesh:
 var _puddle_c := Vector3.ZERO
 var _puddle_r := Vector2.ZERO
 const PUDDLE_Y := 0.035
-## The puddle: an irregular, noise-edged pool of still water sunk below the
-## cobble tops, so the stones round its rim poke through. Folded into the stone
-## mesh (UV2.x = 1 marks water, UV2.y = 0 middle .. 1 muddy rim).
+## The puddle (round 7): its own soft transparent sheet of water (one draw),
+## an irregular noise-edged pool sunk below the cobble tops so the rim stones
+## poke through. It thins out over a broken margin to nothing (no ring); the
+## damp, darkened cobbles round it come from castle_cobble (puddle uniforms).
 func _puddle(at: Vector3, r: Vector2) -> void:
 	_puddle_c = at
 	_puddle_r = r
 	var b := Basis(Vector3.UP, 0.25)
 	var c := at + Vector3(0, PUDDLE_Y, 0)
-	var n := 40
-	var rf := [0.0, 0.55, 0.85, 1.0]
+	var n := 48
+	var rf := [0.0, 0.4, 0.7, 0.88, 1.02, 1.16]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var pts: Array = []
 	for k in rf.size():
 		var ring: Array = []
@@ -1042,11 +1111,22 @@ func _puddle(at: Vector3, r: Vector2) -> void:
 			var q := [[pts[k][i], rf[k]], [pts[k][j], rf[k]], [pts[k + 1][j], rf[k + 1]], [pts[k + 1][i], rf[k + 1]]]
 			for t in [[0, 2, 1], [0, 3, 2]]:
 				for kk in t:
-					_stone_st.set_color(Color(0, 0, 0, 0))
-					_stone_st.set_uv(Vector2.ZERO)
-					_stone_st.set_uv2(Vector2(1.0, q[kk][1]))
-					_stone_st.set_normal(Vector3.UP)
-					_stone_st.add_vertex(q[kk][0])
+					st.set_uv(Vector2(float(q[kk][1]) / 1.16, 0.0))
+					st.set_normal(Vector3.UP)
+					st.add_vertex(q[kk][0])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = PUDDLE_SH
+	var sk: Dictionary = T.get("sky", {})
+	m.set_shader_parameter("sky_hi", sk.get("zenith", Color("#3C78D0")))
+	m.set_shader_parameter("sky_lo", sk.get("horizon", Color("#FFC58A")))
+	m.set_shader_parameter("sun_dir", sk.get("sun_dir", Vector3(0.86, 0.26, 0.44)))
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
+	add_child(mi)
 
 ## How far a point is from the puddle, in units of its radius (1 = the rim).
 func _pd(x: float, z: float) -> float:
@@ -1156,6 +1236,9 @@ func _cobbles() -> void:
 		pts.append(Vector4(0, -100, 0, 0.001))
 	m.set_shader_parameter("glow_pts", pts)
 	m.set_shader_parameter("glow_count", mini(_pools.size(), 8))
+	m.set_shader_parameter("pud_c", Vector2(_puddle_c.x, _puddle_c.z))
+	m.set_shader_parameter("pud_r", _puddle_r)
+	m.set_shader_parameter("pud_rot", -0.25)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("keep", true)

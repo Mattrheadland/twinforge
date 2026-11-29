@@ -107,15 +107,22 @@ void fragment() {
 	lc = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * lc;
 	float scr = (1.0 - smoothstep(0.0, 0.006 + fw * 0.8, abs(lc.y - (hash(gi + 9.0) - 0.5) * 0.5)))
 		* (1.0 - smoothstep(0.12, 0.4, abs(lc.x))) * step(0.5, hash(gi + 4.0)) * (1.0 - smoothstep(0.015, 0.05, fw));
+	// round 7: the grid was still the brightest line in the lane. Under and
+	// round the fighters the seams now fade almost out (a wide soft oval round
+	// the lane and the deck behind it); toward the front lip and the far sides
+	// they keep their full sparkle and pulse.
+	float near_l = 1.0 - smoothstep(1.4, 3.3, abs(wpos.z - 0.15));
+	float near_b = (1.0 - smoothstep(-2.6, -0.4, wpos.z)) * 0.75;
+	float quiet = clamp(max(near_l, near_b), 0.0, 1.0) * (1.0 - smoothstep(5.2, 8.6, abs(wpos.x)));
 	// ---- seams: a thin bright line, a narrow bevel lip and a faint halo ----
 	float sw = max(0.012, fw * 0.9);
 	float seam = 1.0 - smoothstep(sw * 0.5, sw * 1.6, e);
 	float lip = (1.0 - smoothstep(sw * 1.6, sw * 1.6 + 0.04, e)) * (1.0 - seam);
 	float halo = exp(-e / 0.08);
 	float ph = fract(wpos.z * 0.09 + TIME * 0.32 + hash(vec2(gi.x, 0.0)) * 0.15);
-	float pulse = smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.04, 0.22, ph));
+	float pulse = smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.04, 0.22, ph)) * (1.0 - quiet * 0.8);
 	vec3 sc = mix(seam_col, vec3(1.0), 0.3);
-	float seam_k = mix(1.0, 0.26, calm) * seam_gain;
+	float seam_k = mix(mix(1.0, 0.26, calm), 0.05, quiet) * seam_gain;
 	// the dark band: deck just behind the lane, fading out to the sides
 	float band = smoothstep(-0.6, -1.7, wpos.z) * (1.0 - smoothstep(-3.6, -4.6, wpos.z) * 0.4) * (1.0 - smoothstep(6.5, 9.8, abs(wpos.x))) * band_dark;
 	// ---- compose ----
