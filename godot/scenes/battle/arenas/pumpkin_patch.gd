@@ -9,13 +9,14 @@
 extends ArenaKit
 
 const GLOW_SH := preload("res://shaders/arenas/pumpkin_patch_glow.gdshader")
+const PROP := preload("res://shaders/arenas/pumpkin_patch_prop.gdshader")
 const CAM := Vector3(0, 1.95, 8.3)
 
 func theme() -> Dictionary:
 	return {
 		"fog_amt": 0.6, "fog_begin": 16.0, "fog_end": 66.0,
 		"grime_col": Color(0.25, 0.2, 0.15),
-		"grime": 0.5,
+		"grime": 0.62,
 		"stage": {"c": Vector3(0, 0, 0.0), "r": Vector2(7.0, 18.0), "dark": 0.5, "tint": Color(0.62, 0.62, 0.95)},
 		"contrast": 1.14,
 		"sky": {"zenith": Color("#0C1238"), "horizon": Color("#323478"), "below": Color("#20204A"), "sun_dir": Vector3(0.34, 0.075, -0.94),
@@ -27,16 +28,24 @@ func theme() -> Dictionary:
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.6, "sat": 1.12,
 		"fog": Color("#2A2E6A"), "fog_h": 0.3, "fog_hd": 0.2,
 		"ground": {"dust": Color("#4A3A30"), "puddles": 0.2, "wear": 0.35, "pattern": 5, "hill": 1.4,
-			"c1": Color("#22150C"), "c2": Color("#6A4630"), "c3": Color("#2A4426"), "c4": Color("#A88A4A"), "glow_col": Color(1.0, 0.5, 0.15),
-			"furrow_h": 0.13, "breakup": 0.65, "lane_col": Color("#6A4428"), "lane_amt": 0.75},
+			"c1": Color("#33221A"), "c2": Color("#7E5A40"), "c3": Color("#2A4426"), "c4": Color("#A88A4A"), "glow_col": Color(1.0, 0.5, 0.15),
+			"furrow_h": 0.13, "breakup": 0.55, "lane_col": Color("#8A6446"), "lane_amt": 0.8},
 		"motes": [{"amount": 50, "col": Color(1.0, 0.7, 0.3), "energy": 4.5, "size": 0.05, "box": Vector3(12, 2.0, 7), "pos": Vector3(0, 1.6, -3)}],
 		"mist": {"col": Color(0.55, 0.58, 0.95), "alpha": 0.07, "amount": 40, "y": 0.1},
 	}
 
 var faces := SurfaceTool.new()
+var _pa := {}   # hay bales and the burlap head: one vertex-coloured mesh (pumpkin_patch_prop)
+static var _fn: FastNoiseLite
 
 func dress() -> void:
 	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_pa = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "u2": PackedVector2Array(), "i": PackedInt32Array()}
+	if _fn == null:
+		_fn = FastNoiseLite.new()
+		_fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_fn.frequency = 1.0
+		_fn.fractal_octaves = 2
 	# corn row behind, a dark blue-green wall the fighters read against
 	for i in 64:
 		var x := -24.0 + i * 0.75 + rng.randf_range(-0.2, 0.2)
@@ -70,10 +79,12 @@ func dress() -> void:
 	fm.mesh = faces.commit()
 	var gm := ShaderMaterial.new()
 	gm.shader = GLOW_SH
+	_stage(gm)
 	fm.material_override = gm
 	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fm.set_meta("keep", true)
 	add_child(fm)
+	_prop_commit()
 	grass({"count": 1400, "rect": Rect2(-16, -10.5, 32, 15), "root": Color("#2A3A22"), "tip": Color("#8A8A50"), "smin": 0.8, "smax": 1.5,
 		"skip": func(x, z): return absf(x) < 9.0 and z > -9.0})
 	# soil clods and straw along the furrows, never in the lane
@@ -99,6 +110,7 @@ func _vc(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, uv := Vector2
 	for i in list:
 		st.set_color(col)
 		st.set_uv(uv)
+		st.set_uv2(Vector2.ZERO)
 		st.set_normal((nb * n[i]).normalized())
 		st.add_vertex(xf * v[i])
 
@@ -111,7 +123,7 @@ func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 	var ry := atan2(CAM.x - at.x, CAM.z - at.z) if lit else rng.randf() * TAU
 	# ribbed lobes round a core, with deep grooves between them
 	var nl := 10 if s > 0.6 else 8
-	var seg := 12 if s > 0.6 else 8
+	var seg := 10 if s > 0.6 else 8
 	for k in nl:
 		var a := TAU * k / nl + ry + 0.31
 		ball(at + Vector3(cos(a) * 0.33 * s, 0.48 * s, sin(a) * 0.33 * s), 0.46 * s, m, Vector3(0.52 * 10.0 / nl, 0.98, 0.62), seg, Vector3(0, -a, 0), lit or s > 0.7)
@@ -225,15 +237,170 @@ func _vine_row(zl: float, side: float) -> void:
 			var ps := rng.randf_range(0.45, 0.62) if side < 0 else rng.randf_range(0.38, 0.5)
 			_pumpkin(Vector3(px, 0, zl + side * 0.55), ps, false)
 
-## A big lobed pumpkin leaf: three overlapping cupped lobes with a vein stalk.
-func _leaf(at: Vector3, s: float, m: ShaderMaterial) -> void:
+## A big pumpkin leaf: five lobes with toothed edges round a notch at the
+## stalk, cupped and curling up at the rim, wavy, creased along the veins,
+## some older ones yellowing at the edges. Built into the faces mesh (no
+## shadow casting, so it costs no draw); veins are drawn by its shader.
+func _leaf(at: Vector3, s: float, _m: ShaderMaterial = null) -> void:
 	var ry := rng.randf() * TAU
-	var b := Basis(Vector3.UP, ry)
+	var b := Basis(Vector3.UP, ry) * Basis(Vector3.RIGHT, rng.randf_range(-0.22, 0.12))
+	var L := 0.42 * s
+	var lift := 0.1 * s
+	var A := 20
+	var FR := [0.0, 0.38, 0.72, 1.0]
+	var dark: Color = [Color("#24481E"), Color("#2C5424"), Color("#33602A")][rng.randi() % 3]
+	var lite_c := Color("#6E9E46")
+	var old := rng.randf() < 0.3
+	var curl := rng.randf_range(0.05, 0.22)
+	var sd := rng.randf() * 30.0
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U2 := PackedVector2Array()
+	var cols := A + 1
+	for k in FR.size():
+		var f: float = FR[k]
+		for j in cols:
+			var u := float(j) / A
+			var th := lerpf(-PI + 0.28, PI - 0.28, u) + PI * 0.5
+			var lf := absf(fmod(u * 5.0, 1.0) - 0.5) * 2.0   # 0 at a lobe's centre line, 1 in the sinus
+			var R := L * (1.0 - 0.38 * pow(lf, 1.3)) * (1.0 + 0.045 * sin(u * 5.0 * TAU * 3.0) * f)
+			var r := R * f
+			var y := lift * (1.0 - f) * 0.6 + 0.15 * L * f * f + curl * L * pow(f, 3.0)
+			y += 0.05 * L * f * sin(u * 5.0 * TAU + sd)
+			y -= 0.03 * L * f * (1.0 - smoothstep(0.0, 0.3, 1.0 - lf)) * 0.0
+			y -= 0.028 * L * f * (1.0 - smoothstep(0.0, 0.35, lf))   # crease along the main vein
+			P.append(at + b * Vector3(cos(th) * r, y, sin(th) * r))
+			var col := dark.lerp(lite_c, clampf(0.15 + 0.45 * f + 0.25 * _nz(Vector3(u * 6.0, f * 3.0, sd)), 0.0, 1.0))
+			if old:
+				col = col.lerp(Color("#A8963E"), smoothstep(0.7, 1.0, f) * (0.5 + 0.5 * _nz(Vector3(u * 9.0, sd, 0))))
+				col = col.lerp(Color("#5A4426"), smoothstep(0.72, 0.8, _nz(Vector3(u * 14.0, f * 6.0, sd))) * 0.7)
+			C.append(_lin(col, lerpf(0.6, 1.0, f) * lerpf(1.0, 0.75, lf * f)))
+			U2.append(Vector2(u, f))
+	var ix := PackedInt32Array()
+	for r in FR.size() - 1:
+		for j in A:
+			var a0 := r * cols + j
+			ix.append_array(PackedInt32Array([a0, a0 + 1, a0 + cols, a0 + 1, a0 + 1 + cols, a0 + cols]))
+	_face_mesh(P, C, U2, ix, Vector3.UP)
+	# stalk down to the vine
+	P = PackedVector3Array(); C = PackedColorArray(); U2 = PackedVector2Array()
+	var c0 := at + b * Vector3(0, lift * 0.6, 0)
+	var c1 := at + Vector3(0, 0.02, 0) - b * Vector3(0, 0, -L * 0.25)
 	for k in 3:
-		var a := (k - 1) * 0.9
-		var o := b * Vector3(sin(a) * 0.16 * s, 0.0, cos(a) * 0.16 * s)
-		_place(lumpy(_sphere(0.2 * s, 10), 0.04 * s, 7.0 / s, k), m, at + o + Vector3(0, 0.09 * s + k * 0.01, 0), Vector3(rng.randf_range(-0.25, 0.25), ry + a, rng.randf_range(-0.2, 0.2)), Vector3(1.0, 0.16, 1.2), false)
-	cyl(at + Vector3(0, 0.05 * s, 0), 0.012, 0.015, 0.22 * s, m, 4, Vector3(0.9, ry, 0), false)
+		var t := float(k) / 2.0
+		var c := c0.lerp(c1, t) + Vector3(0, 0.03 * sin(t * PI), 0)
+		for j in 4:
+			var a := TAU * j / 4.0
+			P.append(c + Vector3(cos(a), 0, sin(a)) * 0.014 * s)
+			C.append(_lin(Color("#5A8A3A"), 0.9))
+			U2.append(Vector2(0.1, 0.5))
+	ix = PackedInt32Array()
+	for r in 2:
+		for j in 4:
+			var a0 := r * 4 + j
+			var b0 := r * 4 + (j + 1) % 4
+			ix.append_array(PackedInt32Array([a0, b0, a0 + 4, b0, b0 + 4, a0 + 4]))
+	_face_mesh(P, C, U2, ix, Vector3.ZERO)
+
+## Triangles into the faces mesh as leaf material, with smooth normals that
+## agree with the winding (hint: the side the normals face, ZERO = outward).
+func _face_mesh(P: PackedVector3Array, C: PackedColorArray, U2: PackedVector2Array, ix: PackedInt32Array, hint: Vector3) -> void:
+	var N := _normals(P, ix, hint)
+	for k in ix:
+		faces.set_color(C[k])
+		faces.set_uv(Vector2(0.0, 1.0))
+		faces.set_uv2(U2[k])
+		faces.set_normal(N[k])
+		faces.add_vertex(P[k])
+
+## Smooth normals consistent with Godot's winding; flips the winding in ix
+## (in place) when the normals came out facing away from hint.
+func _normals(P: PackedVector3Array, ix: PackedInt32Array, hint: Vector3) -> PackedVector3Array:
+	var N := PackedVector3Array()
+	N.resize(P.size())
+	for t in range(0, ix.size(), 3):
+		var a := P[ix[t]]
+		var fn := (P[ix[t + 2]] - a).cross(P[ix[t + 1]] - a)
+		N[ix[t]] += fn
+		N[ix[t + 1]] += fn
+		N[ix[t + 2]] += fn
+	var ctr := Vector3.ZERO
+	for p in P:
+		ctr += p
+	ctr /= maxf(1.0, P.size())
+	var score := 0.0
+	for i in P.size():
+		N[i] = N[i].normalized() if N[i].length_squared() > 1e-12 else Vector3.UP
+		score += N[i].dot(hint if hint != Vector3.ZERO else P[i] - ctr)
+	if score < 0.0:
+		for t in range(0, ix.size(), 3):
+			var k := ix[t + 1]
+			ix[t + 1] = ix[t + 2]
+			ix[t + 2] = k
+		for i in N.size():
+			N[i] = -N[i]
+	return N
+
+func _nz(p: Vector3) -> float:
+	return _fn.get_noise_3dv(p) * 0.5 + 0.5
+
+static func _lin(c: Color, a := 1.0) -> Color:
+	var l := c.srgb_to_linear()
+	l.a = a
+	return l
+
+# ---- prop mesh (hay bales, burlap head) -------------------------------------------
+func _padd(P: PackedVector3Array, N: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U2: PackedVector2Array, ix: PackedInt32Array) -> void:
+	var off: int = _pa.v.size()
+	_pa.v.append_array(P)
+	_pa.n.append_array(N)
+	_pa.c.append_array(C)
+	_pa.u.append_array(U)
+	_pa.u2.append_array(U2)
+	for k in ix:
+		_pa.i.append(k + off)
+
+## Any kit mesh into the prop mesh, coloured lo..hi by height.
+func _pkit(mesh: Mesh, xf: Transform3D, lo: Color, hi: Color, y0: float, y1: float, mid: float) -> void:
+	var arr := mesh.surface_get_arrays(0)
+	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var NN: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx = arr[Mesh.ARRAY_INDEX]
+	var nb := xf.basis.inverse().transposed()
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	for i in V.size():
+		var w := xf * V[i]
+		P.append(w)
+		N.append((nb * NN[i]).normalized())
+		var t := clampf((w.y - y0) / maxf(0.001, y1 - y0), 0.0, 1.0)
+		C.append(_lin(lo.lerp(hi, t * (0.8 + 0.4 * _nz(w * 4.0))), lerpf(0.6, 1.0, clampf(NN[i].y * 0.5 + 0.5, 0.0, 1.0))))
+		U.append(Vector2(mid, 0))
+		U2.append(Vector2.ZERO)
+	var ix := PackedInt32Array()
+	if idx == null or (idx as PackedInt32Array).is_empty():
+		for i in V.size():
+			ix.append(i)
+	else:
+		ix = idx
+	_padd(P, N, C, U, U2, ix)
+
+func _prop_commit() -> void:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _pa.v
+	arr[Mesh.ARRAY_NORMAL] = _pa.n
+	arr[Mesh.ARRAY_COLOR] = _pa.c
+	arr[Mesh.ARRAY_TEX_UV] = _pa.u
+	arr[Mesh.ARRAY_TEX_UV2] = _pa.u2
+	arr[Mesh.ARRAY_INDEX] = _pa.i
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := ShaderMaterial.new()
+	m.shader = PROP
+	_stage(m, true)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = m
+	mi.set_meta("keep", true)
+	add_child(mi)
 
 func _tendril(at: Vector3, side: float) -> void:
 	var pts := []
@@ -254,29 +421,83 @@ func _bales(at: Vector3) -> void:
 	_pumpkin(at + Vector3(0.35, 1.8, 0.5), 0.55, true)
 	hay_clump(at + Vector3(-1.4, 0, 1.2), 0.8)
 
+## A hay bale: pale straw (not orange), soft rounded edges, the straw
+## bulging between two twine bands that bite into it, a slight sag on top,
+## bristly cut ends, loose wisps sticking out, dirt soaked up at the foot.
 func _bale(at: Vector3, ry: float) -> void:
-	var hm := mat(Color("#8A6A2E"), Color("#D8B460"), at.y, at.y + 0.95, 0.95)
 	var b := Basis(Vector3.UP, ry)
-	_place(rbox_mesh(Vector3(1.8, 0.9, 1.0), 0.22), hm, at + Vector3(0, 0.45, 0), Vector3(0, ry, 0))
-	var twine := mat(Color("#5A3A22"), Color("#7A5232"), 0, 2, 0.8)
-	for x in [-0.45, 0.45]:
-		box(at + b * Vector3(x, 0.45, 0), Vector3(0.05, 0.94, 1.04), twine, Vector3(0, ry, 0), 0.02)
-	var straw := mat(Color("#B8963E"), Color("#F0D47A"), at.y, at.y + 1.0, 0.9)
+	var size := Vector3(1.8, 0.9, 1.0)
+	var rr := 0.17
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.subdivide_width = 10
+	bm.subdivide_height = 5
+	bm.subdivide_depth = 6
+	var arr := bm.get_mesh_arrays()
+	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var NN: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var h := size * 0.5 - Vector3(rr, rr, rr)
+	var sd := rng.randf() * 20.0
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var base := at + Vector3(0, 0.45, 0)
+	for i in V.size():
+		var v := V[i]
+		var c := Vector3(clampf(v.x, -h.x, h.x), clampf(v.y, -h.y, h.y), clampf(v.z, -h.z, h.z))
+		var d := v - c
+		if d.length() < 0.0001:
+			d = NN[i]
+		var n0 := d.normalized()
+		v = c + n0 * rr
+		var side := 1.0 - absf(n0.x)
+		var g := 0.0
+		for x0 in [-0.45, 0.45]:
+			g = maxf(g, 1.0 - smoothstep(0.03, 0.09, absf(v.x - x0)))
+		g *= side
+		v -= n0 * 0.035 * g
+		v += n0 * side * 0.025 * (1.0 - g) * sin(clampf((absf(v.x) - 0.45) / 0.45, -1.0, 1.0) * PI * 0.5 + PI * 0.5)
+		v += n0 * 0.014 * (_nz(v * 5.0 + Vector3(sd, 0, 0)) - 0.5) * 2.0
+		if v.y > 0.0:
+			v.y -= 0.025 * (1.0 - pow(v.x / 0.9, 2.0)) * (v.y / 0.45)
+		P.append(base + b * v)
+		N.append(b * n0)
+		var t := clampf(v.y / 0.9 + 0.5, 0.0, 1.0)
+		var col := Color("#C9C690").lerp(Color("#FBF8DA"), t * 0.65 + _nz(v * 2.5 + Vector3(0, sd, 0)) * 0.35)
+		col = col.lerp(Color("#B4BA84"), smoothstep(0.62, 0.8, _nz(v * 1.7 + Vector3(sd, sd, 0))) * 0.35)
+		C.append(_lin(col, clampf(1.0 - g * 0.55, 0.0, 1.0)))
+		U.append(Vector2(0.0, v.x))
+		U2.append(Vector2(v.y, v.z))
+	_padd(P, N, C, U, U2, ix)
+	# loose wisps poking out of the faces
+	P = PackedVector3Array(); N = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+	var wi := PackedInt32Array()
 	for k in 26:
 		var face := rng.randi() % 3
 		var o: Vector3
-		var rot: Vector3
+		var nd: Vector3
 		match face:
 			0:
-				o = Vector3(rng.randf_range(-0.85, 0.85), 0.92, rng.randf_range(-0.45, 0.45))
-				rot = Vector3(PI * 0.5 + rng.randf_range(-0.5, 0.5), rng.randf() * TAU, 0)
+				o = Vector3(rng.randf_range(-0.85, 0.85), 0.43, rng.randf_range(-0.45, 0.45)); nd = Vector3.UP
 			1:
-				o = Vector3(rng.randf_range(-0.85, 0.85), rng.randf_range(0.1, 0.85), 0.52)
-				rot = Vector3(PI * 0.5 + rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6))
+				o = Vector3(rng.randf_range(-0.85, 0.85), rng.randf_range(-0.35, 0.4), 0.5); nd = Vector3.BACK
 			_:
-				o = Vector3(0.92 * (1.0 if rng.randf() < 0.5 else -1.0), rng.randf_range(0.1, 0.85), rng.randf_range(-0.45, 0.45))
-				rot = Vector3(0, 0, PI * 0.5 + rng.randf_range(-0.6, 0.6))
-		cyl(at + b * o, 0.008, 0.012, rng.randf_range(0.18, 0.32), straw, 3, Vector3(rot.x, rot.y + ry, rot.z), false)
+				o = Vector3(0.9 * (1.0 if rng.randf() < 0.5 else -1.0), rng.randf_range(-0.35, 0.4), rng.randf_range(-0.45, 0.45)); nd = Vector3(signf(o.x), 0, 0)
+		if absf(absf(o.x) - 0.45) < 0.08:
+			continue
+		var dir := (nd * 0.6 + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.3, 0.6), rng.randf_range(-1, 1)) * 0.6).normalized()
+		var ln := rng.randf_range(0.12, 0.26)
+		var wv := dir.cross(nd if absf(dir.dot(nd)) < 0.95 else Vector3.RIGHT).normalized() * 0.012
+		var p0 := base + b * (o - dir * 0.03)
+		var p1 := base + b * (o + dir * ln)
+		var i0 := P.size()
+		for q in [p0 - b * wv, p0 + b * wv, p1 + b * wv * 0.3, p1 - b * wv * 0.3]:
+			P.append(q)
+			N.append(b * nd)
+			C.append(_lin(Color("#F4E8B4").lerp(Color("#D2C48A"), rng.randf()), 1.0))
+			U.append(Vector2(1.0, 0))
+			U2.append(Vector2.ZERO)
+		wi.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]))
+	_padd(P, N, C, U, U2, wi)
 
 func _scarecrow(at: Vector3) -> void:
 	var wood := mat(Color("#4E3A2A"), Color("#6A5038"), 0, 4, 0.85)
@@ -303,8 +524,7 @@ func _scarecrow(at: Vector3) -> void:
 		var a := TAU * k / 9.0
 		cyl(at + Vector3(cos(a) * 0.18, 2.72, sin(a) * 0.14), 0.006, 0.02, 0.24, mat(Color("#C8A040"), Color("#F0D070"), 2.5, 3.0, 0.9), 3, Vector3(sin(a) * 0.6, 0, -cos(a) * 0.6), false)
 	# burlap sack head with stitched eyes and mouth, cinched with twine
-	var burlap := hero_mat(Color("#8A6E46"), Color("#C8A878"), at.y + 2.8, at.y + 3.6, 0.95, {"grain": 0.45, "crack": 0.25, "crack_scale": 9.0})
-	_place(lumpy(_sphere(0.42, 14), 0.04, 5.0, 2), burlap, at + Vector3(0, 3.18, 0), Vector3.ZERO, Vector3(1, 1.05, 0.95))
+	_pkit(lumpy(_sphere(0.42, 14), 0.04, 5.0, 2), Transform3D(Basis.from_scale(Vector3(1, 1.05, 0.95)), at + Vector3(0, 3.18, 0)), Color("#7A6040"), Color("#C8A878"), at.y + 2.8, at.y + 3.6, 2.0)
 	torus(at + Vector3(0, 2.86, 0), 0.16, 0.2, mat(Color("#5A3A22")), Vector3.ZERO, 12)
 	var thread := mat(Color("#1E1A22"))
 	for sx in [-1.0, 1.0]:
