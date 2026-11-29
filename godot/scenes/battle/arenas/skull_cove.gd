@@ -18,7 +18,7 @@ func theme() -> Dictionary:
 		"exposure": 0.95,
 		"fog_amt": 0.45, "fog_begin": 18.0, "fog_end": 85.0,
 		"grime_col": Color(0.3, 0.24, 0.17),
-		"grime": 0.45,
+		"grime": 0.6,
 		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(5.5, 15.0), "dark": 0.38, "tint": Color(0.72, 0.84, 0.98)},
 		"contrast": 1.12, "sat": 1.12,
 		"fog_hd": 0.1,
@@ -53,10 +53,12 @@ func dress() -> void:
 	_glint()
 	# foreground framing: a cannon and its shot front-right, an X dug in the sand
 	# with a shovel and a big wet rock front-left
-	_cannon(Vector3(3.05, 0, 3.35), -0.55)
+	_cannon(Vector3(3.6, 0, 3.55), -0.62)
 	_x_marks(Vector3(-1.75, 0, 3.15))
-	var big := rock(Vector3(-3.3, -0.1, 3.7), 1.25, Color("#948470"), Color("#C4B49A"))
-	big.scale *= Vector3(1.0, 0.8, 1.0)
+	# (the old plain rock drew from rng here; keep the draws so every prop after it stays put)
+	rng.randi()
+	for k in 5:
+		rng.randf()
 	# shells, starfish and scallops along the tide line
 	for i in 16:
 		var a := rng.randf() * TAU
@@ -74,6 +76,10 @@ func dress() -> void:
 		ball(Vector3(-30.0 + i * 20.0, -5.0, -55.0), 10.0, mat(Color("#3E8E5E"), Color("#6EB86E"), -2, 6, 0.95), Vector3(1.4, 0.6, 1), 16, Vector3.ZERO, false)
 	litter({"count": 30, "rect": Rect2(-11, -5.5, 22, 10), "kinds": ["shell", "shell", "pebble", "coin"], "cols": [Color("#F4E8DA"), Color("#E8A8A0"), Color("#C8B090"), Color("#F0D8C0")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 	clutter(["pool", "rock", "rope", "pool"], 6, Rect2(-11, -5.5, 22, 3.6))
+	# drifts of pebbles and broken shell along the tide line and round the front corners
+	_pebbles(30, Rect2(-11.5, -6.0, 23, 2.6))
+	_pebbles(14, Rect2(-5.5, 2.6, 11, 2.2), 2.6)
+	_boulder(Vector3(-3.35, 0, 3.8))
 	skyline(-45.0, -0.4, 7.0, Color("#3E7A6A"), "islands", 7)
 	skyline(-65.0, -0.4, 11.0, Color("#7AA8B8"), "islands", 8)
 	var fm := MeshInstance3D.new()
@@ -114,8 +120,8 @@ func _skull_rock(at: Vector3) -> void:
 	var jaw := _place(lumpy(_sphere(1.0, 20), 0.2, 1.1, 6), rk, at + Vector3(0, 1.7, 2.4), Vector3.ZERO, Vector3(3.0, 1.45, 2.0))
 	jaw.set_meta("keep", true)
 	# the mouth: a cool dark cave with treasure glinting deep inside
-	var mouth_m := hero_mat(Color("#05121A"), Color("#0A2830"), at.y + 1, at.y + 3, 0.9, {})
-	var mouth := _place(lumpy(_sphere(1.0, 16), 0.1, 1.5, 7), mouth_m, at + Vector3(0, 1.85, 4.0), Vector3.ZERO, Vector3(1.9, 0.72, 0.5))
+	# the mouth shares the hollows' material, so the whole dark cavity is one draw
+	var mouth := _place(lumpy(_sphere(1.0, 16), 0.1, 1.5, 7), dark, at + Vector3(0, 1.85, 4.0), Vector3.ZERO, Vector3(1.9, 0.72, 0.5))
 	mouth.set_meta("keep", true)
 	var gold := mat(Color("#C8902A"), Color("#FFD86A"), at.y + 1.0, at.y + 2.0, 0.25, Color(1.0, 0.72, 0.25), 1.4)
 	# a heaped hoard on the floor of the mouth, coins spilling over the lip
@@ -198,6 +204,93 @@ func _barnacled_rock(at: Vector3, s: float) -> void:
 	for k in 5:
 		var a := rng.randf() * TAU
 		cyl(at + Vector3(cos(a) * 0.45 * s, 0.12 * s + rng.randf() * 0.15, sin(a) * 0.4 * s), 0.02, 0.08 * s, 0.07 * s, barn, 6, Vector3(cos(a) * 0.8, 0, sin(a) * 0.8), false)
+
+## A sea boulder sculpted from a sphere: cleavage planes slice it into flat
+## chiselled faces, noise breaks every face, and the hero shader adds cracks,
+## sandy strata, moss on top and a dark wet foot. Barnacles, limpets, weed and
+## a wet sand skirt round its base.
+## Sea-worn pebbles and shell bits: small, flat, no shadows (they sit in the sand).
+func _pebbles(n: int, rect: Rect2, clear_x := 0.0) -> void:
+	var cols := [Color("#A49C8E"), Color("#C2B6A2"), Color("#8E8A84"), Color("#D8CCB8"), Color("#B8A890")]
+	var shells := [Color("#F4E6D6"), Color("#F0C8B8"), Color("#E8D8C0")]
+	var k := 0
+	while k < n:
+		var x := rect.position.x + rng.randf() * rect.size.x
+		var z := rect.position.y + rng.randf() * rect.size.y
+		if absf(x) < clear_x:
+			continue
+		k += 1
+		var y := ground_y(x, z)
+		var ry := rng.randf() * TAU
+		var s := rng.randf_range(0.6, 1.25)
+		if k % 4 == 0:
+			var sc: Color = shells[rng.randi() % shells.size()]
+			cyl(Vector3(x, y + 0.03 * s, z), 0.01, 0.09 * s, 0.06 * s, mat(sc.darkened(0.1), sc.lightened(0.2), y, y + 0.08, 0.4), 7, Vector3(rng.randf_range(-0.4, 0.4), ry, 0), false)
+		else:
+			var c: Color = cols[rng.randi() % cols.size()]
+			ball(Vector3(x, y + 0.02 * s, z), 0.075 * s, mat(c.darkened(0.12), c.lightened(0.05), y, y + 0.1, 0.55), Vector3(1.35, 0.5, 1.0), 6, Vector3(0, ry, 0), false)
+
+func _boulder(at: Vector3) -> void:
+	var src := _sphere(1.0, 22)
+	var arr: Array = src.get_mesh_arrays()
+	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var r := RandomNumberGenerator.new()
+	r.seed = 4417
+	var planes: Array = []
+	for k in 8:
+		var n := Vector3(r.randf_range(-1, 1), r.randf_range(-0.3, 1.0), r.randf_range(-1, 1)).normalized()
+		planes.append([n, r.randf_range(0.52, 0.72)])
+	planes.append([Vector3.DOWN, 0.35])            # flat underside, sunk in the sand
+	var nz := FastNoiseLite.new()
+	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	nz.frequency = 1.6
+	nz.fractal_octaves = 3
+	for i in V.size():
+		var v := V[i]
+		v *= 1.0 + nz.get_noise_3dv(v * 1.0) * 0.12
+		for pl in planes:
+			var n: Vector3 = pl[0]
+			var d: float = pl[1]
+			var e := v.dot(n) - d
+			if e > 0.0:
+				v -= n * e
+		v += v.normalized() * nz.get_noise_3dv(v * 3.5 + Vector3(7, 3, 1)) * 0.025
+		V[i] = v
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = null
+	arr[Mesh.ARRAY_TANGENT] = null
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var st := SurfaceTool.new()
+	st.create_from(am, 0)
+	st.generate_normals()
+	var mesh := st.commit()
+	var stone := hero_mat(Color("#5A5248"), Color("#968872"), at.y - 0.1, at.y + 0.9, 0.88,
+		{"crack": 0.75, "crack_scale": 1.5, "moss": 0.28, "moss_col": Color("#556E30"), "wet_y": at.y + 0.02, "strata": 1.0, "grain": 0.35})
+	stone.set_shader_parameter("facet", 0.65)      # crisp chiselled faces
+	_place(mesh, stone, at + Vector3(0, 0.24, 0), Vector3(0.18, 2.2, -0.1), Vector3(0.8, 0.7, 0.68))
+	_place(mesh, stone, at + Vector3(-0.55, 0.1, -0.45), Vector3(0.6, 4.1, 0.45), Vector3(0.36, 0.34, 0.3))
+	# barnacle and limpet crust round the wet foot, weed hanging off the sea side
+	var barn := mat(Color("#B4AC9C"), Color("#E8E2D4"), at.y, at.y + 0.6, 0.8)
+	var limpet := mat(Color("#7A6E62"), Color("#B8AC9A"), at.y, at.y + 0.6, 0.6)
+	for k in 22:
+		var a := rng.randf() * TAU
+		var p := at + Vector3(cos(a) * 0.74, rng.randf_range(0.03, 0.2), sin(a) * 0.62)
+		if k % 3 == 0:
+			cyl(p, 0.0, rng.randf_range(0.05, 0.08), 0.05, limpet, 7, Vector3(sin(a) * 1.1, 0, -cos(a) * 1.1), false)
+		else:
+			cyl(p, 0.025, rng.randf_range(0.05, 0.085), rng.randf_range(0.05, 0.09), barn, 6, Vector3(sin(a) * 1.0, 0, -cos(a) * 1.0), false)
+	var weed := mat(Color("#2E4A1E"), Color("#6A7E2E"), at.y, at.y + 0.8, 0.5)
+	for k in 6:
+		var a := rng.randf_range(-2.6, -0.6)
+		var p := at + Vector3(cos(a) * 0.7, 0.36, sin(a) * 0.58)
+		tube(p, [Vector3.ZERO, Vector3(cos(a) * 0.08, -0.16, sin(a) * 0.07), Vector3(cos(a) * 0.13, -0.33, sin(a) * 0.12)], [0.035, 0.028, 0.015], weed, 4, false)
+	# a few pebbles washed against it
+	for k in 9:
+		var a := rng.randf() * TAU
+		var p := at + Vector3(cos(a) * rng.randf_range(0.85, 1.3), 0.02, sin(a) * rng.randf_range(0.7, 1.05))
+		var pc: Color = [Color("#9A9488"), Color("#B8AC98"), Color("#7E7A74"), Color("#CCC0AC")][k % 4]
+		ball(Vector3(p.x, ground_y(p.x, p.z) + 0.02, p.z), rng.randf_range(0.05, 0.1), mat(pc.darkened(0.15), pc, 0, 0.15, 0.6), Vector3(1.3, 0.55, 1.0), 6, Vector3(0, rng.randf() * TAU, 0), false)
 
 # ---- palms --------------------------------------------------------------------------------
 func _palm(at: Vector3, h: float, lean: float) -> void:
@@ -296,7 +389,7 @@ func _chest(at: Vector3) -> void:
 	cyl(at + b * Vector3(0.45, 1.06, 0.05), 0.03, 0.03, 0.2, gold, 6)
 	for i in 18:
 		var p := at + b * Vector3(rng.randf_range(-1.7, 1.7), 0.03, rng.randf_range(0.6, 1.8))
-		cyl(p, 0.1, 0.1, 0.03, gold, 10, Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3)))
+		cyl(p, 0.1, 0.1, 0.03, gold, 10, Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3)), false)
 	lamp(at + Vector3(0, 1.4, 0.4), Color(1.0, 0.8, 0.35), 1.8, 4.0)
 
 func _crab(at: Vector3, rot: float) -> void:
@@ -389,8 +482,8 @@ func _starfish(at: Vector3, s: float) -> void:
 	var m := mat(Color("#FF6A3A"), Color("#FFA87A"), 0, 0.3, 0.75)
 	for k in 5:
 		var a := TAU * k / 5.0
-		ball(at + Vector3(cos(a) * 0.32 * s, 0.05, sin(a) * 0.32 * s), 0.38 * s, m, Vector3(1.0, 0.3, 0.35), 8, Vector3(0, -a, 0))
-	ball(at + Vector3(0, 0.07, 0), 0.2 * s, m, Vector3(1, 0.5, 1), 8)
+		ball(at + Vector3(cos(a) * 0.32 * s, 0.05, sin(a) * 0.32 * s), 0.38 * s, m, Vector3(1.0, 0.3, 0.35), 8, Vector3(0, -a, 0), false)
+	ball(at + Vector3(0, 0.07, 0), 0.2 * s, m, Vector3(1, 0.5, 1), 8, Vector3.ZERO, false)
 	for k in 5:
 		var a := TAU * k / 5.0
 		ball(at + Vector3(cos(a) * 0.3 * s, 0.1 * s + 0.04, sin(a) * 0.3 * s), 0.035 * s, mat(Color("#FFE0C0")), Vector3.ONE, 6)
