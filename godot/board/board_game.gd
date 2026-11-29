@@ -329,6 +329,9 @@ func _make_token() -> void:
 		token.queue_free()
 	token = Figures.hero(hero_id, 1.35)
 	add_child(token)
+	var fx := (world.get_node_or_null("MapFx") as MapFx) if world else null
+	if fx:
+		fx.fit_token(float(token.get_meta("height", 1.35)))
 	Figures.set_gear(token, Progress.shown_tier(Progress.state, hero_id))
 	count3d = Label3D.new()
 	count3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
