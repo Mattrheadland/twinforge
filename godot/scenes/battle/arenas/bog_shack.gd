@@ -51,8 +51,14 @@ func theme() -> Dictionary:
 	}
 
 ## Round 7: the kit floor with the bog ground swapped in (same lift and island
-## sink, so ground_y still matches): the lane becomes wet mud with sky-glow
-## puddles, moss cushions, damp hollows and drier humps.
+## sink, so ground_y still matches).
+## Round 8: the floor has real form. A firm fight path (y = 0 where the
+## fighters stand) with ragged edges, lower boggy margins either side that
+## dip toward the pools, and each pool sunk into a hollow below soft earth
+## banks (water table at POOL_WY). The same shape is in the ground shader's
+## vertex lift and in ground_y() below. The kit plane is swapped for a graded
+## grid: fine cells over the lane and pools (so the banks hold their shape),
+## coarse ones far off, for about the same triangle count.
 func _ground() -> void:
 	super._ground()
 	ground_mat.shader = GROUND_SHADER
@@ -64,7 +70,92 @@ func _ground() -> void:
 	ground_mat.set_shader_parameter("sky_hor", sk.get("horizon", Color("#F2B070")))
 	ground_mat.set_shader_parameter("mist", T.get("fog", Color("#8AA296")))
 	ground_mat.set_shader_parameter("sun_dir", sk.get("sun_dir", Vector3(-0.35, 0.1, -0.93)))
+	var pv := PackedVector4Array()
+	for pl in POOLS:
+		pv.append(Vector4(pl[0], pl[1], pl[2], pl[3]))
+	ground_mat.set_shader_parameter("pools", pv)
+	ground_mat.set_shader_parameter("pool_n", POOLS.size())
+	ground_mat.set_shader_parameter("pool_wy", POOL_WY)
 	_stage(ground_mat)
+	for c in get_children():
+		if c is MeshInstance3D and c.material_override == ground_mat:
+			c.mesh = _graded_floor(c.position)
+			break
+
+## Cell edges along one axis: [from, to, cell size] spans, in order.
+func _axis(spans: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for sp in spans:
+		var a: float = sp[0]
+		var b: float = sp[1]
+		var n := maxi(1, int(round((b - a) / float(sp[2]))))
+		for k in n:
+			out.append(a + (b - a) * k / n)
+	out.append(spans[spans.size() - 1][1])
+	return out
+
+func _graded_floor(origin: Vector3) -> ArrayMesh:
+	var xs := _axis([[-40.0, -12.5, 2.4], [-12.5, -7.0, 0.36], [-7.0, 7.0, 0.2], [7.0, 12.5, 0.36], [12.5, 40.0, 2.4]])
+	var zs := _axis([[-42.0, -12.0, 2.0], [-12.0, -6.4, 0.45], [-6.4, 4.7, 0.2], [4.7, 8.0, 0.5], [8.0, 18.0, 2.5]])
+	var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array()
+	for z in zs:
+		for x in xs:
+			V.append(Vector3(x, 0.0, z) - origin)
+			N.append(Vector3.UP)
+	var w := xs.size()
+	for j in zs.size() - 1:
+		for i in w - 1:
+			var a := j * w + i
+			I.append_array(PackedInt32Array([a, a + 1, a + w, a + 1, a + w + 1, a + w]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_INDEX] = I
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.custom_aabb = AABB(Vector3(-40, -3, -42) - origin, Vector3(80, 6, 60))
+	return am
+
+## Water table of the bog pools (just above the open water plane at -0.3, so
+## that never shows through the island).
+const POOL_WY := -0.27
+
+## Pool radial coordinate at x,z: 0 centre, 1 waterline (same wobble as the
+## pool meshes), the nearest pool wins. Mirrored in bog_shack_ground.
+func _pool_e(x: float, z: float) -> float:
+	var pe := 9.0
+	for i in POOLS.size():
+		var pl: Array = POOLS[i]
+		var dx: float = (x - pl[0]) / pl[2]
+		var dz: float = (z - pl[1]) / pl[3]
+		var l := sqrt(dx * dx + dz * dz)
+		if l > 3.0:
+			continue
+		var a := atan2(dz, dx)
+		var r := 1.0 + 0.12 * sin(3.0 * a + i * 1.7) + 0.07 * sin(5.0 * a + i * 2.9 + 1.0) + 0.04 * sin(9.0 * a + i * 0.6 + 2.0)
+		pe = minf(pe, l / r)
+	return pe
+
+## 0 on the firm fight path, 1 down in the boggy margins. The path edges are
+## ragged and differ front and back; it is always at least 0.94 m wide either
+## side of the fighters' line.
+func _bog_m(x: float, z: float) -> float:
+	var lz := z - 0.2
+	var w := 1.25 + 0.2 * sin(x * 0.47 + 0.6) + 0.09 * sin(x * 1.31 + 2.1) if lz < 0.0 else 1.2 + 0.18 * sin(x * 0.53 + 2.4) + 0.08 * sin(x * 1.17 + 0.3)
+	return smoothstep(w, w + 0.85, absf(lz))
+
+func _bog_lift(x: float, z: float, y: float) -> float:
+	var m := _bog_m(x, z)
+	y += m * (-0.11 + 0.03 * sin(x * 0.9 + z * 1.3) * sin(z * 0.7 - x * 0.4))
+	var pe := _pool_e(x, z)
+	y -= 0.04 * (1.0 - smoothstep(1.4, 2.4, pe))
+	y += 0.035 * exp(-pow((pe - 1.36) / 0.17, 2.0))
+	var wt := 1.0 - smoothstep(0.97, 1.3, pe)
+	return lerpf(y, minf(y, POOL_WY), wt)
+
+func ground_y(x: float, z: float) -> float:
+	return _bog_lift(x, z, super.ground_y(x, z))
 
 func dress() -> void:
 	_krng.seed = 4242
@@ -77,7 +168,7 @@ func dress() -> void:
 	_shack(Vector3(6.0, -0.9, -10.8))
 	for p in [[-8.6, -6.6, 1.3], [-12.5, -3.0, 1.15], [11.6, -3.6, 1.05], [-4.0, -12.0, 1.2], [2.0, -16.0, 1.3], [-14.0, -12.0, 1.4], [14.0, -13.0, 1.2], [9.4, -7.4, 0.9]]:
 		_cypress(Vector3(p[0], -0.1, p[1]), p[2])
-	_log(Vector3(-7.4, 0, -5.4), 0.25)
+	_log(Vector3(-7.4, ground_y(-7.4, -5.4) - 0.05, -5.4), 0.25)
 	# reeds and cattails round the island rim and in the pool shallows
 	for i in 34:
 		var a := rng.randf() * TAU
@@ -93,13 +184,18 @@ func dress() -> void:
 				continue
 			if p.z > 2.6 and absf(p.x) < 3.4:
 				continue
+			if _near_walk(p.x, p.z, 0.8):
+				rng.randf()
+				for _b in 30:
+					rng.randf()
+				continue
 			_reeds(Vector3(p.x, ground_y(p.x, p.z), p.z), rng.randf_range(0.6, 1.0))
 	for i in 18:
 		var p := Vector3(rng.randf_range(-16, 16), -0.27, rng.randf_range(-16, -6))
 		if abs(p.x) < 9.0 and p.z > -9.0:
 			continue
 		_lily(p, rng.randf_range(0.4, 0.8), i % 3 == 0)
-	_post_lantern(Vector3(-4.3, 0, -2.5))
+	_post_lantern(Vector3(-4.3, ground_y(-4.3, -2.5) - 0.06, -2.5))
 	for i in 7:
 		var a := rng.randf() * TAU
 		var p := Vector3(cos(a) * rng.randf_range(6.0, 8.5), 0, sin(a) * 3.2 - 2.5)
@@ -108,8 +204,9 @@ func dress() -> void:
 		rock(Vector3(p.x, ground_y(p.x, p.z), p.z), rng.randf_range(0.3, 0.65), Color("#4E504A"), Color("#6E7E50"))
 	for i in 14:
 		var p := Vector3(rng.randf_range(-8.5, 8.5), 0, rng.randf_range(-4.5, 2.5))
-		if abs(p.x) < 4.8 or _in_pool(p.x, p.z, 1.2):
+		if abs(p.x) < 4.8 or _in_pool(p.x, p.z, 1.2) or _near_walk(p.x, p.z, 0.9):
 			continue
+		p.y = ground_y(p.x, p.z)
 		_toadstool(p, rng.randf_range(0.5, 0.9))
 	# foreground framing: cypress knees front-left, a half-sunk rowboat front-right
 	_knees(Vector3(-2.85, 0, 3.25), 0.9, 5, 7)
@@ -125,6 +222,11 @@ func dress() -> void:
 			var p := Vector3(pl[0] + cos(a) * pl[2] * rr, 0, pl[1] + sin(a) * pl[3] * rr)
 			if absf(p.z - 0.1) < 2.2 and absf(p.x) < 5.5:
 				continue
+			if _near_walk(p.x, p.z, 0.9) or Vector2(p.x - 2.9, (p.z - 3.55) * 1.8).length() < 1.75:
+				rng.randf()
+				for _b in 18:
+					rng.randf()
+				continue
 			_knees(Vector3(p.x, -0.3, p.z), rng.randf_range(0.55, 0.8), 3)
 	for i in 5:
 		var p := Vector3(rng.randf_range(-15, 15), -0.3, rng.randf_range(-15, -8))
@@ -138,19 +240,25 @@ func dress() -> void:
 	grass({"count": 1500, "rect": Rect2(-14, -12, 28, 16), "root": Color("#22301A"), "tip": Color("#7E8A3E"), "smin": 0.9, "smax": 1.7, "wind": 0.6,
 		"skip": func(x, z): return (z > -5.6 and absf(x) < 8.5) or z > 2.0 or _in_pool(x, z, 1.3)})
 	grass({"count": 420, "rect": Rect2(-9, 2.0, 18, 4), "root": Color("#1A2412"), "tip": Color("#4E5E2A"), "smin": 0.5, "smax": 0.95, "wind": 0.5,
-		"skip": func(x, z): return z < 2.4 or _in_pool(x, z, 1.3)})
+		"skip": func(x, z): return z < 2.4 or _pool_e(x, z) < 1.3})
 	# round 7: the ankle-high marsh grass grows in clumps and patches with
 	# open mud between them, thinner in the fighters' band than at the edges
-	grass({"count": 1300, "rect": Rect2(-9, -5.8, 18, 8.1), "root": Color("#2A2E18"), "tip": Color("#7A8238"), "smin": 0.3, "smax": 0.58, "wind": 0.3,
+	# round 8: no tufts on the firm path itself; sedge lines the shoulders
+	# where it drops away and grows in big clumps down in the margins
+	grass({"count": 1050, "rect": Rect2(-9, -5.8, 18, 8.1), "root": Color("#2A2E18"), "tip": Color("#727A36"), "smin": 0.3, "smax": 0.6, "wind": 0.3,
 		"skip": func(x, z):
-			if _in_pool(x, z, 1.3):
+			if _pool_e(x, z) < 1.25 or _near_walk(x, z, 0.6):
 				return true
-			var pn := sin(x * 1.3 + cos(z * 0.9) * 2.0) * 0.5 + sin(z * 2.1 - x * 0.7 + 1.3) * 0.35 + sin(x * 3.7 + z * 2.9) * 0.15
-			var e := absf(z - 0.2)
-			var th := 0.05 if e > 1.2 or absf(x) > 6.0 else lerpf(0.55, 0.2, smoothstep(0.4, 1.2, e))
-			return pn < th})
+			var m := _bog_m(x, z)
+			if m < 0.08:
+				return true
+			var pn := sin(x * 0.8 + cos(z * 0.7) * 2.0) * 0.6 + sin(z * 1.3 - x * 0.5 + 1.3) * 0.4
+			var sh := smoothstep(0.08, 0.3, m) * (1.0 - smoothstep(0.5, 0.8, m))
+			return pn < lerpf(0.35, -0.3, sh) + (0.0 if m > 0.5 else 0.3)})
 	_lane_bog()
-	litter({"count": 26, "rect": Rect2(-10, -5.5, 20, 9), "kinds": ["leaf", "pebble", "leaf"], "cols": [Color("#5A4A2A"), Color("#6A6A34"), Color("#3A4A2A")], "skip": func(x, z): return (absf(z - 0.1) < 1.3 and absf(x) < 4.2) or _in_pool(x, z, 1.25)})
+	litter({"count": 26, "rect": Rect2(-10, -5.5, 20, 9), "kinds": ["leaf", "pebble", "leaf"], "cols": [Color("#5A4A2A"), Color("#6A6A34"), Color("#3A4A2A")], "skip": func(x, z): return (absf(z - 0.1) < 1.3 and absf(x) < 4.2) or _in_pool(x, z, 1.25) or _near_walk(x, z, 0.6)})
+	_boardwalk()
+	_bank_roots()
 	_flush_moss()
 	_flush_bark()
 
@@ -166,6 +274,192 @@ func _in_pool(x: float, z: float, grow := 1.0) -> bool:
 		if pow((x - pl[0]) / (pl[2] * grow), 2) + pow((z - pl[1]) / (pl[3] * grow), 2) < 1.0:
 			return true
 	return false
+
+# ---- round 8: boardwalk and bank roots -------------------------------------------
+## The boardwalk's centre line: from the back margin behind the fighters,
+## across the right-hand pool on posts, out to the shack's porch steps.
+const WALK := [Vector3(-0.3, 0, -2.75), Vector3(2.6, 0, -3.6), Vector3(6.0, 0, -4.9), Vector3(6.85, 0, -6.72)]
+
+func _near_walk(x: float, z: float, d: float) -> bool:
+	var q := Vector2(x, z)
+	for i in WALK.size() - 1:
+		var a := Vector2(WALK[i].x, WALK[i].z)
+		var b := Vector2(WALK[i + 1].x, WALK[i + 1].z)
+		var t := clampf((q - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+		if q.distance_to(a.lerp(b, t)) < d:
+			return true
+	return false
+
+## One flat-shaded box into the bark mesh. Basis columns: x = along the
+## grain, y = up, z = across. COLOR = (tone, mossy, 0.1 plank flag, 1).
+func _bk_box(ctr: Vector3, b: Basis, size: Vector3, tone: float, mossy: float) -> void:
+	var X := b.x.normalized() * size.x * 0.5
+	var Y := b.y.normalized() * size.y * 0.5
+	var Z := b.z.normalized() * size.z * 0.5
+	var faces := [[X, Y, Z, size.y, size.z], [-X, Y, -Z, size.y, size.z], [Y, Z, X, size.z, size.x], [-Y, Z, -X, size.z, size.x], [Z, X, Y, size.x, size.y], [-Z, X, -Y, size.x, size.y]]
+	var col := Color(tone, mossy, 0.1, 1.0)
+	for f in faces:
+		var n: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var v: Vector3 = f[2]
+		var c := ctr + n
+		var q := [c - u - v, c + u - v, c + u + v, c - u + v]
+		var su := [0.0, 1.0, 1.0, 0.0]
+		var sv := [0.0, 0.0, 1.0, 1.0]
+		var lu: float = f[3]
+		var lv: float = f[4]
+		var v_grain := absf(v.normalized().dot(b.x.normalized())) > 0.99
+		var off: int = _bk.v.size()
+		var nn := n.normalized()
+		for k in 4:
+			_bk.v.append(q[k])
+			_bk.n.append(nn)
+			_bk.c.append(col)
+			_bk.u.append(Vector2(sv[k] * lv, su[k] * lu) if v_grain else Vector2(su[k] * lu, sv[k] * lv))
+		var tri := [0, 1, 2, 0, 2, 3]
+		if ((q[2] - q[0]).cross(q[1] - q[0])).dot(nn) < 0.0:
+			tri = [0, 2, 1, 0, 3, 2]
+		for k in tri:
+			_bk.i.append(off + k)
+
+## Round 8: a short, old plank boardwalk. Loose boards on two stringers over
+## pairs of posts; a few boards missing, some tilted or snapped short, moss
+## on the boards and slime at the waterline (bark mesh plank pass: no draw).
+func _boardwalk() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 8181
+	var seg_len := []
+	var total := 0.0
+	for i in WALK.size() - 1:
+		var l: float = (WALK[i + 1] - WALK[i]).length()
+		seg_len.append(l)
+		total += l
+	var g0 := ground_y(WALK[0].x, WALK[0].z) + 0.12
+	var at := func(s: float) -> Array:
+		var acc := 0.0
+		for i in seg_len.size():
+			if s <= acc + seg_len[i] or i == seg_len.size() - 1:
+				var t := clampf((s - acc) / seg_len[i], 0.0, 1.0)
+				var p: Vector3 = (WALK[i] as Vector3).lerp(WALK[i + 1], t)
+				var d: Vector3 = ((WALK[i + 1] as Vector3) - WALK[i]).normalized()
+				# round the corners
+				if t < 0.18 and i > 0:
+					d = d.lerp(((WALK[i] as Vector3) - WALK[i - 1]).normalized(), 0.5 * (1.0 - t / 0.18)).normalized()
+				elif t > 0.82 and i < seg_len.size() - 1:
+					d = d.lerp(((WALK[i + 2] as Vector3) - WALK[i + 1]).normalized(), 0.5 * (t - 0.82) / 0.18).normalized()
+				var y := maxf(lerpf(g0, 0.15, smoothstep(0.0, 0.3, s / total)), ground_y(p.x, p.z) + 0.1)
+				return [Vector3(p.x, y, p.z), d]
+			acc += seg_len[i]
+		return [WALK[0], Vector3.RIGHT]
+	# boards
+	var missing := [4, 12, 13, 21, 27]
+	var tilted := {2: 0.16, 9: -0.12, 17: 0.2, 24: -0.15}
+	var broken := {7: 1.0, 19: -1.0}
+	var k := 0
+	var s := 0.14
+	while s < total - 0.08:
+		var a: Array = at.call(s)
+		var p: Vector3 = a[0]
+		var d: Vector3 = a[1]
+		var tone := r.randf()
+		var mossy := r.randf()
+		var yaw := r.randf_range(-0.06, 0.06)
+		var off := r.randf_range(-0.05, 0.05)
+		var ln := 1.0 + r.randf_range(-0.06, 0.08)
+		if not missing.has(k):
+			var dd := d.rotated(Vector3.UP, yaw)
+			var side := Vector3(-dd.z, 0, dd.x)
+			var b := Basis(side, Vector3.UP, dd)
+			var ctr := p + side * off
+			if broken.has(k):
+				ln = 0.52
+				ctr += side * 0.24 * float(broken[k])
+			if tilted.has(k):
+				b = Basis(dd, float(tilted[k])) * b
+				ctr.y -= 0.035
+			_bk_box(ctr, b, Vector3(ln, 0.05, 0.22), tone, mossy)
+		k += 1
+		s += 0.27 + r.randf_range(-0.015, 0.02)
+	# stringers under the boards, one pair per stretch
+	for i in WALK.size() - 1:
+		var s0 := 0.0
+		for j in i:
+			s0 += seg_len[j]
+		var a0: Array = at.call(s0 + 0.02)
+		var a1: Array = at.call(s0 + seg_len[i] - 0.02)
+		var d: Vector3 = ((WALK[i + 1] as Vector3) - WALK[i]).normalized()
+		var side := Vector3(-d.z, 0, d.x)
+		for e in [-0.36, 0.36]:
+			var p0: Vector3 = a0[0] + side * e + Vector3(0, -0.075, 0)
+			var p1: Vector3 = a1[0] + side * e + Vector3(0, -0.075, 0)
+			var ax := (p1 - p0).normalized()
+			_bk_box((p0 + p1) * 0.5, Basis(ax, side.cross(ax).normalized(), side), Vector3((p1 - p0).length() + 0.2, 0.09, 0.1), r.randf(), r.randf() * 0.5)
+	# posts in pairs, sunk into the mud or standing in the water
+	var ps := 0.1
+	while ps < total:
+		var a: Array = at.call(ps)
+		var p: Vector3 = a[0]
+		var d: Vector3 = a[1]
+		var side := Vector3(-d.z, 0, d.x)
+		for e in [-0.47, 0.47]:
+			var q: Vector3 = p + side * float(e)
+			var gy := ground_y(q.x, q.z)
+			var bot := gy - 0.2 if gy > POOL_WY + 0.02 else -0.95
+			var top := p.y + 0.03
+			if r.randf() < 0.35:
+				top += r.randf_range(0.2, 0.45)
+			var lean := Vector3(r.randf_range(-0.07, 0.07), 0, r.randf_range(-0.07, 0.07))
+			var up := (Vector3.UP + lean).normalized()
+			var sd := up.cross(d).normalized()
+			_bk_box(Vector3(q.x, (bot + top) * 0.5, q.z), Basis(up, sd, up.cross(sd)), Vector3(top - bot, 0.11, 0.11), r.randf(), r.randf())
+		ps += 1.45 + r.randf_range(-0.15, 0.15)
+
+## Round 8: exposed roots on the pool banks that face the camera. Some climb
+## out of the margin, arch over the bank lip and dive into the water; others
+## run along the eroded bank face, half dug out. Bark mesh, no draw.
+func _bank_roots() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 5353
+	for i in 5:
+		var pl: Array = POOLS[i]
+		var pr := func(a: float, e: float) -> Vector3:
+			var rr := 1.0 + 0.12 * sin(3.0 * a + i * 1.7) + 0.07 * sin(5.0 * a + i * 2.9 + 1.0) + 0.04 * sin(9.0 * a + i * 0.6 + 2.0)
+			var x: float = pl[0] + cos(a) * pl[2] * rr * e
+			var z: float = pl[1] + sin(a) * pl[3] * rr * e
+			return Vector3(x, ground_y(x, z), z)
+		var n := 4 if pl[3] < 1.0 else 5
+		for k in n:
+			var a0 := -PI + (k + r.randf_range(0.25, 0.75)) * PI / n
+			var c0: Vector3 = pr.call(a0, 1.0)
+			if _near_walk(c0.x, c0.z, 0.9) or (absf(c0.z - 0.2) < 1.3 and absf(c0.x) < 4.5):
+				continue
+			var r0 := r.randf_range(0.05, 0.085)
+			var pts := []
+			var rad := []
+			if k % 2 == 0:
+				# over the lip and down into the water
+				var drift := r.randf_range(-0.25, 0.25)
+				for j in 11:
+					var t := float(j) / 10.0
+					var e := lerpf(1.85, 0.78, t)
+					var q: Vector3 = pr.call(a0 + drift * t + 0.05 * sin(t * 7.0 + k), e)
+					var rr := r0 * lerpf(1.0, 0.45, t)
+					var y := q.y + rr * lerpf(-0.3, 0.55, smoothstep(0.0, 0.45, t))
+					if e < 1.02:
+						y = minf(y, POOL_WY + 0.04 - (1.02 - e) * 0.5)
+					pts.append(Vector3(q.x, y, q.z))
+					rad.append(rr)
+			else:
+				# along the eroded face, half dug out
+				var span := r.randf_range(0.35, 0.6) * (1.0 if r.randf() < 0.5 else -1.0)
+				for j in 9:
+					var t := float(j) / 8.0
+					var e := 1.12 + 0.05 * sin(t * 5.0 + k) + 0.25 * pow(absf(t - 0.5) * 2.0, 2.0)
+					var q: Vector3 = pr.call(a0 + span * (t - 0.5), e)
+					var rr := r0 * 0.8 * (1.0 - 0.4 * absf(t - 0.5))
+					pts.append(Vector3(q.x, q.y + rr * 0.15 - 0.03 * pow(absf(t - 0.5) * 2.0, 2.0), q.z))
+					rad.append(rr)
+			_bk_tube(pts, rad, 7, 0.6, -2.0)
 
 # ---- bog water ------------------------------------------------------------------
 func _pools() -> void:
@@ -215,7 +509,10 @@ func _pool_mesh(st: SurfaceTool, c: Vector2, rx: float, rz: float, seed: int) ->
 			var r: float = 1.0 + 0.12 * sin(3.0 * a + ph[0]) + 0.07 * sin(5.0 * a + ph[1]) + 0.04 * sin(9.0 * a + ph[2])
 			var x: float = c.x + cos(a) * rx * r * e
 			var z: float = c.y + sin(a) * rz * r * e
-			row.append([Vector3(x, ground_y(x, z) + 0.018, z), Color(float(e) / ES, 1.0, cos(a) * 0.5 + 0.5, sin(a) * 0.5 + 0.5)])
+			# round 8: the normal carries the ground's slope, so the bank is lit
+			var gx := ground_y(x + 0.05, z) - ground_y(x - 0.05, z)
+			var gz := ground_y(x, z + 0.05) - ground_y(x, z - 0.05)
+			row.append([Vector3(x, ground_y(x, z) + 0.018, z), Color(float(e) / ES, 1.0, cos(a) * 0.5 + 0.5, sin(a) * 0.5 + 0.5), Vector3(-gx, 0.1, -gz).normalized()])
 		rows.append(row)
 	for i in es.size() - 1:
 		for k in seg:
@@ -223,7 +520,7 @@ func _pool_mesh(st: SurfaceTool, c: Vector2, rx: float, rz: float, seed: int) ->
 			var q := [rows[i][k], rows[i + 1][k], rows[i][k2], rows[i][k2], rows[i + 1][k], rows[i + 1][k2]]
 			for v in q:
 				st.set_color(v[1])
-				st.set_normal(Vector3.UP)
+				st.set_normal(v[2])
 				st.add_vertex(v[0])
 
 func _mud_band(st: SurfaceTool, x0: float, x1: float, z: float, w: float) -> void:
@@ -319,6 +616,7 @@ func _flush_bark() -> void:
 	m.shader = BARK_SHADER
 	_stage(m, true)
 	m.set_shader_parameter("water_y", T.get("water", {}).get("y", -0.3))
+	m.set_shader_parameter("pool_wy", POOL_WY + 0.018)
 	var mi := MeshInstance3D.new()
 	mi.mesh = am
 	mi.material_override = m
@@ -377,6 +675,8 @@ func _bk_place(g: Array, xf: Transform3D) -> void:
 	_bk_grid(Q, g[1], g[2], g[3], g[4])
 
 ## A bark tube (root or branch) along pts with radii, into the bark mesh.
+## Round 8: paint = -2 puts the tube in the knees' dark matte pass (exposed
+## roots in the mud: dark, wet at the foot, moss only on top).
 func _bk_tube(pts: Array, radii: Array, sides := 8, knee := 1.0, paint := -1.0) -> void:
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array()
 	var along := 0.0
@@ -392,7 +692,10 @@ func _bk_tube(pts: Array, radii: Array, sides := 8, knee := 1.0, paint := -1.0) 
 			var a := TAU * k / sides
 			var rd := 0.5 + 0.5 * sin(a * 3.0 + along * 2.0)
 			P.append(p + (side * cos(a) + up * sin(a)) * rr * (1.0 + 0.08 * (rd - 0.5)))
-			C.append(Color(rd, knee, 0.0, 1.0) if paint < 0.0 else Color(paint, 0.0, 0.3, 1.0))
+			if paint < -1.5:
+				C.append(Color(rd, 1.0, 1.0, 0.36 + 0.14 * sin(a)))
+			else:
+				C.append(Color(rd, knee, 0.0, 1.0) if paint < 0.0 else Color(paint, 0.0, 0.3, 1.0))
 			U.append(Vector2(a * rr, along))
 	_bk_grid(P, C, U, pts.size(), sides + 1)
 
@@ -896,10 +1199,10 @@ func _lane_bog() -> void:
 			var rr := r0 * lerpf(1.0, 0.35, t)
 			# humps: the root rises out of the mud and sinks back in
 			var hump := 0.5 + 0.5 * sin(t * 9.0 + ph)
-			var y := ground_y(q.x, q.z) - rr * lerpf(0.5, -0.3, hump) - 0.015 * t
+			var y := ground_y(q.x, q.z) - rr * lerpf(0.65, -0.2, hump) - 0.015 * t
 			pts.append(Vector3(q.x, y, q.z))
 			rad.append(rr)
-		_bk_tube(pts, rad, 8, 0.15)
+		_bk_tube(pts, rad, 8, 0.15, -2.0)
 		# a side rootlet
 		var m := int(n * r.randf_range(0.3, 0.6))
 		var o: Vector3 = pts[m]
@@ -911,9 +1214,9 @@ func _lane_bog() -> void:
 			var q := o + dd * 0.55 * t
 			sp.append(Vector3(q.x, ground_y(q.x, q.z) - r0 * 0.25 * (1.0 - t) - 0.015 * t, q.z))
 			sr.append(r0 * lerpf(0.45, 0.15, t))
-		_bk_tube(sp, sr, 5, 0.15)
+		_bk_tube(sp, sr, 5, 0.15, -2.0)
 	# flat stepping stones, wet and mossy at the edges
-	var stone := mat(Color("#3E403A"), Color("#7E806E"), -0.1, 0.08, 0.35)
+	var stone := mat(Color("#34362F"), Color("#5E6052"), -0.1, 0.08, 0.35)
 	var stones := [[-3.55, 1.62, 0.22], [-2.9, 1.82, 0.19], [3.6, -1.5, 0.24], [4.3, -1.68, 0.2], [5.0, -1.5, 0.26]]
 	for st in stones:
 		var x: float = st[0]
@@ -931,10 +1234,16 @@ func _lane_bog() -> void:
 ## waterline stain and a pale meniscus ring on the pool. A cream gunwale rail
 ## with a wet highlight traces the rim, light weathered planks line the inside
 ## and dark ribs stand up out of the murky water in the bilge.
+## Round 8 (review: "the clean cream rim is the brightest thing in the lower
+## half and looks brand new"): the boat sits low in its pool hollow with only
+## a hand's width of freeboard and its bilge flooded to the outside level; the
+## rim is dirty off-white at about half the old brightness, smeared with mud,
+## patched with moss, with a wet dark line along the water (bark painted pass).
 func _rowboat(at: Vector3, rot: float) -> void:
+	var wy := ground_y(at.x, at.z) + 0.018
 	var n := Node3D.new()
-	n.position = at + Vector3(0, 0.17, 0)
-	n.rotation = Vector3(0.13, rot, -0.07)
+	n.position = Vector3(at.x, wy + 0.12, at.z)
+	n.rotation = Vector3(0.08, rot, -0.06)
 	add_child(n)
 	var L := 2.7
 	var W := 0.78
@@ -1014,7 +1323,7 @@ func _rowboat(at: Vector3, rot: float) -> void:
 	wat.mesh = ws
 	wat.material_override = mat(Color("#24342C"), Color("#3E5246"), -1, 1, 0.04)
 	wat.scale = Vector3(1.08, 1, 0.55)
-	wat.position = Vector3(0, -0.2, 0)
+	wat.position = Vector3(0, -0.12, 0)
 	n.add_child(wat)
 	# nested meshes don't reach the web merge; bring them up to the arena root
 	for c in n.get_children():
@@ -1029,8 +1338,8 @@ func _rowboat(at: Vector3, rot: float) -> void:
 	ring.outer_radius = 1.07
 	ring.rings = 36
 	ring.ring_segments = 4
-	var wy := ground_y(at.x, at.z) + 0.035
-	_place(ring, mat(Color("#8EA294"), Color("#C8D4BC"), wy - 0.01, wy + 0.02, 0.1), Vector3(at.x, wy, at.z), Vector3(0, rot, 0), Vector3(1.22, 0.25, 0.7), false)
+	var my := wy + 0.017
+	_place(ring, mat(Color("#6E8274"), Color("#A0AE9C"), my - 0.01, my + 0.02, 0.1), Vector3(at.x, my, at.z), Vector3(0, rot, 0), Vector3(1.22, 0.25, 0.7), false)
 
 func _hull_pt(t: float, v: float, side: float, L: float, W: float, D: float) -> Vector3:
 	var w := W * pow(maxf(0.0, 1.0 - t * t), 0.55) * (1.0 if t < 0.0 else lerpf(1.0, 0.7, t))
