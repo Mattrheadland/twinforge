@@ -42,8 +42,8 @@ void fragment() {
 	}
 	float depth = clamp((-0.9 - h) / 2.3, 0.0, 1.0);
 	float w = wpos.x / 34.0;
-	vec3 shallow = pick(w, vec3(0.45, 0.86, 0.95), vec3(0.42, 0.85, 0.85), vec3(0.38, 0.92, 0.86), vec3(0.52, 0.66, 0.36), vec3(0.42, 0.42, 0.66));
-	vec3 deep = pick(w, vec3(0.1, 0.42, 0.85), vec3(0.08, 0.36, 0.72), vec3(0.04, 0.45, 0.7), vec3(0.16, 0.3, 0.2), vec3(0.12, 0.1, 0.3));
+	vec3 shallow = pick(w, vec3(0.45, 0.86, 0.95), vec3(0.42, 0.85, 0.85), vec3(0.38, 0.92, 0.86), vec3(0.4, 0.52, 0.4), vec3(0.42, 0.42, 0.66));
+	vec3 deep = pick(w, vec3(0.1, 0.42, 0.85), vec3(0.08, 0.36, 0.72), vec3(0.04, 0.45, 0.7), vec3(0.11, 0.22, 0.2), vec3(0.12, 0.1, 0.3));
 	vec3 col = lin(mix(shallow, deep, smoothstep(0.0, 1.0, depth)));
 	// ripple normals: the big waves plus two scrolling detail layers that cross each other
 	float e = 0.15;
@@ -64,7 +64,16 @@ void fragment() {
 		float c2 = texture(foam_m, cuv * 1.37 - vec2(TIME * 0.021, TIME * 0.033)).b;
 		caus = min(c1, c2) * 2.2 * smoothstep(0.7, 0.08, depth) * (1.0 - night * 0.6);
 	}
+	// the bog's shallows lie still and murky: fewer caustics, a skin of duckweed near the shore
+	float bogw = smoothstep(2.2, 2.85, w) * (1.0 - smoothstep(3.2, 3.85, w));
+	caus *= 1.0 - 0.75 * bogw;
 	col += lin(shallow) * caus * 0.55;
+	if (bogw > 0.01 && depth < 0.6) {
+		vec2 duv = wpos.xz / 1.3 + vec2(TIME * 0.006, TIME * 0.004);
+		float dw = texture(foam_m, duv).g * texture(foam_m, duv * 0.37 + 0.3).r;
+		float weed = smoothstep(0.22, 0.32, dw) * smoothstep(0.6, 0.15, depth) * bogw;
+		col = mix(col, lin(vec3(0.42, 0.6, 0.22)) * (0.85 + 0.3 * texture(foam_m, duv * 3.0).b), weed * 0.85);
+	}
 	// surf: moving foam lines hugging the shore, broken up by foam clumps and bubbles
 	float surf = 0.0;
 	if (depth < 0.4) {

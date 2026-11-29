@@ -579,7 +579,7 @@ func _shafts_and_mist() -> void:
 	var shaft_sh: Shader = load("res://board/look/shaft.gdshader")
 	# world, colour, strength, spots (x, z offsets from the world centre)
 	var specs := [
-		[4, Color("#C8D0FF"), 0.15, [Vector2(-8, -4), Vector2(1, -7), Vector2(9, -5)]],
+		[4, Color("#C8D0FF"), 0.11, [Vector2(-8, -4), Vector2(1, -7), Vector2(9, -5)]],
 	]
 	for sp in specs:
 		var o: Vector3 = BoardData.WORLD_DEFS[sp[0]].origin
@@ -594,7 +594,7 @@ func _shafts_and_mist() -> void:
 			add_child(holder)
 			for k in 2:
 				var q := QuadMesh.new()
-				q.size = Vector2(2.4, 8.0)
+				q.size = Vector2(1.3, 8.0)
 				var mi := MeshInstance3D.new()
 				mi.mesh = q
 				mi.material_override = m

@@ -2163,6 +2163,645 @@ def _pumpkin(name, face):
     return p
 
 
+# ================================================================== ART REVIEW PROPS (Nov 29)
+# Landmarks and dressing called for by notes/art-review-board.md, one island at a time.
+
+# ---------------------------------------------------------------- bog
+
+@model("dead_tree")
+def dead_tree(name):
+    """Leafless bog snag (~3.4 m): leaning fluted trunk, gnarled forked branches, moss beards."""
+    p = Prop(name, ao=0.6, ao_dist=0.8)
+    r = rnd(71)
+    wood = hexc("#5E5444")
+    rfn = lambda th, t, rr: rr * (1 + 0.12 * math.sin(5 * th + t * 7) + 0.3 * (1 - t) ** 3 * (0.5 + 0.5 * math.cos(5 * th)))
+    trunk = [Vector((0, 0, -0.1)), Vector((0.05, 0, 0.8)), Vector((0.18, 0.05, 1.6)), Vector((0.12, 0.1, 2.4)), Vector((0.25, 0.05, 3.2))]
+    bm = bm_new()
+    sweep(bm, trunk, [0.34, 0.24, 0.18, 0.12, 0.0], 12, rfn=rfn, cap_start=False)
+    tips = []
+    for k, (z, a, L) in enumerate(((1.3, 0.4, 1.3), (1.8, 2.6, 1.1), (2.3, 4.4, 0.9), (2.7, 1.5, 0.8))):
+        b = Vector((0.12, 0.06, z))
+        d = Vector((math.cos(a), math.sin(a), 0.55 + 0.2 * r.random()))
+        m1 = b + d * L * 0.5 + Vector((0, 0, -0.1))
+        e = b + d * L + Vector((r.uniform(-0.15, 0.15), r.uniform(-0.15, 0.15), 0.25))
+        sweep(bm, [b, m1, e], [0.09, 0.055, 0.0], 6, rfn=rfn)
+        f = m1 + Vector((math.cos(a + 0.9), math.sin(a + 0.9), 0.7)) * L * 0.45
+        sweep(bm, [m1, f], [0.04, 0.0], 5)
+        tips.append((m1, a))
+    p.part(bm, [wood], smooth=180, colfn=bark(wood, hexc("#2E2820")), grad=(0.55, 1.15))
+    # root flare into the mud
+    bm = bm_new()
+    for k in range(5):
+        a = TAU * k / 5 + r.uniform(-0.3, 0.3)
+        e = Vector((math.cos(a) * 0.85, math.sin(a) * 0.85, -0.12))
+        sweep(bm, [Vector((math.cos(a) * 0.15, math.sin(a) * 0.15, 0.35)), e * 0.6 + Vector((0, 0, 0.08)), e], [0.12, 0.08, 0.02], 6)
+    p.part(bm, [mul(wood, 0.9)], smooth=180, colfn=bark(wood, hexc("#2E2820")))
+    # moss beards
+    bm = bm_new()
+    for m1, a in tips + [(Vector((0.15, 0.05, 1.7)), 3.5), (Vector((0.14, 0.08, 2.2)), 0.2)]:
+        for j in range(2):
+            d = Vector((math.cos(a + j), math.sin(a + j), 0))
+            side = Vector((-d.y, d.x, 0))
+            base = m1 + d * 0.06
+            L = r.uniform(0.4, 0.75)
+            rows = []
+            for i in range(5):
+                t = i / 4
+                c = base + d * 0.05 * math.sin(t * 4) + Vector((0, 0, -L * t))
+                w = 0.08 * (1 - t) ** 0.6 + 0.004
+                rows.append([c - side * w, c + side * w] if i < 4 else [c, c])
+            strip(bm, rows)
+    p.part(bm, [hexc("#9AB070")], smooth=180, grad=(0.6, 1.05))
+    return p
+
+
+@model("stump")
+def stump(name):
+    """Broken stump (r 0.36, ~0.6 tall) with a jagged top, growth rings, roots and a shelf fungus."""
+    p = Prop(name, ao=0.6, ao_dist=0.45)
+    wood = hexc("#6A5A44")
+    r = rnd(73)
+    jag = [r.uniform(0.0, 0.22) for _ in range(9)]
+
+    def zfn(th, z, rr):
+        if z < 0.4:
+            return z
+        k = (th / TAU) * 9
+        i = int(k) % 9
+        f = k - int(k)
+        return z + (jag[i] * (1 - f) + jag[(i + 1) % 9] * f)
+    bm = bm_new()
+    lathe(bm, [(0.46, -0.05), (0.42, 0.0), (0.36, 0.12), (0.34, 0.3), (0.33, 0.45), (0.31, 0.47), (0.0, 0.48)], 18,
+          rfn=lambda th, z, rr: rr * (1 + 0.1 * math.sin(7 * th) * max(0.0, 1 - z * 4)), zfn=zfn)
+
+    def colfn(pp, n, c, pi):
+        if n.z > 0.7:
+            rad = math.hypot(pp.x, pp.y)
+            return mix(hexc("#B89A6A"), hexc("#8A6A44"), 0.5 + 0.5 * math.sin(rad * 60))
+        return bark(wood, hexc("#3A3024"))(pp, n, c, pi)
+    p.part(bm, [wood], smooth=50, colfn=colfn)
+    bm = bm_new()
+    for k in range(3):
+        a = 0.6 + k * 0.5
+        lathe(bm, [(0, 0.0), (0.14, 0.0), (0.16, 0.02), (0.12, 0.04), (0, 0.035)], 10,
+              mat=T(math.cos(a) * 0.33, math.sin(a) * 0.33, 0.18 + 0.08 * k) @ S(1, 0.7, 1))
+    p.part(bm, [hexc("#D8A050")], smooth=180, grad=(0.7, 1.1))
+    return p
+
+
+@model("log")
+def log(name):
+    """Fallen mossy log (2 m along X, r 0.26) with cut ends showing rings and a broken branch."""
+    p = Prop(name, ao=0.6, ao_dist=0.4)
+    wood = hexc("#6A5640")
+    bm = bm_new()
+    pts = [Vector((-1.0, 0, 0.22)), Vector((-0.3, 0.04, 0.25)), Vector((0.4, -0.03, 0.24)), Vector((1.0, 0, 0.2))]
+    sweep(bm, pts, [0.26, 0.27, 0.25, 0.22], 14, rfn=lambda th, t, rr: rr * (1 + 0.05 * math.sin(9 * th + t * 11)))
+
+    def colfn(pp, n, c, pi):
+        if abs(n.x) > 0.8:
+            rad = math.hypot(pp.y, pp.z - 0.22)
+            return mix(hexc("#C8A878"), hexc("#8A6A44"), 0.5 + 0.5 * math.sin(rad * 70))
+        moss = max(0.0, n.z) ** 1.5 * (0.6 + 0.4 * noise.noise(Vector((pp.x * 3, pp.y * 3, 0))))
+        return mix(bark(wood, hexc("#3A2E22"))(pp, n, c, pi), hexc("#6E8A3A"), min(1.0, moss * 1.3))
+    p.part(bm, [wood], smooth=60, colfn=colfn)
+    bm = bm_new()
+    sweep(bm, [Vector((0.2, 0.0, 0.42)), Vector((0.35, -0.15, 0.75)), Vector((0.42, -0.2, 0.9))], [0.07, 0.04, 0.0], 6)
+    p.part(bm, [wood], smooth=180, colfn=bark(wood, hexc("#3A2E22")))
+    return p
+
+
+# ---------------------------------------------------------------- bedroom
+
+BALL_COLS = ["#E8473A", "#3E7FE0", "#F3C21E", "#3DBA5A", "#8E54D8", "#FF8A3A"]
+
+
+@model("ball_pit")
+def ball_pit(name):
+    """Inflatable ball pit (r 2.3): striped tube wall, padded floor, ~140 balls heaped in a dome."""
+    p = Prop(name, ao=0.55, ao_dist=0.6)
+    R0, rt = 2.05, 0.3
+    prof = [(R0 + rt * math.cos(TAU * j / 12), rt + rt * math.sin(TAU * j / 12)) for j in range(13)]
+    bm = bm_new()
+    lathe(bm, prof, 40, cap_top=False, cap_bot=False)
+
+    def stripes(pp, n, c, pi):
+        a = math.atan2(pp.y, pp.x)
+        k = int((a + math.pi) / TAU * 12) % 2
+        return hexc("#E8473A") if k == 0 else hexc("#FFF6E0")
+    p.part(bm, [hexc("#E8473A")], smooth=180, colfn=stripes)
+    bm = bm_new()
+    lathe(bm, [(R0 + rt * 0.2, 2 * rt), (R0 + rt * 0.2, 2 * rt + 0.04), (R0, 2 * rt + 0.08), (R0 - rt * 0.2, 2 * rt + 0.04), (R0 - rt * 0.2, 2 * rt)], 40,
+          mat=T(0, 0, 0.3), cap_top=False, cap_bot=False)
+    lathe(bm, [(0, 0.02), (R0 - 0.1, 0.02), (R0 - 0.1, 0.04), (0, 0.04)], 32)
+    p.part(bm, [hexc("#3E7FE0")], smooth=180)
+    r = rnd(81)
+    bm = bm_new()
+    lay = pal_layer(bm)
+    br = 0.17
+    for k in range(150):
+        rad = (R0 - 0.2) * math.sqrt(r.random())
+        a = r.uniform(0, TAU)
+        h = 0.45 * (1 - (rad / R0) ** 2) + 0.12
+        c = (math.cos(a) * rad, math.sin(a) * rad, h + r.uniform(-0.12, 0.05))
+        fs = prim_uvsphere(bm, br, 10, 5, center=c)
+        pi = r.randrange(6)
+        for f in fs:
+            f[lay] = pi
+    p.part(bm, [hexc(h) for h in BALL_COLS], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.9 + 0.25 * max(0.0, n.z)))
+    return p
+
+
+@model("spin_top")
+def spin_top(name):
+    """Giant wooden spinning top (r 0.8, 1.7 tall), painted bands, turned handle, tipped a little."""
+    p = Prop(name, ao=0.5, ao_dist=0.5)
+    prof = [(0.0, 0.0), (0.05, 0.02), (0.25, 0.25), (0.55, 0.55), (0.78, 0.78), (0.8, 0.86), (0.76, 0.94),
+            (0.5, 1.05), (0.2, 1.12), (0.12, 1.14)]
+    bands = [hexc("#E8473A"), hexc("#F3C21E"), hexc("#3E7FE0"), hexc("#FFF6E0"), hexc("#3DBA5A")]
+
+    def colfn(pp, n, c, pi):
+        if pp.z < 0.12:
+            return hexc("#C8A06A")
+        return bands[int(pp.z * 7.5) % 5]
+    bm = bm_new()
+    lathe(bm, prof, 28, cap_bot=False)
+    p.part(bm, [bands[0]], smooth=50, colfn=colfn)
+    bm = bm_new()
+    lathe(bm, [(0, 1.1), (0.1, 1.12), (0.08, 1.3), (0.09, 1.5), (0.13, 1.55), (0.1, 1.64), (0, 1.66)], 14)
+    p.part(bm, [hexc("#D8B07A")], smooth=60, colfn=lambda pp, n, c, pi: mul(c, 0.9 + 0.1 * math.sin(pp.z * 80)))
+    p.base_mat = R('Y', 0.12)
+    return p
+
+
+@model("jack_box")
+def jack_box(name):
+    """Jack-in-the-box (0.9 m box): coloured panels with stars, open lid, coil spring, clown head."""
+    p = Prop(name, ao=0.6, ao_dist=0.5)
+    s = 0.9
+    bm = bm_new()
+    lay = pal_layer(bm)
+    fs = prim_box(bm, (s, s, s), (0, 0, s / 2))
+    for f in fs:
+        n = f.normal
+        f[lay] = 0 if abs(n.x) > 0.5 else (1 if abs(n.y) > 0.5 else 2)
+    p.part(bm, [hexc("#3E7FE0"), hexc("#E8473A"), hexc("#F3C21E")], mods=[BEV(0.04, 3, 40)], smooth=35)
+    bm = bm_new()
+    for face in range(4):
+        rot = R('Z', face * math.pi / 2)
+        extrude_poly(bm, star_poly(5, 0.24, 0.1), 0.02, mat=T(0, 0, s / 2) @ rot @ T(0, -s / 2, 0) @ R('X', math.pi / 2))
+    p.part(bm, [hexc("#FFF6E0")], smooth=35)
+    bm = bm_new()
+    prim_box(bm, (s, s, 0.08), (0, s / 2, 0.04), mat=T(0, s / 2, s) @ R('X', -1.9) @ T(0, -s / 2, 0))
+    p.part(bm, [hexc("#3DBA5A")], mods=[BEV(0.02, 2, 40)], smooth=35)
+    bm = bm_new()
+    coil = [(0.17 * math.cos(TAU * i / 10), 0.17 * math.sin(TAU * i / 10), s + 0.02 + 0.5 * i / 60) for i in range(61)]
+    sweep(bm, coil, 0.025, 5)
+    p.part(bm, [hexc("#C8C8D0")], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.8 + 0.4 * max(0.0, n.z)))
+    bm = bm_new()
+    prim_uvsphere(bm, 0.3, 16, 10, center=(0, 0, s + 0.78))
+    p.part(bm, [hexc("#FFE0C8")], smooth=180)
+    bm = bm_new()
+    prim_uvsphere(bm, 0.07, 10, 6, center=(0, -0.3, s + 0.76))
+    p.part(bm, [hexc("#E8473A")], smooth=180)
+    bm = bm_new()
+    for sx in (-0.1, 0.1):
+        prim_uvsphere(bm, 0.035, 8, 4, center=(sx, -0.27, s + 0.86))
+    p.part(bm, [hexc("#1E1E28")], smooth=180)
+    bm = bm_new()
+    lathe(bm, [(0, s + 0.98), (0.24, s + 0.98), (0.0, s + 1.45)], 14, mat=R('Y', 0.2))
+    p.part(bm, [hexc("#8E54D8")], smooth=40, colfn=lambda pp, n, c, pi: c if int(pp.z * 14) % 2 else hexc("#F3C21E"))
+    bm = bm_new()
+    lathe(bm, [(0.12, s + 0.42), (0.36, s + 0.5), (0.12, s + 0.58)], 18, rfn=lambda th, z, rr: rr * (1 + 0.15 * math.cos(8 * th)))
+    p.part(bm, [hexc("#FFFFFF")], smooth=180)
+    return p
+
+
+@model("toy_boat")
+def toy_boat(name):
+    """Toy sailboat (1.4 m long along Y): chunky hull, cabin, mast and a striped sail. Hull = tint."""
+    p = Prop(name, ao=0.5, ao_dist=0.4)
+    poly = [(-0.38, -0.5), (0.38, -0.5), (0.4, 0.3), (0.0, 0.85), (-0.4, 0.3)]
+    bm = bm_new()
+    extrude_poly(bm, poly, 0.32, mat=T(0, 0, 0.0))
+    p.part(bm, [hexc("#FFFFFF", TINT)], mods=[BEV(0.06, 3, 40)], smooth=35)
+    bm = bm_new()
+    extrude_poly(bm, [(x * 0.9, y * 0.9) for x, y in poly], 0.03, mat=T(0, 0, 0.32))
+    p.part(bm, [hexc("#D8B07A")], smooth=35, colfn=lambda pp, n, c, pi: mul(c, 0.9 + 0.1 * math.sin(pp.x * 60)))
+    bm = bm_new()
+    prim_box(bm, (0.42, 0.36, 0.26), (0, -0.18, 0.47))
+    p.part(bm, [hexc("#FFF6E0")], mods=[BEV(0.04, 2, 40)], smooth=35)
+    bm = bm_new()
+    sweep(bm, [(0, 0.15, 0.3), (0, 0.15, 1.7)], 0.035, 8)
+    p.part(bm, [hexc("#C8A06A")], smooth=180)
+    bm = bm_new()
+    rows = []
+    for i in range(7):
+        t = i / 6
+        z = 0.5 + 1.15 * t
+        w = 0.8 * (1 - t) + 0.02
+        rows.append([(0.0, 0.18, z), (0.06 * (1 - t), 0.18 + w * 0.5, z), (0.0, 0.18 + w, z)])
+    strip(bm, rows)
+    p.part(bm, [hexc("#FFFFFF")], smooth=180, colfn=lambda pp, n, c, pi: hexc("#E8473A") if int(pp.z * 6) % 2 else c)
+    bm = bm_new()
+    strip(bm, [[(0, 0.15, 1.7), (0, -0.2, 1.62)], [(0, 0.15, 1.52), (0, -0.2, 1.6)]])
+    p.part(bm, [hexc("#F3C21E")], smooth=180)
+    return p
+
+
+# ---------------------------------------------------------------- haunted forest
+
+@model("haunted_tower")
+def haunted_tower(name):
+    """Crooked haunted tower (~5 m): leaning coursed stone, crooked witch-hat roof, glowing windows,
+    a broken balcony and ivy."""
+    p = Prop(name, ao=0.65, ao_dist=0.9)
+    stone = hexc("#5A5266")
+    r = rnd(91)
+    lean = lambda z: Vector((0.05 * z * z * 0.18, 0.02 * z, 0))
+
+    def rfn(th, z, rr):
+        return rr * (1 + 0.025 * math.sin(th * 14 + int(z * 4) * 1.7) + 0.02 * math.sin(z * 23))
+    prof = [(1.35, -0.2), (1.3, 0.0), (1.2, 0.3), (1.05, 0.5)]
+    for i in range(1, 25):
+        z = 0.5 + 2.9 * i / 24
+        prof.append((1.05 - 0.1 * (z - 0.5) / 2.9, z))
+    prof += [(1.12, 3.55), (1.12, 3.8), (0.0, 3.8)]
+    bm = bm_new()
+    lathe(bm, prof, 40, rfn=rfn)
+    for v in bm.verts:
+        v.co += lean(v.co.z)
+
+    def colfn(pp, n, c, pi):
+        course = int(pp.z * 4)
+        a = math.atan2(pp.y, pp.x)
+        brick = int(a / TAU * 20 + (course % 2) * 0.5)
+        v = math.sin(course * 12.9 + brick * 78.2) * 43758.5
+        mortar = min(abs(pp.z * 4 - round(pp.z * 4)), 1.0) < 0.07
+        base = mul(c, 0.82 + 0.3 * (v - math.floor(v)))
+        return mul(base, 0.6) if mortar else base
+    p.part(bm, [stone], smooth=40, colfn=colfn)
+    # merlons
+    bm = bm_new()
+    for k in range(10):
+        if k == 3:
+            continue  # a broken gap
+        a = TAU * k / 10
+        c = Vector((math.cos(a) * 1.05, math.sin(a) * 1.05, 3.9)) + lean(3.9)
+        prim_box(bm, (0.3, 0.28, 0.24), (0, 0, 0), mat=T(*c) @ R('Z', a))
+    p.part(bm, [mul(stone, 1.08)], mods=[BEV(0.03, 1, 40)], smooth=35, nz=0.1, nzf=6)
+    # crooked roof
+    bm = bm_new()
+    rows = []
+    for i in range(9):
+        t = i / 8
+        rad = 1.3 * (1 - t) ** 1.15 + 0.01
+        off = Vector((0.5 * t * t, -0.25 * t * t * t, 0))
+        c = Vector((0, 0, 3.85 + 2.3 * t)) + off + lean(3.9)
+        rows.append([c + Vector((math.cos(TAU * j / 16) * rad, math.sin(TAU * j / 16) * rad, 0)) for j in range(17)])
+    strip(bm, rows)
+    p.part(bm, [hexc("#3A2E52")], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.8 + 0.25 * (int(pp.z * 7) % 2)))
+    # windows (glow) and door
+    bm = bm_new()
+    for z, a in ((1.4, -1.4), (2.5, -1.9), (2.8, -0.9), (3.1, -2.6)):
+        c = Vector((math.cos(a) * 1.0, math.sin(a) * 1.0, z)) + lean(z)
+        extrude_poly(bm, [(-0.14, -0.22), (0.14, -0.22), (0.14, 0.12), (0, 0.25), (-0.14, 0.12)], 0.06,
+                     mat=T(*c) @ R('Z', a + math.pi / 2) @ R('X', math.pi / 2))
+    p.part(bm, [hexc("#FFB84A")], glow=True, colfn=lambda pp, n, c, pi: mix(c, hexc("#FFE8A0"), 0.3))
+    bm = bm_new()
+    a = -math.pi / 2
+    extrude_poly(bm, [(-0.32, 0.0), (0.32, 0.0), (0.32, 0.7), (0.0, 1.0), (-0.32, 0.7)], 0.08,
+                 mat=T(0, -1.18, 0.05) @ R('X', math.pi / 2))
+    p.part(bm, [hexc("#3A2A20")], smooth=35, colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.15 * math.sin(pp.x * 40)))
+    # ivy
+    bm = bm_new()
+    for k in range(4):
+        a = -2.2 + k * 0.5 + r.uniform(-0.1, 0.1)
+        pts = []
+        for i in range(8):
+            z = 0.1 + i * 0.32
+            aa = a + 0.12 * math.sin(i * 1.3 + k)
+            pts.append(Vector((math.cos(aa) * 1.04, math.sin(aa) * 1.04, z)) + lean(z))
+        sweep(bm, pts, [0.06 + 0.02 * math.sin(i) for i in range(8)], 5)
+    p.part(bm, [hexc("#3E5E3A")], smooth=180, nz=0.2, nzf=20)
+    return p
+
+
+@model("gravestone")
+def gravestone(name):
+    """Mossy round-topped headstone (0.6 wide, 0.85 tall) on a little mound, leaning back."""
+    p = Prop(name, ao=0.6, ao_dist=0.35)
+    poly = [(-0.3, 0.0), (0.3, 0.0), (0.3, 0.55)] + [(0.3 * math.cos(math.pi * i / 10), 0.55 + 0.3 * math.sin(math.pi * i / 10)) for i in range(1, 10)] + [(-0.3, 0.55)]
+    bm = bm_new()
+    extrude_poly(bm, poly, 0.14, mat=T(0, 0.07, -0.05) @ R('X', math.pi / 2))
+
+    def colfn(pp, n, c, pi):
+        moss = max(0.0, 0.18 - pp.z) * 2.5 + max(0.0, n.z) * 0.35
+        v = noise.noise(Vector((pp.x * 9, pp.z * 9, pp.y * 9)))
+        base = mul(c, 0.85 + 0.2 * v)
+        return mix(base, hexc("#4E6438"), min(0.8, max(0.0, moss + v * 0.2)))
+    p.part(bm, [hexc("#6E6A7C")], mods=[BEV(0.025, 2, 40)], smooth=35, colfn=colfn)
+    bm = bm_new()
+    prim_box(bm, (0.06, 0.03, 0.3), (0, -0.075, 0.5))
+    prim_box(bm, (0.22, 0.03, 0.06), (0, -0.075, 0.56))
+    p.part(bm, [hexc("#5A5668")], smooth=35)
+    bm = bm_new()
+    prim_uvsphere(bm, 0.5, 12, 6, center=(0, 0.45, 0), scale=(1.0, 1.4, 0.25))
+    cut_below(bm, -0.01)
+    p.part(bm, [hexc("#4E5A3A")], smooth=180, nz=0.15, nzf=10)
+    p.base_mat = R('X', -0.12) @ R('Y', 0.06)
+    return p
+
+
+@model("fence")
+def fence(name):
+    """Crooked picket fence section (2 m along X): two posts, two rails, pointed pickets. Wood = tint."""
+    p = Prop(name, ao=0.5, ao_dist=0.3)
+    r = rnd(95)
+    bm = bm_new()
+    for x in (-1.0, 1.0):
+        prim_box(bm, (0.12, 0.12, 1.05), (x, 0, 0.47))
+    for z in (0.3, 0.75):
+        prim_box(bm, (2.05, 0.05, 0.08), (0, 0.06, z))
+    p.part(bm, [hexc("#FFFFFF", TINT)], mods=[BEV(0.015, 1, 40)], smooth=35, nz=0.08, nzf=8)
+    bm = bm_new()
+    poly = [(-0.06, 0.0), (0.06, 0.0), (0.06, 0.82), (0.0, 0.94), (-0.06, 0.82)]
+    for k in range(11):
+        x = -0.85 + k * 0.17
+        if k == 6:
+            continue  # one missing picket
+        tilt = r.uniform(-0.08, 0.08)
+        extrude_poly(bm, poly, 0.03, mat=T(x, 0.1, -0.02) @ R('Y', tilt) @ R('X', math.pi / 2))
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=35, nz=0.1, nzf=6, grad=(0.75, 1.05))
+    return p
+
+
+# ---------------------------------------------------------------- pier
+
+@model("market_stall")
+def market_stall(name):
+    """Fish market stall (2.2 x 1.3): plank counter, four posts, scalloped striped awning, a crate of fish
+    and a basket of fruit. Awning stripe = tint."""
+    p = Prop(name, ao=0.6, ao_dist=0.6)
+    wood = hexc("#A87A4C")
+    bm = bm_new()
+    prim_box(bm, (2.1, 0.7, 0.85), (0, -0.25, 0.43))
+    p.part(bm, [wood], mods=[BEV(0.02, 1, 40)], smooth=35, colfn=lambda pp, n, c, pi: mul(c, 0.86 + 0.14 * (int(pp.z * 7) % 2)))
+    bm = bm_new()
+    for sx in (-1.05, 1.05):
+        for sy in (-0.6, 0.55):
+            prim_box(bm, (0.09, 0.09, 2.1), (sx, sy, 1.05))
+    p.part(bm, [mul(wood, 0.8)], mods=[BEV(0.012, 1, 40)], smooth=35)
+    bm = bm_new()
+    rows = []
+    for i in range(3):
+        t = i / 2
+        y = -0.85 + 1.5 * t
+        z = 2.0 + 0.35 * t
+        rows.append([(-1.2 + 2.4 * j / 24, y, z) for j in range(25)])
+    strip(bm, rows)
+    flap = []
+    for i in range(2):
+        z = 2.0 - 0.28 * i
+        flap.append([(-1.2 + 2.4 * j / 24, -0.85 - 0.02 * i, z - (0.08 * abs(math.sin(math.pi * j / 2)) if i else 0)) for j in range(25)])
+    strip(bm, flap)
+
+    def stripes(pp, n, c, pi):
+        return hexc("#FFFFFF", TINT) if int((pp.x + 1.2) / 2.4 * 8) % 2 == 0 else hexc("#FFF6E0")
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=180, colfn=stripes)
+    # fish on ice
+    bm = bm_new()
+    prim_box(bm, (0.9, 0.5, 0.12), (-0.5, -0.3, 0.92))
+    p.part(bm, [hexc("#E8F4FA")], mods=[BEV(0.02, 1, 40)], smooth=35)
+    r = rnd(97)
+    bm = bm_new()
+    lay = pal_layer(bm)
+    for k in range(5):
+        fs = prim_uvsphere(bm, 0.07, 10, 5, center=(-0.85 + 0.17 * k, -0.3 + r.uniform(-0.1, 0.1), 1.0), scale=(1, 2.6, 0.7),
+                           mat=R('Z', r.uniform(-0.3, 0.3)))
+        for f in fs:
+            f[lay] = k % 2
+    p.part(bm, [hexc("#8AA8C0"), hexc("#E88A6A")], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.8 + 0.4 * max(0.0, n.z)))
+    bm = bm_new()
+    lathe(bm, [(0, 0.86), (0.22, 0.86), (0.28, 1.06), (0.25, 1.08), (0, 1.0)], 14, mat=T(0.55, -0.3, 0))
+    p.part(bm, [hexc("#C8A06A")], smooth=60, colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.15 * math.sin(pp.z * 90)))
+    bm = bm_new()
+    lay = pal_layer(bm)
+    for k in range(7):
+        a = TAU * k / 7
+        fs = prim_uvsphere(bm, 0.08, 8, 4, center=(0.55 + math.cos(a) * 0.13, -0.3 + math.sin(a) * 0.13, 1.06 + 0.04 * (k % 2)))
+        for f in fs:
+            f[lay] = k % 3
+    p.part(bm, [hexc("#FF8A3A"), hexc("#E8473A"), hexc("#F3C21E")], smooth=180)
+    return p
+
+
+@model("buoy")
+def buoy(name):
+    """Channel buoy (r 0.45, 1.6 tall): banded float, lattice tower, glowing lamp. Float = tint."""
+    p = Prop(name, ao=0.5, ao_dist=0.4)
+    bm = bm_new()
+    lathe(bm, [(0, -0.3), (0.3, -0.3), (0.45, -0.1), (0.48, 0.15), (0.42, 0.35), (0.25, 0.42), (0, 0.42)], 20)
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=50, colfn=lambda pp, n, c, pi: c if pp.z < 0.18 else hexc("#FFF6E0"))
+    bm = bm_new()
+    for k in range(4):
+        a = TAU * k / 4 + 0.4
+        sweep(bm, [(math.cos(a) * 0.25, math.sin(a) * 0.25, 0.4), (math.cos(a) * 0.08, math.sin(a) * 0.08, 1.3)], 0.022, 5)
+    for z in (0.75, 1.05):
+        rr = 0.25 - (z - 0.4) / 0.9 * 0.17
+        ring = [(math.cos(TAU * j / 12) * rr, math.sin(TAU * j / 12) * rr, z) for j in range(13)]
+        sweep(bm, ring, 0.015, 4, cap_start=False, cap_end=False)
+    p.part(bm, [hexc("#3A3A48")], smooth=180)
+    bm = bm_new()
+    lathe(bm, [(0, 1.3), (0.09, 1.3), (0.09, 1.45), (0.0, 1.45)], 10)
+    p.part(bm, [hexc("#7CFF8A")], glow=True)
+    bm = bm_new()
+    lathe(bm, [(0.12, 1.44), (0.12, 1.48), (0.02, 1.58), (0, 1.58)], 10)
+    p.part(bm, [hexc("#2A2A34")], smooth=40)
+    return p
+
+
+@model("lobster_pot")
+def lobster_pot(name):
+    """Two stacked lobster pots (0.8 x 0.5): hooped net cages on wooden bases, with a rope coil."""
+    p = Prop(name, ao=0.6, ao_dist=0.35)
+    wood = hexc("#9A6E42")
+    bm = bm_new()
+    for z0, rot in ((0.0, 0.0), (0.42, 0.25)):
+        prim_box(bm, (0.8, 0.5, 0.05), (0, 0, z0 + 0.025), mat=R('Z', rot))
+    p.part(bm, [wood], mods=[BEV(0.01, 1, 40)], smooth=35, nz=0.1, nzf=10)
+    bm = bm_new()
+    for z0, rot in ((0.0, 0.0), (0.42, 0.25)):
+        m = T(0, 0, z0) @ R('Z', rot)
+        for k in range(4):
+            x = -0.36 + 0.24 * k
+            arc = [(x, 0.24 * math.cos(math.pi * j / 10), 0.05 + 0.32 * math.sin(math.pi * j / 10)) for j in range(11)]
+            sweep(bm, arc, 0.015, 4, mat=m)
+        for j in range(1, 5):
+            a = math.pi * j / 5
+            sweep(bm, [(-0.38, 0.24 * math.cos(a), 0.05 + 0.32 * math.sin(a)), (0.38, 0.24 * math.cos(a), 0.05 + 0.32 * math.sin(a))], 0.008, 3, mat=m)
+    p.part(bm, [hexc("#4E6A5A")], smooth=180)
+    bm = bm_new()
+    coil = [(0.6 + (0.16 + 0.012 * i) * math.cos(TAU * i / 16), 0.15 + (0.16 + 0.012 * i) * math.sin(TAU * i / 16) * 0.9, 0.03 + 0.006 * i) for i in range(49)]
+    sweep(bm, coil, 0.03, 5)
+    p.part(bm, [hexc("#D8C08A")], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.15 * math.sin((pp.x + pp.y) * 90)))
+    return p
+
+
+# ---------------------------------------------------------------- castle
+
+@model("tent")
+def tent(name):
+    """Tournament pavilion (r 1.1, ~2.9 tall): striped round wall, scalloped valance, striped cone roof,
+    open door flap and a pennant on the pole. Stripes = tint."""
+    p = Prop(name, ao=0.55, ao_dist=0.6)
+
+    def stripes(pp, n, c, pi):
+        a = math.atan2(pp.y, pp.x)
+        return hexc("#FFFFFF", TINT) if int((a + math.pi) / TAU * 12) % 2 == 0 else hexc("#FFF6E0")
+    bm = bm_new()
+    lathe(bm, [(1.1, 0.0), (1.08, 0.6), (1.02, 1.3)], 24, cap_top=False, cap_bot=False,
+          rfn=lambda th, z, rr: rr * (1 + 0.025 * math.cos(24 * th) * (1 - z)))
+    # door gap
+    gone = [f for f in bm.faces if all(abs(math.atan2(v.co.y, v.co.x) + math.pi / 2) < 0.3 for v in f.verts)]
+    bmesh.ops.delete(bm, geom=gone, context='FACES')
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=180, colfn=stripes)
+    bm = bm_new()
+    lathe(bm, [(0.0, 0.01), (1.0, 0.01), (1.0, 0.02), (0.0, 0.02)], 16)
+    p.part(bm, [hexc("#5A3A2A")], smooth=35)
+    bm = bm_new()
+    lathe(bm, [(1.2, 1.3), (0.9, 1.75), (0.4, 2.3), (0.05, 2.65), (0, 2.66)], 24, cap_bot=False)
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=180, colfn=stripes)
+    bm = bm_new()
+    rows = []
+    for i in range(2):
+        z = 1.3 - 0.22 * i
+        rows.append([(math.cos(TAU * j / 48) * 1.21, math.sin(TAU * j / 48) * 1.21,
+                      z + (0.07 * (1 - abs(math.sin(math.pi * j / 2))) if i else 0)) for j in range(49)])
+    strip(bm, rows)
+    p.part(bm, [hexc("#F3C21E")], smooth=180)
+    bm = bm_new()
+    sweep(bm, [(0, 0, 2.6), (0, 0, 3.2)], 0.03, 6)
+    p.part(bm, [hexc("#8A6A48")], smooth=180)
+    bm = bm_new()
+    prim_uvsphere(bm, 0.07, 10, 5, center=(0, 0, 3.22))
+    p.part(bm, [hexc("#F3C21E")], smooth=180)
+    bm = bm_new()
+    rows = []
+    for i in range(6):
+        t = i / 5
+        rows.append([(0.03 + 0.7 * t, 0.06 * math.sin(t * 5), 3.15 - 0.14 * t), (0.03 + 0.7 * t, 0.06 * math.sin(t * 5), 2.85 + 0.14 * t)])
+    strip(bm, rows)
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=180)
+    return p
+
+
+@model("dummy")
+def dummy(name):
+    """Straw training dummy (1.7 m): post, crossbar arms, sacking body with rope bands, sack head
+    with stitched face, a dented bucket helmet."""
+    p = Prop(name, ao=0.6, ao_dist=0.5)
+    wood = hexc("#8A5A34")
+    bm = bm_new()
+    sweep(bm, [(0, 0, 0.0), (0, 0, 1.7)], 0.06, 8)
+    sweep(bm, [(-0.62, 0, 1.15), (0.62, 0, 1.18)], 0.045, 6)
+    prim_box(bm, (0.5, 0.5, 0.08), (0, 0, 0.04), mat=R('Z', 0.4))
+    p.part(bm, [wood], smooth=180, colfn=bark(wood, hexc("#5A3A20")))
+    bm = bm_new()
+    lathe(bm, [(0, 0.55), (0.24, 0.58), (0.32, 0.8), (0.33, 1.05), (0.28, 1.25), (0.16, 1.32), (0, 1.33)], 16,
+          rfn=lambda th, z, rr: rr * (1 + 0.04 * math.sin(th * 9 + z * 30)))
+    p.part(bm, [hexc("#C8A870")], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.88 + 0.12 * math.sin(pp.z * 120 + math.atan2(pp.y, pp.x) * 20)))
+    bm = bm_new()
+    for z in (0.75, 1.1):
+        lathe(bm, [(0.335, z - 0.02), (0.35, z), (0.335, z + 0.02)], 16, cap_top=False, cap_bot=False)
+    p.part(bm, [hexc("#8A5A3A")], smooth=180)
+    bm = bm_new()
+    prim_uvsphere(bm, 0.2, 14, 8, center=(0, 0, 1.5), scale=(1, 1, 1.1))
+    p.part(bm, [hexc("#D8B880")], smooth=180, nz=0.08, nzf=30)
+    bm = bm_new()
+    for sx in (-0.07, 0.07):
+        prim_box(bm, (0.06, 0.02, 0.015), (sx, -0.19, 1.54), mat=R('Y', 0.7 if sx > 0 else -0.7))
+        prim_box(bm, (0.06, 0.02, 0.015), (sx, -0.19, 1.54), mat=R('Y', -0.7 if sx > 0 else 0.7))
+    prim_box(bm, (0.14, 0.02, 0.015), (0, -0.19, 1.42))
+    p.part(bm, [hexc("#3A2A20")], smooth=35)
+    bm = bm_new()
+    lathe(bm, [(0.2, 1.6), (0.22, 1.62), (0.19, 1.82), (0.0, 1.84)], 12, mat=R('X', 0.15))
+    p.part(bm, [hexc("#8A8A96")], smooth=40, colfn=lambda pp, n, c, pi: mul(c, 0.8 + 0.4 * max(0.0, n.z)))
+    return p
+
+
+@model("weapon_rack")
+def weapon_rack(name):
+    """Wooden weapon rack (1.6 m wide): A-frame ends, two rails, three wooden swords, two spears and a
+    round painted shield leaning on it."""
+    p = Prop(name, ao=0.6, ao_dist=0.5)
+    wood = hexc("#8A5A34")
+    bm = bm_new()
+    for x in (-0.8, 0.8):
+        sweep(bm, [(x, -0.3, 0.0), (x, 0.0, 1.2)], 0.04, 6)
+        sweep(bm, [(x, 0.3, 0.0), (x, 0.0, 1.2)], 0.04, 6)
+    sweep(bm, [(-0.82, 0, 1.15), (0.82, 0, 1.15)], 0.04, 6)
+    sweep(bm, [(-0.82, -0.16, 0.55), (0.82, -0.16, 0.55)], 0.035, 6)
+    p.part(bm, [wood], smooth=180, colfn=bark(wood, hexc("#5A3A20")))
+    bm = bm_new()
+    for k in range(3):
+        x = -0.5 + 0.3 * k
+        m = T(x, -0.08, 0.05) @ R('X', 0.12)
+        prim_box(bm, (0.08, 0.02, 0.95), (0, 0, 0.6), mat=m)
+        prim_box(bm, (0.26, 0.05, 0.05), (0, 0, 0.12), mat=m)
+    p.part(bm, [hexc("#C8B8A0")], mods=[BEV(0.01, 1, 40)], smooth=35, colfn=lambda pp, n, c, pi: c if pp.z > 0.2 else hexc("#6A4A30"))
+    bm = bm_new()
+    for x in (0.25, 0.42):
+        sweep(bm, [(x, -0.12, 0.0), (x + 0.04, 0.02, 1.7)], 0.022, 6)
+        lathe(bm, [(0, 0), (0.045, 0.04), (0.0, 0.2)], 4, mat=T(x + 0.04, 0.02, 1.7) @ R('X', -0.08))
+    p.part(bm, [hexc("#B88A56")], smooth=60, colfn=lambda pp, n, c, pi: hexc("#B8B8C4") if pp.z > 1.69 else c)
+    bm = bm_new()
+    lathe(bm, [(0, 0.04), (0.38, 0.03), (0.4, 0.0), (0.38, -0.02), (0, -0.03)], 24,
+          mat=T(-0.95, -0.35, 0.42) @ R('Z', 0.5) @ R('X', 1.25))
+
+    def shield(pp, n, c, pi):
+        rad = math.hypot(*(pp - Vector((-0.95, -0.35, 0.42))).to_tuple()[:2])
+        q = math.atan2(pp.z - 0.42, pp.x + 0.95)
+        return hexc("#3E62C8") if int((q + math.pi) / TAU * 4) % 2 else hexc("#F3C21E")
+    p.part(bm, [hexc("#3E62C8")], smooth=50, colfn=shield)
+    return p
+
+
+@model("banner")
+def banner(name):
+    """Hanging wall banner (0.7 wide, 1.5 long, swallowtail) on a gilt rod, with a crown emblem.
+    Cloth = tint. Hangs from the rod at z 0, down to -1.5 (front -Y)."""
+    p = Prop(name, ao=0.4, ao_dist=0.3)
+    bm = bm_new()
+    rows = []
+    for i in range(9):
+        t = i / 8
+        z = -1.5 * t
+        row = []
+        for j in range(7):
+            u = j / 6
+            x = -0.35 + 0.7 * u
+            zz = z
+            if i == 8:
+                zz = z + 0.35 * (1 - abs(u - 0.5) * 2)
+            row.append((x, -0.03 * math.sin(t * 3 + u * 2), zz))
+        rows.append(row)
+    strip(bm, rows)
+    strip(bm, [list(reversed(rw)) for rw in rows])
+    p.part(bm, [hexc("#FFFFFF", TINT)], smooth=180, grad=(0.75, 1.05),
+           colfn=lambda pp, n, c, pi: hexc("#F3C21E") if abs(pp.x) > 0.31 else c)
+    bm = bm_new()
+    extrude_poly(bm, [(-0.18, -0.12), (0.18, -0.12), (0.2, 0.1), (0.1, 0.0), (0.0, 0.14), (-0.1, 0.0), (-0.2, 0.1)], 0.02,
+                 mat=T(0, -0.06, -0.6) @ R('X', math.pi / 2))
+    p.part(bm, [hexc("#F3C21E")], smooth=35)
+    bm = bm_new()
+    sweep(bm, [(-0.45, 0, 0.02), (0.45, 0, 0.02)], 0.03, 6)
+    for x in (-0.47, 0.47):
+        prim_uvsphere(bm, 0.05, 8, 4, center=(x, 0, 0.02))
+    p.part(bm, [hexc("#D8A830")], smooth=180)
+    return p
+
+
 def _area(poly):
     a = 0.0
     for i in range(len(poly)):

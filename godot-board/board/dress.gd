@@ -40,6 +40,7 @@ func build_world(wi: int) -> Dictionary:
 		2: _pier(o)
 		3: _bog(o)
 		4: _forest(o)
+	_review(wi, o)
 	_scatter(wi, o)
 	_bridge_out(wi)
 	return {"paint": st.commit(), "glow": gl.commit()}
@@ -561,6 +562,321 @@ func _toward(d: Vector3) -> Basis:
 	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
 	var z := x.cross(y).normalized()
 	return Basis(x, y, z)
+
+# ----------------------------------------------------------------- art review dressing (Nov 29)
+# Landmarks and set dressing from notes/art-review-board.md. Uses its own random stream so
+# the scatter that follows keeps its layout.
+
+var rv := RandomNumberGenerator.new()
+
+func _review(wi: int, o: Vector3) -> void:
+	rv.seed = 9000 + wi * 31
+	match wi:
+		0: _rv_bedroom(o)
+		1: _rv_castle(o)
+		2: _rv_pier(o)
+		3: _rv_bog(o)
+		4: _rv_forest(o)
+
+func _slope(x: float, z: float) -> float:
+	var y := ground(x, z)
+	return maxf(absf(ground(x + 0.5, z) - y), absf(ground(x, z + 0.5) - y))
+
+## Best free spot in a box (o-relative) by score(p); Vector3.INF when none passes.
+func _spot(o: Vector3, xr: Vector2, zr: Vector2, rad: float, score: Callable, max_slope := 0.3) -> Vector3:
+	var best := Vector3.INF
+	var bs := -INF
+	var x := xr.x
+	while x <= xr.y:
+		var z := zr.x
+		while z <= zr.y:
+			var p := gp(o, x, z)
+			if p.y > Terrain.WATER + 0.15 and _slope(p.x, p.z) < max_slope and free_at(Vector2(p.x, p.z), rad) \
+					and terrain.path_dist(p.x, p.z) > rad + 1.0:
+				var sc: float = score.call(p)
+				if sc > bs:
+					bs = sc
+					best = p
+			z += 0.5
+		x += 0.5
+	return best
+
+## n props at random spots in a box with ground between ylo and yhi; place(p, k) draws one.
+## Tall ones stay out of the camera's line in front of the path.
+func _sprinkle(o: Vector3, n: int, xr: Vector2, zr: Vector2, ylo: float, yhi: float, rad: float, tall: bool, place: Callable, path_gap := 1.4) -> int:
+	var made := 0
+	for t in n * 12:
+		if made >= n:
+			break
+		var x := o.x + rv.randf_range(xr.x, xr.y)
+		var z := o.z + rv.randf_range(zr.x, zr.y)
+		var y := ground(x, z)
+		if y < ylo or y > yhi:
+			continue
+		if terrain.path_dist(x, z) < path_gap + rad or not free_at(Vector2(x, z), rad):
+			continue
+		if tall and z > _front_z(x) - 1.0:
+			continue
+		if y > Terrain.WATER and _slope(x, z) > 0.35:
+			continue
+		var p := Vector3(x, y, z)
+		place.call(p, made)
+		reserve(p, rad)
+		made += 1
+	return made
+
+## True when land (above the water) is within d of p: for things floating just offshore.
+func _near_land(p: Vector3, d: float) -> bool:
+	for k in 8:
+		var a := TAU * k / 8.0
+		if ground(p.x + cos(a) * d, p.z + sin(a) * d) > Terrain.WATER + 0.05:
+			return true
+	return false
+
+func _rv_bog(o: Vector3) -> void:
+	var W := Terrain.WATER
+	# a ring of bald cypress and dead snags round the back and sides
+	_sprinkle(o, 9, Vector2(-16, 16), Vector2(-12, -3), W + 0.1, 9.0, 1.1, true,
+_pl_bog_back, 2.4)
+	_sprinkle(o, 5, Vector2(-16, 16), Vector2(-4, 8), W + 0.1, 9.0, 1.1, true,
+_pl_bog_side, 2.4)
+	# stumps and fallen logs on the mud flats, front included (they're low)
+	_sprinkle(o, 7, Vector2(-15, 15), Vector2(-10, 13), W + 0.1, 9.0, 0.7, false,
+_pl_bog_low)
+	# cattail beds all along the shoreline
+	_sprinkle(o, 26, Vector2(-17, 17), Vector2(-13, 15), W - 0.25, W + 0.45, 0.45, false,
+_pl_cattail, 0.6)
+	# a half-sunk rowboat off the front shore
+	for t in 60:
+		var p := o + Vector3(rv.randf_range(-12, 12), 0, rv.randf_range(6, 14))
+		var g := ground(p.x, p.z)
+		if g < W - 0.25 and g > W - 1.6 and _near_land(Vector3(p.x, 0, p.z), 2.2) and free_at(Vector2(p.x, p.z), 1.4):
+			var b := Basis(Vector3.UP, rv.randf() * TAU) * Basis(Vector3.RIGHT, 0.22) * Basis(Vector3.FORWARD, 0.12)
+			PropLib.add(st, gl, "rowboat", Transform3D(b, Vector3(p.x, W - 0.32, p.z)), Color("#6E8A6A"), Color.WHITE)
+			reserve(Vector3(p.x, W, p.z), 1.4)
+			break
+
+func _rv_bedroom(o: Vector3) -> void:
+	var cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#3DBA5A"), Color("#8E54D8")]
+	# the ball pit fills the central bowl the path loops round
+	var bowl := _spot(o, Vector2(-5, 5), Vector2(-3, 3), 0.1, func(p): return -p.y * 3.0 + terrain.path_dist(p.x, p.z), 0.6)
+	if bowl != Vector3.INF:
+		var room := terrain.path_dist(bowl.x, bowl.z) - 0.7
+		var sc := clampf(room / 2.35, 0.55, 1.15)
+		_model("ball_pit", bowl - Vector3(0, 0.05, 0), 0.3, Vector3(sc, sc, sc))
+		reserve(bowl, 2.35 * sc)
+	# hero toys on the back hill: a giant spinning top and a jack-in-the-box
+	var top_p := _spot(o, Vector2(-4, 10), Vector2(-11, -4), 1.0, func(p): return p.y - absf(p.x - o.x - 3) * 0.05)
+	if top_p != Vector3.INF:
+		_model("spin_top", top_p, 0.4, Vector3.ONE * 1.25)
+		reserve(top_p, 1.1)
+	var jack_p := _spot(o, Vector2(-16, -4), Vector2(-11, -2), 0.8, func(p): return p.y + p.x * 0.02)
+	if jack_p != Vector3.INF:
+		_model("jack_box", jack_p, 0.5, Vector3.ONE * 1.3)
+		reserve(jack_p, 1.0)
+	# tall stacked-block towers at the sides
+	for side in [-1.0, 1.0]:
+		var tp := _spot(o, Vector2(10, 16) * side if side > 0 else Vector2(-16, -10), Vector2(-8, 4), 0.8, func(p): return p.y * 0.5 - absf(p.z) * 0.1)
+		if tp == Vector3.INF:
+			continue
+		for k in 5:
+			block(tp + Vector3(rv.randf_range(-0.07, 0.07), 0.8 * k, 0), 0.8, cols[(k + int(side + 1)) % 5], rv.randf_range(-0.35, 0.35))
+		reserve(tp, 0.9)
+	# beaches: crayon spills, marbles, little block walls, all low so the front stays open
+	_sprinkle(o, 9, Vector2(-16, 16), Vector2(-12, 14), Terrain.WATER + 0.1, Terrain.WATER + 0.9, 0.9, false,
+_pl_beach_toys, 1.0)
+	# toy boats bobbing just offshore
+	var boats := 0
+	for t in 80:
+		if boats >= 3:
+			break
+		var p := o + Vector3(rv.randf_range(-15, 15), 0, rv.randf_range(-12, 14))
+		var g := ground(p.x, p.z)
+		if g < Terrain.WATER - 0.4 and _near_land(Vector3(p.x, 0, p.z), 2.0) and free_at(Vector2(p.x, p.z), 1.4):
+			_model("toy_boat", Vector3(p.x, Terrain.WATER - 0.12, p.z), rv.randf() * TAU, Vector3.ONE * 1.2, cols[boats + 1])
+			reserve(Vector3(p.x, 0, p.z), 1.4)
+			boats += 1
+
+func _rv_forest(o: Vector3) -> void:
+	var W := Terrain.WATER
+	# the haunted tower crowns the right-hand hill
+	var ht := _spot(o, Vector2(5, 15), Vector2(-11, 2), 1.8, func(p): return p.y - absf(p.z + 4) * 0.05, 0.45)
+	if ht != Vector3.INF:
+		_model("haunted_tower", ht - Vector3(0, 0.15, 0), -0.4, Vector3.ONE * 0.82)
+		reserve(ht, 1.9)
+		# a giant pumpkin patch at its foot
+		for k in 3:
+			var a := 2.2 + k * 0.7
+			var pp := ht + Vector3(cos(a) * 2.6, 0, sin(a) * 2.2)
+			pp.y = ground(pp.x, pp.z)
+			if free_at(Vector2(pp.x, pp.z), 0.7) and terrain.path_dist(pp.x, pp.z) > 1.6:
+				_model("jack" if k == 1 else "pumpkin", pp, rv.randf_range(-0.6, 0.6), Vector3.ONE * (2.2 if k == 1 else 1.5))
+				reserve(pp, 0.8)
+	# gnarled trees ring the edge of the island
+	_sprinkle(o, 12, Vector2(-16, 16), Vector2(-12, 6), W + 0.15, 9.0, 1.1, true,
+		func(p, k): twisted(p, 0.95 + 0.35 * rv.randf()), 2.4)
+	# a little graveyard: headstones in rows with a picket fence
+	for side in [-1.0, 1.0]:
+		var xr := Vector2(-15, -4) if side < 0 else Vector2(4, 15)
+		var gy := _spot(o, xr, Vector2(4, 12), 1.9, func(p): return -_slope(p.x, p.z) * 4.0 + p.z * 0.05, 0.45)
+		if gy == Vector3.INF:
+			continue
+		for k in 6:
+			var gp2 := gy + Vector3(-1.1 + (k % 3) * 1.1, 0, -0.5 + (k / 3) * 1.1)
+			gp2.y = ground(gp2.x, gp2.z)
+			_model("gravestone", gp2, rv.randf_range(-0.25, 0.25), Vector3.ONE * (0.75 + 0.2 * rv.randf()))
+		# crooked grey picket fence on three sides
+		for f in [[Vector3(0, 0, 1.55), 0.0], [Vector3(-1.95, 0, 0.1), PI / 2], [Vector3(1.95, 0, 0.1), -PI / 2]]:
+			var fp: Vector3 = gy + f[0]
+			fp.y = ground(fp.x, fp.z)
+			_model("fence", fp, f[1], Vector3(0.95, 0.85, 0.9), Color("#9A94A6"))
+		var pk := gy + Vector3(side * 2.9, 0, 0.6)
+		pk.y = ground(pk.x, pk.z)
+		_model("jack", pk, rv.randf_range(-0.5, 0.5), Vector3.ONE * 1.9)
+		reserve(gy, 2.4)
+		reserve(pk, 0.7)
+	# pumpkins in the front mud
+	_sprinkle(o, 6, Vector2(-15, 15), Vector2(2, 13), W + 0.15, 9.0, 0.5, false,
+		func(p, k): _model("pumpkin", p, rv.randf() * TAU, Vector3.ONE * (1.0 + 0.6 * rv.randf())), 0.8)
+	# more lanterns at the bends
+	_sprinkle(o, 6, Vector2(-15, 15), Vector2(-10, 12), W + 0.2, 9.0, 0.4, false,
+		func(p, k): _model("lantern_post", p, rv.randf() * TAU, Vector3.ONE), 0.9)
+
+## Angle (around Y) that lines a prop up with the nearest stretch of path.
+func _path_angle(p: Vector3) -> float:
+	var best := Vector3.ZERO
+	var bd := INF
+	var bi := 0
+	for i in terrain.path_pts.size():
+		var q: Vector3 = terrain.path_pts[i]
+		var d := Vector2(q.x - p.x, q.z - p.z).length_squared()
+		if d < bd:
+			bd = d
+			bi = i
+	var a: Vector3 = terrain.path_pts[maxi(bi - 1, 0)]
+	var b: Vector3 = terrain.path_pts[mini(bi + 1, terrain.path_pts.size() - 1)]
+	return atan2(-(b.z - a.z), b.x - a.x)
+
+func _rv_pier(o: Vector3) -> void:
+	var W := Terrain.WATER
+	# harbour cluster by the huts: market stall, crates, barrels, pots and a rope coil
+	var hb := _spot(o, Vector2(-14, -3), Vector2(-9, 2), 1.5, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x + 7) * 0.08, 0.25)
+	if hb != Vector3.INF:
+		_model("market_stall", hb, 0.25, Vector3.ONE, Color("#3E9AD8"))
+		reserve(hb, 1.6)
+		for k in 5:
+			var a := 0.6 + k * 0.75
+			var cp := hb + Vector3(cos(a) * 1.9, 0, sin(a) * 1.6)
+			cp.y = ground(cp.x, cp.z)
+			if free_at(Vector2(cp.x, cp.z), 0.45) and terrain.path_dist(cp.x, cp.z) > 1.4:
+				_model(["crate", "barrel", "lobster_pot", "crate", "barrel"][k], cp, rv.randf() * TAU, Vector3.ONE)
+				reserve(cp, 0.5)
+	var hb2 := _spot(o, Vector2(2, 14), Vector2(-9, 0), 1.0, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x - 9) * 0.08, 0.25)
+	if hb2 != Vector3.INF:
+		_model("lobster_pot", hb2, rv.randf() * TAU, Vector3.ONE)
+		reserve(hb2, 0.9)
+	# more palms and dune grass behind the beaches
+	_sprinkle(o, 7, Vector2(-16, 16), Vector2(-12, 6), W + 0.2, 9.0, 1.1, true,
+		func(p, k): palm(p, 0.9 + 0.3 * rv.randf()), 2.4)
+	_sprinkle(o, 16, Vector2(-16, 16), Vector2(-12, 14), W + 0.1, W + 1.2, 0.4, false,
+		func(p, k): grass(p, Color("#6AAE48"), "dune_grass"), 0.7)
+	# the back beach behind the huts: palms, umbrellas, crates, more dune grass
+	_sprinkle(o, 6, Vector2(-15, 15), Vector2(-12, -3), W + 0.2, 9.0, 1.1, false,
+		func(p, k): palm(p, 0.9 + 0.35 * rv.randf()), 2.0)
+	_sprinkle(o, 4, Vector2(-15, 15), Vector2(-12, -2), W + 0.2, 9.0, 0.9, false,
+		func(p, k): _model("umbrella" if k % 2 == 0 else "crate", p, rv.randf() * TAU, Vector3.ONE), 1.5)
+	_sprinkle(o, 14, Vector2(-16, 16), Vector2(-12, -2), W + 0.2, 9.0, 0.4, false,
+		func(p, k): grass(p, Color("#6AAE48"), "dune_grass"), 0.8)
+	# sea rocks just offshore, and channel buoys
+	var rocks := 0
+	var buoys := 0
+	for t in 160:
+		if rocks >= 6 and buoys >= 3:
+			break
+		var p := o + Vector3(rv.randf_range(-17, 17), 0, rv.randf_range(-13, 15))
+		var g := ground(p.x, p.z)
+		if g > W - 0.3 or not free_at(Vector2(p.x, p.z), 1.2):
+			continue
+		if rocks < 6 and _near_land(Vector3(p.x, 0, p.z), 1.6):
+			var s := 0.8 + 0.7 * rv.randf()
+			_model("rock_a" if rocks % 2 == 0 else "rock_b", Vector3(p.x, W - 0.35 * s, p.z), rv.randf() * TAU, Vector3(s, s * 1.3, s), Color(0.62, 0.58, 0.55))
+			reserve(Vector3(p.x, 0, p.z), 1.2)
+			rocks += 1
+		elif buoys < 3 and not _near_land(Vector3(p.x, 0, p.z), 2.5) and _near_land(Vector3(p.x, 0, p.z), 4.5):
+			_model("buoy", Vector3(p.x, W - 0.05, p.z), rv.randf() * TAU, Vector3.ONE, [Color("#E8473A"), Color("#3DBA5A"), Color("#F3C21E")][buoys])
+			reserve(Vector3(p.x, 0, p.z), 1.2)
+			buoys += 1
+
+func _rv_castle(o: Vector3) -> void:
+	var W := Terrain.WATER
+	# storybook oaks and hedges round the edge
+	_sprinkle(o, 10, Vector2(-17, 17), Vector2(-12, 9), W + 0.15, 9.0, 1.0, true,
+		func(p, k): tree(p, 0.95 + 0.3 * rv.randf(), Color("#5FA640").lerp(Color("#8CC24A"), rv.randf() * 0.5)), 2.4)
+	_sprinkle(o, 10, Vector2(-16, 16), Vector2(-12, 13), W + 0.2, 9.0, 0.55, false,
+		func(p, k): bush(p, 0.75 + 0.2 * rv.randf(), Color("#4E9A3E")), 1.2)
+	# tournament camp: tents with pennants, a dummy, a weapon rack
+	var camp := _spot(o, Vector2(-15, -3), Vector2(-6, 6), 1.4, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x + 10) * 0.1, 0.22)
+	var tcols := [Color("#E8473A"), Color("#3E62C8"), Color("#F3C21E")]
+	if camp != Vector3.INF:
+		_model("tent", camp, rv.randf() * TAU, Vector3.ONE, tcols[0])
+		reserve(camp, 1.4)
+	var camp2 := _spot(o, Vector2(4, 15), Vector2(-5, 7), 1.4, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x - 11) * 0.1, 0.22)
+	if camp2 != Vector3.INF:
+		_model("tent", camp2, rv.randf() * TAU, Vector3.ONE * 0.9, tcols[1])
+		reserve(camp2, 1.3)
+	for item in [["dummy", 0.6], ["weapon_rack", 1.0], ["dummy", 0.6], ["barrel", 0.45]]:
+		var ip := _spot(o, Vector2(-15, 15), Vector2(-6, 8), item[1], func(p): return rv.randf() - _slope(p.x, p.z) * 4.0, 0.22)
+		if ip != Vector3.INF:
+			_model(item[0], ip, rv.randf() * TAU, Vector3.ONE)
+			reserve(ip, item[1])
+	# banners hung on the curtain wall, facing the board
+	for k in 4:
+		var x := -5.0 + k * 3.6
+		var bp := gp(o, x, -7.4)
+		_model("banner", bp + Vector3(0, 1.62, 0.42), 0.0, Vector3.ONE * 1.15, tcols[k % 3])
+
+func _pl_bog_back(p: Vector3, k: int) -> void:
+	if k % 3 == 1:
+		_model("dead_tree", p - Vector3(0, 0.1, 0), rv.randf() * TAU, _jit(p, 0.9 + 0.3 * rv.randf()))
+	else:
+		cypress(p, 0.9 + 0.35 * rv.randf())
+
+func _pl_bog_side(p: Vector3, k: int) -> void:
+	if k % 2 == 0:
+		_model("dead_tree", p - Vector3(0, 0.1, 0), rv.randf() * TAU, _jit(p, 0.85))
+	else:
+		cypress(p, 0.95)
+
+func _pl_bog_low(p: Vector3, k: int) -> void:
+	if k % 2 == 0:
+		_model("log", p - Vector3(0, 0.06, 0), rv.randf() * TAU, Vector3.ONE * (0.8 + 0.3 * rv.randf()))
+	else:
+		_model("stump", p - Vector3(0, 0.04, 0), rv.randf() * TAU, Vector3.ONE * (0.9 + 0.4 * rv.randf()))
+
+func _pl_cattail(p: Vector3, k: int) -> void:
+	_model("cattails", Vector3(p.x, maxf(p.y, Terrain.WATER - 0.1), p.z), rv.randf() * TAU, Vector3.ONE * (0.8 + 0.5 * rv.randf()))
+
+const TOY_COLS := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#3DBA5A"), Color("#8E54D8")]
+
+func _pl_beach_toys(p: Vector3, k: int) -> void:
+	var cols := TOY_COLS
+	if k % 3 == 0:
+		for c in 3:
+			crayon(p + Vector3(c * 0.35, 0, rv.randf_range(-0.2, 0.2)), 0.9, cols[(k + c) % 5], rv.randf() * TAU)
+	elif k % 3 == 1:
+		for m in 6:
+			var mp := p + Vector3(rv.randf_range(-0.6, 0.6), 0, rv.randf_range(-0.6, 0.6))
+			mp.y = ground(mp.x, mp.z)
+			_model("marble", mp, rv.randf() * TAU, Vector3.ONE * 1.4, Color.from_hsv(rv.randf(), 0.65, 0.95))
+	else:
+		var a := rv.randf() * TAU
+		var d := Vector3(cos(a), 0, sin(a))
+		for b in 3:
+			var bp := p + d * (b - 1) * 0.62
+			bp.y = ground(bp.x, bp.z)
+			block(bp, 0.6, cols[(k + b) % 5], a)
+		block(p + Vector3(0, 0.6, 0), 0.6, cols[(k + 3) % 5], a + 0.3)
+
 
 # ----------------------------------------------------------------- scatter
 
