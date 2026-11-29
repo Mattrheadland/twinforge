@@ -104,6 +104,26 @@ func pose(dt: float) -> void:
 var base_x := 0.0
 var blob: MeshInstance3D
 
+# The web preview replays the fight in place (no scene reload), so each toy
+# remembers its starting pose and goes back to it for the next loop.
+const POSE_KEYS := ["lean", "squash", "jaw", "head", "arm_f", "arm_b", "tail", "sway", "offset", "tilt", "flash", "hit_kick"]
+var _home := {}
+
+func remember() -> void:
+	for k in POSE_KEYS:
+		_home[k] = get(k)
+	_home["emit_energy"] = mat.get_shader_parameter("emit_energy")
+
+func reset() -> void:
+	for k in POSE_KEYS:
+		set(k, _home[k])
+	for b in _spring:
+		_spring[b] = {"x": 0.0, "v": 0.0}
+	_t = 0.0
+	mat.set_shader_parameter("flash", 0.0)
+	if _home["emit_energy"] != null:
+		mat.set_shader_parameter("emit_energy", _home["emit_energy"])
+
 func add_blob(radius: float, tex: Texture2D) -> void:
 	# soft contact shadow for renderers without SSAO (Mobile, web)
 	blob = MeshInstance3D.new()

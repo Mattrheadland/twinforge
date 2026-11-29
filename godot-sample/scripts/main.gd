@@ -37,8 +37,8 @@ var fov_kick := 0.0  # quick push-in on big hits
 
 # First load on the web does a fast, covered rehearsal of the whole fight so the
 # browser compiles every shader and particle program before anyone watches;
-# the scene then reloads and the real fight plays with no first-use hitches.
-# Statics survive the reload, so this happens once per page load.
+# the fight then restarts in place and plays with no first-use hitches.
+# This happens once per page load.
 var _probe_us := 0
 static var _probe_mem := 0.0
 static var warmed := false
@@ -106,6 +106,7 @@ func _ready() -> void:
 		get_tree().root.size_changed.connect(_fit_3d_resolution)
 	if is_web() and not warmed:
 		_reserve_memory()
+	_remember_scene()
 	if is_web() and not warmed and OS.get_environment("TF_NOWARM") == "":
 		_start_warm()
 	ready_done = true
@@ -738,15 +739,108 @@ func _process(delta: float) -> void:
 		if warming:
 			warmed = true
 			print("TwinForge: rehearsal done in %.1f s" % (Time.get_ticks_msec() / 1000.0))
-			get_tree().reload_current_scene.call_deferred()
+			_restart.call_deferred()
 			return
 		if show_fps:
 			_save_run()
 		if is_web():
 			# the web preview loops: replay the fight after a short pause
-			get_tree().create_timer(1.5, true, false, true).timeout.connect(func(): get_tree().reload_current_scene())
+			get_tree().create_timer(1.5, true, false, true).timeout.connect(_restart)
 		else:
 			get_tree().quit()
+
+# ---------- replay in place ----------
+# The web preview loops the fight. It used to reload the whole scene for each
+# loop, which threw away and rebuilt the forest, both toys, their textures and
+# every material, and on a phone that rebuild could stall a later loop for
+# seconds. Now the scene is built once: at the end of a loop only the things
+# the fight itself added are removed, and everything else is put back to how
+# it started.
+var _keep := {}
+var _home := {}
+
+func _remember_scene() -> void:
+	_keep.clear()
+	_mark(self)
+	rex.remember()
+	tree.remember()
+	var tint = arena.sky_mat.get_shader_parameter("tint")
+	_home = {"fog_albedo": arena.env.volumetric_fog_albedo, "fog_light": arena.env.fog_light_color,
+		"fog_emit": arena.env.volumetric_fog_emission, "moon": arena.moon.light_color,
+		"tint": tint if tint != null else 0.0}
+
+func _mark(n: Node) -> void:
+	_keep[n.get_instance_id()] = true
+	for c in n.get_children():
+		_mark(c)
+
+func _sweep(n: Node) -> int:
+	var gone := 0
+	for c in n.get_children():
+		if _keep.has(c.get_instance_id()):
+			gone += _sweep(c)
+		else:
+			c.queue_free()
+			gone += 1
+	return gone
+
+func _restart() -> void:
+	for tw in get_tree().get_processed_tweens():
+		tw.kill()
+	var gone := _sweep(self)
+	cover = null
+	t = 0.0
+	frame = 0
+	shake = 0.0
+	hitstop = 0
+	slowmo = 1.0
+	spin = 0.0
+	fov_kick = 0.0
+	hp = {"rex": 1.0, "tree": 1.0}
+	gems = []
+	words = []
+	root_meshes = []
+	orb_mi = null
+	orb_light = null
+	beam_mi = null
+	shield_mi = null
+	rex.reset()
+	tree.reset()
+	arena.env.volumetric_fog_albedo = _home.fog_albedo
+	arena.env.fog_light_color = _home.fog_light
+	arena.env.volumetric_fog_emission = _home.fog_emit
+	arena.moon.light_color = _home.moon
+	arena.sky_mat.set_shader_parameter("tint", _home.tint)
+	for side in bars:
+		var b = bars[side]
+		b.fill.size.x = 740.0
+		b.fill.position.x = b.x
+		b.style.bg_color = Color(1.0, 0.82, 0.15)
+	banner.text = ""
+	banner.modulate.a = 0.0
+	banner.scale = Vector2.ONE
+	_ending = false
+	warming = false
+	Engine.time_scale = 1.0
+	_last_us = 0
+	_worst_ms = 0.0
+	_fps_timer = 0.0
+	_n_frames = 0
+	_sum_ms = 0.0
+	_sec_frames = 0
+	_low_fps = 999.0
+	_run_worst = 0.0
+	_run_worst_at = ""
+	_hitches = []
+	_dips = {}
+	events = []
+	_events()
+	if OS.get_environment("TF_PROBE") != "":
+		print("restart: removed %d nodes; objects=%d nodes=%d resources=%d static=%.1f MB video=%.1f MB tex=%.1f MB buf=%.1f MB" % [gone,
+			Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+			Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+			Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0])
 
 # ---------- comic words ----------
 # Move names and hit words live on the HUD, pinned to a point in the world but
