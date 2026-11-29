@@ -118,6 +118,7 @@ export class Board3D {
     this.camera = new THREE.PerspectiveCamera(34, 2, 20, 6000);
     this.tex = {};
     this.fx = []; // little animations (star bursts)
+    this.starMats = []; // finished star bursts' materials, kept for the next one (no shader rebuild)
     // the spaces: same positions and order as ever (board-layout.js pathPoints)
     this.pts = pathPoints(board).map((p) => new THREE.Vector3(p.x, 0, p.z));
     this.buildWorld();
@@ -722,7 +723,11 @@ export class Board3D {
   // a star space pops its star
   burst(i) {
     const p = this.pts[i];
-    const m = new THREE.Mesh(g.top, new THREE.MeshBasicMaterial({ map: this.texFor('star'), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide }));
+    // Each burst fades on its own, so each needs its own material; a finished one is reused. Freeing it
+    // instead dropped the last user of its shader, and the next star rebuilt it mid-animation.
+    const mat = this.starMats.pop() || new THREE.MeshBasicMaterial({ map: this.texFor('star'), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
+    mat.opacity = 1;
+    const m = new THREE.Mesh(g.top, mat);
     m.position.set(p.x, 30, p.z);
     this.scene.add(m);
     this.fx.push({ m, t0: performance.now() });
@@ -773,7 +778,7 @@ export class Board3D {
       f.m.rotation.y = k * 12;
       f.m.material.opacity = 1 - k;
       if (k < 1) return true;
-      this.scene.remove(f.m); f.m.material.dispose();
+      this.scene.remove(f.m); this.starMats.push(f.m.material);
       return false;
     });
     // ---- ambient life ----
@@ -924,6 +929,9 @@ export class Board3D {
   dispose() {
     disposeTree(this.scene);
     for (const t of Object.values(this.tex)) t.dispose();
+    for (const m of this.starMats) m.dispose();
+    for (const f of this.fx) f.m.material.dispose();
+    this.starMats.length = 0;
   }
 }
 
