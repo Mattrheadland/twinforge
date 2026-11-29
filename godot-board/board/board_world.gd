@@ -56,6 +56,7 @@ func setup(b: Dictionary) -> void:
 	_lighthouse()
 	_boats_and_fish()
 	_particles()
+	MapFx.attach(self, board)
 
 ## Ground height from the baked shore map (cheap; good to a couple of centimetres).
 func ground(x: float, z: float) -> float:
