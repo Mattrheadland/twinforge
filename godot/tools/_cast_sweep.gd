@@ -19,8 +19,9 @@ func _run(specs: Array) -> void:
 	for sp in specs:
 		var p: PackedStringArray = String(sp).split(":")
 		var lose := "lose" in p
+		var win := "win" in p
 		var vs := "vs" in p
-		var tag := "%s-%s-%s%s" % [p[0], p[1], p[2], "-lose" if lose else ""]
+		var tag := "%s-%s-%s%s" % [p[0], p[1], p[2], "-lose" if lose else ("-win" if win else "")]
 		game.start_battle({"hero": p[0], "foe": p[1], "arena": p[2], "from": "menu", "vs": vs})
 		var t0 := Time.get_ticks_msec()
 		var bt := -1
@@ -58,8 +59,8 @@ func _run(specs: Array) -> void:
 				elif el > next_mid:
 					_shot("%s-2mid%02d" % [tag, int(next_mid)])
 					next_mid += float(OS.get_environment("MIDSTEP") if OS.get_environment("MIDSTEP") != "" else "7")
-				if lose and not lowered and el > 4.0 and cur and "s" in cur and cur.s.has("hero"):
-					cur.s.hero.hp = 1
+				if (lose or win) and not lowered and el > 4.0 and cur and "s" in cur and cur.s.has("hero"):
+					cur.s["hero" if lose else "foe"].hp = 1
 					lowered = true
 			if cname == "result":
 				await create_timer(2.5).timeout

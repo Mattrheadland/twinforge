@@ -84,7 +84,7 @@ var cam_look := Vector3(0, 1.5, -2.0)
 var cam_fov := 46.0
 var shake := 0.0
 var fov_kick := 0.0
-var hitstop := 0
+var hitstop := 0.0   # seconds of near-freeze on a hit; timed, so a slower phone frame never stretches it
 var slowmo := 1.0
 var calm := false
 var frame := 0
@@ -978,7 +978,7 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 		Sound.sfx("block")
 		F[side].hit(0.3)
 		shake = max(shake, 0.15)
-		hitstop = 2
+		hitstop = 2.0 / 60.0
 		return
 	fx.sparks(at, col, int(60 + 50 * power))
 	fx.stars(at, int(10 + 10 * power))
@@ -1017,7 +1017,7 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 	F[side].hit(power)
 	shake = max(shake, 0.25 * power)
 	fov_kick = -3.0 * power
-	hitstop = int(2 + 2 * power)
+	hitstop = floorf(2.0 + 2.0 * power) / 60.0
 
 func _special(att: String, def: String, move: Dictionary, dmg: Dictionary, apply: Callable, col := Color(-1, 0, 0)) -> void:
 	if col.r < 0.0:
@@ -1251,8 +1251,8 @@ func _process(delta: float) -> void:
 		var real_ms := delta / maxf(0.01, Engine.time_scale) * 1000.0
 		if real_ms > 700.0 and frame > 3:
 			print("SLOW_FRAME ms=%d fight=%d shot=%s phase=%s" % [int(real_ms), _auto_runs + 1, shot_name, phase])
-	if hitstop > 0:
-		hitstop -= 1
+	if hitstop > 0.0:
+		hitstop -= delta / maxf(0.01, Engine.time_scale)
 		Engine.time_scale = 0.05 if not calm else 1.0
 	else:
 		Engine.time_scale = slowmo
