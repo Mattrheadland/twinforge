@@ -63,6 +63,10 @@ func dress() -> void:
 		if c is MeshInstance3D and c.material_override == ground_mat:
 			c.visible = false
 	fx.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# round 8: per-crystal core line and per-facet barycentrics for the fx shader
+	fx.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	fx.set_custom_format(1, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	fx.set_custom_format(2, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
 	planets.begin(Mesh.PRIMITIVE_TRIANGLES)
 	gold = mat(Color("#B8822A"), Color("#FFD27A"), 0, 2, 0.3, Color(1.0, 0.7, 0.3), 0.35)
@@ -153,7 +157,12 @@ func _vc(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, uv := Vector2
 			list[i] = i
 	else:
 		list = idx
+	var cust := st == fx
 	for i in list:
+		if cust:
+			st.set_custom(0, Color(0, 0, 0, 0))
+			st.set_custom(1, Color(0, 0, 0, 0))
+			st.set_custom(2, Color(1, 1, 1, 0))
 		st.set_color(col)
 		st.set_uv(muv[i] if keep_uv else uv)
 		st.set_uv2(uv2)
@@ -212,8 +221,6 @@ func _deck() -> void:
 	ground_mat = m
 	# rim: a metal band with a gold lip, a dim cyan seam and gold underglow below
 	var metal := mat(Color("#2A2C4A"), Color("#5A5E8A"), -1, 0.3, 0.35)
-	var cyan := glowmat(Color(0.35, 0.85, 1.0), 2.2)
-	var under := glowmat(Color(1.0, 0.55, 0.22), 1.1)
 	for i in 48:
 		var a0 := TAU * i / 48.0
 		var a1 := TAU * (i + 1) / 48.0
@@ -222,8 +229,16 @@ func _deck() -> void:
 		var d := p1 - p0
 		var ry := atan2(-d.z, d.x)
 		var mid := (p0 + p1) * 0.5
+		# round 8: the neon rim was the brightest line on screen. The cyan seam,
+		# gold lip and orange underglow now fade down toward the camera (front
+		# of the rim, nearest the lane) and keep a little more light at the back
+		# and sides. Every step is its own merged material, so no extra draws.
+		var fk := smoothstep(-0.2, 0.8, sin((a0 + a1) * 0.5))
+		var cyan := glowmat(Color(0.28, 0.62, 0.95), snappedf(lerpf(1.2, 0.26, fk), 0.02))
+		var under := glowmat(Color(1.0, 0.55, 0.22), snappedf(lerpf(0.75, 0.18, fk), 0.02))
+		var lip := mat(Color("#8E6A2E"), Color("#D8A85A"), 0, 2, 0.3, Color(1.0, 0.7, 0.3), snappedf(lerpf(0.3, 0.06, fk), 0.02))
 		box(mid, Vector3(d.length() + 0.06, 0.4, 0.42), metal, Vector3(0, ry, 0), 0.08)
-		_bx(mid + Vector3(0, 0.07, 0), Vector3(d.length() + 0.06, 0.05, 0.46), gold, Vector3(0, ry, 0))
+		_bx(mid + Vector3(0, 0.07, 0), Vector3(d.length() + 0.06, 0.05, 0.46), lip, Vector3(0, ry, 0))
 		_bx(mid + Vector3(0, -0.12, 0), Vector3(d.length() + 0.06, 0.04, 0.47), cyan, Vector3(0, ry, 0))
 		_bx(mid + Vector3(0, -0.4, 0) - Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5)) * 0.15, Vector3(d.length(), 0.04, 0.12), under, Vector3(0, ry, 0))
 	# Round 4: the front of the rim is panelled: a dark clamp plate with two
@@ -262,8 +277,17 @@ func _rails() -> void:
 	# the glass deck mirrors the lanterns
 	ground_mat.set_shader_parameter("lant", lant)
 	ground_mat.set_shader_parameter("lant_n", lant.size())
+	# round 8: the back rails were neon bars right behind the fighters. Each is
+	# now eight short pieces whose glow ramps from a faint line behind the lane
+	# up to a soft cyan at the far ends (merged, so still no extra draws).
 	for sx in [-1.0, 1.0]:
-		box(Vector3(sx * 6.0, 1.05, -4.55), Vector3(7.2, 0.05, 0.05), glowmat(Color(0.35, 0.85, 1.0), 2.5), Vector3(0, sx * 0.14, 0), 0.02, false)
+		var ang: float = sx * 0.14
+		var axv := Vector3(cos(ang), 0, -sin(ang))
+		for k in 8:
+			var t := -3.6 + 0.45 + 0.9 * k
+			var c := Vector3(sx * 6.0, 1.05, -4.55) + axv * t
+			var ge := lerpf(0.22, 1.0, smoothstep(3.0, 9.4, absf(c.x)))
+			box(c, Vector3(0.92, 0.05, 0.05), glowmat(Color(0.3, 0.72, 1.0), snappedf(ge, 0.02)), Vector3(0, ang, 0), 0.02, false)
 	lamp(Vector3(-6.5, 1.5, -4.2), Color(1.0, 0.75, 0.35), 2.0, 6.0)
 	lamp(Vector3(6.5, 1.5, -4.2), Color(1.0, 0.75, 0.35), 2.0, 6.0)
 	lamp(Vector3(-9.2, 1.5, -2.2), Color(1.0, 0.75, 0.35), 1.6, 5.0)
@@ -281,7 +305,9 @@ func _gold_lantern(at: Vector3, s: float) -> void:
 
 func _bridge() -> void:
 	var metal := mat(Color("#2E3052"), Color("#5A5E8A"), -0.5, 0.2, 0.35)
-	var cyan := glowmat(Color(0.35, 0.85, 1.0), 3.0)
+	# round 8: the centre strip down the bridge sat between the fighters on
+	# screen; it is now a soft guide line instead of a neon bar
+	var cyan := glowmat(Color(0.3, 0.72, 1.0), 1.1)
 	for i in 22:
 		var z := -5.6 - i * 1.5
 		box(Vector3(0, -0.1, z), Vector3(3.2, 0.25, 1.4), metal, Vector3.ZERO, 0.06)
@@ -514,32 +540,56 @@ func _shard(base: Vector3, b: Basis, r: float, h: float, tip: float, col: Color,
 		r1.append(Vector3(cos(a) * r * j * 0.9, h, sin(a) * r * j * 0.9))
 	var apex := Vector3(rng.randf_range(-0.25, 0.25) * r, tot, rng.randf_range(-0.25, 0.25) * r)
 	var low := Vector3(-apex.x * 0.6, -bottom, -apex.z * 0.6)
+	# round 8: the glowing core runs up the middle of the gem, foot to tip
+	var foot := base + b * Vector3(0, -bottom * 0.7, 0)
+	var ax := b * Vector3(0, tot * 0.92 + bottom * 0.7, 0)
+	_core0 = Color(foot.x, foot.y, foot.z, r)
+	_core1 = Color(ax.x, ax.y, ax.z, 0.0)
 	for k in sides:
 		var k2 := (k + 1) % sides
 		var a: Vector3 = r0[k]
 		var bb: Vector3 = r0[k2]
 		var cc: Vector3 = r1[k2]
 		var dd: Vector3 = r1[k]
-		_ftri(base, b, a, bb, cc, col, uv, uv2, tot, stat)
-		_ftri(base, b, a, cc, dd, col, uv, uv2, tot, stat)
+		# the a-cc diagonal of each side quad is not a facet edge: hide it
+		_ftri(base, b, a, bb, cc, col, uv, uv2, tot, stat, 1)
+		_ftri(base, b, a, cc, dd, col, uv, uv2, tot, stat, 2)
 		# the tip is two facets per side, broken at a mid ridge for a sharper cut
 		_ftri(base, b, dd, cc, apex, col, uv, uv2, tot, stat)
 		if bottom > 0.0:
 			_ftri(base, b, bb, a, low, col, uv, uv2, tot, stat)
 
-func _ftri(base: Vector3, b: Basis, p0: Vector3, p1: Vector3, p2: Vector3, col: Color, uv: Vector2, uv2: Vector2, tot: float, stat: bool) -> void:
+var _core0 := Color()
+var _core1 := Color()
+
+## hide: index of the vertex whose opposite edge is not drawn as a facet edge.
+func _ftri(base: Vector3, b: Basis, p0: Vector3, p1: Vector3, p2: Vector3, col: Color, uv: Vector2, uv2: Vector2, tot: float, stat: bool, hide := -1) -> void:
+	var bc: Array = [Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1)]
+	if hide >= 0:
+		for i in 3:
+			var c: Color = bc[i]
+			c[hide] = 1.0
+			bc[i] = c
 	var n := (p2 - p0).cross(p1 - p0)
 	var mid := (p0 + p1 + p2) / 3.0
 	if n.dot(Vector3(mid.x, 0.0, mid.z)) < 0.0:
 		var t := p1
 		p1 = p2
 		p2 = t
+		var tb: Color = bc[1]
+		bc[1] = bc[2]
+		bc[2] = tb
 		n = -n
 	var wn := (b * n).normalized()
-	for p in [p0, p1, p2]:
+	var pts := [p0, p1, p2]
+	for vi in 3:
+		var p: Vector3 = pts[vi]
 		var cc := col
 		if stat:
 			cc.a = clampf(p.y / tot, 0.0, 1.0)
+		fx.set_custom(0, _core0)
+		fx.set_custom(1, _core1)
+		fx.set_custom(2, bc[vi])
 		fx.set_color(cc)
 		fx.set_uv(uv)
 		fx.set_uv2(uv2)

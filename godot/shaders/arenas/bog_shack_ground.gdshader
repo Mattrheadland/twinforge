@@ -10,6 +10,15 @@
 // Contrast rises toward the lane edges and stays low in the middle band
 // where the fighters stand, so they keep reading as the brightest things.
 // The real normal gets the hill slope (from the lift) plus the small relief.
+// Round 8 (review: "one flat speckled field, no shape, mud patches add speckle
+// not structure, no banks"): the floor has real form, mirrored in
+// ArenaKit/bog_shack ground_y(): a firm fight path at y = 0 with ragged edges,
+// lower boggy margins that dip toward the pools, and every pool sunk into a
+// hollow under soft earth banks. Colour follows that shape in big calm zones:
+// packed warm earth on the path (a worn, drier walking line, a few damp
+// patches), a dark grassy shoulder where it drops away, and in the margins
+// broad moss mats over black wet peat with a few dark standing puddles. The
+// fine speckle (boot prints, grain, flecks, small bright puddles) is gone.
 shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform int pattern = 0;
@@ -35,15 +44,46 @@ uniform vec4 glow_pts[12];
 uniform int glow_count = 0;
 uniform float glow_energy = 1.2;
 uniform vec3 glow_col : source_color = vec3(1.0, 0.75, 0.35);
+uniform vec4 pools[6];
+uniform int pool_n = 0;
+uniform float pool_wy = -0.27;
 #include "res://shaders/kit/kit_common.gdshaderinc"
 varying vec3 wpos;
 varying vec3 lpos;
 varying vec3 wnrm;
 varying float ring;
-float bg_h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec2 bg_h22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+varying float vm;
+varying float vpe;
 float nz(vec2 p) { return texture(noise_tex, p).r; }
 float nzl(vec2 p, float l) { return textureLod(noise_tex, p, l).r; }
+float pool_e(vec2 w) {
+	float pe = 9.0;
+	for (int i = 0; i < pool_n; i++) {
+		vec4 pl = pools[i];
+		vec2 d = (w - pl.xy) / pl.zw;
+		float l = length(d);
+		if (l > 3.0) continue;
+		float a = atan(d.y, d.x);
+		float fi = float(i);
+		float r = 1.0 + 0.12 * sin(3.0 * a + fi * 1.7) + 0.07 * sin(5.0 * a + fi * 2.9 + 1.0) + 0.04 * sin(9.0 * a + fi * 0.6 + 2.0);
+		pe = min(pe, l / r);
+	}
+	return pe;
+}
+float bog_m(vec2 w) {
+	float lz = w.y - 0.2;
+	float wd = lz < 0.0 ? 1.25 + 0.2 * sin(w.x * 0.47 + 0.6) + 0.09 * sin(w.x * 1.31 + 2.1) : 1.2 + 0.18 * sin(w.x * 0.53 + 2.4) + 0.08 * sin(w.x * 1.17 + 0.3);
+	return smoothstep(wd, wd + 0.85, abs(lz));
+}
+float bog_lift(vec2 w, float y) {
+	float m = bog_m(w);
+	y += m * (-0.11 + 0.03 * sin(w.x * 0.9 + w.y * 1.3) * sin(w.y * 0.7 - w.x * 0.4));
+	float pe = pool_e(w);
+	y -= 0.04 * (1.0 - smoothstep(1.4, 2.4, pe));
+	y += 0.035 * exp(-pow((pe - 1.36) / 0.17, 2.0));
+	float wt = 1.0 - smoothstep(0.97, 1.3, pe);
+	return mix(y, min(y, pool_wy), wt);
+}
 float lift(vec2 w) {
 	float d = length(vec2(w.x * 0.55, w.y > 0.0 ? w.y * 0.42 : w.y));
 	float rg = smoothstep(4.5, 9.0, d);
@@ -53,14 +93,16 @@ float lift(vec2 w) {
 		float e = length((w - island_c) / island);
 		y -= smoothstep(0.92, 1.12, e) * island_sink;
 	}
-	return y;
+	return bog_lift(w, y);
 }
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float d = length(vec2(w.x * 0.55, w.z > 0.0 ? w.z * 0.42 : w.z));
 	ring = smoothstep(4.5, 9.0, d);
 	VERTEX.y += lift(w.xz);
-	float e = 0.15;
+	vm = bog_m(w.xz);
+	vpe = pool_e(w.xz);
+	float e = 0.08;
 	float hx = lift(w.xz + vec2(e, 0.0)) - lift(w.xz - vec2(e, 0.0));
 	float hz = lift(w.xz + vec2(0.0, e)) - lift(w.xz - vec2(0.0, e));
 	wnrm = normalize(vec3(-hx, 2.0 * e, -hz));
@@ -70,18 +112,18 @@ void vertex() {
 void fragment() {
 	vec2 p = wpos.xz;
 	float pw = length(fwidth(p));
-	float fine = 1.0 - smoothstep(0.015, 0.07, pw);
 	float mid = 1.0 - smoothstep(0.04, 0.16, pw);
 	float n1 = nz(p * 0.11); float n2 = nz(p * 0.6); float n3 = nz(p * 2.4);
-	// ---- off the lane: the kit's grass and earth ----
+	// ---- off the lane: the kit's grass and earth (calmer: round 8 halves
+	// the fine mottling and the bright flecks) ----
 	float n4 = nz(p * 7.7);
 	vec3 c = mix(c1, c2, smoothstep(0.3, 0.75, n2));
 	c = mix(c, c1 * 0.7, smoothstep(0.55, 0.8, nz(p * 0.23 + 0.4)) * 0.6);
 	float bare = smoothstep(0.62, 0.8, n1 + (n3 - 0.5) * 0.35) * (1.0 - ring * 0.5);
-	c = mix(c, c3 * (0.8 + 0.4 * n4), bare);
+	c = mix(c, c3 * (0.9 + 0.2 * n4), bare);
 	float fleck = smoothstep(0.82, 0.86, nz(p * 5.3));
-	c = mix(c, c4, fleck * (1.0 - bare) * 0.8);
-	c *= 0.72 + 0.4 * n3 * (0.7 + 0.6 * n4);
+	c = mix(c, c4, fleck * (1.0 - bare) * 0.35);
+	c *= 0.84 + 0.22 * n3 * (0.8 + 0.4 * n4);
 	vec2 nm = vec2(nz(p * 2.4 + vec2(0.02, 0.0)) - n3, nz(p * 2.4 + vec2(0.0, 0.02)) - n3) * 3.0;
 	float r = 0.85;
 	{
@@ -94,108 +136,86 @@ void fragment() {
 		float b1 = nz(p * 0.045 + 21.0); float b2 = nz(p * 0.13 + 4.0);
 		c *= mix(1.0, 0.72 + 0.5 * b1 * (0.6 + 0.8 * b2), breakup);
 	}
-	// ---- the lane: wet trampled bog ----
-	float lane0 = (1.0 - smoothstep(1.0 + n2 * 0.5, 2.5 + n2 * 0.7, abs(p.y - 0.2))) * (1.0 - smoothstep(4.8, 7.8, abs(p.x) + n1 * 1.5));
-	float lane = lane0 * clamp(lane_amt * 1.3, 0.0, 1.0);
+	// ---- the bog: shaped zones across the whole island interior ----
+	float bogA = (1.0 - smoothstep(7.0, 9.5, abs(p.x) + n1 * 1.5)) * (1.0 - smoothstep(4.6, 6.4, -p.y + n1 * 1.2));
+	bogA *= clamp(lane_amt * 1.4, 0.0, 1.0);
 	vec3 emis = vec3(0.0);
 	vec3 vd = normalize(wpos - CAMERA_POSITION_WORLD);
-	if (lane0 > 0.002) {
+	if (bogA > 0.002) {
 		float lz = p.y - 0.2;
-		float az = abs(lz);
-		// 0 in the fighters' band, 1 out at the edges
-		float edge = smoothstep(0.35, 1.25, az + (n2 - 0.5) * 0.3);
-		float k = mix(0.4, 1.0, edge);
-		// mud: brown, smeared, with drier crusted humps and dark wet hollows
-		float sm = nzl(vec2(p.x * 0.12, p.y * 0.35) + 2.0, 2.0);
-		float hump = smoothstep(0.5, 0.64, nzl(p * 0.2 + 7.3, 3.0) + (n3 - 0.5) * 0.08);
-		vec3 mc = lane_col * (0.82 + 0.3 * sm);
-		mc = mix(mc, mc * vec3(1.32, 1.25, 1.1) + vec3(0.02, 0.018, 0.01), hump * 0.55 * k);
-		float damp = smoothstep(0.5, 0.62, nzl(p * vec2(0.08, 0.16) + vec2(5.1, 2.7), 3.0) + (n2 - 0.5) * 0.06);
-		mc *= mix(1.0, 0.6, damp * k);
-		// a dark, glossy wet-mud bank along the ragged lane edge
-		float bank = smoothstep(0.08, 0.45, lane0) * (1.0 - smoothstep(0.6, 0.95, lane0));
-		bank *= 0.75 + 0.5 * nzl(p * 0.3 + 4.0, 1.0);
-		mc = mix(mc, mc * vec3(0.55, 0.5, 0.45), clamp(bank, 0.0, 1.0));
-		damp = max(damp, bank * 0.8);
-		// a fine smeared grain in the mud, pressed along the lane
-		mc *= 1.0 - 0.1 * smoothstep(0.4, 0.75, nz(vec2(p.x * 1.4, p.y * 5.0) + 3.0)) * fine;
-		float mr = mix(mix(0.62, 0.86, hump), 0.3, damp);
-		vec2 mn = nm * 0.6 * mid;
-		// moss cushions: patchy, lit crowns and dark feet, fewer in the middle
-		float mz = nzl(p * 0.16 + vec2(9.1, 3.3), 3.0) * 0.8 + nzl(p * 0.8 + 1.7, 1.5) * 0.2;
-		float mth = mix(0.68, 0.565, edge);
-		float maw = max(0.02, fwidth(mz) * 1.5);
-		float moss = smoothstep(mth, mth + maw, mz) * (1.0 - damp * 0.7);
-		float cush = nz(p * 9.0 + 4.0) * 0.6 + nz(p * 3.2 + 2.0) * 0.4;
-		vec3 mo = mix(moss_a, moss_b, smoothstep(0.35, 0.8, cush)) * (0.8 + 0.3 * smoothstep(mth, mth + 0.08, mz));
-		mo *= mix(1.0, 0.85 + 0.3 * smoothstep(0.4, 0.7, nz(p * 22.0)), fine);
-		float mfoot = smoothstep(mth - 0.025, mth, mz) * (1.0 - moss);
-		mc *= 1.0 - 0.35 * mfoot * k;
-		mc = mix(mc, mo, moss);
-		mr = mix(mr, 0.92, moss);
-		mn += (vec2(nz(p * 9.0 + 4.02) - nz(p * 9.0 + 4.0), nz(p * 9.0 + vec2(4.0, 4.02)) - nz(p * 9.0 + 4.0)) * 9.0) * moss * fine;
-		// squelched boot prints holding water, along the walking lines
-		float pr = 0.0;
-		{
-			vec2 cs = vec2(0.5, 0.34);
-			vec2 g = vec2(p.x, lz) / cs;
-			vec2 gi = floor(g);
-			float hid = bg_h(gi + 13.0);
-			if (hid < 0.3 && az < 1.6) {
-				vec2 hc = bg_h22(gi + 3.0);
-				vec2 ctr = (gi + 0.5 + (hc - 0.5) * 0.3) * cs;
-				float ang = (fract(hid * 11.3) < 0.5 ? 0.0 : 3.14159) + (hc.y - 0.5) * 0.5;
-				vec2 dq = vec2(p.x, lz) - ctr;
-				vec2 q = vec2(cos(ang) * dq.x + sin(ang) * dq.y, -sin(ang) * dq.x + cos(ang) * dq.y);
-				float e = min(length((q - vec2(0.045, 0.0)) / vec2(0.055, 0.038)), length((q - vec2(-0.062, 0.0)) / vec2(0.036, 0.032)));
-				pr = (1.0 - smoothstep(0.75, 1.0, e)) * k * mid;
-				float rim = smoothstep(1.0, 1.1, e) * (1.0 - smoothstep(1.1, 1.4, e));
-				mc *= 1.0 - pr * 0.4 * (1.0 - moss);
-				mc = mix(mc, mc * 1.15, rim * k * 0.5 * (1.0 - moss));
-			}
-		}
-		// puddles: standing water that mirrors the dusk glow. Big ones out at
-		// the edges, only small ones in the fighters' band.
-		float pz = nzl(p * vec2(0.075, 0.1) + vec2(1.3, 8.7), 3.0) + (nzl(p * 0.7 + 3.0, 2.0) - 0.5) * 0.03;
-		float pth = mix(0.72, 0.6, edge);
-		float paw = max(0.012, fwidth(pz) * 1.5);
-		float pud = smoothstep(pth, pth + paw, pz) * (1.0 - moss);
-		float pwet = smoothstep(pth - 0.05, pth, pz) * (1.0 - pud);   // dark wet ring round each puddle
-		float men = smoothstep(pth, pth + paw, pz) * (1.0 - smoothstep(pth + paw, pth + paw * 2.5, pz)) * (1.0 - moss);
-		pud = max(pud, pr * 0.8 * (1.0 - moss));
-		mc *= 1.0 - 0.5 * pwet * (1.0 - moss);
-		mr = mix(mr, 0.22, pwet);
-		// the mirror: warm misty horizon toward the low sun, teal overhead,
-		// a dark band of reflected treeline; ripples only wobble it a little
+		float m = clamp(vm, 0.0, 1.0);
+		// big, calm fields (metres to tens of metres): no fine speckle
+		float L1 = nzl(p * 0.05 + vec2(3.1, 7.7), 4.0);
+		float L2 = nzl(p * 0.13 + vec2(8.3, 1.9), 3.0);
+		float L3 = nzl(p * vec2(0.22, 0.5) + vec2(2.2, 5.5), 2.0);
+		// -- the firm path: packed warm earth --
+		vec3 earth = lane_col * vec3(1.06, 1.0, 0.94);
+		earth = mix(earth * vec3(1.1, 1.03, 0.92), earth * vec3(0.8, 0.85, 0.88), smoothstep(0.3, 0.7, L2));
+		earth *= 0.86 + 0.28 * L1;
+		// the worn walking line: drier, a little lighter and smoother
+		float walk = exp(-pow((lz + (L1 - 0.5) * 0.5) / 0.65, 2.0));
+		earth = mix(earth, earth * vec3(1.16, 1.12, 1.04), walk * 0.6);
+		// long soft smears pressed along the lane
+		earth *= 0.94 + 0.12 * L3;
+		// a few calm damp hollows (darker, slicker), away from the walking line
+		float damp = smoothstep(0.56, 0.66, nzl(p * vec2(0.1, 0.22) + vec2(5.1, 2.7), 3.0)) * (1.0 - walk * 0.8);
+		earth *= 1.0 - 0.22 * damp;
+		float er = mix(0.82, 0.45, damp);
+		// -- the shoulder: where the path drops away, dark and grass-lined --
+		float sh = smoothstep(0.02, 0.3, m) * (1.0 - smoothstep(0.45, 0.85, m));
+		vec3 shc = mix(lane_col * 0.62, moss_a * 0.75, 0.45 + 0.3 * L2);
+		// -- the margins: broad moss mats over black, wet peat --
+		float near = 1.0 - smoothstep(1.25, 2.3, vpe);
+		float mg = max(smoothstep(0.35, 0.85, m), near);
+		float MZ = nzl(p * 0.16 + vec2(9.1, 3.3), 3.0) * 0.75 + nzl(p * 0.45 + 1.7, 2.0) * 0.25;
+		float maw = max(0.015, fwidth(MZ) * 1.5);
+		float moss = smoothstep(0.5, 0.5 + maw * 2.0, MZ) * (1.0 - near * 0.6);
+		vec3 mo = mix(moss_a * 0.9, moss_b * 0.8, smoothstep(0.35, 0.75, L2 * 0.6 + nzl(p * 0.6 + 4.0, 2.0) * 0.4));
+		float mfoot = smoothstep(0.44, 0.5, MZ) * (1.0 - moss);   // a darker rim round each mat
+		vec3 peat = lane_col * vec3(0.42, 0.4, 0.36);
+		vec3 bog = mix(peat * (0.85 + 0.3 * L2), mo, moss);
+		bog *= 1.0 - 0.3 * mfoot;
+		float br = mix(0.28, 0.9, moss);
+		// standing water in the low peat: a few broad, dark mirror puddles
+		float pz = nzl(p * vec2(0.12, 0.17) + vec2(1.3, 8.7), 3.0);
+		float paw = max(0.01, fwidth(pz) * 1.5);
+		float pud = smoothstep(0.64, 0.64 + paw, pz) * smoothstep(0.55, 0.9, mg) * (1.0 - moss);
+		float pwet = smoothstep(0.6, 0.64, pz) * (1.0 - pud) * smoothstep(0.55, 0.9, mg);
+		bog *= 1.0 - 0.35 * pwet * (1.0 - moss);
+		// wet and dark close to the pools (the banks under the pool decal match)
+		float bank = 1.0 - smoothstep(1.02, 1.45, vpe);
+		bog = mix(bog, peat * 0.7, bank * 0.8);
+		br = mix(br, 0.2, max(bank, pwet * 0.6));
+		// combine path -> shoulder -> margin
+		vec3 lc = mix(earth, shc, sh);
+		lc = mix(lc, bog, mg);
+		float lr = mix(mix(er, 0.7, sh), br, mg);
+		// the dusk sky in the puddles: darker than the old bright ones
 		vec2 wq = p * 0.8 + vec2(TIME * 0.01, TIME * 0.007);
-		vec2 wv = vec2(nz(wq + vec2(0.02, 0.0)) - nz(wq), nz(wq + vec2(0.0, 0.02)) - nz(wq)) * 0.6;
+		vec2 wv = vec2(nz(wq + vec2(0.02, 0.0)) - nz(wq), nz(wq + vec2(0.0, 0.02)) - nz(wq)) * 0.5;
 		vec3 rf = reflect(vd, normalize(vec3(-wv.x, 1.0, -wv.y)));
 		float ry = max(rf.y, 0.0);
 		float sunward = pow(max(dot(normalize(rf.xz + vec2(0.0, 1e-4)), normalize(sun_dir.xz)), 0.0), 3.0);
-		vec3 skyc = mix(mix(mist, sky_hor, 0.78 + 0.22 * sunward) * vec3(1.05, 0.95, 0.85), sky_zen, smoothstep(0.35, 0.95, ry));
-		// mirrored cypress: trunk columns over misty gaps, canopy higher up
+		vec3 skyc = mix(mix(mist, sky_hor, 0.7 + 0.3 * sunward) * vec3(1.0, 0.92, 0.82), sky_zen, smoothstep(0.35, 0.95, ry));
 		float az2 = atan(rf.x, -rf.z);
-		float tcol = nz(vec2(az2 * 2.4, 0.37)) + sin(ry * 30.0 + az2 * 4.0) * 0.012;
-		float trunks = smoothstep(0.54, 0.6, tcol) * (0.8 + 0.2 * smoothstep(0.1, 0.4, ry));
+		float trunks = smoothstep(0.54, 0.6, nz(vec2(az2 * 2.4, 0.37)));
 		float canopy = smoothstep(0.24, 0.32, ry + (nz(vec2(az2 * 1.7, 0.9)) - 0.5) * 0.12);
-		float trees = clamp(max(trunks * 0.9, canopy * 0.8), 0.0, 1.0);
-		vec3 refl = mix(skyc, vec3(0.05, 0.07, 0.05) + sky_hor * 0.04, trees * 0.85);
-		// darker toward the near edge of each puddle (less sky, more depth)
-		refl *= 0.75 + 0.25 * smoothstep(pth, pth + 0.06, pz);
+		vec3 refl = mix(skyc, vec3(0.04, 0.05, 0.04), clamp(max(trunks * 0.9, canopy * 0.85), 0.0, 1.0));
 		float cosv = clamp(dot(vec3(0.0, 1.0, 0.0), -vd), 0.0, 1.0);
-		float fres = mix(0.35, 1.0, pow(1.0 - cosv, 3.0));
-		float glint = pow(max(dot(rf, normalize(sun_dir)), 0.0), 160.0) * 2.0;
-		mc = mix(mc, vec3(0.03, 0.035, 0.025), pud);
-		mr = mix(mr, 0.05, pud);
-		emis += (refl * fres * mix(0.9, 1.35, edge) + sky_hor * glint) * pud * mid;
-		emis += skyc * men * 0.45 * mid;
-		// wet mud and the bank pick up a faint sheen of the dusk sky
-		emis += skyc * pow(1.0 - cosv, 4.0) * 0.35 * damp * (1.0 - moss) * (1.0 - pud) * mid;
+		float fres = mix(0.25, 0.8, pow(1.0 - cosv, 3.0));
+		lc = mix(lc, vec3(0.025, 0.03, 0.022), pud);
+		lr = mix(lr, 0.05, pud);
+		emis += refl * fres * 0.6 * pud * mid;
+		// wet peat and damp hollows pick up a faint sheen of the sky
+		float wetness = max(damp * (1.0 - mg) * 0.6, (1.0 - moss) * mg * 0.8) * (1.0 - pud);
+		emis += skyc * pow(1.0 - cosv, 4.0) * 0.22 * wetness * mid;
+		// relief: the path is smooth, moss mats a little lumpy
+		vec2 mn = nm * mix(0.15, 0.5, moss * mg) * mid;
 		mn *= 1.0 - pud;
-		c = mix(c, mc, lane);
-		r = mix(r, mr, lane);
-		nm = mix(nm, mn, lane);
-		emis *= lane;
+		c = mix(c, lc, bogA);
+		r = mix(r, lr, bogA);
+		nm = mix(nm, mn, bogA);
+		emis *= bogA;
 	}
 	if (shore_wet > 0.0 && island.x > 0.0) {
 		float e = length((p - island_c) / island);
