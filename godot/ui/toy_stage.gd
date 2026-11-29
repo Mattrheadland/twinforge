@@ -13,6 +13,15 @@ var _t := 0.0
 var _hop := 0.0
 var env: Environment
 var focus := Vector3(0, 1.0, 0)
+# show-off moves (gallery): added on top of the idle sway and hop, tweened by the screen
+var ex_x := 0.0      # lunge forward
+var ex_arm := 0.0    # arm swing
+var ex_lean := 0.0
+var ex_jaw := 0.0
+var ex_spin := 0.0   # extra turn
+var ex_glow := 0.0   # charge glow, in the move's colour
+var glow_color := Color.WHITE
+var shield: MeshInstance3D
 
 ## Put a ToyStage on screen between the menu backdrop (layer -1) and the menu
 ## buttons (layer 1): its own transparent viewport on canvas layer 0.
@@ -101,8 +110,11 @@ func _ready() -> void:
 	cam.look_at(focus, Vector3.UP)
 	cam.make_current()
 
-func show_toy(id: String) -> void:
+## `def` is the kitted character (TFGear.kit_chars) when the toy should show its
+## armor ring and evolution gems.
+func show_toy(id: String, def := {}) -> void:
 	if id == toy_id:
+		set_look(def)
 		hop()
 		return
 	toy_id = id
@@ -117,7 +129,18 @@ func show_toy(id: String) -> void:
 	fighter.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
 	fighter.facing = 1.0
 	fighter.base_x = 0.0
+	set_look(def)
 	hop()
+
+## Show (or clear) the armor ring and evolution gems for kitted character `def`.
+func set_look(def: Dictionary) -> void:
+	if not fighter:
+		return
+	for c in fighter.get_children():
+		if c is GearLook:
+			c.queue_free()
+	if not def.is_empty():
+		GearLook.attach(fighter, def)
 
 func hop() -> void:
 	_hop = 1.0
@@ -133,10 +156,38 @@ func _process(dt: float) -> void:
 		_yaw = -0.95 + sin(_t * 0.55) * 0.5
 	_hop = move_toward(_hop, 0.0, dt * 2.2)
 	var h := sin(_hop * PI) * 0.35
-	fighter.offset = Vector3(0, h, 0)
+	fighter.offset = Vector3(ex_x, h, 0)
 	fighter.squash = -h * 0.12 + (0.06 if _hop > 0.85 else 0.0)
-	fighter.jaw = 0.08 + h * 0.8
-	fighter.arm_f = h * 1.2
-	fighter.arm_b = h * 1.0
+	fighter.jaw = 0.08 + h * 0.8 + ex_jaw
+	fighter.arm_f = h * 1.2 + ex_arm
+	fighter.arm_b = h * 1.0 + ex_arm * 0.6
+	fighter.lean = ex_lean
+	if ex_glow > 0.01:
+		fighter.flash = maxf(fighter.flash, ex_glow * (0.55 + 0.25 * sin(_t * 18.0)))
+		fighter.mat.set_shader_parameter("flash_color", glow_color)
 	fighter.pose(dt)
-	fighter.rotation.y = _yaw
+	fighter.rotation.y = _yaw + ex_spin
+	if shield and shield.visible:
+		shield.global_position = fighter.global_position + Vector3(0, 1.0, 0)
+
+## Turn the toy by hand (drag on the gallery stage); stops the slow sway.
+func turn(d: float) -> void:
+	spin = false
+	_yaw += d
+
+## A see-through bubble round the toy in colour `col` (a guard move); hide with show_shield(false).
+func show_shield(on: bool, col := Color("#4EA8DE")) -> void:
+	if on and shield == null:
+		shield = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.25
+		sm.height = 2.5
+		shield.mesh = sm
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/bubble.gdshader")
+		shield.material_override = m
+		shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(shield)
+	if shield:
+		(shield.material_override as ShaderMaterial).set_shader_parameter("color", col)
+		shield.visible = on

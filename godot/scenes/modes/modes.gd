@@ -1,6 +1,6 @@
 # How do you want to play? Big glass cards: Tournament (six toys and a GIANT,
-# picks up where it left off), Quick Fight (pick who and where), and the Board
-# once it's in the port. Matches src/ui/modes-ui.js.
+# picks up where it left off), Quick Fight (pick who and where), the Board, and
+# the Toy Box (spin your toys, try their moves). Matches src/ui/modes-ui.js.
 extends Node
 
 func _ready() -> void:
@@ -26,17 +26,21 @@ func _ready() -> void:
 	cards.append(_card("QUICK FIGHT", "Pick who and where", "fist", Color("#2E7FD0"), func(): Game.goto("toy_pick", {"mode": "arcade"})))
 	if ResourceLoader.exists(Game.SCENES["board"]):
 		cards.append(_card("BOARD GAME", "Roll, race and battle", "map", Color("#2E9E44"), func(): Game.goto("board")))
-	var w := 520.0
-	var gap := 48.0
+	cards.append(_card("TOY BOX", "Spin your toys, try their moves", "gallery", Color("#6A3FA0"), func(): Game.goto("gallery")))
+	# four cards fit across by drawing them a little smaller (the card scales about its centre)
+	var k := 1.0 if cards.size() <= 3 else 0.82
+	var w := 520.0 * k
+	var gap := 48.0 if cards.size() <= 3 else 36.0
 	var x0 := 960.0 - (cards.size() * w + (cards.size() - 1) * gap) * 0.5
 	for i in cards.size():
 		var c: Control = cards[i]
-		c.position = Vector2(x0 + i * (w + gap), 210)
+		var cx := x0 + i * (w + gap) + w * 0.5
+		c.position = Vector2(cx - 260.0, 210)
 		ui.add_child(c)
-		c.scale = Vector2.ONE * 0.6
+		c.scale = Vector2.ONE * 0.6 * k
 		c.modulate.a = 0.0
 		var tw := create_tween().set_parallel(true)
-		tw.tween_property(c, "scale", Vector2.ONE, 0.3).set_delay(0.06 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(c, "scale", Vector2.ONE * k, 0.3).set_delay(0.06 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(c, "modulate:a", 1.0, 0.2).set_delay(0.06 * i)
 	(cards[0] as Button).grab_focus.call_deferred()
 

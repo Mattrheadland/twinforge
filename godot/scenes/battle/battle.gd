@@ -255,6 +255,8 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 	if arena.tier != "forward_plus" and f.blob == null:
 		f.add_blob(clamp(aabb.size.x * 0.55, 0.7, 1.3) * size, arena.soft_dot(128))
 	F[side] = f
+	if side == "hero":   # armor colour ring + evolution gems (ui/gear_look.gd, stage3d.js makeGearLook)
+		GearLook.attach(f, chars[id])
 	D[side] = {"strike": 0.0, "dash": 0.0, "hop": 0.0, "recoil": 0.0, "roar": 0.0, "guard": 0.0, "charge": 0.0,
 		"ko": 0.0, "spin": 0.0, "dizzy": 0.0, "cheer": 0.0, "dash_to": 1.7}
 

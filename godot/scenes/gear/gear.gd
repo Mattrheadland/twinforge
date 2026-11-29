@@ -88,7 +88,7 @@ func _ready() -> void:
 
 	var backb := Glass.pill("BACK", Color("#6A6F86"), Vector2(220, 100), 40)
 	backb.position = Vector2(40, 30)
-	backb.pressed.connect(func(): Sound.sfx("tap"); Game.goto("toy_pick", {"mode": mode}))
+	backb.pressed.connect(func(): Sound.sfx("tap"); _back())
 	ui.add_child(backb)
 	var go := Glass.pill("DONE" if preview else "FIGHT!", Color("#2E9E44"), Vector2(380, 120), 64)
 	go.position = Vector2(960 - 190 - 330, 1080 - 150)
@@ -138,6 +138,8 @@ func _level_badge(at: Vector2) -> void:
 	ui.add_child(fill)
 
 func _redraw() -> void:
+	# the toy on the plinth wears its armor colour ring and evolution gems
+	stage.set_look(TFGear.kit_chars(Data.characters, hero, kit, rec).get(hero, {}))
 	for c in armor_box.get_children():
 		c.queue_free()
 	for c in move_box.get_children():
@@ -268,10 +270,17 @@ func _changed() -> void:
 	_redraw()
 	stage.hop()
 
+# Back to where the gear-up was opened from: the toy box, or the toy pick.
+func _back() -> void:
+	if mode == "gallery":
+		Game.goto("gallery", {"hero": hero})
+	else:
+		Game.goto("toy_pick", {"mode": mode})
+
 func _go() -> void:
 	Sound.sfx("powerUp")
 	if preview:
-		Game.goto("toy_pick", {"mode": mode})
+		_back()
 	else:
 		Game.go_with_toy(hero, mode)
 

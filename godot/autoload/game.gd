@@ -20,7 +20,7 @@ const SCENES := {
 	"profiles": "res://scenes/profiles/profiles.gd",
 	"profile_edit": "res://scenes/profiles/profile_edit.gd",
 	"gear": "res://scenes/gear/gear.gd",
-	"report": "res://scenes/report/report.gd",
+	"gallery": "res://scenes/gallery/gallery.gd", "report": "res://scenes/report/report.gd",
 }
 
 var current: Node
