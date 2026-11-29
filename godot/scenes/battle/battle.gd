@@ -44,6 +44,7 @@ var cam: Camera3D
 var cam_attr: CameraAttributesPractical
 var F := {}        # side -> Fighter
 var D := {}        # side -> pose drivers (floats the director tweens)
+var pack: MinionPack = null   # weaker minions fight 2 or 3 at a time (scenes/battle/minion_pack.gd)
 var info := {}     # side -> {height, muzzle(local), id}
 var hud: StrikeHud
 var qlayer: CanvasLayer
@@ -133,7 +134,8 @@ func _ready() -> void:
 	if opts.get("retry", false):
 		start_energy = TFOutcome.retry_hand(Save.data.get("progress", {}), foe_id)
 	s = TFBattle.create_battle({"heroId": hero_id, "foeId": foe_id, "chars": chars, "arenaId": opts.get("arena", "haunted-forest"),
-		"boss": opts.get("boss", false), "pathway": pathway, "startEnergy": start_energy, "guided": opts.get("guided", false), "strike": true})
+		"boss": opts.get("boss", false), "pathway": pathway, "startEnergy": start_energy, "guided": opts.get("guided", false), "strike": true,
+		"pack": Data.minions.has(foe_id)})
 	xp_start = int(Save.data.get("player", {}).get("xp", 0))
 	var trec = Save.data.get("toys", {}).get(hero_id) if Save.data.get("toys") is Dictionary else null
 	toy_start = {"xp": int(trec.get("xp", 0)), "level": int(TFGear.level_of(trec))} if trec is Dictionary else {"xp": 0, "level": 1}
@@ -177,7 +179,8 @@ func _ready() -> void:
 	hud.action.connect(_on_action)
 	hud.pause_pressed.connect(_pause)
 	hud.set_hp("hero", s.hero.hp, s.hero.maxHp, true)
-	hud.set_hp("foe", s.foe.hp, s.foe.maxHp, true)
+	pack = MinionPack.new(self, foe_id, int(s.foe.pack)) if s.foe.has("pack") else null
+	_foe_hp(s.foe, true)
 	hud.set_energy(int(s.hero.energy), int(s.hero.get("specialCost", 3)))
 	hud.set_meter(TFBattle.meter_of(s))
 	qlayer = CanvasLayer.new()
@@ -334,6 +337,8 @@ func release() -> void:
 		var f: Fighter = F[side]
 		if is_instance_valid(f) and f.get_parent() == self:
 			f.reparent(_hold, false)
+	if pack:
+		pack.release(_hold)
 
 func _fit_3d_resolution() -> void:
 	var w := float(DisplayServer.window_get_size().x)
@@ -577,6 +582,8 @@ func _foe_turn() -> void:
 		await _foe_charge(TFBattle.move_for(foe_def, "special"))
 	else:
 		var apply := func(): if not dmg.is_empty(): hud.set_hp("hero", dmg.hp, dmg.maxHp)
+		if pack:
+			pack.hype()
 		if a == "slam" or act.get("charged", false):
 			await _special("foe", "hero", TFBattle.move_for(foe_def, "special"), dmg, apply)
 		else:
@@ -587,10 +594,14 @@ func _foe_turn() -> void:
 				refl = e
 		if not refl.is_empty():
 			_impact("foe", Color(0.6, 0.85, 1.0), 0.6, {})
-			hud.set_hp("foe", refl.hp, refl.maxHp)
+			_foe_hp(refl)
 	if gone: return
 	for e in ev:
 		match e.get("type"):
+			"pack_ko":
+				if pack:
+					await pack.fall(e)
+					pack.set_hp(s)
 			"brace":
 				if e.get("on", false):
 					_brace(true)
@@ -716,7 +727,7 @@ func _play_hero(slot: String, quality: String, ev: Array) -> void:
 	_bolt_color = ""
 	var apply := func():
 		if dmg.is_empty(): return
-		hud.set_hp("foe", dmg.hp, dmg.maxHp)
+		_foe_hp(dmg)
 		if shatter:
 			word("SHATTERED!", _head("foe"), Color("#FFE36A"), 1.0)
 			shake = max(shake, 0.9)
@@ -755,6 +766,10 @@ func _play_hero(slot: String, quality: String, ev: Array) -> void:
 				_heal_glow("hero", String(move.get("healWord", "HEAL!")))
 	for e in ev:
 		match e.get("type"):
+			"pack_ko":
+				if pack:
+					await pack.fall(e)
+					pack.set_hp(s)
 			"ko":
 				await wait(0.2)
 				return
@@ -772,6 +787,13 @@ func _play_hero(slot: String, quality: String, ev: Array) -> void:
 				await _foe_windup()
 
 # ---------------------------------------------------------------- staging
+## The foe's health bar; a pack shows its front member's share (MinionPack).
+func _foe_hp(e: Dictionary, instant := false) -> void:
+	if pack:
+		pack.set_hp(s, instant)
+	else:
+		hud.set_hp("foe", e.hp, e.maxHp, instant)
+
 func _find(ev: Array, type: String, target := "") -> Dictionary:
 	for e in ev:
 		if e.get("type") == type and (target == "" or e.get("target") == target):
@@ -1193,6 +1215,8 @@ func _process(delta: float) -> void:
 	shot_t += delta
 	for side in F:
 		_pose(side, delta)
+	if pack:
+		pack.pose(delta)
 	_camera(delta)
 	_layout_words()
 	arena.flicker(t)
