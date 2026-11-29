@@ -99,6 +99,7 @@ func dress() -> void:
 	_apple_barrel(Vector3(-3.35, 0, 4.0))
 	_puddle(Vector3(2.55, 0, 3.35), Vector2(1.05, 0.55))
 	_cobbles()
+	_kerb()
 	_finish_stone()
 	# hills and pines beyond the walls
 	for i in 18:
@@ -108,8 +109,13 @@ func dress() -> void:
 		ball(Vector3(-36.0 + i * 18.0, -4.0, -40.0), 12.0, mat(Color("#5E8A5A"), Color("#A8B878"), -2, 6, 0.95), Vector3(1.4, 0.5, 1), 16, Vector3.ZERO, false)
 	skyline(-52.0, 2.0, 7.0, Color("#8A9AB8"), "hills", 3)
 	# weeds in the cracks along the wall foot and the courtyard edges
-	grass({"count": 640, "rect": Rect2(-13, -9.8, 26, 14.5), "root": Color("#3A4A22"), "tip": Color("#9AAA50"), "smin": 0.5, "smax": 1.0,
+	grass({"count": 520, "rect": Rect2(-13, -9.8, 26, 14.5), "root": Color("#3A4A22"), "tip": Color("#9AAA50"), "smin": 0.5, "smax": 1.0,
 		"skip": func(x, z): return _weed_skip(x, z)})
+	# round 6: a grass verge beyond the kerb, thick at the kerb's foot and in
+	# the turf, thinner on the worn dirt strip between them
+	grass({"count": 1000, "rect": Rect2(-17, -9.7, 34, 18.0), "root": Color("#34461E"), "tip": Color("#A8B858"), "smin": 0.6, "smax": 1.25,
+		"tints": [Color(1, 1, 1), Color(0.86, 0.95, 0.8), Color(1.08, 1.0, 0.82)],
+		"skip": func(x, z): return _verge_skip(x, z)})
 
 # ---- mesh helpers --------------------------------------------------------------------
 ## A bevelled block: flat faces, chamfered edges and corners that catch the low
@@ -276,7 +282,7 @@ func _stone(lo: Color, hi: Color, _y0 := 0.0, _y1 := 0.0, _r := 0.0) -> Array:
 ## Append a bevelled block to the stone mesh. COLOR = linear colour (lo at the
 ## block's foot to hi at its top), COLOR.a = block id; UV.x = 1 on the chamfers
 ## (worn edges), UV2.x = kind (0 stone, 1 puddle water).
-func _stone_block(xf: Transform3D, size: Vector3, b: float, jit: float, lo: Color, hi: Color) -> void:
+func _stone_block(xf: Transform3D, size: Vector3, b: float, jit: float, lo: Color, hi: Color, dressed := 0.0) -> void:
 	var mesh := _bblock(size, b, jit, 0)
 	var arr := mesh.surface_get_arrays(0)
 	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -291,7 +297,7 @@ func _stone_block(xf: Transform3D, size: Vector3, b: float, jit: float, lo: Colo
 		c.a = id
 		_stone_st.set_color(c)
 		_stone_st.set_uv(Vector2(0.0 if i < 36 else 1.0, 0.0))
-		_stone_st.set_uv2(Vector2(0.0, 0.0))
+		_stone_st.set_uv2(Vector2(0.0, dressed))
 		_stone_st.set_normal((nb * N[i]).normalized())
 		_stone_st.add_vertex(xf * V[i])
 
@@ -837,10 +843,28 @@ func _weed_skip(x: float, z: float) -> bool:
 		return false
 	if _pd(x, z) < 1.1:
 		return true
-	# round 5: grass and weeds thick along the pavement's ragged edge
-	if _field_e(x, z) < 0.9:
-		return _patch.get_noise_2d(x * 3.0, z * 3.0) < -0.3
+	# round 6: the gutter, the kerb and the verge beyond have their own tufts
+	if _field_e(x, z) < KERB_E[0] + 0.12:
+		return true
 	return _joint_d(x, z) > 0.012 or _patch.get_noise_2d(x * 2.0, z * 2.0) < 0.05
+
+## Verge tufts: none on the kerb or in the gutter, a dense fringe at the kerb's
+## foot, sparse on the worn dirt strip, thick in the turf beyond.
+func _verge_skip(x: float, z: float) -> bool:
+	if z < -9.6:
+		return true
+	# never spend tufts outside the wide shot
+	if absf(x) > 0.62 * (16.0 - z) + 3.0:
+		return true
+	var e := _field_e(x, z)
+	if e > KERB_E[2] - 0.02:
+		return true
+	var n := _patch.get_noise_2d(x * 2.4, z * 2.4)
+	if e > KERB_E[2] - 0.22:
+		return n < -0.35
+	if e > -0.75 + n * 0.25:
+		return n < 0.3
+	return n < -0.6
 
 ## Front-left story prop: an iron-banded barrel tipped over against two fallen
 ## wall stones, a spill of red apples rolling out of its open end.
@@ -1157,10 +1181,12 @@ func _build_cobbles() -> ArrayMesh:
 				continue          # a lost stone: the packed dirt shows
 			# round 5: toward the pavement's edge the stones thin out, sink and
 			# go mossy, so the field melts into the earth and grass beyond
-			var fe := _field_e(s.x, s.y) + patch.get_noise_2d(s.x * 3.0, s.y * 3.0) * 0.5
-			var edge := 1.0 - smoothstep(0.0, 1.3, fe)
-			if r.randf() < edge * 0.75:
+			# round 6: the field stops in a clean line at the gutter; the stones
+			# next to it sit a touch lower and darker, but none go missing
+			var fe := _field_e(s.x, s.y)
+			if s.y > -9.95 and fe < KERB_E[0] - 0.12:
 				continue
+			var edge := (1.0 - smoothstep(KERB_E[0], KERB_E[0] + 0.9, fe + patch.get_noise_2d(s.x * 3.0, s.y * 3.0) * 0.3)) * 0.55
 			# the cell: a square clipped by the half-planes to the 8 neighbours,
 			# each joint pulled back by its own half-width
 			var poly: Array = [s + Vector2(-CX, -CZ) * 1.6, s + Vector2(CX, -CZ) * 1.6, s + Vector2(CX, CZ) * 1.6, s + Vector2(-CX, CZ) * 1.6]
@@ -1176,6 +1202,16 @@ func _build_cobbles() -> ArrayMesh:
 					poly = _clip(poly, (s + o) * 0.5 - nd * g, nd)
 					if poly.size() < 3:
 						break
+			if poly.size() >= 3 and s.y > -9.95 and fe < KERB_E[0] + 0.6:
+				var cut := KERB_E[0] + 0.012
+				var ns := Vector2(1.0, 0.66).normalized()
+				poly = _clip(poly, Vector2(6.476 - cut, 0.0), ns)
+				if poly.size() >= 3:
+					poly = _clip(poly, Vector2(-(6.476 - cut), 0.0), Vector2(-ns.x, ns.y))
+				if poly.size() >= 3:
+					poly = _clip(poly, Vector2(0.0, 5.8 - cut), Vector2(0.0, 1.0))
+				if poly.size() >= 3 and _parea(poly) < 0.012:
+					continue
 			if poly.size() < 3:
 				continue
 			var ctr := Vector2.ZERO
@@ -1248,6 +1284,79 @@ func _build_cobbles() -> ArrayMesh:
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return out
+
+func _parea(poly: Array) -> float:
+	var a := 0.0
+	for i in poly.size():
+		var p: Vector2 = poly[i]
+		var q: Vector2 = poly[(i + 1) % poly.size()]
+		a += p.x * q.y - q.x * p.y
+	return absf(a) * 0.5
+
+# ---- kerb and gutter (round 6) ----------------------------------------------------------------
+## The cobble field is edged like a real courtyard: a gutter of long, dished,
+## damp slabs right against the cobbles, then a raised kerb of dressed pale
+## stone, then the dirt strip and grass verge painted by castle_ground. Offsets
+## are in the same "inside the outline" metric as _field_e: the cobbles stop
+## at KERB_E[0], the gutter runs to KERB_E[1], the kerb to KERB_E[2].
+const KERB_E := [0.38, 0.08, -0.2]
+
+## A point on the outline at offset e: side = -1 / 1 for the slanted sides
+## (parametrised by z), 0 for the front edge (parametrised by x).
+func _edge_pt(side: int, t: float, e: float) -> Vector3:
+	if side == 0:
+		return Vector3(t, 0, 5.8 - e)
+	return Vector3(side * ((8.6 - t) * 0.66 + 0.8 - e), 0, t)
+
+func _kerb() -> void:
+	var gut := Color("#7A746A")
+	var e_g := (float(KERB_E[0]) + float(KERB_E[1])) * 0.5
+	var e_k := (float(KERB_E[1]) + float(KERB_E[2])) * 0.5
+	for side in [-1, 1, 0]:
+		# run from the wall (or the left corner) to the front corner (or the right one)
+		for layer in 2:
+			var e: float = e_g if layer == 0 else e_k
+			var a: Vector3
+			var b: Vector3
+			if side == 0:
+				var cx := 2.648 - 0.34 * e
+				a = _edge_pt(0, -cx, e)
+				b = _edge_pt(0, cx, e)
+			else:
+				a = _edge_pt(side, -9.9, e)
+				b = _edge_pt(side, 5.8 - e, e)
+			var along := (b - a)
+			var total := along.length()
+			var dir := along / total
+			var across := Vector3.UP.cross(dir)
+			var w: float
+			if layer == 0:
+				w = (float(KERB_E[0]) - float(KERB_E[1])) * 0.84
+			else:
+				w = (float(KERB_E[1]) - float(KERB_E[2])) * 0.84
+			var d := 0.0
+			while d < total - 0.05:
+				var ln := rng.randf_range(0.48, 0.62) if layer == 0 else rng.randf_range(0.7, 0.98)
+				ln = minf(ln, total - d)
+				var mid := a + dir * (d + ln * 0.5)
+				var bas := Basis(across, Vector3.UP, dir).rotated(Vector3.UP, rng.randf_range(-0.012, 0.012))
+				if layer == 0:
+					# gutter: a flat slab, its top just under the cobble shoulders
+					var xf := Transform3D(bas, mid + Vector3(0, -0.02, 0))
+					var c := gut.lerp(Color(_stone_col()), 0.25).darkened(rng.randf() * 0.12)
+					_stone_block(xf, Vector3(w, 0.06, ln - 0.018), 0.014, 0.004, c.darkened(0.1), c, 0.5)
+				else:
+					var c := Color(STONES_WARM[rng.randi() % STONES_WARM.size()]).lerp(Color(STONES_COOL[rng.randi() % STONES_COOL.size()]), 0.5).lerp(Color("#D2CEC4"), 0.45).darkened(rng.randf() * 0.08)
+					if rng.randf() < 0.15:
+						c = c.darkened(0.18)
+					var xf := Transform3D(bas.rotated(dir, rng.randf_range(-0.02, 0.02)), mid + Vector3(0, 0.035 + rng.randf_range(-0.008, 0.008), 0))
+					_stone_block(xf, Vector3(w, 0.2, ln - 0.016), 0.03, 0.006, c.darkened(0.2), c, 1.0)
+				d += ln
+	# square corner stones where the slanted sides meet the front kerb
+	for sx in [-1.0, 1.0]:
+		var p := _edge_pt(int(sx), 5.8 - e_k, e_k)
+		var c := Color("#B4AC9C").darkened(rng.randf() * 0.08)
+		_stone_block(Transform3D(Basis(Vector3.UP, sx * 0.29), p + Vector3(0, 0.04, 0)), Vector3(0.3, 0.21, 0.3), 0.035, 0.006, c.darkened(0.28), c, 1.0)
 
 ## Upward-facing triangle, wound to face up (Godot fronts are clockwise).
 func _ctri(V: PackedVector3Array, I: PackedInt32Array, a: int, b: int, c: int) -> void:
