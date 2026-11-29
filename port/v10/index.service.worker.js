@@ -14,7 +14,7 @@ self.addEventListener('fetch', (event) => {
 	if (req.method === 'GET' && url.origin === location.origin && url.pathname.endsWith('/board.pck') && req.url.startsWith(self.registration.scope)) {
 		event.stopImmediatePropagation();
 		event.respondWith((async () => {
-			const name = 'TwinForge-board:' + new URL(self.registration.scope).pathname;
+			const name = 'TwinForge-board:' + new URL(self.registration.scope).pathname + ':' + CACHE_VERSION;   // per build: a re-export never serves an old board.pck
 			const cache = await caches.open(name);
 			const hit = await cache.match(url.href, { ignoreSearch: true });
 			if (hit) return hit;
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1795968098|5097437';
+const CACHE_VERSION = '1795985866|4851843';
 /** @type {string} */
 const TF_FOLDER = new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
 const CACHE_PREFIX = 'TwinForge-' + TF_FOLDER + '-sw-cache-';

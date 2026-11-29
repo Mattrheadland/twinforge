@@ -135,7 +135,9 @@ body {
   var here = parts.length && /^vd+$/.test(parts[parts.length - 1]) ? parts[parts.length - 1] : (parts.length > 1 && /^vd+$/.test(parts[parts.length - 2]) ? parts[parts.length - 2] : '');
   if (!here) return;
   fetch('../latest.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-    if (j && /^vd+$/.test(j.v || '') && j.v !== here) location.replace('../' + j.v + '/' + location.search);
+    /* only ever move forward, and only while the game is still loading: a late answer
+       never reloads a game in play (the next visit picks the new build up) */
+    if (j && /^vd+$/.test(j.v || '') && +j.v.slice(1) > +here.slice(1) && performance.now() < 6000) location.replace('../' + j.v + '/' + location.search);
   }).catch(function () {});
 })();
 </script>
@@ -157,7 +159,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":63207520,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":75504372,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
