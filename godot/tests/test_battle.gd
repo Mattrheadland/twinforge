@@ -33,6 +33,7 @@ func _init() -> void:
 	_section("battles", func(): _check_battles(fx.battles))
 	_section("sims", func(): _check_sims(fx.sims, fx.rates, fx.roster))
 	_section("strike_sets", func(): _check_strike_sets())
+	_section("packs", func(): _check_packs())
 
 	var total_pass := 0
 	var total := 0
@@ -270,3 +271,54 @@ func _check_strike_sets() -> void:
 	for id in sm.sets:
 		var d := diff(sm.sets[id], TFStrike.strike_set(chars.get(id)))
 		_ok(d == "", "strike set " + id, d)
+
+
+func _check_packs() -> void:
+	# weaker minions fight 2 or 3 at a time (core/battle.gd PACK); toys never do
+	var base := {"heroId": "rex", "chars": chars, "arenaId": "bedroom", "strike": true}
+	var toy: Dictionary = TFBattle.create_battle(base.merged({"foeId": "tree", "pack": true}))
+	var toy0: Dictionary = TFBattle.create_battle(base.merged({"foeId": "tree"}))
+	_ok(not toy.foe.has("pack") and toy.foe.maxHp == toy0.foe.maxHp, "toy foe ignores pack")
+	_ok(TFBattle.pack_size("crab", chars) == 3 and TFBattle.pack_size("rexlet", chars) == 2, "pack sizes")
+	_ok(TFBattle.pack_size("crab", chars, true) == 1 and TFBattle.pack_size("crab", chars, false, true) == 1, "no pack for a boss or guided fight")
+	var one: Dictionary = TFBattle.create_battle(base.merged({"foeId": "crab"}))
+	_ok(not one.foe.has("pack"), "pack is opt-in")
+	var s: Dictionary = TFBattle.create_battle(base.merged({"foeId": "crab", "pack": true}))
+	_ok(int(s.foe.get("pack", 0)) == 3, "crab comes three strong")
+	_ok(absf(float(s.foe.maxHp) - float(one.foe.maxHp) * 1.8) <= 1.0, "pack pool is 3 x 0.6 of one crab", "%s vs %s" % [s.foe.maxHp, one.foe.maxHp])
+	var p: Dictionary = TFBattle.pack_of(s)
+	var sum := 0.0
+	for h in p.hps:
+		sum += float(h)
+	_ok(p.alive == 3 and absf(sum - float(s.foe.maxHp)) < 0.01, "fresh pack: all standing, shares add up")
+	var per: float = p.per
+	var ev: Array = []
+	TFBattle._damage(s, "foe", ceil(per) + 1, ev)
+	var pk := {}
+	for e in ev:
+		if e.get("type") == "pack_ko":
+			pk = e
+	_ok(pk.get("fell", 0) == 1 and pk.get("alive", 0) == 2, "a big hit drops the front one", str(ev))
+	p = TFBattle.pack_of(s)
+	_ok(float(p.hps[0]) == 0.0 and float(p.hps[1]) < per and float(p.hps[2]) == per, "the extra carries into the next one", str(p.hps))
+	_ok(s.get("result") == null, "fight goes on while one stands")
+	# foe hits soften as the pack thins
+	var full: Dictionary = TFBattle.create_battle(base.merged({"foeId": "crab", "pack": true}))
+	full["turn"] = "foe"
+	var thin: Dictionary = full.duplicate(true)
+	thin.foe["hp"] = int(per * 0.5)
+	var dmg_full := 0
+	var dmg_thin := 0
+	for e in TFBattle.foe_act(full, chars).events:
+		if e.get("type") == "damage" and e.get("target") == "hero":
+			dmg_full = int(e.amount)
+	for e in TFBattle.foe_act(thin, chars).events:
+		if e.get("type") == "damage" and e.get("target") == "hero":
+			dmg_thin = int(e.amount)
+	_ok(dmg_thin < dmg_full and dmg_full > 0, "last one standing hits softer", "%d vs %d" % [dmg_thin, dmg_full])
+	ev = []
+	TFBattle._damage(s, "foe", 9999, ev)
+	var kinds := []
+	for e in ev:
+		kinds.append(e.type)
+	_ok(s.result == "win" and kinds.has("pack_ko") and kinds.find("pack_ko") < kinds.find("ko"), "the pack falls before the KO", str(kinds))

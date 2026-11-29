@@ -51,6 +51,14 @@ const BATTLE_VERSION := 2
 const ALIAS := {"attack": "power", "defend": "guard"}
 const DEFAULT_PATTERN := ["quick", "power", "charge", "slam"]
 
+## Weaker board minions fight as a pack, RPG style (Matt, Nov 29): three of the
+## small ones, two of the rest. Opt in with create_battle's "pack": true; the
+## pack's health is one pool split evenly, so damage runs front to back and a big
+## hit can carry into the next one. Fewer standing means softer foe hits.
+const PACK := {"crab": 3, "frog": 3, "imp": 3, "sprout": 3, "minnow": 3, "rexlet": 2, "squire": 2, "squirrel": 2, "bones": 2}
+const PACK_HP := {2: 0.65, 3: 0.6}   # each member's share of one minion's health
+const PACK_POWER := 0.4              # foe power drops by up to this as the pack thins
+
 
 static func _t(v: Variant) -> bool:
 	return TFUtil.truthy(v)
@@ -131,7 +139,9 @@ static func create_battle(opts: Dictionary) -> Dictionary:
 	if not (pathway is String) or not RULES.stakes.has(pathway):
 		pathway = PATHWAY_DEFAULT
 	var strike_hp = TFUtil.jor(RULES.strike.foeHp.get(pathway), 1) if _t(strike) else 1
-	var foe_hp = TFUtil.jround(f.maxHp * (1.35 if _t(boss) else 1) * RULES.stakes[pathway].foeHp * (TFFirstSession.GUIDED.foeHp if _t(guided) else 1) * strike_hp)
+	var pack := pack_size(foe_id, chars, boss, guided) if _t(opts.get("pack")) else 1
+	var pack_hp = pack * PACK_HP[pack] if pack > 1 else 1
+	var foe_hp = TFUtil.jround(f.maxHp * (1.35 if _t(boss) else 1) * RULES.stakes[pathway].foeHp * (TFFirstSession.GUIDED.foeHp if _t(guided) else 1) * strike_hp * pack_hp)
 	var special_move = TFUtil.jor(move_for(h, "special"), {})
 	var s := {
 		"v": BATTLE_VERSION,
@@ -155,8 +165,39 @@ static func create_battle(opts: Dictionary) -> Dictionary:
 	if _t(strike):
 		s["strike"] = true
 	s["foe"] = {"hp": foe_hp, "maxHp": foe_hp, "charged": false, "dizzy": false, "step": 0, "meter": 0, "windup": false, "windupFresh": false}
+	if pack > 1:
+		s.foe["pack"] = pack
 	s["stats"] = {"indep": 0, "hint": 0, "support": 0, "turns": 0}
 	return s
+
+
+## How many fight as a pack for this foe (1 = a single foe).
+static func pack_size(foe_id: Variant, chars: Dictionary, boss: Variant = false, guided: Variant = false) -> int:
+	if _t(boss) or _t(guided):
+		return 1
+	var f = chars.get(foe_id)
+	if not (f is Dictionary) or not _t(f.get("minion")):
+		return 1
+	return int(PACK.get(foe_id, 1))
+
+
+## The pack as the player sees it: {n, alive, per, hps}. hps[i] is member i's
+## health, front to back; members fall in order, so hps[0] empties first.
+static func pack_of(s: Dictionary) -> Dictionary:
+	var f: Dictionary = s.foe
+	var n := int(f.get("pack", 1))
+	var per := float(f.maxHp) / float(n)
+	var hp := float(f.hp)
+	var alive := clampi(int(ceil(hp / per - 0.0001)), 0, n)
+	var hps := []
+	for i in n:
+		var behind := n - 1 - i   # members still full behind this one
+		hps.append(clampf(hp - per * behind, 0.0, per) if i >= n - alive else 0.0)
+	return {"n": n, "alive": alive, "per": per, "hps": hps}
+
+
+static func _pack_alive(s: Dictionary) -> int:
+	return int(pack_of(s).alive)
 
 
 static func can_act(s: Variant, action: Variant) -> bool:
@@ -182,6 +223,7 @@ static func _gain_energy(s: Dictionary, amount: Variant, events: Array, reason: 
 static func _damage(s: Dictionary, target: String, amount: Variant, events: Array, extra: Dictionary = {}) -> void:
 	var t: Dictionary = s[target]
 	var amt = max(0, TFUtil.jround(amount))
+	var pack_before := _pack_alive(s) if target == "foe" and t.has("pack") else 0
 	# a guided battle's foe "gets tired" before the hero falls
 	var floor_hp = TFFirstSession.GUIDED.heroFloor if _t(s.get("guided")) and target == "hero" else 0
 	t["hp"] = max(min(floor_hp, t.hp), t.hp - amt)
@@ -189,6 +231,10 @@ static func _damage(s: Dictionary, target: String, amount: Variant, events: Arra
 	for k in extra:
 		ev[k] = extra[k]
 	events.append(ev)
+	if pack_before > 0:
+		var left := _pack_alive(s)
+		if left < pack_before:
+			events.append({"type": "pack_ko", "fell": pack_before - left, "alive": left, "n": int(t.pack)})
 	if t.hp == 0 and not _t(s.get("result")):
 		s["result"] = "win" if target == "foe" else "lose"
 		events.append({"type": "ko", "target": target})
@@ -432,6 +478,8 @@ static func foe_act(s0: Variant, chars: Dictionary) -> Dictionary:
 	var intent = foe_intent(s, chars)
 	var st := stakes_for(s)
 	var power = TFUtil.jor(fc.get("foePower"), 1) * st.foePower * (TFFirstSession.GUIDED.foePower if _t(s.get("guided")) else 1)
+	if s.foe.has("pack"):
+		power *= 1.0 - PACK_POWER * (1.0 - float(_pack_alive(s)) / float(s.foe.pack))
 
 	if _is(intent, "dizzy"):
 		s.foe["dizzy"] = false
