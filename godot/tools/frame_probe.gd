@@ -63,7 +63,7 @@ func _run(sz: Vector2i) -> void:
 		var cpu := 0.0
 		var gpu := 0.0
 		var last := Time.get_ticks_usec()
-		var n := 150
+		var n := int(OS.get_environment("PROBE_FRAMES")) if OS.get_environment("PROBE_FRAMES") != "" else 150
 		for f in n:
 			await process_frame
 			var now := Time.get_ticks_usec()
