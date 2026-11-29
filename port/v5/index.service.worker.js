@@ -11,6 +11,24 @@ self.addEventListener('fetch', (event) => {
 		event.respondWith(fetch(req).catch(async () => (await caches.match(new URL('index.html', url).href, { ignoreSearch: true })) || caches.match(new URL('index.offline.html', url).href)));
 		return;
 	}
+	if (req.method === 'GET' && url.origin === location.origin && url.pathname.endsWith('/board.pck') && req.url.startsWith(self.registration.scope)) {
+		event.stopImmediatePropagation();
+		event.respondWith((async () => {
+			const name = 'TwinForge-board:' + new URL(self.registration.scope).pathname;
+			const cache = await caches.open(name);
+			const hit = await cache.match(url.href, { ignoreSearch: true });
+			if (hit) return hit;
+			const res = await fetch(req);
+			if (res.ok) {
+				await cache.put(url.href, res.clone());
+				for (const k of await caches.keys()) {
+					if (k.startsWith('TwinForge-board:' + TF_FOLDER) && k !== name) caches.delete(k);
+				}
+			}
+			return res;
+		})());
+		return;
+	}
 	if (url.origin !== location.origin || !TF_AUDIO.test(url.pathname) || (req.method !== 'GET' && req.method !== 'HEAD')) return;
 	event.respondWith((async () => {
 		const cache = await caches.open(TF_AUDIO_CACHE);
@@ -32,7 +50,7 @@ self.addEventListener('fetch', (event) => {
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1795935924|4519226';
+const CACHE_VERSION = '1795956676|4102480';
 /** @type {string} */
 const TF_FOLDER = new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
 const CACHE_PREFIX = 'TwinForge-' + TF_FOLDER + '-sw-cache-';
