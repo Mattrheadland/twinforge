@@ -14,6 +14,7 @@ const INK_WIDTH := 0.009   # the toys' ink line (Fighter.setup), kept the same o
 var fig: MinionFigure
 var holder: Node3D
 var _flash_was := 0.0
+var home_z := 0.0   # a pack member's place behind the front one (scenes/battle/minion_pack.gd)
 
 func setup_minion(id: String) -> void:
 	holder = Node3D.new()
@@ -46,6 +47,10 @@ func reset() -> void:
 		_spring[b] = {"x": 0.0, "v": 0.0}
 	_t = 0.0
 	_flash_was = 0.0
+	home_z = 0.0
+	visible = true
+	if blob:
+		blob.visible = true
 	scale = Vector3.ONE
 	rotation = Vector3.ZERO
 	var keep: Array = _home.get("children", [])
@@ -62,7 +67,7 @@ func pose(dt: float) -> void:
 	scale = Vector3(1.0 - sq * 0.45, 1.0 + sq, 1.0 - sq * 0.45)
 	var lean_s := _spr("lean", lean_total, 220.0, 20.0, dt)
 	rotation = Vector3(0.0, (0.0 if facing > 0 else PI), -lean_s + tilt)
-	position = Vector3(base_x + offset.x - hit_kick * 0.25 * facing, offset.y, offset.z)
+	position = Vector3(base_x + offset.x - hit_kick * 0.25 * facing, offset.y, offset.z + home_z)
 	# the figure's own idle and reactions first, then the fight's swings on top
 	fig._process(dt)
 	var af := _spr("arm_front", arm_f + sin(_t * 2.2) * 0.06 * sway, 70.0, 9.0, dt)
