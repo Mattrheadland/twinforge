@@ -53,7 +53,7 @@ func dress() -> void:
 	_back_rail()
 	_hut(Vector3(-1.0, 0, -15.6))
 	_deck_props()
-	_boat(Vector3(8.8, WY, -10.5), 0.35)
+	_boat(Vector3(8.9, WY, -11.6), 0.35)
 	_rowboat(Vector3(-8.2, WY, -8.4), 0.9)
 	for p in [Vector3(-5.6, WY, -11.5), Vector3(4.6, WY, -14.0), Vector3(12.5, WY, -6.2)]:
 		_buoy(p)
@@ -713,23 +713,320 @@ func _buoy(at: Vector3) -> void:
 	_fl(rbox_mesh(Vector3(0.36, 0.24, 0.02), 0.01), _xf(at + Vector3(0.19, 1.4, 0)), Color("#E8443A"), at, ph, 0.08)
 	_foam(at.x, at.z, 0.45, 0.4)
 
+## Round 6 fishing boat, built into the floats mesh (no extra draw) so it bobs
+## with the swell. A lofted hull with sheer (the deck line sweeps up to the
+## bow) and flare (the topsides open out toward the bow), a cream sheer stripe
+## on blue paint and a boot stripe over red antifouling at the waterline (the
+## float shader paints those from the undisplaced height), a varnished cap
+## rail, bulwarks and a deck; a wheelhouse with tumblehome, framed windows, a
+## door with a porthole, corner posts, a belt rail and an overhanging roof; a
+## mast with a spreader and lights, a whip antenna, a boom, a bow rail on
+## stanchions, fenders on the side, a life ring and a rope coil. COLOR.a picks
+## the boat surfaces in the shader (hull, superstructure, varnish, glass,
+## metal), which add rust streaks, chipped paint and grime.
+var _bb := Basis()
+var _bat := Vector3.ZERO
+var _bph := 0.0
+const BK_HULL := 0.95
+const BK_SUPER := 0.93
+const BK_WOOD := 0.91
+const BK_GLASS := 0.89
+const BK_METAL := 0.87
+
+func _bv(p: Vector3, n: Vector3, c: Color) -> void:
+	floats.set_color(c)
+	floats.set_uv(Vector2(_bat.x, _bat.z))
+	floats.set_uv2(Vector2(_bph, 0.1))
+	floats.set_normal((_bb * n).normalized())
+	floats.add_vertex(_bat + _bb * p)
+
+## One boat triangle, wound so its front faces along nh (clockwise fronts).
+func _btri(p: Array, n: Array, c: Array, nh: Vector3) -> void:
+	var o := [0, 1, 2]
+	if ((p[1] as Vector3) - (p[0] as Vector3)).cross((p[2] as Vector3) - (p[0] as Vector3)).dot(nh) > 0.0:
+		o = [0, 2, 1]
+	for k in o:
+		_bv(p[k], n[k], c[k])
+
+## A rows x cols grid with smooth normals; ref(p) gives a point inside the
+## piece, so the whole grid faces away from it.
+func _bgrid(P: PackedVector3Array, C: PackedColorArray, rows: int, cols: int, ref: Callable) -> void:
+	var N := PackedVector3Array()
+	N.resize(P.size())
+	var score := 0.0
+	for i in rows:
+		for j in cols:
+			var du := P[i * cols + mini(j + 1, cols - 1)] - P[i * cols + maxi(j - 1, 0)]
+			var dv := P[mini(i + 1, rows - 1) * cols + j] - P[maxi(i - 1, 0) * cols + j]
+			var n := du.cross(dv)
+			var k := i * cols + j
+			N[k] = n.normalized() if n.length_squared() > 1e-10 else Vector3.ZERO
+			score += N[k].dot(P[k] - (ref.call(P[k]) as Vector3))
+	for k in N.size():
+		if score < 0.0:
+			N[k] = -N[k]
+		if N[k] == Vector3.ZERO:
+			N[k] = (P[k] - (ref.call(P[k]) as Vector3)).normalized()
+	for i in rows - 1:
+		for j in cols - 1:
+			var a := i * cols + j
+			var q := [a, a + 1, a + cols, a + cols + 1]
+			var nh := N[a] + N[a + cols + 1]
+			_btri([P[q[0]], P[q[1]], P[q[2]]], [N[q[0]], N[q[1]], N[q[2]]], [C[q[0]], C[q[1]], C[q[2]]], nh)
+			_btri([P[q[1]], P[q[3]], P[q[2]]], [N[q[1]], N[q[3]], N[q[2]]], [C[q[1]], C[q[3]], C[q[2]]], nh)
+
+## A flat-shaded box in boat space (rotated by rot about y, then tilted by
+## tilt about z), skipping the faces listed in skip (0 +x, 1 -x, 2 +y, 3 -y,
+## 4 +z, 5 -z).
+func _bbox(c: Vector3, s: Vector3, col: Color, skip: Array = [3], rot := 0.0, tilt := 0.0) -> void:
+	var r := Basis(Vector3.UP, rot) * Basis(Vector3.BACK, tilt)
+	var h := s * 0.5
+	var faces := [[Vector3.RIGHT, Vector3.UP, Vector3.BACK], [Vector3.LEFT, Vector3.UP, Vector3.FORWARD], [Vector3.UP, Vector3.BACK, Vector3.RIGHT],
+		[Vector3.DOWN, Vector3.FORWARD, Vector3.RIGHT], [Vector3.BACK, Vector3.UP, Vector3.LEFT], [Vector3.FORWARD, Vector3.UP, Vector3.RIGHT]]
+	for f in 6:
+		if f in skip:
+			continue
+		var n: Vector3 = faces[f][0]
+		var u: Vector3 = faces[f][1]
+		var v: Vector3 = faces[f][2]
+		var o := n * h.abs().dot(n.abs())
+		var hu := u.abs().dot(h)
+		var hv := v.abs().dot(h)
+		var q := [o - u * hu - v * hv, o + u * hu - v * hv, o - u * hu + v * hv, o + u * hu + v * hv]
+		for k in 4:
+			q[k] = c + r * (q[k] as Vector3)
+		var nn := r * n
+		_btri([q[0], q[1], q[2]], [nn, nn, nn], [col, col, col], nn)
+		_btri([q[1], q[3], q[2]], [nn, nn, nn], [col, col, col], nn)
+
+## A thin 4-sided rod from a to b (rails, stanchions, rope), no end caps.
+func _brod(a: Vector3, b: Vector3, r: float, col: Color) -> void:
+	var ax := (b - a).normalized()
+	var s1 := ax.cross(Vector3.UP if absf(ax.y) < 0.9 else Vector3.RIGHT).normalized()
+	var s2 := ax.cross(s1).normalized()
+	for k in 4:
+		var a0 := PI * 0.5 * k + PI * 0.25
+		var a1 := a0 + PI * 0.5
+		var d0 := (s1 * cos(a0) + s2 * sin(a0)) * r
+		var d1 := (s1 * cos(a1) + s2 * sin(a1)) * r
+		var nn := (d0 + d1).normalized()
+		_btri([a + d0, b + d0, a + d1], [nn, nn, nn], [col, col, col], nn)
+		_btri([b + d0, b + d1, a + d1], [nn, nn, nn], [col, col, col], nn)
+
 func _boat(at: Vector3, ry: float) -> void:
 	var ph := rng.randf() * TAU
-	var b := Basis(Vector3.UP, ry)
+	_bb = Basis(Vector3.UP, ry)
+	_bat = at
+	_bph = ph
+	var b := _bb
 	var f := func(mesh: Mesh, p: Vector3, col: Color, rot := Vector3.ZERO, scl := Vector3.ONE):
 		_fl(mesh, Transform3D(b * Basis.from_euler(rot).scaled(scl), at + b * p), col, at, ph, 0.1)
-	f.call(_sph(1.0, 20, true), Vector3(0, 0.35, 0), Color("#F2EEE6"), Vector3(PI, 0, 0), Vector3(4.2, 1.3, 1.5))
-	f.call(rbox_mesh(Vector3(8.3, 0.22, 2.95), 0.1), Vector3(0, 0.38, 0), Color("#2A62C0"))
-	f.call(rbox_mesh(Vector3(8.0, 0.12, 2.7), 0.05), Vector3(0, 0.52, 0), Color("#8A6A4A"))
-	f.call(rbox_mesh(Vector3(2.4, 1.5, 2.0), 0.12), Vector3(-0.9, 1.3, 0), Color("#F4F0E8"))
-	f.call(rbox_mesh(Vector3(2.7, 0.18, 2.3), 0.08), Vector3(-0.9, 2.12, 0), Color("#D8423A"))
-	for k in 3:
-		f.call(rbox_mesh(Vector3(0.5, 0.42, 0.04), 0.03), Vector3(-1.6 + k * 0.7, 1.55, 1.01), Color("#2A3440"))
-	f.call(_cy(0.06, 0.08, 4.2, 8), Vector3(1.5, 2.6, 0), Color("#7A5530"))
-	f.call(_cy(0.03, 0.03, 2.6, 6), Vector3(2.4, 2.9, 0), Color("#5A4530"), Vector3(0, 0, -0.9))
-	f.call(rbox_mesh(Vector3(0.6, 0.36, 0.02), 0.01), Vector3(1.85, 4.45, 0), Color("#E8443A"))
+	var L := 8.4
+	var W := 2.9
+	var blue := Color("#2B5F8E"); blue.a = BK_HULL
+	var stripe := Color("#EADFC4"); stripe.a = BK_HULL
+	var cream := Color("#F2DCB4"); cream.a = BK_SUPER
+	var trim := Color("#2E6A8E"); trim.a = BK_SUPER
+	var roof := Color("#C8463A"); roof.a = BK_SUPER
+	var varn := Color("#9A6238"); varn.a = BK_WOOD
+	var deckc := Color("#8E7A62"); deckc.a = BK_WOOD
+	var glass := Color("#26303C"); glass.a = BK_GLASS
+	var steel := Color("#B8B4AC"); steel.a = BK_METAL
+	var hb := func(s: float) -> float:
+		if s < 0.42:
+			return W * 0.5 * lerpf(0.8, 1.0, sin(s / 0.42 * PI * 0.5))
+		return W * 0.5 * pow(cos((s - 0.42) / 0.58 * PI * 0.5), 0.75)
+	var sheer := func(s: float) -> float: return 1.12 + 0.5 * pow(s, 2.4) + 0.1 * pow(1.0 - s, 3.0)
+	var keel := func(s: float) -> float: return -0.8 + 0.62 * smoothstep(0.76, 1.0, s) + 0.12 * smoothstep(0.12, 0.0, s)
+	var NS := 16
+	var ss := []
+	for i in NS:
+		ss.append(pow(float(i) / (NS - 1), 0.9))
+	# hull: one loop per station from the starboard gunwale (+z, camera side)
+	# down round the keel and up to the port gunwale
+	var depth := [0.0, 0.035, 0.2, 0.208, 0.33, 0.338]
+	var fr := [0.25, 0.5, 0.75, 1.0]
+	var P := PackedVector3Array(); var C := PackedColorArray()
+	var cols := 0
+	for s: float in ss:
+		var sh: float = sheer.call(s)
+		var kl: float = keel.call(s)
+		var hw0: float = hb.call(s)
+		var x := (s - 0.5) * L
+		var side_pts := []
+		for d: float in depth:
+			side_pts.append([sh - d, blue if d < 0.204 or d > 0.334 else stripe])
+		var y0 := sh - 0.4
+		for t: float in fr:
+			side_pts.append([lerpf(y0, kl, t), blue])
+		var loop := []
+		for sd in [1.0, -1.0]:
+			var seq := side_pts.duplicate()
+			if sd < 0.0:
+				seq.reverse()
+				seq.remove_at(0)
+			for e in seq:
+				var y: float = e[0]
+				var tt := clampf((y - kl) / maxf(sh - kl, 0.01), 0.0, 1.0)
+				var hw := hw0 * pow(tt, 0.42 + 0.75 * pow(s, 3.0)) * (0.94 + 0.06 * tt)
+				var xr := x - (0.22 * tt if s == 0.0 else 0.0)
+				loop.append([Vector3(xr, y, sd * hw), e[1]])
+		cols = loop.size()
+		for e in loop:
+			P.append(e[0])
+			C.append(e[1])
+	_bgrid(P, C, NS, cols, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.35, 0.0))
+	# transom: a fan over the stern loop
+	var tc := Vector3(-0.5 * L - 0.11, 0.3, 0)
+	for j in cols - 1:
+		var c0 := C[j]
+		_btri([tc, P[j], P[j + 1]], [Vector3.LEFT, Vector3.LEFT, Vector3.LEFT], [c0, c0, C[j + 1]], Vector3.LEFT)
+	# cap rail, bulwark inside and deck
+	for sd in [1.0, -1.0]:
+		var PR := PackedVector3Array(); var CR := PackedColorArray()
+		var PW := PackedVector3Array(); var CW := PackedColorArray()
+		for s: float in ss:
+			var sh: float = sheer.call(s)
+			var hw0: float = hb.call(s)
+			var x := (s - 0.5) * L - (0.22 if s == 0.0 else 0.0)
+			var inn := maxf(hw0 - 0.09, 0.0)
+			for e in [[sh - 0.01, hw0 + 0.035], [sh + 0.05, hw0 + 0.035], [sh + 0.05, inn - 0.01], [sh, inn - 0.01]]:
+				PR.append(Vector3(x, e[0], sd * e[1]))
+				CR.append(varn)
+			for e in [[sh, inn], [sh - 0.24, inn]]:
+				PW.append(Vector3(x, e[0], sd * e[1]))
+				CW.append(cream)
+		_bgrid(PR, CR, NS, 4, func(p: Vector3) -> Vector3: return Vector3(p.x, p.y - 0.4, 0.0))
+		_bgrid(PW, CW, NS, 2, func(p: Vector3) -> Vector3: return Vector3(p.x, p.y, p.z * 3.0))
+	var PD := PackedVector3Array(); var CD := PackedColorArray()
+	for s: float in ss:
+		var sh: float = sheer.call(s)
+		var inn := maxf((hb.call(s) as float) - 0.09, 0.0)
+		var x := (s - 0.5) * L - (0.22 if s == 0.0 else 0.0)
+		for zz in [inn, 0.0, -inn]:
+			PD.append(Vector3(x, sh - 0.24 + (0.04 if zz == 0.0 else 0.0), zz))
+			CD.append(deckc)
+	_bgrid(PD, CD, NS, 3, func(p: Vector3) -> Vector3: return Vector3(p.x, p.y - 1.0, p.z))
+	# wheelhouse: tumblehome walls, raked front
+	var wx0 := -2.2
+	var wx1 := -0.05
+	var wz := 0.98
+	var dy: float = (sheer.call(0.28) as float) - 0.24
+	var wh := 1.5
+	var tin := 0.07
+	var c00 := [Vector3(wx0, dy, wz), Vector3(wx1, dy, wz), Vector3(wx1, dy, -wz), Vector3(wx0, dy, -wz)]
+	var c11 := [Vector3(wx0 + tin * 0.5, dy + wh, wz - tin), Vector3(wx1 - 0.2, dy + wh, wz - tin), Vector3(wx1 - 0.2, dy + wh, -wz + tin), Vector3(wx0 + tin * 0.5, dy + wh, -wz + tin)]
 	for k in 4:
-		f.call(_sph(0.18, 8), Vector3(-2.8 + k * 1.6, 0.55, 1.5), Color("#F4F0E8") if k % 2 == 0 else Color("#E8443A"), Vector3.ZERO, Vector3(1, 1.3, 0.7))
+		var a0: Vector3 = c00[k]
+		var a1: Vector3 = c00[(k + 1) % 4]
+		var b0: Vector3 = c11[k]
+		var b1: Vector3 = c11[(k + 1) % 4]
+		var nn := (a1 - a0).cross(b0 - a0).normalized()
+		if nn.dot(a0 - Vector3((wx0 + wx1) * 0.5, a0.y, 0)) < 0.0:
+			nn = -nn
+		_btri([a0, a1, b0], [nn, nn, nn], [cream, cream, cream], nn)
+		_btri([a1, b1, b0], [nn, nn, nn], [cream, cream, cream], nn)
+	# starboard windows (camera side): glass set in the tumblehome wall, framed
+	var wn := Vector3(0, tin / wh, 1).normalized()
+	var wall_z := func(y: float) -> float: return wz - tin * (y - dy) / wh
+	for k in 3:
+		var cx := wx0 + 0.38 + k * 0.62
+		var cy := dy + 1.02
+		var z: float = wall_z.call(cy)
+		var gw := 0.46
+		var gh := 0.4
+		var zb: float = (wall_z.call(cy - gh * 0.5) as float) + 0.008
+		var zt: float = (wall_z.call(cy + gh * 0.5) as float) + 0.008
+		var g := [Vector3(cx - gw * 0.5, cy - gh * 0.5, zb), Vector3(cx + gw * 0.5, cy - gh * 0.5, zb), Vector3(cx - gw * 0.5, cy + gh * 0.5, zt), Vector3(cx + gw * 0.5, cy + gh * 0.5, zt)]
+		_btri([g[0], g[1], g[2]], [wn, wn, wn], [glass, glass, glass], wn)
+		_btri([g[1], g[3], g[2]], [wn, wn, wn], [glass, glass, glass], wn)
+		_bbox(Vector3(cx, cy + gh * 0.5 + 0.03, z + 0.012 - tin * (gh * 0.5 + 0.03) / wh), Vector3(gw + 0.12, 0.06, 0.04), trim, [3, 5], 0.0, 0.0)
+		_bbox(Vector3(cx, cy - gh * 0.5 - 0.035, z + 0.018 + tin * (gh * 0.5) / wh), Vector3(gw + 0.14, 0.07, 0.06), trim, [5], 0.0, 0.0)
+		for sx in [-1.0, 1.0]:
+			_bbox(Vector3(cx + sx * (gw * 0.5 + 0.03), cy, z + 0.012), Vector3(0.06, gh + 0.06, 0.04), trim, [2, 3, 5], 0.0, 0.0)
+	# aft wall (faces the camera too): a door with a porthole, a life ring
+	var an := Vector3(-1, 0, 0)
+	var dx := wx0 - 0.012
+	var dz := 0.22
+	_bbox(Vector3(dx + 0.004, dy + 0.62, dz), Vector3(0.02, 1.16, 0.62), trim, [0, 3], 0.0, 0.0)
+	var pc := Vector3(dx - 0.01, dy + 0.92, dz)
+	var pr := 0.13
+	for k in 8:
+		var a0 := TAU * k / 8.0
+		var a1 := TAU * (k + 1) / 8.0
+		var q0 := pc + Vector3(0, sin(a0), cos(a0)) * pr
+		var q1 := pc + Vector3(0, sin(a1), cos(a1)) * pr
+		var o0 := pc + Vector3(-0.02, sin(a0) * 1.35, cos(a0) * 1.35) * Vector3(1, pr, pr)
+		var o1 := pc + Vector3(-0.02, sin(a1) * 1.35, cos(a1) * 1.35) * Vector3(1, pr, pr)
+		_btri([pc, q0, q1], [an, an, an], [glass, glass, glass], an)
+		_btri([q0, o0, q1], [an, an, an], [steel, steel, steel], an)
+		_btri([o0, o1, q1], [an, an, an], [steel, steel, steel], an)
+	_bbox(Vector3(dx - 0.02, dy + 0.62, dz + 0.24), Vector3(0.03, 0.05, 0.05), steel, [0, 3], 0.0, 0.0)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.17
+	ring.outer_radius = 0.24
+	ring.rings = 12
+	ring.ring_segments = 4
+	f.call(ring, Vector3(wx0 - 0.03, dy + 0.9, -0.5), Color("#E8562E"), Vector3(0, 0, PI * 0.5))
+	# corner posts, belt rail, drip rail
+	for cp in [[c00[0], c11[0]], [c00[1], c11[1]], [c00[3], c11[3]]]:
+		var a0: Vector3 = cp[0]
+		var a1: Vector3 = cp[1]
+		_brod(a0 + Vector3(0, 0.0, 0), a1, 0.045, trim)
+	_brod(Vector3(wx0 - 0.03, dy + 0.74, wz + 0.02 - tin * 0.74 / wh), Vector3(wx1 - 0.1, dy + 0.74, wz + 0.02 - tin * 0.74 / wh), 0.03, varn)
+	_brod(Vector3(wx0 - 0.03, dy + 0.74, wz - tin * 0.74 / wh), Vector3(wx0 - 0.03, dy + 0.74, -wz + tin * 0.74 / wh), 0.03, varn)
+	# roof: overhanging slab with a visor, gutter trim
+	var ry0 := dy + wh
+	_bbox(Vector3((wx0 + wx1) * 0.5 - 0.08, ry0 + 0.06, 0), Vector3(wx1 - wx0 + 0.42, 0.12, wz * 2.0 + 0.3), roof, [3])
+	_bbox(Vector3((wx0 + wx1) * 0.5 - 0.08, ry0 - 0.015, 0), Vector3(wx1 - wx0 + 0.38, 0.04, wz * 2.0 + 0.26), trim, [2])
+	_bbox(Vector3(wx1 + 0.12, ry0 + 0.04, 0), Vector3(0.3, 0.05, wz * 2.0 + 0.2), roof, [3], 0.0, -0.25)
+	# on the roof: a searchlight, a radar bar on a post, the whip antenna
+	_bbox(Vector3(wx0 + 0.5, ry0 + 0.22, 0.3), Vector3(0.22, 0.2, 0.22), steel)
+	_brod(Vector3(wx0 + 1.2, ry0 + 0.1, -0.2), Vector3(wx0 + 1.2, ry0 + 0.45, -0.2), 0.04, steel)
+	_bbox(Vector3(wx0 + 1.2, ry0 + 0.5, -0.2), Vector3(0.12, 0.08, 0.9), Color(0.92, 0.9, 0.86, BK_METAL), [3], 0.4)
+	_brod(Vector3(wx0 + 0.3, ry0 + 0.1, -0.6), Vector3(wx0 + 0.36, ry0 + 1.75, -0.62), 0.012, Color(0.2, 0.2, 0.2, BK_METAL))
+	# mast on the foredeck: spreader with two lights, a pennant, the boom
+	var mx := 1.1
+	var my: float = (sheer.call(0.63) as float) - 0.24
+	f.call(_cy(0.05, 0.075, 3.6, 6), Vector3(mx, my + 1.8, 0), Color("#7A5530"))
+	_brod(Vector3(mx, my + 3.0, -0.45), Vector3(mx, my + 3.0, 0.45), 0.025, Color(0.25, 0.25, 0.25, BK_METAL))
+	for sz in [-0.42, 0.42]:
+		f.call(_sph(0.06, 6), Vector3(mx, my + 3.04, sz), Color("#FFE8B0"))
+	f.call(rbox_mesh(Vector3(0.6, 0.34, 0.02), 0.01), Vector3(mx + 0.34, my + 3.5, 0), Color("#E8443A"))
+	_brod(Vector3(mx + 0.05, my + 0.6, 0.0), Vector3(mx - 1.0, my + 2.2, 0.0), 0.03, Color(0.42, 0.3, 0.2, BK_WOOD))
+	_brod(Vector3(mx, my + 3.0, 0.0), Vector3(mx - 1.0, my + 2.2, 0.0), 0.008, Color(0.3, 0.3, 0.3, BK_METAL))
+	# bow rail on stanchions, both sides meeting at the stem
+	for sd in [1.0, -1.0]:
+		var prev := Vector3.ZERO
+		for k in 5:
+			var s := 0.6 + k * 0.095
+			var sh: float = sheer.call(s)
+			var hw: float = maxf((hb.call(s) as float) - 0.03, 0.02)
+			var foot := Vector3((s - 0.5) * L, sh + 0.05, sd * hw)
+			var top := foot + Vector3(0, 0.48, -sd * 0.03)
+			_brod(foot, top, 0.018, steel)
+			if k > 0:
+				_brod(prev, top, 0.02, steel)
+			prev = top
+		_brod(prev, Vector3(0.5 * L - 0.05, (sheer.call(1.0) as float) + 0.5, 0), 0.02, steel)
+	# fenders hanging over the camera side on short lines from the cap rail
+	var fcols := [Color("#F2EEE6"), Color("#E8743A"), Color("#2E7AB8"), Color("#F2EEE6")]
+	for k in 4:
+		var s := 0.16 + k * 0.17
+		var sh: float = sheer.call(s)
+		var hw: float = hb.call(s)
+		var top := Vector3((s - 0.5) * L, sh + 0.05, hw + 0.03)
+		var fz := hw + 0.16
+		var fy := sh - 0.42 - 0.04 * (k % 2)
+		_brod(top, Vector3(top.x, fy + 0.26, fz - 0.02), 0.01, Color(0.85, 0.78, 0.6, BK_WOOD))
+		f.call(_sph(0.13, 8), Vector3(top.x, fy, fz), fcols[k], Vector3(0, 0, 0.05 * (k - 1.5)), Vector3(1, 2.1, 1))
+	# a coil of rope on the stern deck
+	var coil := TorusMesh.new()
+	coil.inner_radius = 0.14
+	coil.outer_radius = 0.26
+	coil.rings = 12
+	coil.ring_segments = 4
+	f.call(coil, Vector3(-3.2, (sheer.call(0.06) as float) - 0.2, 0.45), Color("#C8A878"), Vector3.ZERO, Vector3(1, 0.6, 1))
 	_foam(at.x, at.z, 2.6, 0.9)
 
 func _rowboat(at: Vector3, ry: float) -> void:
