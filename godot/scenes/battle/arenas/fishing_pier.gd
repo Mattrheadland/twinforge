@@ -14,6 +14,7 @@ const SUN := Vector3(0.52, 0.035, -0.86)
 
 func theme() -> Dictionary:
 	return {
+		"contact": 0.0,  # deck props sit on planks over water; keeps the pier on its 33-draw budget
 		"exposure": 0.95,
 		"fog_amt": 0.6, "fog_begin": 18.0, "fog_end": 95.0, "fog_sky": 0.08,
 		"grime_col": Color(0.24, 0.25, 0.18),
