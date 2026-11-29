@@ -45,6 +45,8 @@ var path_by_world := {}  # world index -> PackedVector3Array (edges inside that 
 var lists := {}          # effect name -> Array of [Transform3D, Color custom]
 var mms := {}            # effect name -> MultiMesh
 var lily_items: Array = [] # [effect name, index, Transform3D] shown only while the lily pads are up
+var lifted: Array = []   # [effect name, index, Transform3D] stars and coins that ride above the token
+var lift := 0.0          # how far they are raised for a tall toy (fit_token)
 var lily_shown := false
 var lily_wait := -1.0
 var rnd := RandomNumberGenerator.new()
@@ -129,6 +131,27 @@ func _apply_lilies(show: bool) -> void:
 	for it in lily_items:
 		var xf: Transform3D = it[2] if show else Transform3D(Basis().scaled(Vector3.ONE * 0.0001), Vector3(0, -50, 0))
 		(mms[it[0]] as MultiMesh).set_instance_transform(it[1], xf)
+
+## Toys stand at their fight size on the board (Remy small, Czernobog towering), so the
+## stars and shop coins rise to stay a little over the head of the toy being played.
+## The heights above are set for a standard 1.35 token; `h` is this token's height.
+func fit_token(h: float) -> void:
+	var d := maxf(0.0, h + 0.7 - 2.05)
+	if is_equal_approx(d, lift):
+		return
+	lift = d
+	for it in lifted:
+		var xf: Transform3D = (it[2] as Transform3D).translated(Vector3(0, d, 0))
+		var hidden := false
+		for li in lily_items:
+			if li[0] == it[0] and li[1] == it[1]:
+				li[2] = xf
+				hidden = not lily_shown
+		if not hidden and mms.has(it[0]):
+			(mms[it[0]] as MultiMesh).set_instance_transform(it[1], xf)
+
+func _lifts(list: String, i: int) -> void:
+	lifted.append([list, i, lists[list][i][0]])
 
 # ------------------------------------------------------------------ helpers
 
@@ -299,6 +322,9 @@ func _spaces() -> void:
 				_sprite(s + Vector3(0.42, 0.45, 0.05), 0.7, M_TWINKLE, S_GOLD, ph, 1.9),
 				_sprite(s + Vector3(-0.38, 0.16, 0.12), 0.5, M_TWINKLE, S_WHITE, ph + 2.2, 1.5),
 			]
+			_lifts("stars", si)
+			for t in tw:
+				_lifts("sprites", t)
 			if lily:
 				lily_items.append(["stars", si, lists.stars[si][0]])
 				for t in tw:
@@ -308,8 +334,8 @@ func _spaces() -> void:
 			var c := top + Vector3(0, 1.95, 0)   # over a toy token's head, like the star
 			for k in 3:
 				var cph := ph + TAU * k / 3.0
-				_add("coins", _xf(c), Color(cph, -1, 0.62, 0.9))
-				_sprite(c, 0.55, M_GLINT, S_WHITE, cph, 0.62, 0.9)
+				_lifts("coins", _add("coins", _xf(c), Color(cph, -1, 0.62, 0.9)))
+				_lifts("sprites", _sprite(c, 0.55, M_GLINT, S_WHITE, cph, 0.62, 0.9))
 
 # ------------------------------------------------------------------ path chevrons
 

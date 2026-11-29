@@ -541,6 +541,10 @@ func _forest(o: Vector3) -> void:
 	reserve(gt, 2.0)
 	# the mountain top: dark spires round the final boss
 	var top: Vector3 = board.spaces.filter(func(s): return s.final)[0].pos
+	# Czernobog stands here at his full fight size (about 4 tall), just behind the space:
+	# keep trees clear of him and of the strip behind him, so no canopy crowns his head
+	reserve(top + Vector3(0, 0, -1.6), 2.4)
+	reserve(top + Vector3(0, 0, -5.4), 2.6)
 	for k in 7:
 		var a := TAU * k / 7.0 + 0.2
 		var p := top + Vector3(cos(a) * 3.2, -1.0, sin(a) * 2.6)
