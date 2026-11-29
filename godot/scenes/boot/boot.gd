@@ -20,6 +20,9 @@ func _ready() -> void:
 	if jump != "":
 		if jump == "battle":
 			Game.start_battle({"hero": _query_value("hero", "rex"), "foe": _query_value("foe", "tree"), "arena": "haunted-forest", "from": "menu", "vs": false, "boss": "boss" in Game.query})
+		elif jump == "gear":
+			# test view: a toy at the given level, nothing saved
+			Game.goto("gear", {"hero": _query_value("hero", "rex"), "demo_level": int(_query_value("lv", "36"))})
 		else:
 			Game.goto(jump)
 	elif Game.is_first_session():

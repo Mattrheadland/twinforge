@@ -19,6 +19,7 @@ const SCENES := {
 	"arcade": "res://scenes/modes/arcade.gd",
 	"profiles": "res://scenes/profiles/profiles.gd",
 	"profile_edit": "res://scenes/profiles/profile_edit.gd",
+	"gear": "res://scenes/gear/gear.gd",
 }
 
 var current: Node
@@ -82,6 +83,17 @@ func finish_battle(result: Dictionary) -> void:
 		goto("board", {"result": result})
 		return
 	goto("result", result)
+
+# After the toy (and its gear) is picked: a new tournament, the quick fight
+# picker, or straight into a fight.
+func go_with_toy(hero: String, mode: String) -> void:
+	if mode == "tournament":
+		set_run("tournament", TFModes.new_run("tournament", hero, {"chars": Data.characters, "roster": Data.playable_ids()}))
+		goto("ladder")
+	elif mode == "arcade":
+		goto("arcade", {"hero": hero})
+	else:
+		start_battle({"hero": hero, "arena": "haunted-forest", "from": "menu"})
 
 # Save a mode's run (tournament / arcade) so a closed app picks up where it left off.
 func set_run(mode: String, run) -> void:

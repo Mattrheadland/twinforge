@@ -80,11 +80,9 @@ func _go() -> void:
 	Sound.sfx("ready")
 	Save.data["lastToy"] = picked
 	Save.write()
-	if mode == "tournament":
-		Game.set_run("tournament", TFModes.new_run("tournament", picked, {"chars": Data.characters, "roster": Data.playable_ids()}))
-		Game.goto("ladder")
-		return
-	if mode == "arcade":
-		Game.goto("arcade", {"hero": picked})
-		return
-	Game.start_battle({"hero": picked, "arena": "haunted-forest", "from": "menu"})
+	# Choose Character -> Choose Armor -> Choose Moves -> Battle, skipped while the
+	# toy has nothing to choose yet (src/main.js goSelect / gearUp)
+	if TFGear.has_choices(Save.data.get("toys", {}).get(picked, {})):
+		Game.goto("gear", {"hero": picked, "mode": mode})
+	else:
+		Game.go_with_toy(picked, mode)

@@ -124,6 +124,10 @@ func _ready() -> void:
 	var foe_id: String = opts.get("foe", "")
 	if not ids.has(foe_id) or foe_id == hero_id:
 		foe_id = Game.opponent_for(hero_id)
+	# the hero fights in its equipped armor and move styles (core/gear.gd, src/main.js startBattle)
+	var toys_rec: Dictionary = Save.data.get("toys", {}) if Save.data.get("toys") is Dictionary else {}
+	var rec: Dictionary = toys_rec.get(hero_id, {}) if toys_rec.get(hero_id) is Dictionary else {}
+	chars = TFGear.kit_chars(Data.characters, hero_id, TFGear.normalize_kit(rec.get("kit"), rec), rec)
 	var start_energy := 0
 	if opts.get("retry", false):
 		start_energy = TFOutcome.retry_hand(Save.data.get("progress", {}), foe_id)
@@ -236,6 +240,8 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 	var size: float = TFLook.size(id)
 	if side == "foe" and opts.get("boss", false):
 		size = min(size * 1.3, 2.0)
+	if side == "hero":   # an evolved toy stands a little taller (core/gear.gd EVOLUTIONS look.scale)
+		size *= float(chars[id].get("evolution", {}).get("look", {}).get("scale", 1.0))
 	if size != 1.0:
 		f.set_meta("base_scale", size)
 	f.visible = true
