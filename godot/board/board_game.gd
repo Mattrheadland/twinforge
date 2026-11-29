@@ -426,7 +426,7 @@ func _place_figures() -> void:
 			continue
 		var f: Node3D
 		if sp.type == "boss" and Roster.HEROES.has(sp.foe):
-			f = Figures.hero(sp.foe, 2.4 if sp.final else 2.0)
+			f = Figures.hero(sp.foe, 2.4 if sp.final else 2.0, Vector2(1.0, 99.0))
 		else:
 			f = Minions.build(sp.foe, sp.giant)
 			if not sp.giant:   # 50-70% of a toy token (board/minion_size.gd)

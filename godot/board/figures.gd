@@ -14,7 +14,9 @@ const TOY_FIGURE := preload("res://board/toy_figure.gd")
 
 ## A hero scaled to `height` (world units), feet on the floor, facing +Z. Uses the game's
 ## own toy (rigged model, toy paint, idle breathing), the same one the fight shows.
-static func hero(id: String, height: float = 1.3) -> Node3D:
+## `size_range` clamps the toy's fight size: a boss figure on the board passes a floor of 1.0 so a
+## small boss (Remy, Bassford) still stands boss-big; Czernobog keeps his full size (the boss room fits him).
+static func hero(id: String, height: float = 1.3, size_range := Vector2(0.0, 99.0)) -> Node3D:
 	var info: Dictionary = Roster.HEROES.get(id, Roster.HEROES.rex)
 	var holder := Node3D.new()
 	holder.name = "Hero_" + id
@@ -40,7 +42,7 @@ static func hero(id: String, height: float = 1.3) -> Node3D:
 	var top := 1.9
 	if f.mesh:
 		top = maxf(0.5, f.mesh.get_aabb().end.y)
-	var k := height / 1.9 * TFLook.size(id)
+	var k := height / 1.9 * clampf(TFLook.size(id), size_range.x, size_range.y)
 	h = top * k
 	holder.set_meta("height", h)
 	var pivot := TOY_FIGURE.new()
