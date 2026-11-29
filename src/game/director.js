@@ -705,7 +705,7 @@ export class Director {
 
   async spRexCannon(att, def, move, q, ev, applyHit) {
     await this.chargeUp(att, move.color);
-    this.audio.sfx('charge');
+    this.audio.sfx('rexRoar'); // the roar, with the cannon whirring up and clunking into place at 360 ms
     await this.to(att, { cannon: 1, sy: 0.92 }, 360, Ease.outBack);
     const m = this.pt(att, 'muzzle');
     for (let i = 0; i < 10; i++) {
@@ -714,7 +714,7 @@ export class Director {
     }
     await this.wait(480);
     const c = def.center();
-    this.audio.sfx('boom');
+    this.audio.sfx('rexCannon');
     this.stage.shake(0.5);
     this.to(att, { ox: -40 * att.flip }, 90).then(() => this.to(att, { ox: 0 }, 500, Ease.outCubic));
     const fx3 = this.strikeLook && this.stage.fx3d && att.world ? this.stage.fx3d : null;
@@ -734,7 +734,7 @@ export class Director {
   async spHauntedForest(att, def, move, q, ev, applyHit) {
     await this.chargeUp(att, move.color);
     this.stage.dim = 0.3;
-    this.audio.sfx('warn');
+    this.audio.sfx('hauntedForest');
     const spots = [-150, 150, -80, 90];
     const trees = spots.map((dx, i) => this.fx.add(FXM.shadowTree({ x: def.x + dx, y: def.y + 8 - (i % 2) * 10, h: 190 + (i % 3) * 30, dir: dx < 0 ? 1 : -1, swatAt: 0.35 + i * 0.12, life: 1700, delay: i * 120, glow: move.color })));
     this.fx.word('HAUNTED FOREST!', def.x, def.y - 260, { size: 44, color: move.color, life: 1200 });
@@ -749,7 +749,7 @@ export class Director {
     await this.chargeUp(att, move.color);
     const dir = att.flip;
     const W = this.stage.W;
-    this.audio.sfx('boom');
+    this.audio.sfx('tidalRage'); // the wave swells, then crashes at 620 ms with the first tap
     this.fx.word('TIDAL RAGE!', W / 2, 140, { size: 52, color: move.color, life: 1100 });
     const w = this.fx.add(FXM.wave({ x0: dir > 0 ? -200 : W + 200, x1: dir > 0 ? W + 300 : -300, y: Math.max(att.y, def.y) + 30, height: 300, dir, color: move.color, life: 1300 }));
     this.stage.shake(0.6);
@@ -762,9 +762,10 @@ export class Director {
     let last;
     for (let i = 0; i < n; i++) {
       const fromX = dir > 0 ? -60 - i * 30 : W + 60 + i * 30;
-      last = this.fx.add(FXM.fish({ x0: fromX, y0: 80 + (i % 3) * 60, x1: c.x + (Math.random() - 0.5) * 40, y1: c.y + (Math.random() - 0.5) * 50, life: 560, arc: 80 + i * 10, delay: i * 130, size: 24, onHit: () => this.tap(def, '#4EA8DE') }));
+      last = this.fx.add(FXM.fish({ x0: fromX, y0: 80 + (i % 3) * 60, x1: c.x + (Math.random() - 0.5) * 40, y1: c.y + (Math.random() - 0.5) * 50, life: 560, arc: 80 + i * 10, delay: i * 130, size: 24, onHit: () => { this.audio.sfx('splashSmall'); this.tap(def, '#4EA8DE'); } }));
     }
     await last;
+    this.audio.sfx('splash');
     this.fx.sprite('splash', c.x, c.y - 20, { size: 260, life: 700 });
     await this.finishSpecial(att, def, ev, move.color, 'SPLASH!', applyHit);
     await w;
@@ -773,14 +774,14 @@ export class Director {
   async spSwordInStone(att, def, move, q, ev, applyHit) {
     await this.chargeUp(att, move.color);
     const sx = att.x + 90 * att.flip;
-    this.audio.sfx('boom');
+    this.audio.sfx('stoneRumble');
     this.stage.shake(0.3);
     const st = this.fx.add(FXM.stone({ x: sx, y: att.y + 4, pullAt: 0.5, life: 1700 }));
     await this.wait(500);
-    // pull the sword free
+    // pull the sword free (the steel scrapes as he pulls and rings out on the flash, 470 ms on)
+    this.audio.sfx('swordDraw');
     await this.to(att, { ox: 40 * att.flip, armF: -0.8 }, 220, Ease.outQuad);
     await this.wait(250);
-    this.audio.sfx('perfect');
     this.stage.flash(0.45, '#FFE77A');
     att.cheer = true;
     this.fx.burst(sx, att.y - 150, { count: 24, colors: ['#FFC914', '#ffffff'], kind: 'star', speed: 320 });
@@ -802,11 +803,12 @@ export class Director {
   async spPotionStorm(att, def, move, q, ev, applyHit) {
     await this.chargeUp(att, move.color);
     const c = def.center();
+    this.audio.sfx('potionStorm');
     const sw = this.fx.add(FXM.swirl({ cx: c.x, cy: c.y, r: 150, color: move.color, life: 1500 }));
     this.fx.word('POTION STORM!', c.x, 120, { size: 48, color: move.color, life: 1100 });
     let last;
     for (let i = 0; i < 4; i++) {
-      last = this.fx.add(FXM.potion({ x: c.x + (i - 1.5) * 40, y0: -60, y1: c.y - 20 + (i % 2) * 20, color: i % 2 ? '#A777E0' : move.color, life: 480, delay: i * 180, onHit: () => { this.tap(def, move.color); this.fx.burst(c.x, c.y, { count: 8, kind: 'puff', colors: [move.color], speed: 160 }); this.fx.sprite('magic', c.x + (Math.random() - 0.5) * 60, c.y + (Math.random() - 0.5) * 60, { size: 110, life: 340, spin: 3 }); } }));
+      last = this.fx.add(FXM.potion({ x: c.x + (i - 1.5) * 40, y0: -60, y1: c.y - 20 + (i % 2) * 20, color: i % 2 ? '#A777E0' : move.color, life: 480, delay: i * 180, onHit: () => { this.audio.sfx('glassPop'); this.tap(def, move.color); this.fx.burst(c.x, c.y, { count: 8, kind: 'puff', colors: [move.color], speed: 160 }); this.fx.sprite('magic', c.x + (Math.random() - 0.5) * 60, c.y + (Math.random() - 0.5) * 60, { size: 110, life: 340, spin: 3 }); } }));
     }
     await last;
     await this.finishSpecial(att, def, ev, move.color, 'KA-POOF!', applyHit);
@@ -816,7 +818,7 @@ export class Director {
   async spMidnightStorm(att, def, move, q, ev, applyHit) {
     await this.chargeUp(att, move.color);
     this.stage.dim = 0.35;
-    this.audio.sfx('jump');
+    this.audio.sfx('midnightStorm');
     await this.to(att, { oy: -150 }, 400, Ease.outQuad);
     const c = def.center();
     this.fx.word('MIDNIGHT STORM!', this.stage.W / 2, 120, { size: 48, color: move.color, life: 1300 });
@@ -847,6 +849,7 @@ export class Director {
     att.eyes = 'angry';
     att.mouth = 'open';
     const c = def.center();
+    this.audio.sfx('powerPaws');
     this.fx.word('POWER PAWS!', this.stage.W / 2, 120, { size: 50, color: move.color, life: 1200 });
     const n = q === 'indep' ? 7 : 5;
     let last;
@@ -856,7 +859,7 @@ export class Director {
       last = this.fx.add(FXM.pawStamp({
         x: c.x + (Math.random() - 0.5) * 120, y: c.y + (Math.random() - 0.5) * 110, rot: (Math.random() - 0.5) * 1.2,
         size: 26 + (i % 3) * 6, color: move.color, life: 460, delay: i * 140,
-        onHit: () => this.tap(def, move.color),
+        onHit: () => { this.audio.sfx('pawStamp'); this.tap(def, move.color); },
       }));
     }
     await last;
@@ -868,7 +871,7 @@ export class Director {
     await this.chargeUp(att, move.color);
     att.mouth = 'open';
     this.stage.dim = 0.25;
-    this.audio.sfx('powerUp');
+    this.audio.sfx('freshBatteries'); // batteries click in, his motor whirs up, then his own little tune
     const c = def.center();
     this.fx.word('ENCORE!', this.stage.W / 2, 120, { size: 56, color: move.color, life: 1300 });
     const sw = this.fx.add(FXM.swirl({ cx: c.x, cy: c.y, r: 150, color: '#C8E63C', life: 1500, arms: 3 }));
@@ -893,8 +896,8 @@ export class Director {
   }
 
   // Capt'n Crookhook: braces, then four cannonballs arc across (the fourth is
-  // the big one) and the foe gets a splash. Sound: 'broadside' (four booms
-  // 220 ms apart, then a splash tail).
+  // the big one) and the foe gets a splash. Sound: a 'cannonShot' on each
+  // shot (220 ms apart), then a 'splash'.
   async spCannonBroadside(att, def, move, q, ev, applyHit) {
     await this.chargeUp(att, move.color);
     att.eyes = 'angry';
@@ -905,19 +908,19 @@ export class Director {
     const m = this.pt(att, 'muzzle');
     const c = def.center();
     const shots = q === 'indep' ? 4 : 3;
-    this.audio.sfx(move.sfx);
     let last;
     for (let i = 0; i < shots; i++) {
       const big = i === shots - 1;
       this.fx.sprite('muzzle', m.x, m.y, { size: big ? 150 : 100, rot: Math.atan2(c.y - m.y, c.x - m.x), life: 240, delay: i * 220 });
       // recoil on each shot
-      this.wait(i * 220).then(() => { this.stage.shake(big ? 0.5 : 0.25); this.to(att, { ox: -34 * att.flip }, 70).then(() => this.to(att, { ox: 0 }, 180, Ease.outCubic)); });
+      this.wait(i * 220).then(() => { this.audio.sfx('cannonShot'); this.stage.shake(big ? 0.5 : 0.25); this.to(att, { ox: -34 * att.flip }, 70).then(() => this.to(att, { ox: 0 }, 180, Ease.outCubic)); });
       last = this.fx.add(FXM.cannonball({
         x0: m.x, y0: m.y, x1: c.x + (i - (shots - 1) / 2) * 18, y1: c.y - 10 + (i % 2) * 16, size: big ? 30 : 21, arc: 60 + i * 25, life: 400, delay: i * 220,
         onHit: big ? null : () => { this.tap(def, move.color); this.fx.burst(c.x, c.y, { count: 10, kind: 'puff', colors: ['#B9B4C4', '#ffffff'], speed: 200 }); },
       }));
     }
     await last;
+    this.audio.sfx('splash');
     this.fx.sprite('splash', c.x, c.y - 20, { size: 240, life: 650 });
     this.fx.burst(c.x, c.y, { count: 20, kind: 'puff', colors: ['#B9B4C4', '#ffffff', '#4EA8DE'], speed: 300 });
     await this.finishSpecial(att, def, ev, move.color, 'KA-BOOM!', applyHit);

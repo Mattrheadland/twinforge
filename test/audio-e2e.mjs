@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SAMPLES } from '../src/audio/recorded.js';
+import { SAMPLES, MOVE_SAMPLES, FIGHTER_SOUNDS, sampleFiles } from '../src/audio/recorded.js';
 
 const root = path.resolve('dist');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.mp3': 'audio/mpeg' };
@@ -58,6 +58,23 @@ async function open(q = '') {
   const names = Object.keys(SAMPLES);
   const silent = await page.evaluate((ns) => ns.filter((n) => !window.__tbb.app.audio.playSample(n, 2)), names);
   check(`every one of the ${names.length} sound effects plays its recorded version`, silent.length === 0, silent.join(', '));
+  // move sounds load per fighter, not after the first tap
+  const coreCount = sampleFiles().size;
+  const early = await page.evaluate(() => [...window.__tbb.app.audio.samples.keys()].filter((f) => f === 'rex-roar' || f === 'huff-puff').length);
+  check(`only the ${coreCount} core sound files load after the first tap (no move sounds yet)`, early === 0, String(early));
+  const reqBefore = reqs.filter((r) => r.includes('/sfx/')).length;
+  await page.evaluate(() => window.__tbb.app.audio.loadFor(['rex', 'payne']));
+  await sleep(2500);
+  const pair = await page.evaluate(() => { const a = window.__tbb.app.audio; return ['rexRoar', 'rexCannon', 'orbitalStrike', 'halberdHum'].filter((n) => a.playSample(n)).length; });
+  const fetched = reqs.filter((r) => r.includes('/sfx/')).length - reqBefore;
+  check('a battle loads just its two fighters\' move sounds', pair === 4 && fetched >= 6 && fetched <= 8, `ready ${pair}/4, files fetched ${fetched}`);
+  await page.evaluate((ids) => window.__tbb.app.audio.loadFor(ids), Object.keys(FIGHTER_SOUNDS));
+  await sleep(4000);
+  const moves = Object.keys(MOVE_SAMPLES);
+  const silentMoves = await page.evaluate((ns) => ns.filter((n) => !window.__tbb.app.audio.playSample(n)), moves);
+  check(`every one of the ${moves.length} character move sounds plays its recorded version`, silentMoves.length === 0, silentMoves.join(', '));
+  const orphan = moves.filter((n) => !Object.values(FIGHTER_SOUNDS).flat().includes(n));
+  check('every move sound belongs to a fighter', orphan.length === 0, orphan.join(', '));
   await sleep(300);
   await page.evaluate(() => window.__tbb.app.audio.sfx('hit'));
   await page.evaluate(() => window.__tbb.app.audio.play('title'));
