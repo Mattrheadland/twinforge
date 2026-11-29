@@ -1257,6 +1257,10 @@ func _make_pcam(name: String, key: String) -> Node3D:
 	pc.tween_on_load = false
 	pc.inactive_update_mode = 1   # NEVER: shots are placed by hand, idle ones need no updates
 	add_child(pc)
+	# start every shot camera at the wide shot, not at the floor origin: the host can
+	# show a camera for a frame or two before its shot has placed it
+	pc.global_position = Vector3(0, 1.9, 8.4)
+	pc.look_at(Vector3(0, 1.2, 0), Vector3.UP)
 	pcams[key] = pc
 	return pc
 
