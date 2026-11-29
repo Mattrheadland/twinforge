@@ -901,6 +901,18 @@ func _process_cups(dt: float) -> void:
 			c.rotation = 0.0
 	if _state == "pick":
 		_idle += dt
+		_nudge(dt, "Tap the cup with the star!")
+
+
+## No timer on an answer (a small child may need a while), but the game keeps
+## them company: after 8 s quiet it asks again, then every 12 s.
+var _nudge_at := 8.0
+func _nudge(_dt: float, line: String) -> void:
+	if _idle < 1.0:
+		_nudge_at = 8.0
+	if _idle >= _nudge_at:
+		_nudge_at = _idle + 12.0
+		say.emit(line)
 
 
 func _move_cup_y(c: Gfx, y: float, dur: float, bounce: bool = false) -> void:
@@ -1079,6 +1091,15 @@ func _process(dt: float) -> void:
 				_process_star_catch(dt)
 		"pop_count":
 			var t := Time.get_ticks_msec() / 1000.0
+			if _state == "answer":
+				_idle += dt
+				_nudge(dt, "Tap the number!")
+			for i in _num_buttons.size():
+				var nb := _num_buttons[i]
+				if not is_instance_valid(nb):
+					continue
+				nb.pivot_offset = nb.size * 0.5
+				nb.rotation = sin(_idle * 7.0 + i * 1.3) * 0.05 if _state == "answer" and _idle > 5.0 else 0.0
 			for bl in _balloons:
 				if bl.bob:
 					bl.position = bl.home + Vector2(sin(t * 1.3 + bl.phase) * 4.0, sin(t * 2.1 + bl.phase) * 7.0)

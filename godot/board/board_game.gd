@@ -48,6 +48,8 @@ var frozen: Dictionary = {} # set while an overlay covers the board (see _freeze
 var still_vp: SubViewport   # renders the board's still for _freeze_board (kept, reused)
 var still_cam: Camera3D
 static var _reserved := false
+# a headless run has no renderer to say what's on screen, so figures never rest there
+var _renders := DisplayServer.get_name() != "headless"
 
 func _ready() -> void:
 	rnd.randomize()
@@ -440,6 +442,38 @@ func _place_figures() -> void:
 		f.global_position = back
 		f.look_at(back + Vector3(0, 0, 1) + (cam_dir_flat() * 0.0), Vector3.UP, true)
 		figures[sp.id] = f
+		_watch_on_screen(f)
+
+## A figure off screen doesn't need its idle animation: give it an on-screen notifier
+## around its model, and _rest_off_screen() pauses its per-frame posing while it's out of
+## view (it picks up where it was when the camera comes back; nothing on screen changes).
+func _watch_on_screen(f: Node3D) -> void:
+	var inv := f.global_transform.affine_inverse()
+	var box := AABB()
+	var first := true
+	for vi in f.find_children("*", "VisualInstance3D", true, false):
+		var b: AABB = inv * ((vi as VisualInstance3D).global_transform * (vi as VisualInstance3D).get_aabb())
+		box = b if first else box.merge(b)
+		first = false
+	if first:
+		box = AABB(Vector3(-1, 0, -1), Vector3(2, 2.5, 2))
+	var n := VisibleOnScreenNotifier3D.new()
+	n.name = "OnScreen"
+	n.aabb = box.grow(maxf(box.size.length() * 0.25, 0.3))
+	f.add_child(n)
+
+func _rest_off_screen() -> void:
+	if frozen.size() > 0 or not _renders:
+		return
+	for f in figures.values():
+		if not is_instance_valid(f):
+			continue
+		var n := f.get_node_or_null("OnScreen") as VisibleOnScreenNotifier3D
+		if n == null:
+			continue
+		var want := Node.PROCESS_MODE_INHERIT if n.is_on_screen() else Node.PROCESS_MODE_DISABLED
+		if f.process_mode != want:
+			f.process_mode = want
 
 ## Where a space's figure stands: just behind the space, away from the camera.
 func _behind(sp: Dictionary) -> Vector3:
@@ -575,6 +609,7 @@ func _process(dt: float) -> void:
 	cam.look_at(cam_look, Vector3.UP)
 	if world:
 		world.follow(cam)
+	_rest_off_screen()
 	for a in arrows:
 		if is_instance_valid(a):
 			a.position.y = a.get_meta("base_y") + 0.18 * sin(Time.get_ticks_msec() * 0.006)
@@ -943,6 +978,7 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 		BoardLogic.win_space(board, run)
 		var f: Node3D = figures.get(sp.id)
 		if f:
+			f.process_mode = Node.PROCESS_MODE_INHERIT   # its poof plays even if it was resting
 			if f.has_method("poof"):
 				f.poof()
 			else:
