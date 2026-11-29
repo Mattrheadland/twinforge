@@ -15,6 +15,11 @@ func _init() -> void:
 		out = args[0]
 	DirAccess.make_dir_recursive_absolute(out)
 	root.size = Vector2i(1280, 720)
+	# --size=WxH renders at another size (the panoramic board overview uses 2880x720)
+	for a in args:
+		if a.begins_with("--size="):
+			var wh := a.substr(7).split("x")
+			root.size = Vector2i(int(wh[0]), int(wh[1]))
 	var board := BoardData.build("rex")
 	world = BoardWorld.new()
 	root.add_child(world)
@@ -28,6 +33,9 @@ func _init() -> void:
 		shots.append(["world%d" % wi, o + Vector3(0, 17, 22), o + Vector3(0, 0, 0)])
 		shots.append(["world%d_close" % wi, o + Vector3(-6, 7, 13), o + Vector3(-3, 0.5, 3)])
 	shots.append(["overview", Vector3(70, 58, 72), Vector3(70, 0, -2)])
+	# angled overviews down the island chain (optional 4th value: field of view)
+	# panoramic overview: the island chain fills a 4:1 frame (render with --size=2880x720)
+	shots.append(["overview_pano", Vector3(68, 106.5, 74.6), Vector3(68, 0, 0), 20.0])
 	# --only=name1,name2 renders just those shots
 	for a in args:
 		if a.begins_with("--only="):
@@ -37,6 +45,7 @@ func _init() -> void:
 
 func _place() -> void:
 	var s: Array = shots[idx]
+	cam.fov = s[3] if s.size() > 3 else 50.0
 	cam.position = s[1]
 	cam.look_at(s[2], Vector3.UP)
 	cam.far = 600
@@ -44,11 +53,15 @@ func _place() -> void:
 	# The overview camera sits far above anything a player sees: the low clouds would sit
 	# between it and the islands, and the distance haze (tuned for the play camera) would
 	# wash it out. Hide both for this one shot only.
-	if s[0] == "overview":
+	if str(s[0]).begins_with("overview"):
 		for c in world.get_children():
 			if c is MeshInstance3D and (c as MeshInstance3D).material_override == world.cloud_mat:
 				c.visible = false
 		world.env.fog_density = 0.0003
+		# widen the sea so the far edge of the water never shows from up here
+		for c in world.get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).material_override == world.water_mat:
+				c.scale = Vector3(1.0, 1.0, 1.0)
 
 func _process(_dt: float) -> bool:
 	frame += 1
