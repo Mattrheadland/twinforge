@@ -288,6 +288,7 @@ export class Stage3D extends Stage {
     this.is3D = true;
     // older phones only: steps the picture down after a few slow seconds (render3d/quality-governor.js)
     this.governor = new QualityGovernor();
+    this._fs = [];
     active = this;
   }
 
@@ -489,7 +490,10 @@ export class Stage3D extends Stage {
       y: tr * 16 * (Math.random() * 2 - 1),
     };
     if (this.board && this.boardOwner && !this.boardOwner.isConnected) this.setBoard(null);
-    const fs = [this.fighters.foe, this.fighters.hero].filter(Boolean);
+    const fs = this._fs;
+    fs.length = 0;
+    if (this.fighters.foe) fs.push(this.fighters.foe);
+    if (this.fighters.hero) fs.push(this.fighters.hero);
     this.room.excite = this.arena.excite || 0;
     this.room.update(t);
     for (const f of fs) f.sync(t);
@@ -506,9 +510,13 @@ export class Stage3D extends Stage {
     } else if (!this.lost) this.renderer.render(this.scene, this.rcam);
     this.noteFrameStats();
 
-    // 2D overlay: effects, words, shields, status
+    // 2D overlay: effects, words, shields, status. Clearing this full-screen canvas marks it changed,
+    // so the browser re-sends the whole layer to the screen even when it stays empty. Most of a fight
+    // it is empty: clear it only when it had something on it last frame or gets something this frame.
+    const busy = this.overlayBusy(fs);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (busy || this._overlayInked) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this._overlayInked = busy;
     ctx.setTransform(this.px, 0, 0, this.px, 0, 0);
     ctx.translate(fx, fy);
     ctx.scale(z, z);
@@ -521,15 +529,21 @@ export class Stage3D extends Stage {
     ctx.restore();
     ctx.setTransform(this.px, 0, 0, this.px, 0, 0);
     if (this.dim > 0) {
-      ctx.fillStyle = `rgba(10,8,30,${this.dim})`;
+      if (this._dimA !== this.dim) { this._dimA = this.dim; this._dimFill = `rgba(10,8,30,${this.dim})`; }
+      ctx.fillStyle = this._dimFill;
       ctx.fillRect(0, 0, W, VH);
     }
     if (this.vignette > 0) {
-      // Czernobog's storm: dark purple closing in from the edges
-      const g = ctx.createRadialGradient(W / 2, VH * 0.45, VH * 0.35, W / 2, VH * 0.45, W * 0.72);
-      g.addColorStop(0, 'rgba(30,10,50,0)');
-      g.addColorStop(1, `rgba(30,10,50,${this.vignette})`);
-      ctx.fillStyle = g;
+      // Czernobog's storm: dark purple closing in from the edges. The gradient is built again only
+      // when the screen width or the storm's strength changes, not every frame of the fight.
+      const vg = this._vig;
+      if (!vg || vg.W !== W || vg.a !== this.vignette) {
+        const g = ctx.createRadialGradient(W / 2, VH * 0.45, VH * 0.35, W / 2, VH * 0.45, W * 0.72);
+        g.addColorStop(0, 'rgba(30,10,50,0)');
+        g.addColorStop(1, `rgba(30,10,50,${this.vignette})`);
+        this._vig = { W, a: this.vignette, g };
+      }
+      ctx.fillStyle = this._vig.g;
       ctx.fillRect(0, 0, W, VH);
     }
     if (this.flashA > 0) {
@@ -538,6 +552,18 @@ export class Stage3D extends Stage {
       ctx.fillRect(0, 0, W, VH);
       ctx.globalAlpha = 1;
     }
+  }
+
+  // Will anything be drawn on the 2D overlay this frame? Errs on the side of yes: every effect list,
+  // every screen tint and every toy overlay (shield, dizzy stars, charge badge, turn arrow) counts.
+  overlayBusy(fs) {
+    if (this.dim > 0 || this.vignette > 0 || this.flashA > 0) return true;
+    const x = this.fx;
+    if (!x || x.parts.length || x.words.length || x.rings.length || x.bodies.length || x.bursts.length || x.lines.length || x.ents.length || x.under.length || x.sprites.length) return true;
+    for (const f of fs) {
+      if (f.shield > 0.01 || f.dizzy || (f.charged && !f.tired) || f.arrow > 0.01) return true;
+    }
+    return false;
   }
 
   // Renders a toy on a transparent background (portraits, select cards).
