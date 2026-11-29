@@ -80,7 +80,10 @@ export class Fighter {
       this.trail.push({ x: this.x + this.ox, y: this.y + this.oy, life: 0 });
     }
     for (const p of this.trail) p.life += dt;
-    this.trail = this.trail.filter((p) => p.life < 160);
+    // drop old trail points in place (no new array every frame)
+    let n = 0;
+    for (const p of this.trail) if (p.life < 160) this.trail[n++] = p;
+    this.trail.length = n;
     if (this.charged && Math.random() < 0.5) this.jitter = (Math.random() - 0.5) * 3;
     else this.jitter = 0;
   }

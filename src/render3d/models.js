@@ -124,6 +124,8 @@ function turnBone(bone, rest, axisRig, angle, rigInv) {
 }
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+// how far the jaw opens for each mouth shape
+const JAW_OPEN = { open: 0.5, o: 0.3, grit: 0.06, smile: 0.12, flat: 0.02 };
 
 // Builds a fresh rig instance from a loaded model. `def.art` options:
 //   model    asset id (folder and file name)
@@ -243,6 +245,8 @@ export function buildModelRig(def, flash) {
   const face = art.face ? addFace(B.head || model, root, art.face, model, art.yaw || 0) : null;
 
   let current = null, lastT = null;
+  // the bones apply() resets each call, listed once (apply runs several times per toy per frame)
+  const driven = [B.armL, B.armR, B.head, B.jaw, ...B.tail].filter(Boolean);
   const rig = {
     root,
     anchors,
@@ -265,7 +269,7 @@ export function buildModelRig(def, flash) {
       const act = p.action || 'idle';
       rig.play(act);
       // reset driven bones, let the clip pose them, then add our layers on top
-      for (const b of [B.armL, B.armR, B.head, B.jaw, ...B.tail]) if (b) b.quaternion.copy(rest.get(b));
+      for (let i = 0; i < driven.length; i++) driven[i].quaternion.copy(rest.get(driven[i]));
       mixer.update(dt);
       root.updateMatrixWorld(true);
       root.getWorldQuaternion(rigInv).invert();
@@ -273,16 +277,17 @@ export function buildModelRig(def, flash) {
       if (!clip) {
         // no clip for this action: same arm swings and head bob as the code rigs
         const k = art.armScale ?? 0.8; // animals: ~0.35 (legs, not arms)
-        if (near) turnBone(near, near.quaternion.clone(), Z, -(p.armF ?? -0.2) * k, rigInv);
-        if (far) turnBone(far, far.quaternion.clone(), Z, -(p.armB ?? 0.25) * k, rigInv);
-        if (B.head) turnBone(B.head, B.head.quaternion.clone(), Z, (p.headBob || 0) * 0.01 + (p.pose === 'tired' ? -0.25 : 0), rigInv);
-        for (let i = 0; i < B.tail.length; i++) turnBone(B.tail[i], B.tail[i].quaternion.clone(), Y, Math.sin(t / 420 - i * 0.6) * 0.08, rigInv);
+        // turnBone reads `rest` only for its final copy, so the bone's own rotation stands in for a copy
+        if (near) turnBone(near, near.quaternion, Z, -(p.armF ?? -0.2) * k, rigInv);
+        if (far) turnBone(far, far.quaternion, Z, -(p.armB ?? 0.25) * k, rigInv);
+        if (B.head) turnBone(B.head, B.head.quaternion, Z, (p.headBob || 0) * 0.01 + (p.pose === 'tired' ? -0.25 : 0), rigInv);
+        for (let i = 0; i < B.tail.length; i++) turnBone(B.tail[i], B.tail[i].quaternion, Y, Math.sin(t / 420 - i * 0.6) * 0.08, rigInv);
         root.rotation.z = p.pose === 'tired' ? 0.12 : 0;
       } else root.rotation.z = 0;
       // jaw follows the mouth on top of any clip
       if (B.jaw) {
-        const open = { open: 0.5, o: 0.3, grit: 0.06, smile: 0.12, flat: 0.02 }[p.mouth || 'smile'] ?? 0.12;
-        turnBone(B.jaw, B.jaw.quaternion.clone(), Z, -open * (art.jaw ?? 1), rigInv);
+        const open = JAW_OPEN[p.mouth || 'smile'] ?? 0.12;
+        turnBone(B.jaw, B.jaw.quaternion, Z, -open * (art.jaw ?? 1), rigInv);
       }
       root.updateMatrixWorld(true);
       if (B.head) {
