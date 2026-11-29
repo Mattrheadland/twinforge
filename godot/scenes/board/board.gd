@@ -26,6 +26,7 @@ var _cover: CanvasLayer
 var _bar: ProgressBar
 var _note: Label
 var _req: HTTPRequest
+var _why := ""   # what went wrong, shown small under the message so a phone screenshot says why
 
 func setup(args: Dictionary) -> void:
 	_args = args
@@ -195,11 +196,20 @@ func _mount() -> bool:
 		return true
 	_show_cover()
 	var path := await _fetch_pack()
-	if path != "" and ProjectSettings.load_resource_pack(path, false) and ResourceLoader.exists(PACK_MARK):
-		_mounted = true
-		_cover.queue_free()
-		return true
+	if path != "":
+		if not ProjectSettings.load_resource_pack(path, false):
+			_why = "pack would not open"
+		elif not ResourceLoader.exists(PACK_MARK):
+			_why = "pack opened but the board art is missing"
+		else:
+			_mounted = true
+			_cover.queue_free()
+			return true
 	_note.text = "The board didn't load. Check the connection and try again."
+	var why := Glass.label("Details: " + (_why if _why != "" else "unknown"), 26, Color(1, 1, 1, 0.7), 4)
+	why.position = Vector2(0, 560)
+	why.size = Vector2(1920, 50)
+	_cover.add_child(why)
 	if _bar:
 		_bar.visible = false
 	var again := Glass.pill("TRY AGAIN", Color("#2E9E44"), Vector2(420, 120), 56)
@@ -218,24 +228,79 @@ func _fetch_pack() -> String:
 	if not OS.has_feature("web"):
 		var p := OS.get_environment("TF_BOARD_PCK")
 		return p if p != "" and FileAccess.file_exists(p) else ""
-	var url := str(JavaScriptBridge.eval("new URL('%s', location.href).href" % PACK, true))
 	var dest := "/tmp/" + PACK
+	# On the web the pack is fetched by the page itself and handed straight to the game's
+	# file system, so the 100 MB never passes through the game's own memory. Going through
+	# the game (HTTPRequest -> a byte array -> a file) held two or three copies at once in
+	# memory that can only grow, and an iPhone refused it.
+	var ok := str(JavaScriptBridge.eval("""(() => {
+		if (typeof engine === 'undefined' || !engine.copyToFS) return 'no';
+		const st = window.tfBoard = { state: 'run', got: 0, total: 0, err: '' };
+		(async () => {
+			const r = await fetch(new URL('%s', location.href).href);
+			if (!r.ok) throw new Error('server said ' + r.status);
+			st.total = +(r.headers.get('content-length') || 0);
+			const rd = r.body.getReader();
+			let buf = st.total > 0 ? new Uint8Array(st.total) : null, parts = [];
+			for (;;) {
+				const { done, value } = await rd.read();
+				if (done) break;
+				if (buf && st.got + value.length <= buf.length) buf.set(value, st.got);
+				else { if (buf) { parts.push(buf.subarray(0, st.got)); buf = null; } parts.push(value); }
+				st.got += value.length;
+			}
+			if (!buf) { buf = new Uint8Array(st.got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; } parts = null; }
+			else if (st.got < buf.length) throw new Error('download stopped at ' + st.got + ' of ' + buf.length);
+			engine.copyToFS('%s', buf.buffer);
+			buf = null;
+			st.state = 'done';
+		})().catch((e) => { st.state = 'fail'; st.err = String((e && e.message) || e).slice(0, 120); });
+		return 'yes';
+	})()""" % [PACK, dest], true))
+	if ok != "yes":
+		return await _fetch_pack_http(dest)
+	var t := 0.0
+	while true:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if t < 0.2:
+			continue
+		t = 0.0
+		var st := str(JavaScriptBridge.eval("(() => { const s = window.tfBoard || {}; return [s.state, s.got, s.total, s.err].join('|'); })()", true)).split("|")
+		if st.size() < 4:
+			_why = "lost track of the download"
+			return ""
+		if _bar and float(st[2]) > 0.0:
+			_bar.value = clampf(float(st[1]) / float(st[2]), 0.0, 1.0)
+		if st[0] == "done":
+			return dest if FileAccess.file_exists(dest) else _fail("saved file missing")
+		if st[0] == "fail":
+			return _fail("download: " + st[3] + " (" + str(int(float(st[1]) / 1048576.0)) + " MB in)")
+	return ""
+
+func _fail(why: String) -> String:
+	_why = why
+	return ""
+
+# The old way, kept for a page without the engine handle: through the game's own memory.
+func _fetch_pack_http(dest: String) -> String:
+	var url := str(JavaScriptBridge.eval("new URL('%s', location.href).href" % PACK, true))
 	DirAccess.make_dir_recursive_absolute("/tmp")
 	_req = HTTPRequest.new()
 	# the web build's HTTPRequest leaves download_file empty, so take the body and write it
 	_req.download_chunk_size = 1 << 20
-	_req.timeout = 0.0   # no cap: 100 MB on a phone connection can take minutes; the bar shows it moving
+	_req.timeout = 0.0
 	add_child(_req)
 	if _req.request(url) != OK:
-		return ""
+		return _fail("request did not start")
 	var res: Array = await _req.request_completed
 	_req.queue_free()
 	_req = null
 	if int(res[0]) != HTTPRequest.RESULT_SUCCESS or int(res[1]) != 200:
-		return ""
+		return _fail("http result %d code %d" % [int(res[0]), int(res[1])])
 	var f := FileAccess.open(dest, FileAccess.WRITE)
 	if f == null:
-		return ""
+		return _fail("could not write the file")
 	f.store_buffer(res[3])
 	f.close()
 	return dest
