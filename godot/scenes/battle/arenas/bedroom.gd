@@ -5,12 +5,18 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
+		"shafts": {"count": 6, "col": Color(0.6, 0.7, 1.0), "alpha": 0.1, "x": Vector2(1.0, 7.0), "z": Vector2(-7.0, -2.0), "w": Vector2(0.8, 1.6), "len": 12.0},
+		"fog_amt": 0.55, "fog_begin": 12.0, "fog_end": 38.0,
+		"grime_col": Color(0.32, 0.26, 0.22),
+		"grime": 0.35,
+		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(5.5, 14.0), "dark": 0.5, "tint": Color(1.0, 0.85, 0.8)},
+		"contrast": 1.08,
 		"indoor": true, "bg": Color(0.16, 0.13, 0.16),
-		"amb": Color(0.78, 0.72, 0.8), "amb_e": 0.55,
-		"sun": Color(1.0, 0.86, 0.66), "sun_e": 1.25, "sun_rot": Vector3(-50, -40, 0),
-		"fill": Color(0.62, 0.72, 1.0), "fill_e": 0.35, "fill_rot": Vector3(-30, 160, 0),
-		"exposure": 1.0, "glow": 0.45, "glow_th": 1.0, "fog": Color(0.35, 0.3, 0.32), "fog_d": 0.006,
-		"ground": {"pattern": 1, "hill": 0.0, "c1": Color("#A8703F"), "c2": Color("#C68D57"), "c3": Color("#4A2E1E"),
+		"amb": Color("#6E6A9A"), "amb_e": 0.3,
+		"sun": Color(1.0, 0.8, 0.55), "sun_e": 1.45, "sun_rot": Vector3(-32, -42, 0),
+		"fill": Color("#7A8CFF"), "fill_e": 0.5, "fill_rot": Vector3(-30, 160, 0),
+		"exposure": 1.0, "glow": 0.45, "glow_th": 1.0, "fog": Color(0.2, 0.17, 0.24), "fog_d": 0.022,
+		"ground": {"dust": Color("#C8B090"), "wear": 0.55, "pattern": 1, "hill": 0.0, "c1": Color("#A8703F"), "c2": Color("#C68D57"), "c3": Color("#4A2E1E"),
 			"rug": 5.2, "rug_a": Color("#2E8FB8"), "rug_b": Color("#F3E2B8"), "glow_col": Color(1.0, 0.72, 0.4)},
 		"motes": [{"amount": 40, "col": Color(1.0, 0.9, 0.7), "energy": 1.6, "size": 0.035, "box": Vector3(9, 2.5, 5), "pos": Vector3(-1, 2.6, -2), "turb_max": 0.05}],
 	}
@@ -47,6 +53,9 @@ func dress() -> void:
 	_block(Vector3(7.6, 0, 0.4), 1.0, Color("#E8443A"), 0.3)
 	_block(Vector3(7.75, 1.0, 0.45), 0.9, Color("#F5C431"), -0.4)
 	_block(Vector3(-4.8, 0, -4.2), 0.9, Color("#3CB25A"), 0.5)
+	litter({"count": 26, "rect": Rect2(-10, -6.5, 20, 9.5), "kinds": ["brick"], "cols": [Color("#D8423A"), Color("#2F6FD0"), Color("#F2C230"), Color("#3AAE5A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	litter({"count": 7, "rect": Rect2(-10, -5, 20, 8), "kinds": ["sock"], "cols": [Color("#E8E2D8"), Color("#7A9AD0"), Color("#D86A8A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	litter({"count": 10, "rect": Rect2(-11, -6, 22, 10), "kinds": ["plank"], "scale": 0.5, "cols": [Color("#E8D23A"), Color("#3AA0E8"), Color("#E85A3A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 
 func _block(at: Vector3, s: float, col: Color, rot := 0.0) -> void:
 	var m := mat(col.darkened(0.12), col.lightened(0.08), at.y, at.y + s, 0.45)

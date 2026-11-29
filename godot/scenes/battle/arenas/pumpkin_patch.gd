@@ -5,14 +5,20 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
+		"shafts": {"count": 5, "col": Color(0.6, 0.7, 1.0), "alpha": 0.09, "x": Vector2(-9.0, 9.0), "z": Vector2(-9.0, -3.0), "w": Vector2(0.8, 1.8), "len": 16.0},
+		"fog_amt": 0.75, "fog_begin": 13.0, "fog_end": 48.0,
+		"grime_col": Color(0.25, 0.2, 0.15),
+		"grime": 0.5,
+		"stage": {"c": Vector3(0, 0, -1), "r": Vector2(6.0, 18.0), "dark": 0.45, "tint": Color(0.8, 0.85, 1.1)},
+		"contrast": 1.08,
 		"sky": {"zenith": Color("#141A48"), "horizon": Color("#3E3A88"), "below": Color("#2A2858"), "sun_dir": Vector3(0.35, 0.28, -0.9),
 			"sun_col": Color(1.0, 0.78, 0.45), "sun_size": 0.9965, "halo": 0.9, "clouds": 0.3, "cloud_col": Color("#5A5AA0"), "cloud_shade": Color("#2A2A60"), "stars": 1.0},
-		"amb": Color("#7A80C8"), "amb_e": 0.62,
-		"sun": Color(0.75, 0.82, 1.0), "sun_e": 0.95, "sun_rot": Vector3(-42, -35, 0),
+		"amb": Color("#7A80C8"), "amb_e": 0.42,
+		"sun": Color(0.75, 0.82, 1.0), "sun_e": 1.25, "sun_rot": Vector3(-42, -35, 0),
 		"fill": Color(1.0, 0.7, 0.45), "fill_e": 0.3, "fill_rot": Vector3(-20, 170, 0),
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.55, "sat": 1.12,
-		"fog": Color("#3A3E80"), "fog_d": 0.012, "fog_h": 0.3, "fog_hd": 0.2,
-		"ground": {"pattern": 5, "hill": 1.4, "c1": Color("#4A3428"), "c2": Color("#6A4A36"), "c3": Color("#3E5A34"), "c4": Color("#C9A24A"), "glow_col": Color(1.0, 0.55, 0.15)},
+		"fog": Color("#3A3E80"), "fog_d": 0.02, "fog_h": 0.3, "fog_hd": 0.2,
+		"ground": {"dust": Color("#5A4A3A"), "puddles": 0.35, "wear": 0.4, "pattern": 5, "hill": 1.4, "c1": Color("#4A3428"), "c2": Color("#6A4A36"), "c3": Color("#3E5A34"), "c4": Color("#C9A24A"), "glow_col": Color(1.0, 0.55, 0.15)},
 		"motes": [{"amount": 50, "col": Color(1.0, 0.7, 0.3), "energy": 4.5, "size": 0.05, "box": Vector3(12, 2.0, 7), "pos": Vector3(0, 1.6, -3)}],
 		"mist": {"col": Color(0.6, 0.62, 0.95), "alpha": 0.08, "amount": 50, "y": 0.1},
 	}
@@ -59,6 +65,7 @@ func dress() -> void:
 	box(Vector3(13.2, 2.6, -19.3), Vector3(1.2, 1.0, 0.1), glowmat(Color(1.0, 0.75, 0.35), 2.5), Vector3(0, -0.4, 0), 0.02)
 	grass({"count": 1600, "rect": Rect2(-16, -10.5, 32, 15), "root": Color("#4A4A22"), "tip": Color("#C8B060"), "smin": 0.8, "smax": 1.5,
 		"skip": func(x, z): return absf(x) < 9.0 and z > -9.0})
+	litter({"count": 40, "rect": Rect2(-12, -8, 24, 11.5), "kinds": ["straw", "straw", "leaf", "twig"], "cols": [Color("#C8A04A"), Color("#B8702E"), Color("#5A3A2A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 
 func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 	var col := Color("#F07A1E") if rng.randf() > 0.2 else Color("#E8A030")

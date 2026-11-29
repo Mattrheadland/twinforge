@@ -6,13 +6,21 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
-		"sky": {"zenith": Color("#4A90E8"), "horizon": Color("#D4ECFF"), "below": Color("#A8D0A0"), "sun_dir": Vector3(-0.35, 0.65, -0.65),
-			"sun_col": Color(1.0, 0.96, 0.85), "clouds": 0.5, "cloud_shade": Color("#CCDDEE")},
-		"amb": Color("#C8E0C8"), "amb_e": 0.5,
-		"sun": Color(1.0, 0.94, 0.8), "sun_e": 1.5, "sun_rot": Vector3(-48, -36, 0),
+		"shafts": {"count": 6, "col": Color(1.0, 0.92, 0.7), "alpha": 0.1, "x": Vector2(-10.0, 10.0), "z": Vector2(-11.0, -4.0), "w": Vector2(0.8, 2.0), "len": 18.0},
+		"fog_amt": 0.55, "fog_begin": 15.0, "fog_end": 55.0,
+		"grime_col": Color(0.28, 0.25, 0.18),
+		"grime": 0.35,
+		"stage": {"c": Vector3(0, 0, -1), "r": Vector2(7.0, 20.0), "dark": 0.3, "tint": Color(0.85, 0.95, 0.85)},
+		"contrast": 1.07,
+		"fog_hd": 0.15,
+		"fog_h": 0.6,
+		"sky": {"halo": 0.7, "zenith": Color("#4A90E8"), "horizon": Color("#F4E6C8"), "below": Color("#A8D0A0"), "sun_dir": Vector3(-0.4, 0.4, -0.8),
+			"sun_col": Color(1.0, 0.9, 0.7), "clouds": 0.5, "cloud_shade": Color("#CCDDEE")},
+		"amb": Color("#C8E0C8"), "amb_e": 0.38,
+		"sun": Color(1.0, 0.88, 0.68), "sun_e": 1.75, "sun_rot": Vector3(-28, -40, 0),
 		"fill": Color("#B0C8FF"), "fill_e": 0.3,
-		"fog": Color("#D8EEDC"), "fog_d": 0.004,
-		"ground": {"pattern": 0, "hill": 1.8, "c1": Color("#3E7A2C"), "c2": Color("#5E9638"), "c3": Color("#A8865A"), "c4": Color("#FFF2F4"), "glow_col": Color(1.0, 0.8, 0.5)},
+		"fog": Color("#E8E2C8"), "fog_d": 0.013,
+		"ground": {"dust": Color("#9A8A60"), "wear": 0.4, "pattern": 0, "hill": 1.8, "c1": Color("#3E7A2C"), "c2": Color("#5E9638"), "c3": Color("#A8865A"), "c4": Color("#FFF2F4"), "glow_col": Color(1.0, 0.8, 0.5)},
 		"motes": [
 			{"amount": 14, "col": Color(1.0, 0.55, 0.8), "energy": 1.0, "add": false, "size": 0.16, "box": Vector3(10, 1.5, 5), "pos": Vector3(0, 1.6, -2), "turb": 2.0, "turb_max": 0.4, "twinkle": 1.0, "spin": true},
 			{"amount": 24, "col": Color(0.95, 0.75, 0.3), "energy": 1.0, "add": false, "size": 0.14, "box": Vector3(12, 0.5, 6), "pos": Vector3(0, 6.0, -3), "gravity": Vector3(0.2, -0.4, 0), "life": 9.0, "turb_max": 0.2, "twinkle": 1.0, "spin": true},
@@ -45,6 +53,7 @@ func dress() -> void:
 	grass({"count": 5200, "rect": Rect2(-16, -14, 32, 20), "root": Color("#2E5A1E"), "tip": Color("#9ACB5A"),
 		"tints": [Color(1, 1, 1), Color(0.85, 1.0, 0.8), Color(1.1, 1.05, 0.8)],
 		"skip": func(x, z): return pow(x / 6.5, 2) + pow(z / 2.6, 2) < 1.0})
+	litter({"count": 30, "rect": Rect2(-12, -7, 24, 10.5), "kinds": ["leaf", "leaf", "twig", "pebble"], "cols": [Color("#C8902E"), Color("#A85A2E"), Color("#8A7A5A"), Color("#E8C040")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 
 func _cottage(at: Vector3) -> void:
 	var wall := mat(Color("#EADFC8"), Color("#FFF6E4"), 0, 4, 0.85)

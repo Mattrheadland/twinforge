@@ -5,13 +5,20 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
+		"fog_amt": 0.45, "fog_begin": 18.0, "fog_end": 80.0,
+		"grime_col": Color(0.3, 0.24, 0.17),
+		"grime": 0.4,
+		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(8.0, 24.0), "dark": 0.18, "tint": Color(0.9, 0.95, 1.0)},
+		"contrast": 1.08,
+		"fog_hd": 0.1,
+		"fog_h": 0.0,
 		"sky": {"zenith": Color("#2C7BE0"), "horizon": Color("#BCEBFF"), "below": Color("#8CD8E8"), "sun_dir": Vector3(0.4, 0.6, -0.7),
 			"sun_col": Color(1.0, 0.96, 0.85), "clouds": 0.4, "cloud_shade": Color("#C8DCEE")},
-		"amb": Color("#BFE0F0"), "amb_e": 0.52,
-		"sun": Color(1.0, 0.95, 0.82), "sun_e": 1.55, "sun_rot": Vector3(-50, -30, 0),
+		"amb": Color("#BFE0F0"), "amb_e": 0.34,
+		"sun": Color(1.0, 0.95, 0.82), "sun_e": 1.9, "sun_rot": Vector3(-38, -28, 0),
 		"fill": Color("#9FD0FF"), "fill_e": 0.32,
-		"fog": Color("#CFF0FF"), "fog_d": 0.003,
-		"ground": {"pattern": 3, "hill": 0.4, "c1": Color("#E8CF98"), "c2": Color("#F4E2B4"), "c3": Color("#B89A68"), "c4": Color("#FFF2E6"),
+		"fog": Color("#CFF0FF"), "fog_d": 0.01,
+		"ground": {"dust": Color("#C2A87A"), "shore_wet": 1.0, "wear": 0.45, "pattern": 3, "hill": 0.4, "c1": Color("#E8CF98"), "c2": Color("#F4E2B4"), "c3": Color("#B89A68"), "c4": Color("#FFF2E6"),
 			"island": Vector2(12.0, 6.5), "island_c": Vector2(0.0, -0.5), "island_sink": 1.6, "glow_col": Color(1.0, 0.85, 0.3)},
 		"water": {"deep": Color("#0E6E9E"), "shallow": Color("#2ED4D0"), "sky": Color("#BCEBFF"), "y": -0.3, "foam": 1.0, "ripple": 0.6},
 		"motes": [{"amount": 40, "col": Color(1.0, 1.0, 0.9), "energy": 3.0, "size": 0.05, "box": Vector3(16, 0.1, 8), "pos": Vector3(0, -0.2, -14), "turb_max": 0.02, "life": 2.0, "twinkle": 0.0}],
@@ -40,6 +47,8 @@ func dress() -> void:
 		rock(Vector3(cos(a) * 12.5, -0.3, sin(a) * 6.8 - 0.5), rng.randf_range(0.8, 1.6), Color("#7E6E62"), Color("#A8988A"))
 	for i in 4:
 		ball(Vector3(-30.0 + i * 20.0, -5.0, -55.0), 10.0, mat(Color("#3E8E5E"), Color("#6EB86E"), -2, 6, 0.95), Vector3(1.4, 0.6, 1), 16, Vector3.ZERO, false)
+	litter({"count": 34, "rect": Rect2(-11, -5.5, 22, 10), "kinds": ["shell", "shell", "pebble", "twig"], "cols": [Color("#F4E8DA"), Color("#E8A8A0"), Color("#C8B090"), Color("#8A6A4A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	litter({"count": 12, "rect": Rect2(-11, -5.5, 22, 10), "kinds": ["leaf"], "scale": 1.6, "cols": [Color("#3A6A3A"), Color("#2A5A3A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 
 func _skull_rock(at: Vector3) -> void:
 	var rk := mat(Color("#9A8A7E"), Color("#D2C4B4"), at.y, at.y + 9, 0.9)

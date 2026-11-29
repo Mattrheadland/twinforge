@@ -5,15 +5,20 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
+		"fog_amt": 0.5, "fog_begin": 18.0, "fog_end": 70.0,
+		"grime_col": Color(0.16, 0.16, 0.3),
+		"grime": 0.25,
+		"stage": {"c": Vector3(0, 0, -1), "r": Vector2(7.0, 20.0), "dark": 0.4, "tint": Color(0.8, 0.8, 1.2)},
+		"contrast": 1.08,
 		"sky": {"zenith": Color("#0A0820"), "horizon": Color("#2A1E5E"), "below": Color("#140E34"), "sun_dir": Vector3(-0.5, 0.35, -0.8),
 			"sun_col": Color(0.85, 0.9, 1.0), "sun_size": 0.9985, "halo": 0.6, "clouds": 0.0, "stars": 1.4, "nebula": 0.9,
 			"neb_a": Color("#B03AD0"), "neb_b": Color("#2A8AE8")},
-		"amb": Color("#8A88D8"), "amb_e": 0.62,
+		"amb": Color("#8A88D8"), "amb_e": 0.45,
 		"sun": Color(0.9, 0.92, 1.0), "sun_e": 1.2, "sun_rot": Vector3(-40, -30, 0),
 		"fill": Color("#C87AFF"), "fill_e": 0.4, "fill_rot": Vector3(-15, 160, 0),
 		"exposure": 1.05, "glow_th": 0.8, "glow": 0.6, "sat": 1.12,
-		"fog": Color("#2A1E5E"), "fog_d": 0.006,
-		"ground": {"pattern": 4, "hill": 0.0, "c1": Color("#5A5E8A"), "c2": Color("#7A7EB0"), "c3": Color("#1E1C3A"), "c4": Color("#5AD8FF"),
+		"fog": Color("#2A1E5E"), "fog_d": 0.012,
+		"ground": {"dust": Color("#8A8AC0"), "wear": 0.35, "pattern": 4, "hill": 0.0, "c1": Color("#5A5E8A"), "c2": Color("#7A7EB0"), "c3": Color("#1E1C3A"), "c4": Color("#5AD8FF"),
 			"seam_glow": 2.2, "island": Vector2(11.0, 4.6), "island_c": Vector2(0.0, -0.6), "island_sink": 40.0, "glow_col": Color(0.4, 0.85, 1.0)},
 		"motes": [{"amount": 50, "col": Color(0.8, 0.9, 1.0), "energy": 3.5, "size": 0.05, "box": Vector3(16, 6, 10), "pos": Vector3(0, 2.0, -6), "turb_max": 0.04}],
 	}
@@ -64,6 +69,7 @@ func dress() -> void:
 		_crystal(p, rng.randf_range(0.5, 1.1), [Color(0.6, 0.4, 1.0), Color(0.35, 0.85, 1.0), Color(1.0, 0.5, 0.85)][i % 3])
 	for p in [Vector3(-7.0, 1.3, -3.8), Vector3(7.0, 1.3, -3.8)]:
 		lamp(p, Color(0.4, 0.85, 1.0), 2.0, 6.0)
+	litter({"count": 16, "rect": Rect2(-9, -4, 18, 7), "kinds": ["plank", "pebble"], "scale": 0.5, "cols": [Color("#5A5E8A"), Color("#8A8EC0"), Color("#3A3E6A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 
 func _fortress(at: Vector3) -> void:
 	var rockm := mat(Color("#3A3058"), Color("#6A5A90"), at.y - 8, at.y, 0.9)

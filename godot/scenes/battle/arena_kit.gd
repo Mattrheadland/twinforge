@@ -74,8 +74,13 @@ func _environment(we: WorldEnvironment) -> void:
 	env.ssao_intensity = 1.6
 	env.fog_enabled = true
 	env.fog_light_color = T.get("fog", Color(0.75, 0.85, 1.0))
-	env.fog_density = T.get("fog_d", 0.004)
-	env.fog_sky_affect = 0.0
+	# depth fog: clear around the fighters, thickening into the background
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = T.get("fog_begin", 17.0)
+	env.fog_depth_end = T.get("fog_end", 60.0)
+	env.fog_depth_curve = 1.4
+	env.fog_density = T.get("fog_amt", 0.5)
+	env.fog_sky_affect = T.get("fog_sky", 0.25)
 	env.fog_aerial_perspective = 0.2
 	if T.has("fog_h"):
 		env.fog_height = T.fog_h
@@ -122,6 +127,7 @@ func _ground() -> void:
 			m.set_shader_parameter(k, gd[k] + Vector2(0, 0))
 		else:
 			m.set_shader_parameter(k, gd[k])
+	_stage(m)
 	g.material_override = m
 	ground_mat = m
 	g.position = Vector3(0, 0, -12)
@@ -152,6 +158,7 @@ func _ground() -> void:
 
 func _backdrop() -> void:
 	dress()
+	_sun_shafts()
 	for n in swaying + spinning + bobbing:
 		_compact(n[0])
 
@@ -189,8 +196,87 @@ func _trees() -> void:
 func _props() -> void:
 	pass
 
+## Light shafts slanting down along the key light ("shafts": {count, col,
+## alpha, x, z, w, len}). Additive quads, so they cost almost nothing.
 func _fake_shafts() -> void:
 	pass
+
+func _sun_shafts() -> void:
+	var sd: Dictionary = T.get("shafts", {})
+	if sd.is_empty():
+		return
+	var dir := -sun.transform.basis.z
+	# keep beams steep: a low sun would lay them flat across the ground
+	dir.y = minf(dir.y, -0.0)
+	var hz := Vector2(dir.x, dir.z).normalized() * 0.55
+	dir = Vector3(hz.x, -1.0, hz.y).normalized()
+	var xr: Vector2 = sd.get("x", Vector2(-8, 8))
+	var zr: Vector2 = sd.get("z", Vector2(-9, -3))
+	var wr: Vector2 = sd.get("w", Vector2(0.7, 1.8))
+	var ln: float = sd.get("len", 16.0)
+	for i in int(sd.get("count", 5)):
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(rng.randf_range(wr.x, wr.y), ln)
+		mi.mesh = q
+		mi.material_override = shaft_mat(sd.get("col", Color(1.0, 0.9, 0.7)), float(sd.get("alpha", 0.12)) * rng.randf_range(0.7, 1.2))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.set_meta("keep", true)
+		var base := Vector3(rng.randf_range(xr.x, xr.y), 0.0, rng.randf_range(zr.x, zr.y))
+		var pos := base - dir * (ln * 0.5) + Vector3(0, 0.6, 0)
+		add_child(mi)
+		mi.look_at_from_position(pos, pos + Vector3(0, 0, 1), -dir)
+		shafts.append(mi)
+
+## Small things lying about (Road to Vostok style clutter). o: count, rect,
+## kinds (pebble, twig, leaf, shell, plank, brick, straw, coin, sock),
+## cols, skip (Callable(x, z) -> bool).
+func litter(o: Dictionary) -> void:
+	var rect: Rect2 = o.get("rect", Rect2(-12, -8, 24, 12))
+	var kinds: Array = o.get("kinds", ["pebble"])
+	var cols: Array = o.get("cols", [Color("#8A8478")])
+	var skip: Callable = o.get("skip", Callable())
+	var n: int = o.get("count", 30)
+	var placed := 0
+	var tries := 0
+	while placed < n and tries < n * 5:
+		tries += 1
+		var x := rect.position.x + rng.randf() * rect.size.x
+		var z := rect.position.y + rng.randf() * rect.size.y
+		if skip.is_valid() and skip.call(x, z):
+			continue
+		placed += 1
+		var y := ground_y(x, z)
+		var p := Vector3(x, y, z)
+		var c: Color = cols[rng.randi() % cols.size()]
+		var ry := rng.randf() * TAU
+		var k: String = kinds[rng.randi() % kinds.size()]
+		var s := rng.randf_range(0.7, 1.3) * float(o.get("scale", 1.0))
+		match k:
+			"pebble":
+				ball(p + Vector3(0, 0.03 * s, 0), 0.09 * s, mat(c.darkened(0.15), c, y, y + 0.15, 0.9), Vector3(1.3, 0.6, 1.0), 6, Vector3(0, ry, 0))
+			"twig":
+				cyl(p + Vector3(0, 0.03, 0), 0.025 * s, 0.035 * s, 0.9 * s, mat(c.darkened(0.2), c, 0, 1, 0.85), 5, Vector3(PI * 0.5, ry, rng.randf_range(-0.2, 0.2)), false)
+			"leaf":
+				ball(p + Vector3(0, 0.015, 0), 0.11 * s, mat(c, c.lightened(0.15), 0, 1, 0.8), Vector3(1.0, 0.08, 0.6), 6, Vector3(rng.randf_range(-0.2, 0.2), ry, 0), false)
+			"shell":
+				cyl(p + Vector3(0, 0.04 * s, 0), 0.01, 0.11 * s, 0.09 * s, mat(c, c.lightened(0.3), y, y + 0.1, 0.4), 8, Vector3(rng.randf_range(-0.4, 0.4), ry, 0), false)
+			"plank":
+				box(p + Vector3(0, 0.03, 0), Vector3(0.9 * s, 0.05, 0.16 * s), mat(c.darkened(0.15), c, 0, 1, 0.85), Vector3(0, ry, rng.randf_range(-0.05, 0.05)), 0.01)
+			"brick":
+				var bm := mat(c, c.lightened(0.2), y, y + 0.25, 0.35)
+				box(p + Vector3(0, 0.09 * s, 0), Vector3(0.36 * s, 0.18 * s, 0.18 * s), bm, Vector3(0, ry, 0), 0.02)
+				var b := Basis(Vector3.UP, ry)
+				for q in 2:
+					cyl(p + Vector3(0, 0.2 * s, 0) + b * Vector3((-0.09 + q * 0.18) * s, 0, 0), 0.045 * s, 0.045 * s, 0.05 * s, bm, 8, Vector3.ZERO, false)
+			"straw":
+				for q in 4:
+					cyl(p + Vector3(rng.randf_range(-0.15, 0.15), 0.02, rng.randf_range(-0.15, 0.15)), 0.012, 0.012, 0.5 * s, mat(c, c.lightened(0.2), 0, 1, 0.8), 4, Vector3(PI * 0.5, ry + rng.randf_range(-0.6, 0.6), 0), false)
+			"coin":
+				cyl(p + Vector3(0, 0.02, 0), 0.08, 0.08, 0.025, mat(c, c.lightened(0.3), 0, 1, 0.25, Color(1, 0.8, 0.3), 0.3), 10, Vector3(rng.randf_range(-0.2, 0.2), ry, 0), false)
+			"sock":
+				ball(p + Vector3(0, 0.04, 0), 0.16 * s, mat(c, c.lightened(0.15), 0, 1, 0.95), Vector3(1.6, 0.3, 0.6), 8, Vector3(0, ry, 0))
+				ball(p + Basis(Vector3.UP, ry) * Vector3(0.22 * s, 0.04, 0.08 * s), 0.1 * s, mat(c, c.lightened(0.15), 0, 1, 0.95), Vector3(1.0, 0.4, 1.0), 8)
 
 func _fireflies() -> void:
 	for spec in T.get("motes", []):
@@ -252,6 +338,18 @@ func flicker(t: float) -> void:
 
 # ---- materials ----------------------------------------------------------------
 ## Sculpted surface: colour gradient base->top between heights y0..y1.
+## Stage light and weathering from the theme ("stage": {c, r, dark, tint},
+## "grime", "grime_col"), shared by props, ground and grass.
+func _stage(m: ShaderMaterial, props := false) -> void:
+	var sd: Dictionary = T.get("stage", {})
+	m.set_shader_parameter("stage_c", sd.get("c", Vector3(0, 0, -1)))
+	m.set_shader_parameter("stage_r", sd.get("r", Vector2(8, 24)))
+	m.set_shader_parameter("stage_dark", sd.get("dark", 0.0))
+	m.set_shader_parameter("stage_tint", sd.get("tint", Color(1, 1, 1)))
+	if props:
+		m.set_shader_parameter("grime", T.get("grime", 0.0))
+		m.set_shader_parameter("grime_col", T.get("grime_col", Color(0.3, 0.24, 0.18)))
+
 func mat(base: Color, top := Color(-1, 0, 0), y0 := 0.0, y1 := 3.0, rough := 0.7, glow := Color.BLACK, glow_e := 0.0) -> ShaderMaterial:
 	if top.r < 0.0:
 		top = base.lightened(0.18)
@@ -267,6 +365,7 @@ func mat(base: Color, top := Color(-1, 0, 0), y0 := 0.0, y1 := 3.0, rough := 0.7
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("glow", glow)
 	m.set_shader_parameter("glow_energy", glow_e)
+	_stage(m, true)
 	_mats[key] = m
 	return m
 
@@ -528,6 +627,7 @@ func grass(o: Dictionary) -> MultiMeshInstance3D:
 	mi.multimesh = mm
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/kit/grass_kit.gdshader")
+	_stage(m)
 	m.set_shader_parameter("root", o.get("root", Color(0.2, 0.35, 0.12)))
 	m.set_shader_parameter("tip", o.get("tip", Color(0.55, 0.75, 0.3)))
 	m.set_shader_parameter("wind", o.get("wind", 1.0))
@@ -600,6 +700,7 @@ func _merge_static() -> void:
 	var bake := cache.is_empty()
 	var m := ShaderMaterial.new()
 	m.shader = KIT_BAKED
+	_stage(m, true)
 	for gi in keys.size():
 		var list: Array = groups[keys[gi]]
 		if bake:

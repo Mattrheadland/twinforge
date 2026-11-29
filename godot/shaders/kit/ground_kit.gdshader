@@ -23,6 +23,12 @@ uniform vec4 glow_pts[12];
 uniform int glow_count = 0;
 uniform float glow_energy = 1.2;
 uniform vec3 glow_col : source_color = vec3(1.0, 0.6, 0.25);
+#include "res://shaders/kit/kit_common.gdshaderinc"
+// Ground wear: scuffs, stains, dust drifts, puddles and a wet band at the shore.
+uniform float wear = 0.0;
+uniform float puddles = 0.0;
+uniform vec3 dust : source_color = vec3(0.6, 0.55, 0.45);
+uniform float shore_wet = 0.0;
 varying vec3 wpos;
 varying vec3 lpos;
 varying float ring;
@@ -136,7 +142,30 @@ void fragment() {
 		c = mix(c, c3, grass);
 		nm.y = cos(wpos.z * 4.6 + n2 * 0.8) * 0.6;
 	}
-	ALBEDO = c;
+	if (wear > 0.0) {
+		float sc = nz(wpos.xz * 0.31 + 13.0); float sc2 = nz(wpos.xz * 1.9 + 3.0);
+		float lane = (1.0 - smoothstep(1.0, 2.8, abs(wpos.z - 0.2))) * (1.0 - smoothstep(4.5, 7.0, abs(wpos.x)));
+		float scuff = smoothstep(0.5, 0.8, sc) * (0.4 + 0.6 * sc2) + lane * 0.35 * smoothstep(0.3, 0.7, sc2);
+		c *= 1.0 - wear * 0.32 * clamp(scuff, 0.0, 1.0);
+		float stain = smoothstep(0.7, 0.74, nz(wpos.xz * 0.47 + 7.1)) * (0.6 + 0.4 * sc2);
+		c = mix(c, c * 0.5, stain * wear * 0.7);
+		float drift = smoothstep(0.35, 0.9, nz(wpos.xz * 0.09 + 2.0)) * (0.5 + ring * 0.5);
+		c = mix(c, dust * (0.85 + 0.3 * sc2), wear * 0.3 * drift);
+		r = clamp(r + stain * wear * 0.1, 0.0, 1.0);
+	}
+	if (puddles > 0.0) {
+		float pd = smoothstep(0.63, 0.67, nz(wpos.xz * 0.16 + 5.0) + (n3 - 0.5) * 0.08) * puddles * (1.0 - ring);
+		c *= mix(1.0, 0.55, pd);
+		r = mix(r, 0.04, pd);
+		nm *= 1.0 - pd;
+	}
+	if (shore_wet > 0.0 && island.x > 0.0) {
+		float e = length((wpos.xz - island_c) / island);
+		float band = smoothstep(0.7, 0.93, e) * shore_wet;
+		c *= mix(1.0, 0.62, band);
+		r = mix(r, 0.12, band);
+	}
+	ALBEDO = stage_light(c, wpos);
 	ROUGHNESS = r;
 	NORMAL_MAP = normalize(vec3(-nm.x, -nm.y, 1.0)) * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = 1.0;

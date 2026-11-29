@@ -5,13 +5,21 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
+		"shafts": {"count": 4, "col": Color(1.0, 0.8, 0.55), "alpha": 0.08, "x": Vector2(-8.0, 6.0), "z": Vector2(-6.0, -2.0), "w": Vector2(1.0, 2.0), "len": 16.0},
+		"fog_amt": 0.6, "fog_begin": 16.0, "fog_end": 70.0,
+		"grime_col": Color(0.24, 0.25, 0.18),
+		"grime": 0.55,
+		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(7.0, 22.0), "dark": 0.3, "tint": Color(0.9, 0.8, 0.9)},
+		"contrast": 1.08,
+		"fog_hd": 0.15,
+		"fog_h": 0.2,
 		"sky": {"zenith": Color("#5A7FD0"), "horizon": Color("#FFC98A"), "below": Color("#E8B88A"), "sun_dir": Vector3(0.45, 0.16, -0.88),
 			"sun_col": Color(1.0, 0.82, 0.55), "halo": 0.9, "clouds": 0.45, "cloud_col": Color("#FFE6C8"), "cloud_shade": Color("#E39A8A")},
-		"amb": Color("#C9C0E0"), "amb_e": 0.5,
-		"sun": Color(1.0, 0.84, 0.62), "sun_e": 1.45, "sun_rot": Vector3(-34, -62, 0),
+		"amb": Color("#C9C0E0"), "amb_e": 0.32,
+		"sun": Color(1.0, 0.84, 0.62), "sun_e": 1.85, "sun_rot": Vector3(-18, -62, 0),
 		"fill": Color("#9FB8FF"), "fill_e": 0.32,
-		"fog": Color("#F2C7A0"), "fog_d": 0.005,
-		"ground": {"pattern": 1, "hill": 0.0, "c1": Color("#9A7454"), "c2": Color("#B88D66"), "c3": Color("#3F2C20"),
+		"fog": Color("#F0B890"), "fog_d": 0.016,
+		"ground": {"dust": Color("#8E8676"), "shore_wet": 0.9, "puddles": 0.55, "wear": 0.6, "pattern": 1, "hill": 0.0, "c1": Color("#9A7454"), "c2": Color("#B88D66"), "c3": Color("#3F2C20"),
 			"island": Vector2(11.0, 5.2), "island_c": Vector2(0.0, -0.4), "island_sink": 3.0},
 		"water": {"deep": Color("#1E5A86"), "shallow": Color("#2E8FA8"), "sky": Color("#F3C9A0"), "y": -0.45, "foam": 0.7, "ripple": 0.55},
 		"motes": [{"amount": 30, "col": Color(1.0, 0.9, 0.7), "energy": 2.0, "size": 0.04, "box": Vector3(14, 0.3, 8), "pos": Vector3(0, -0.3, -12), "turb_max": 0.03}],
@@ -73,6 +81,8 @@ func dress() -> void:
 	_lighthouse(Vector3(-16.0, 0, -34.0))
 	for i in 4:
 		ball(Vector3(10.0 + i * 12.0, -6.0, -60.0 - i * 4.0), 10.0, mat(Color("#7C7FA8"), Color("#A69BC0"), -2, 6, 0.95), Vector3(1.6, 0.55, 1), 16, Vector3.ZERO, false)
+	litter({"count": 22, "rect": Rect2(-9.5, -4, 19, 7.5), "kinds": ["shell", "pebble", "twig"], "cols": [Color("#E8DCC8"), Color("#C8B8A0"), Color("#4A5A3A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	litter({"count": 8, "rect": Rect2(-9.5, -4, 19, 7.5), "kinds": ["plank"], "scale": 0.7, "cols": [Color("#7A5A40"), Color("#5A4A3A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 
 func _hut(at: Vector3) -> void:
 	var walls := mat(Color("#5E8FB0"), Color("#7FB0CC"), 0, 3, 0.8)
