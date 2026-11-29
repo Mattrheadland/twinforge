@@ -717,67 +717,187 @@ func _laundry(a: Vector3, e: Vector3) -> void:
 		ball(p + Vector3(0, 2.95, 0), 0.08, wood, Vector3.ONE, 6)
 	var p0 := a + Vector3(0, 2.78, 0)
 	var p1 := e + Vector3(0, 2.78, 0)
-	var line := mat(Color("#D8D0C0"), Color("#F0E8DC"), 0, 9, 0.8)
+	var lp := func(t: float) -> Vector3: return p0.lerp(p1, t) - Vector3(0, sin(t * PI) * 0.3, 0)
+	var line := mat(Color("#CFC6B4"), Color("#E8E0D0"), 0, 9, 0.8)
 	var pts := []
 	var rad := []
-	for q in 9:
-		var t := q / 8.0
-		pts.append(p0.lerp(p1, t) - Vector3(0, sin(t * PI) * 0.3, 0))
-		rad.append(0.016)
+	for q in 17:
+		pts.append(lp.call(q / 16.0))
+		rad.append(0.017)
 	tube(Vector3.ZERO, pts, rad, line, 4, false)
-	var quilts := [[Color("#E06A5E"), Color("#F4DC8A"), Color("#7AA0D8"), Color("#F6F0E2"), Color("#E8A0B0")],
-		[Color("#7ABA6A"), Color("#F6F0E2"), Color("#F0A050"), Color("#B88AC8"), Color("#F4DC8A")],
-		[Color("#6A9AD8"), Color("#F4E4B0"), Color("#E07A7A"), Color("#7AC8BE"), Color("#F6F0E2")]]
 	var d := p1 - p0
-	var ang := atan2(-d.z, d.x)
-	var bb := Basis(Vector3.UP, ang)
-	var pm := mat(Color("#C8A878"), Color("#E0C498"), 0, 9, 0.8)
+	var ln := d.length()
+	var bb := Basis(Vector3.UP, atan2(-d.z, d.x))
+	# round 6: soft cottage-fabric palettes (faded, never candy), one per quilt,
+	# with its binding colour
+	var pals := [
+		[[Color("#C46A5C"), Color("#E3A3A0"), Color("#D8B060"), Color("#F3E9D2"), Color("#93AE80"), Color("#6F8DB0")], Color("#F1E6CC")],
+		[[Color("#8FB07D"), Color("#9DBBD4"), Color("#EFD9A0"), Color("#A996C4"), Color("#F2E7D0"), Color("#D98E8E")], Color("#B9564A")],
+		[[Color("#6688B0"), Color("#ECD49A"), Color("#DE9A80"), Color("#9CC9B8"), Color("#F3E9D2"), Color("#D2AE62")], Color("#5A7AA2")],
+	]
+	var dims := [Vector2(1.46, 1.42), Vector2(1.38, 1.56), Vector2(1.46, 1.36)]
+	var centres := [0.2, 0.5, 0.8]
 	for qi in 3:
-		var t := 0.2 + qi * 0.3
-		var top := p0.lerp(p1, t) - Vector3(0, sin(t * PI) * 0.3, 0)
-		_ns = true
-		_quilt(top, bb, quilts[qi], qi)
-		_ns = false
-		for px in [-0.42, 0.0, 0.42]:
-			box(top + bb * Vector3(px * 1.55, 0.05, 0.03), Vector3(0.04, 0.14, 0.05), pm, Vector3(0, ang, 0), 0.01, false)
+		_quilt(lp, centres[qi], ln, bb, qi, pals[qi][0], pals[qi][1], dims[qi].x, dims[qi].y)
+	# spare pegs clipped on the bare line between the quilts
+	for t in [0.065, 0.35, 0.65, 0.935]:
+		var at: Vector3 = lp.call(t)
+		_peg(at, bb, 0.0, 7 + int(t * 10.0))
 
-## A patchwork quilt hanging from three pegs: soft cloth that sags between the
-## pegs and bellies toward the hem, hanging folds, each patch puffed like real
-## quilting with the seams pulled in, stitches and a cream binding (shader).
-func _quilt(top: Vector3, bb: Basis, cols: Array, qi: int) -> void:
-	var w := 1.55
-	var hq := 1.5
-	var G := 4
-	var R := 6
-	var surf := func(u: float, v: float, pu: float, pv: float) -> Vector3:
-		var s1 := (u - 0.08) / 0.42 if u < 0.5 else (u - 0.5) / 0.42
-		var sag := 0.055 * sin(PI * clampf(s1, 0.0, 1.0)) + (0.03 * (0.08 - u) / 0.08 if u < 0.08 else 0.0) + (0.03 * (u - 0.92) / 0.08 if u > 0.92 else 0.0)
-		var x := -w * 0.5 + u * w
-		var y := -v * hq - sag * (1.0 - v * 0.55)
-		var z := 0.07 * sin(u * PI) * v
-		z += 0.045 * sin(u * TAU * 3.0 + qi * 1.3) * (0.2 + 0.8 * v)
-		z += 0.018 * sin(u * TAU * 5.3 + v * 2.0 + qi) * v * v
-		z += 0.025 * sin(PI * clampf(s1, 0.0, 1.0)) * (1.0 - v) * (1.0 - v)
-		z += 0.03 * pow(v, 6.0) * sin(u * 7.0 + qi * 2.0)
-		z += 0.014 * sin(pu * PI) * sin(pv * PI)
-		return top + bb * Vector3(x, y, z)
-	for gy in G:
-		for gx in G:
-			var c: Color = cols[(gx * 3 + gy * 2 + qi) % cols.size()]
-			var pat := (gx * 7 + gy * 3 + qi * 5) % 4
-			var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
-			for ry in R:
-				for rx in R:
-					var pu := float(rx) / (R - 1)
-					var pv := float(ry) / (R - 1)
-					var u := (gx + pu) / G
-					var v := (gy + pv) / G
-					P.append(surf.call(u, v, pu, pv))
-					var cc := c.darkened(0.12 * v)
-					C.append(_lin(cc, 1.0))
-					U.append(Vector2(3.0 + pat * 0.1 + 0.01, minf(minf(u * w, (1.0 - u) * w), minf(v * hq, (1.0 - v) * hq))))
-					U2.append(Vector2(pu, pv))
-			_pgrid(P, C, U, U2, R, R, false, bb.z)
+## A wooden (or the odd pastel plastic) clothes peg gripping the line at
+## `at`: two prongs either side of the cloth, a wire spring, the head above.
+func _peg(at: Vector3, bb: Basis, cz: float, k: int) -> void:
+	var cols := [Color("#D8B888"), Color("#CBA676"), Color("#DEC296"), Color("#E07A70"), Color("#D8B888"), Color("#7FAAD0"), Color("#CBA676"), Color("#8CC08A")]
+	var col: Color = cols[k % cols.size()]
+	var plastic := k % cols.size() in [3, 5, 7]
+	var id := 5.0 if plastic else 8.0
+	var tilt := 0.012 * sin(k * 2.3)
+	for side: float in [-1.0, 1.0]:
+		var z0: float = cz + side * 0.014
+		_pbeam(at + bb * Vector3(tilt, 0.055, z0 + side * 0.004), at + bb * Vector3(-tilt, -0.13, z0 + side * 0.008), 0.034, 0.013, bb.z * side, col, id, 0.005)
+	_pbeam(at + bb * Vector3(-0.02, -0.022, cz), at + bb * Vector3(0.02, -0.022, cz), 0.018, 0.05, bb.z, Color("#9A9A96"), 5.0, 0.006)
+
+## Round 6 quilt: real cloth hanging from four pegs. The top edge follows the
+## line and sags in a swag between each pair of pegs, the cloth gathers in narrow
+## folds under every peg and falls in deeper vertical folds toward the hem,
+## bellying a little in the breeze (and swaying: see the prop shader's vertex
+## pass, UV.y = hang depth). Patches come in varied sizes (a seeded guillotine
+## split; one quilt has a border of small squares) in solids, gingham, dots,
+## ditsy florals, ticking stripes and rose prints, each puffed with the seams
+## pulled in, inside a rolled binding. COLOR.a carries the fold shadow.
+func _quilt(lp: Callable, tc: float, ln: float, bb: Basis, qi: int, cols: Array, bind_col: Color, w: float, hq: float) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 7700 + qi * 31
+	var top0: Vector3 = lp.call(tc)
+	var pegs := [0.03, 0.355, 0.645, 0.97]
+	var sags := [r.randf_range(0.06, 0.09), r.randf_range(0.07, 0.1), r.randf_range(0.06, 0.09)]
+	var ph := qi * 1.9 + 0.4
+	var line_dy := func(u: float) -> float: return (lp.call(tc + (u - 0.5) * w / ln) as Vector3).y - top0.y
+	var sag := func(u: float) -> Vector2:
+		# x = sag below the line, y = position across the span (0..1)
+		if u <= pegs[0]:
+			return Vector2(0.03 * (pegs[0] - u) / pegs[0], 0.0)
+		if u >= pegs[3]:
+			return Vector2(0.03 * (u - pegs[3]) / (1.0 - pegs[3]), 0.0)
+		for k in 3:
+			if u <= pegs[k + 1]:
+				var s: float = (u - pegs[k]) / (pegs[k + 1] - pegs[k])
+				return Vector2(sags[k] * sin(PI * s), s)
+		return Vector2.ZERO
+	var surf := func(u: float, v: float) -> Array:
+		var sg: Vector2 = sag.call(u)
+		var x := (u - 0.5) * w
+		var y: float = line_dy.call(u) - 0.012 - sg.x + sg.x * 0.55 * smoothstep(0.0, 0.6, v) - v * hq
+		y -= 0.03 * pow(v, 3.0) * sin(u * TAU * 1.7 + ph)
+		var f := 0.55 * sin(u * TAU * 3.0 + ph) + 0.3 * sin(u * TAU * 5.3 + ph * 1.7) + 0.15 * sin(u * TAU * 8.7 + ph * 0.3)
+		var pf := 0.0
+		var crease := 0.0
+		for pk in pegs:
+			var du: float = absf(u - pk) * w
+			var wd := 0.02 + 0.13 * v
+			pf += exp(-pow(du / wd, 2.0))
+			crease += exp(-pow((du - wd * 1.3) / (wd * 0.6), 2.0))
+		var top := pow(1.0 - v, 2.0)
+		var z := (0.03 + 0.09 * v) * f + 0.09 * sin(u * PI) * pow(v, 1.2) + 0.032 * pf * top + 0.022 * sin(PI * sg.y) * top
+		var cav := 1.0 - 0.6 * smoothstep(0.2, -0.9, f) * (0.3 + 0.7 * v) - 0.28 * crease * top - 0.16 * (1.0 - smoothstep(0.0, 0.08, v * hq))
+		return [top0 + bb * Vector3(x, y, z), clampf(cav, 0.25, 1.0)]
+	# patch layout in metres (x across, y down from the top edge)
+	var bw := 0.045
+	var rects := []
+	var inner := Rect2(bw, bw, w - bw * 2.0, hq - bw * 2.0)
+	if qi == 1:
+		var nx := roundi(inner.size.x / 0.17)
+		var ny := roundi(inner.size.y / 0.17)
+		var cx := inner.size.x / nx
+		var cy := inner.size.y / ny
+		for i in nx:
+			rects.append(Rect2(inner.position + Vector2(i * cx, 0), Vector2(cx, cy)))
+			rects.append(Rect2(inner.position + Vector2(i * cx, inner.size.y - cy), Vector2(cx, cy)))
+		for j in range(1, ny - 1):
+			rects.append(Rect2(inner.position + Vector2(0, j * cy), Vector2(cx, cy)))
+			rects.append(Rect2(inner.position + Vector2(inner.size.x - cx, j * cy), Vector2(cx, cy)))
+		inner = inner.grow_individual(-cx, -cy, -cx, -cy)
+	_qsplit(inner, 0, rects, r)
+	var lastc := -1
+	for ri in rects.size():
+		var rc: Rect2 = rects[ri]
+		var ci := r.randi() % cols.size()
+		if ci == lastc:
+			ci = (ci + 1 + r.randi() % (cols.size() - 1)) % cols.size()
+		lastc = ci
+		var col: Color = cols[ci]
+		var light := col.get_luminance() > 0.72
+		var small := maxf(rc.size.x, rc.size.y) < 0.22
+		var roll := r.randf()
+		var pat := 0
+		if light:
+			pat = 5 if roll < 0.45 else (2 if roll < 0.7 else (1 if roll < 0.88 else 0))
+		elif small:
+			pat = 0 if roll < 0.5 else (1 if roll < 0.8 else 2)
+		else:
+			pat = 0 if roll < 0.28 else (1 if roll < 0.48 else (3 if roll < 0.73 else (2 if roll < 0.88 else 4)))
+		_qpatch(surf, rc, w, hq, bb, col, pat, 0.016)
+	for rc in [Rect2(0, 0, w, bw), Rect2(0, hq - bw, w, bw), Rect2(0, bw, bw, hq - bw * 2.0), Rect2(w - bw, bw, bw, hq - bw * 2.0)]:
+		_qpatch(surf, rc, w, hq, bb, bind_col, 9, 0.008)
+	for k in 4:
+		var u: float = pegs[k]
+		var top: Array = surf.call(u, 0.0)
+		var cz: float = (top[0] - top0).dot(bb.z)
+		_peg(top0 + bb * Vector3((u - 0.5) * w, line_dy.call(u), 0.0), bb, cz, qi * 4 + k)
+
+## Recursive guillotine split of a quilt area into patches of varied size.
+func _qsplit(rc: Rect2, depth: int, out: Array, r: RandomNumberGenerator) -> void:
+	var mx := maxf(rc.size.x, rc.size.y)
+	if mx < 0.3 or depth > 6 or (mx < 0.5 and depth >= 2 and r.randf() < 0.45):
+		out.append(rc)
+		return
+	var along_x := rc.size.x >= rc.size.y
+	if rc.size.x / rc.size.y < 1.3 and rc.size.y / rc.size.x < 1.3 and r.randf() < 0.35:
+		along_x = not along_x
+	var L := rc.size.x if along_x else rc.size.y
+	var f := clampf(r.randf_range(0.34, 0.66), 0.14 / L, 1.0 - 0.14 / L)
+	if along_x:
+		_qsplit(Rect2(rc.position, Vector2(L * f, rc.size.y)), depth + 1, out, r)
+		_qsplit(Rect2(rc.position + Vector2(L * f, 0), Vector2(L * (1.0 - f), rc.size.y)), depth + 1, out, r)
+	else:
+		_qsplit(Rect2(rc.position, Vector2(rc.size.x, L * f)), depth + 1, out, r)
+		_qsplit(Rect2(rc.position + Vector2(0, L * f), Vector2(rc.size.x, L * (1.0 - f))), depth + 1, out, r)
+
+## Sample positions across one patch side: the edges, the stitch line inset,
+## the middle (so the folded edge distances interpolate exactly) and steps of
+## at most 7.5 cm between.
+func _qcuts(L: float) -> PackedFloat32Array:
+	var c := [0.0, L, L * 0.5]
+	if L > 0.08:
+		c.append_array([0.028, L - 0.028])
+	var n := ceili(L / 0.075)
+	for i in range(1, n):
+		c.append(L * i / n)
+	c.sort()
+	var out := PackedFloat32Array()
+	for x in c:
+		if out.is_empty() or x - out[out.size() - 1] > 0.01:
+			out.append(x)
+	return out
+
+## One quilt patch (or binding strip) as its own grid on the cloth surface.
+## UV.x = 3 + pattern / 10, UV.y = hang depth 0..1, UV2 = distance to the
+## nearest vertical and horizontal patch edge in metres.
+func _qpatch(surf: Callable, rc: Rect2, w: float, hq: float, bb: Basis, col: Color, pat: int, puff: float) -> void:
+	var xs := _qcuts(rc.size.x)
+	var ys := _qcuts(rc.size.y)
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	for yy in ys:
+		for xx in xs:
+			var u := (rc.position.x + xx) / w
+			var v := (rc.position.y + yy) / hq
+			var s: Array = surf.call(u, v)
+			var pz := puff * sin(PI * xx / rc.size.x) * sin(PI * yy / rc.size.y)
+			P.append(s[0] + bb.z * pz)
+			C.append(_lin(col.darkened(0.08 * v), s[1]))
+			U.append(Vector2(3.0 + pat * 0.1 + 0.002, v))
+			U2.append(Vector2(minf(xx, rc.size.x - xx), minf(yy, rc.size.y - yy)))
+	_pgrid(P, C, U, U2, ys.size(), xs.size(), false, bb.z)
 
 ## Red toadstool (round 4): a lathed stem with a bulbous foot and a drooping
 ## skirt, a domed cap with a wavy rim, raised white spot domes, and a pale
