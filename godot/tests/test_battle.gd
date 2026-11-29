@@ -26,6 +26,11 @@ func _init() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/characters.json"))
 	chars = data.characters.duplicate(true)
 	chars.merge(fx.extraChars, true)
+	# art.model on the 4 sculpted fighters is Godot-only (the web build still draws them in code),
+	# so the JS fixture has none: compare the rules data without it.
+	for id in ["crookhook", "jackknife", "wolfgang", "payne"]:
+		if chars.has(id) and chars[id].has("art"):
+			chars[id].art.erase("model")
 
 	_section("constants", func(): _check_constants(fx))
 	_section("calls", func(): _check_calls(fx.calls))
