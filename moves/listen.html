@@ -53,5 +53,5 @@ const btn = (grid, label, fn, cls) => { const b = document.createElement('button
 const layersOf = (ls, dir) => ls.map(l => ({ url: `${dir}/${l.file}.mp3`, gain: l.gain, rate: l.rate, together: true }));
 DATA.forEach(g => { const grid = sec(g.name, g.color);
   g.items.forEach(x => { const d = document.createElement('div'); d.className = 'pair line'; grid.appendChild(d);
-    btn(d, x.label, b => play(b, layersOf(x.layers, 'sfx'))); }); });
+    btn(d, x.label, b => play(b, layersOf(x.layers, '../sfx'))); }); });
 </script></body></html>
