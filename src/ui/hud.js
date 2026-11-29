@@ -5,7 +5,27 @@ import { drawToy, HEAD } from '../render/toys.js';
 import { mix } from '../render/draw.js';
 import { pixelLabel, getArtScale, isPixel, pixelize } from '../render/pixel.js';
 import { get3D } from '../render3d/stage3d.js';
+import { lighting } from '../render3d/toon.js';
+import { modelId, modelReady } from '../render3d/models.js';
 import { RULES } from '../logic/battle.js';
+
+// 3D head shots, kept so a rematch, the next fight with the same toy or another screen showing the
+// same face reuses the picture. Each one is a blocking read back from the graphics chip (and a whole
+// toy built and thrown away), two of them every time a fight starts. The key holds everything the
+// picture depends on: the toy and its look, whether its model had loaded, the size, and the arena's
+// light on the toys at the time, so a cached picture is the same one a fresh render would give.
+const heads = new Map();
+function headShot(s3, def, w, h) {
+  const L = lighting;
+  const key = [def.id, JSON.stringify(def.art || {}), +modelReady(modelId(def)), w, h, L.uRim.value.getHex(), L.uRimK.value, L.uTint.value.getHex()].join('|');
+  let shot = heads.get(key);
+  if (shot) return shot;
+  shot = s3.snapshot(def, { w, h, framing: 'head' });
+  if (s3.lost) return shot; // never keep a blank frame from a lost GPU
+  if (heads.size >= 32) heads.delete(heads.keys().next().value);
+  heads.set(key, shot);
+  return shot;
+}
 
 export function portrait(def, size, px, bg) {
   // In arcade mode the portrait is drawn on the game's pixel grid and scaled up.
@@ -37,7 +57,7 @@ export function portrait(def, size, px, bg) {
   const s3 = get3D();
   if (s3) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(s3.snapshot(def, { w: c.width, h: c.height, framing: 'head' }), 0, 0);
+    ctx.drawImage(headShot(s3, def, c.width, c.height), 0, 0);
     return c;
   }
   ctx.scale(k, k);
