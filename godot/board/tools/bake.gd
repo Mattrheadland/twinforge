@@ -3,7 +3,10 @@
 ## The board layout is the same for every hero (only foes change), so one bake serves all.
 extends SceneTree
 
-func _init() -> void:
+func _initialize() -> void:
+	# one frame in, the autoloads are up, so scripts that use them (the shared size table
+	# in ui/look.gd, read by BoardData.final_boss_room) load cleanly
+	await process_frame
 	var t0 := Time.get_ticks_msec()
 	var board := BoardData.build("rex")
 	var terrain := Terrain.new(board)
