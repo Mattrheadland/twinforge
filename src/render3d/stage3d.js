@@ -14,11 +14,11 @@ import { Fighter } from '../render/fighter.js';
 import { setArtScale } from '../render/pixel.js';
 import { buildRig } from './rigs.js';
 import { setLighting, lighting } from './toon.js';
-import { modelReady, modelInfo } from './models.js';
+import { modelReady, modelInfo, onModelsChanged } from './models.js';
 import { QualityGovernor } from './quality-governor.js';
 const SHARP_MAX_DPR = 2;
 import { Room3D } from './room.js';
-import { ImageArena3D } from './arena-image.js';
+import { ImageArena3D, setArenaTextureWarm } from './arena-image.js';
 import { arenaDef } from '../data/arenas.js';
 import { Grove3D } from './grove.js';
 import { makePlaque } from './plaque.js';
@@ -85,13 +85,14 @@ class Fighter3D extends Fighter {
   // the imported model finished loading after this toy was built: swap it in
   upgradeRig() {
     const old = this.rig;
-    if (!old.wantsModel || !modelReady(old.wantsModel)) return;
+    if (!old.wantsModel || !modelReady(old.wantsModel)) return false;
     const rig = buildRig(this.def);
-    if (rig.wantsModel) { old.wantsModel = null; return; }
+    if (rig.wantsModel) { old.wantsModel = null; return false; }
     this.facing.remove(old.root);
     disposeTree(old.root);
     this.facing.add(rig.root);
     this.rig = rig;
+    return true;
   }
 
   sync(t) {
@@ -288,6 +289,22 @@ export class Stage3D extends Stage {
     this.is3D = true;
     // older phones only: steps the picture down after a few slow seconds (render3d/quality-governor.js)
     this.governor = new QualityGovernor();
+    // Painted arena pictures go onto the graphics chip the moment they finish downloading, not in
+    // the middle of the next frame that shows them (render3d/arena-image.js).
+    setArenaTextureWarm((t) => {
+      if (this.lost || active !== this) return;
+      try { this.renderer.initTexture(t); } catch (e) { /* drawn the normal way on its next frame */ }
+    });
+    // A toy's imported model that finishes loading during a fight is swapped in right away, between
+    // frames, and its shaders built and pictures uploaded then, instead of inside the next frame.
+    onModelsChanged((id) => {
+      if (active !== this || this.lost) return;
+      let swapped = false;
+      for (const f of Object.values(this.fighters)) {
+        if (f && f.rig.wantsModel === id && f.upgradeRig()) swapped = true;
+      }
+      if (swapped) this.warmShaders();
+    });
     this._fs = [];
     active = this;
   }
@@ -465,6 +482,13 @@ export class Stage3D extends Stage {
         });
       }
     }
+    // the arena's hidden parts too (a painted prop card stays hidden until its picture arrives)
+    this.room && this.room.group && this.room.group.traverse((o) => {
+      if (o.visible) return;
+      changed.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
     try {
       this.renderer.compile(this.scene, this.camera);
       const rt = this._warmRT || (this._warmRT = new THREE.WebGLRenderTarget(1, 1));
