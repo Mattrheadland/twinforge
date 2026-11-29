@@ -57,7 +57,7 @@ func _initialize() -> void:
 		var joints: Dictionary = rigs[id]["joints"]
 		for bi in skel.get_bone_count():
 			var bname := skel.get_bone_name(bi)
-			if bname == "body":
+			if bname == "body" or not JOINT_OF.has(bname):  # chest (motion pass) has no joint box
 				continue
 			# rotate bone bi by 20 deg about z; every descendant follows (poses composed
 			# here from the bone rests, so the result doesn't wait on a skeleton update)
