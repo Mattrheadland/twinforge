@@ -506,7 +506,12 @@ func _props() -> void:
 	_stump(Vector3(-3.6, 0, -2.8), 1.3)
 	_stump(Vector3(4.2, 0, -3.2), 1.1)
 
+static var _dots := {}
+
 func soft_dot(size := 64) -> GradientTexture2D:
+	# shared: every burst used to bake its own copy of this texture on the spot
+	if _dots.has(size):
+		return _dots[size]
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))
@@ -517,6 +522,7 @@ func soft_dot(size := 64) -> GradientTexture2D:
 	t.fill_to = Vector2(1.0, 0.5)
 	t.width = size
 	t.height = size
+	_dots[size] = t
 	return t
 
 func billboard_mat(col: Color, energy: float, additive := true, tex: Texture2D = null) -> StandardMaterial3D:

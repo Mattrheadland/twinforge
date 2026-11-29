@@ -104,6 +104,8 @@ func _ready() -> void:
 		# pixels cost frame rate without being visible at arm's length.
 		_fit_3d_resolution()
 		get_tree().root.size_changed.connect(_fit_3d_resolution)
+	if is_web() and not warmed:
+		_reserve_memory()
 	if is_web() and not warmed and OS.get_environment("TF_NOWARM") == "":
 		_start_warm()
 	ready_done = true
@@ -293,7 +295,9 @@ func _events() -> void:
 		fx.scorch(Vector3(TREE_X - 0.6, 0, 0), 2.6)
 		fx.debris(Vector3(TREE_X - 0.4, 0.3, 0), 30)
 		var fl := fx.light(hit, Color(1.0, 0.6, 0.25), 25.0, 10.0, not arena.lite)
-		create_tween().tween_property(fl, "light_energy", 0.0, 0.7)
+		var ftw := create_tween()
+		ftw.tween_property(fl, "light_energy", 0.0, 0.7)
+		ftw.tween_callback(fl.queue_free)
 		word("BOOM!", hit + Vector3(0, 1.1, 0.4), Color(1.0, 0.8, 0.15), 1.2)
 		kick(tree, 1.0)
 		damage("tree", 0.55)
@@ -304,6 +308,12 @@ func _events() -> void:
 		tw.tween_property(beam_mi, "scale", Vector3(0.1, 1, 0.1), 0.4)
 		tw.tween_property(orb_mi, "scale", Vector3.ONE * 0.01, 0.4)
 		tw.tween_property(orb_light, "light_energy", 0.0, 0.5)
+		# faded-out flashes and beams are hidden, not left in the scene: a light
+		# at zero brightness still costs a lighting pass over everything near it
+		tw.chain().tween_callback(func():
+			orb_light.hide()
+			beam_mi.hide()
+			orb_mi.hide())
 	)
 	at(10.2, func():
 		word("HAUNTED FOREST!", tree.global_position + Vector3(-0.3, 2.2, 0), Color(0.8, 0.55, 1.0), 0.85, 1.3)
@@ -324,7 +334,10 @@ func _events() -> void:
 		create_tween().tween_property(shield_mi, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		word("BATTLE ARMOR!", rex.global_position + Vector3(0.3, 2.5, 0), Color(0.55, 0.85, 1.0), 0.85, 1.0)
 		var sl := fx.light(rex.global_position + Vector3(0, 1.0, 0.8), Color(0.4, 0.75, 1.0), 4.0, 6.0)
-		get_tree().create_timer(2.8).timeout.connect(func(): create_tween().tween_property(sl, "light_energy", 0.0, 0.4))
+		get_tree().create_timer(2.8).timeout.connect(func():
+			var stw := create_tween()
+			stw.tween_property(sl, "light_energy", 0.0, 0.4)
+			stw.tween_callback(sl.queue_free))
 	)
 	at(11.9, func():
 		root_meshes = fx.roots(Vector3(REX_X, 0, 0), 8)
@@ -386,7 +399,9 @@ func _events() -> void:
 		fx.shockwave(hit, cam, 6.0, 0.7)
 		word("CHOMP!", hit + Vector3(0.1, 0.9, 0.5), Color(1.0, 0.85, 0.15), 1.5, 1.3)
 		var fl := fx.light(hit, Color(1.0, 0.85, 0.4), 20.0, 8.0, not arena.lite)
-		create_tween().tween_property(fl, "light_energy", 0.0, 0.6)
+		var ftw := create_tween()
+		ftw.tween_property(fl, "light_energy", 0.0, 0.6)
+		ftw.tween_callback(fl.queue_free)
 		kick(tree, 1.2)
 		shake = 0.7
 		fov_kick = -8.0
@@ -633,6 +648,18 @@ func _fit_3d_resolution() -> void:
 	get_viewport().scaling_3d_scale = clamp(1800.0 / max(w, 1.0), 0.5, 0.8)
 
 # ---------- first-load rehearsal ----------
+# Grow the page's memory once, behind the loading screen, then hand it back.
+# A web page's memory only grows, never shrinks, so the space stays ready for
+# later fights; growing it mid-fight instead can stall a phone for seconds.
+static var _reserved := false
+func _reserve_memory() -> void:
+	if _reserved:
+		return
+	_reserved = true
+	var block := PackedByteArray()
+	block.resize(128 * 1048576)
+	block.clear()
+
 func _start_warm() -> void:
 	warming = true
 	cover = CanvasLayer.new()
@@ -683,7 +710,10 @@ func _process(delta: float) -> void:
 	t += delta
 	while events.size() > 0 and t >= events[0][0]:
 		var e = events.pop_front()
+		var _e0 := Time.get_ticks_usec()
 		e[1].call()
+		if OS.get_environment("TF_PROBE") != "":
+			print("event %.2f took %.1f ms%s" % [e[0], (Time.get_ticks_usec() - _e0) / 1000.0, " (rehearsal)" if warming else ""])
 	for g in gems:
 		if is_instance_valid(g):
 			g.rotate_y(delta * 1.4)
