@@ -1,0 +1,374 @@
+## The board's glassy HUD: hero chip with rank pips, star counter and items, the big
+## ROLL button, book / map / toy buttons, captions, banners, fork buttons, the star shop.
+class_name BoardHUD
+extends CanvasLayer
+
+signal roll_pressed
+signal book_pressed
+signal map_pressed
+signal hero_pressed
+signal home_pressed
+
+var root: Control
+var roll_btn: Button
+var star_label: Label
+var hero_label: Label
+var rank_label: Label
+var pips: HBoxContainer
+var items_box: HBoxContainer
+var caption_label: Label
+var caption_panel: PanelContainer
+var banner_label: Label
+var count_label: Label
+var _caption_tw: Tween
+
+func _ready() -> void:
+	layer = 5
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	_top_left()
+	_top_right()
+	_bottom()
+	_caption()
+	_banner()
+
+func _top_left() -> void:
+	var p := UIStyle.panel(Color("#1B2440"), 0.35)
+	p.position = Vector2(18, 14)
+	root.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	p.add_child(v)
+	hero_label = UIStyle.label("Battle Rex", 30)
+	hero_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(hero_label)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	v.add_child(h)
+	rank_label = UIStyle.label("Base", 22, UIStyle.GOLD)
+	h.add_child(rank_label)
+	pips = HBoxContainer.new()
+	pips.add_theme_constant_override("separation", 6)
+	h.add_child(pips)
+
+func _top_right() -> void:
+	var p := UIStyle.panel(Color("#1B2440"), 0.35)
+	p.anchor_left = 1.0
+	p.anchor_right = 1.0
+	p.offset_left = -330
+	p.offset_right = -18
+	p.offset_top = 14
+	root.add_child(p)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_END
+	h.add_theme_constant_override("separation", 12)
+	p.add_child(h)
+	items_box = HBoxContainer.new()
+	items_box.add_theme_constant_override("separation", 8)
+	h.add_child(items_box)
+	var star := StarIcon.new()
+	star.custom_minimum_size = Vector2(54, 54)
+	h.add_child(star)
+	star_label = UIStyle.label("0", 46)
+	star_label.custom_minimum_size = Vector2(70, 0)
+	h.add_child(star_label)
+
+func _bottom() -> void:
+	roll_btn = UIStyle.button("ROLL", UIStyle.ORANGE, Vector2(250, 150), 64)
+	roll_btn.anchor_left = 1.0
+	roll_btn.anchor_right = 1.0
+	roll_btn.anchor_top = 1.0
+	roll_btn.anchor_bottom = 1.0
+	roll_btn.offset_left = -278
+	roll_btn.offset_right = -28
+	roll_btn.offset_top = -178
+	roll_btn.offset_bottom = -28
+	roll_btn.pressed.connect(func(): roll_pressed.emit())
+	root.add_child(roll_btn)
+	var row := HBoxContainer.new()
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.offset_left = 22
+	row.offset_top = -132
+	row.offset_bottom = -22
+	row.add_theme_constant_override("separation", 14)
+	root.add_child(row)
+	var book := UIStyle.button("Book", UIStyle.PURPLE, Vector2(150, 110), 34)
+	book.pressed.connect(func(): book_pressed.emit())
+	row.add_child(book)
+	var map := UIStyle.button("Map", UIStyle.BLUE, Vector2(150, 110), 34)
+	map.pressed.connect(func(): map_pressed.emit())
+	row.add_child(map)
+	var toy := UIStyle.button("Toys", UIStyle.GREEN, Vector2(150, 110), 34)
+	toy.pressed.connect(func(): hero_pressed.emit())
+	row.add_child(toy)
+	# back to the game's title, only when the board is played inside the game
+	if Engine.get_main_loop().root.has_node("Game"):
+		var home := UIStyle.button("Home", UIStyle.ORANGE.darkened(0.25), Vector2(150, 110), 34)
+		home.pressed.connect(func(): home_pressed.emit())
+		row.add_child(home)
+
+func _caption() -> void:
+	caption_panel = UIStyle.panel(Color("#1B2440"), 0.45)
+	caption_panel.anchor_left = 0.5
+	caption_panel.anchor_right = 0.5
+	caption_panel.offset_left = -330
+	caption_panel.offset_right = 330
+	caption_panel.offset_top = 104
+	caption_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caption_panel.modulate.a = 0.0
+	root.add_child(caption_panel)
+	caption_label = UIStyle.label("", 36)
+	caption_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption_panel.add_child(caption_label)
+
+func _banner() -> void:
+	banner_label = UIStyle.label("", 92, UIStyle.WHITE, 16)
+	banner_label.set_anchors_preset(Control.PRESET_CENTER)
+	banner_label.offset_left = -640
+	banner_label.offset_right = 640
+	banner_label.offset_top = -120
+	banner_label.offset_bottom = 0
+	banner_label.modulate.a = 0.0
+	banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(banner_label)
+
+# ------------------------------------------------------------------ updates
+
+func show_roll(on: bool, golden: bool = false) -> void:
+	roll_btn.disabled = not on
+	roll_btn.text = "ROLL"
+	var tint := UIStyle.GOLD if golden else UIStyle.ORANGE
+	roll_btn.add_theme_stylebox_override("normal", UIStyle.glass(tint, 0.7))
+	if on:
+		roll_btn.visible = true
+		UIStyle.pop_in(roll_btn)
+		var tw := roll_btn.create_tween().set_loops(3)
+		tw.tween_property(roll_btn, "rotation", 0.05, 0.12)
+		tw.tween_property(roll_btn, "rotation", -0.05, 0.12)
+		tw.tween_property(roll_btn, "rotation", 0.0, 0.12)
+	else:
+		roll_btn.visible = false
+
+func set_stars(n: int) -> void:
+	if star_label.text != str(n):
+		star_label.text = str(n)
+		star_label.pivot_offset = star_label.size * 0.5
+		var tw := star_label.create_tween()
+		tw.tween_property(star_label, "scale", Vector2(1.4, 1.4), 0.1)
+		tw.tween_property(star_label, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+
+func set_hero(name: String, tier: int, wins: int) -> void:
+	hero_label.text = name
+	rank_label.text = ["Base", "Spark", "Gold", "Crown"][clampi(tier, 0, 3)]
+	for c in pips.get_children():
+		c.queue_free()
+	# pips to the next rank: filled = wins so far in this rank
+	if tier >= 3:
+		return
+	var lo: int = Progress.EVOLUTIONS[tier].wins
+	var hi: int = Progress.EVOLUTIONS[tier + 1].wins
+	for i in hi - lo:
+		var d := Pip.new()
+		d.filled = i < wins - lo
+		d.custom_minimum_size = Vector2(22, 22)
+		pips.add_child(d)
+
+func set_items(items: Dictionary) -> void:
+	for c in items_box.get_children():
+		c.queue_free()
+	for id in ["golden_die", "key", "clover"]:
+		var n := int(items.get(id, 0))
+		if n <= 0:
+			continue
+		var chip := ItemIcon.new()
+		chip.kind = id
+		chip.count = n
+		chip.custom_minimum_size = Vector2(48, 48)
+		items_box.add_child(chip)
+
+func caption(text: String, hold: float = 2.6) -> void:
+	caption_label.text = text
+	if _caption_tw:
+		_caption_tw.kill()
+	_caption_tw = create_tween()
+	caption_panel.modulate.a = 0.0
+	_caption_tw.tween_property(caption_panel, "modulate:a", 1.0, 0.15)
+	_caption_tw.tween_interval(hold)
+	_caption_tw.tween_property(caption_panel, "modulate:a", 0.0, 0.4)
+
+func banner(text: String, color: Color = UIStyle.WHITE, hold: float = 1.2) -> void:
+	banner_label.text = text
+	banner_label.add_theme_color_override("font_color", color)
+	banner_label.pivot_offset = Vector2(640, 60)
+	banner_label.scale = Vector2(0.3, 0.3)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(banner_label, "modulate:a", 1.0, 0.15)
+	tw.tween_property(banner_label, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(hold)
+	tw.chain().tween_property(banner_label, "modulate:a", 0.0, 0.35)
+
+## Fork choice as big buttons (also tappable as 3D arrows on the board).
+## dirs: Array of {id, label, screen: Vector2}. Returns the chosen id.
+func ask_fork(dirs: Array) -> int:
+	var made: Array = []
+	var chosen := [-1]
+	for d in dirs:
+		var b := UIStyle.button(d.label, UIStyle.GREEN, Vector2(210, 120), 40)
+		var sp: Vector2 = d.screen
+		b.position = sp - Vector2(105, 60)
+		b.position.x = clampf(b.position.x, 10, root.size.x - 220)
+		b.position.y = clampf(b.position.y, 120, root.size.y - 300)
+		root.add_child(b)
+		UIStyle.pop_in(b)
+		var id: int = d.id
+		b.pressed.connect(func(): chosen[0] = id)
+		made.append(b)
+	while chosen[0] < 0:
+		await get_tree().process_frame
+	for b in made:
+		b.queue_free()
+	return chosen[0]
+
+func pick_fork_externally(id: int) -> void:
+	# a tap on a 3D arrow presses the matching button
+	for c in root.get_children():
+		if c is Button and c.has_meta("fork_id") and c.get_meta("fork_id") == id:
+			c.pressed.emit()
+
+## The star shop. Returns the bought item id or "" when they leave.
+func shop(items: Array, stars: int, can: Callable) -> String:
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.06, 0.15, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var p := UIStyle.panel(Color("#8E54D8"), 0.55)
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.offset_left = -560
+	p.offset_right = 560
+	p.offset_top = -270
+	p.offset_bottom = 270
+	root.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	p.add_child(v)
+	var title := UIStyle.label("Star Shop", 60, UIStyle.GOLD)
+	v.add_child(title)
+	var grid := HBoxContainer.new()
+	grid.alignment = BoxContainer.ALIGNMENT_CENTER
+	grid.add_theme_constant_override("separation", 18)
+	v.add_child(grid)
+	var result := [""]
+	var done := [false]
+	for it in items:
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 6)
+		var icon := ItemIcon.new()
+		icon.kind = it.id
+		icon.custom_minimum_size = Vector2(150, 130)
+		card.add_child(icon)
+		var nm := UIStyle.label(it.name, 26)
+		nm.custom_minimum_size = Vector2(230, 0)
+		card.add_child(nm)
+		var ok: bool = can.call(it)
+		var b := UIStyle.button("%d ★" % it.cost if ok else "%d" % it.cost, UIStyle.GOLD if ok else Color(0.5, 0.5, 0.6), Vector2(230, 96), 40)
+		b.disabled = not ok
+		var iid: String = it.id
+		b.pressed.connect(func():
+			result[0] = iid
+			done[0] = true)
+		card.add_child(b)
+		grid.add_child(card)
+	var leave := UIStyle.button("Bye!", UIStyle.BLUE, Vector2(260, 100), 42)
+	leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	leave.pressed.connect(func(): done[0] = true)
+	v.add_child(leave)
+	UIStyle.pop_in(p)
+	while not done[0]:
+		await get_tree().process_frame
+	dim.queue_free()
+	p.queue_free()
+	return result[0]
+
+## A full-screen "tap to go on" moment with a big title.
+func tap_card(title: String, sub: String, tint: Color) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.04, 0.12, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_CENTER)
+	v.offset_left = -500
+	v.offset_right = 500
+	v.offset_top = -200
+	v.offset_bottom = 200
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 22)
+	root.add_child(v)
+	v.add_child(UIStyle.label(title, 84, tint, 14))
+	if sub != "":
+		v.add_child(UIStyle.label(sub, 38))
+	var b := UIStyle.button("OK!", tint, Vector2(260, 110), 48)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(b)
+	UIStyle.pop_in(v)
+	await b.pressed
+	dim.queue_free()
+	v.queue_free()
+
+# ------------------------------------------------------------------ small drawn icons
+
+class StarIcon extends Control:
+	var col := UIStyle.GOLD
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		var pts := PackedVector2Array()
+		for i in 10:
+			var a := -PI / 2 + TAU * i / 10.0
+			var rr := r if i % 2 == 0 else r * 0.45
+			pts.append(c + Vector2(cos(a), sin(a)) * rr)
+		draw_colored_polygon(pts, col)
+		pts.append(pts[0])
+		draw_polyline(pts, UIStyle.INK, 3.0, true)
+
+class Pip extends Control:
+	var filled := false
+	func _draw() -> void:
+		var c := size * 0.5
+		draw_circle(c, size.x * 0.5, UIStyle.INK)
+		draw_circle(c, size.x * 0.5 - 3, UIStyle.GOLD if filled else Color(1, 1, 1, 0.25))
+
+class ItemIcon extends Control:
+	var kind := ""
+	var count := 0
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.4
+		match kind:
+			"golden_die":
+				var rect := Rect2(c - Vector2(r, r), Vector2(r, r) * 2)
+				draw_rect(rect, UIStyle.GOLD)
+				draw_rect(rect, UIStyle.INK, false, 3.0)
+				for p in [Vector2(-0.5, -0.5), Vector2(0.5, 0.5), Vector2(0, 0), Vector2(0.5, -0.5), Vector2(-0.5, 0.5)]:
+					draw_circle(c + p * r, r * 0.14, UIStyle.INK)
+			"key":
+				draw_circle(c + Vector2(-r * 0.45, 0), r * 0.42, UIStyle.GOLD)
+				draw_circle(c + Vector2(-r * 0.45, 0), r * 0.18, UIStyle.INK)
+				draw_rect(Rect2(c + Vector2(-r * 0.1, -r * 0.1), Vector2(r * 1.1, r * 0.22)), UIStyle.GOLD)
+				draw_rect(Rect2(c + Vector2(r * 0.6, 0), Vector2(r * 0.16, r * 0.4)), UIStyle.GOLD)
+				draw_rect(Rect2(c + Vector2(r * 0.25, 0), Vector2(r * 0.16, r * 0.3)), UIStyle.GOLD)
+			"clover":
+				for k in 4:
+					var a := TAU * k / 4.0 + PI / 4
+					draw_circle(c + Vector2(cos(a), sin(a)) * r * 0.42, r * 0.42, UIStyle.GREEN)
+				draw_line(c, c + Vector2(r * 0.3, r * 1.0), UIStyle.GREEN.darkened(0.3), 5.0)
+			"trail":
+				for k in 5:
+					var p := c + Vector2(-r + k * r * 0.5, sin(k * 1.3) * r * 0.4)
+					draw_circle(p, r * (0.12 + 0.05 * k), Color.from_hsv(0.12 + 0.12 * k, 0.5, 1.0))
+		if count > 1:
+			draw_string(UIStyle.font(), Vector2(size.x - 16, size.y - 4), str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UIStyle.WHITE)

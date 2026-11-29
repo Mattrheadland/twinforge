@@ -12,6 +12,7 @@ Save="*res://autoload/save.gd"
 Sound="*res://autoload/sound.gd"
 Game="*res://autoload/game.gd"
 PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
+Progress="*res://board_core/progress.gd"
 
 [display]
 window/size/viewport_width=1920
