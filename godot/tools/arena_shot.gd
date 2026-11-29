@@ -27,7 +27,7 @@ func _run(out: String) -> void:
 				break
 			await process_frame
 		var t1 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t1 < 2500:
+		while Time.get_ticks_msec() - t1 < int(OS.get_environment("SHOT_WAIT") if OS.get_environment("SHOT_WAIT") != "" else "2500"):
 			await process_frame
 		var img := root.get_texture().get_image()
 		img.save_png("%s/%s.png" % [out, id])
