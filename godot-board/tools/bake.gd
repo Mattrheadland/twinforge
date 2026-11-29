@@ -10,11 +10,18 @@ func _init() -> void:
 	var dress := Dress.new(terrain)
 	var tris := 0
 	for wi in BoardData.WORLD_DEFS.size():
-		var tm := terrain.build_world(wi)
+		var d := dress.build_world(wi)
+		# props shade the ground under them (skip the path's own reservations)
+		var contact: Array = []
+		var n_path := 0
+		for sp in board.spaces:
+			if sp.world == wi:
+				n_path += 1
+		contact = dress.placed.slice(n_path)
+		var tm := terrain.build_world(wi, contact)
 		if tm:
 			ResourceSaver.save(tm, "res://board/baked/terrain_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
-			tris += tm.surface_get_array_len(0) / 3
-		var d := dress.build_world(wi)
+			tris += tm.surface_get_array_index_len(0) / 3
 		ResourceSaver.save(d.paint, "res://board/baked/props_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
 		ResourceSaver.save(d.glow, "res://board/baked/glow_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
 		tris += d.paint.surface_get_array_len(0) / 3 + d.glow.surface_get_array_len(0) / 3

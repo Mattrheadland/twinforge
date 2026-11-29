@@ -74,10 +74,11 @@ def planks():
     tone = np.random.default_rng(3).random(8)[board]
     shift = np.random.default_rng(4).random(8)[board]
     grain = fnoise(90, aniso=(10.0, 0.6), seed=11)
-    rings = np.sin((yy * 4 % 1.0) * 40 + grain * 9 + shift * 30) * 0.5 + 0.5
-    knots_f1, _, _ = voronoi(6, seed=5, jitter=1.0)
-    knot = np.exp(-(knots_f1 * 9) ** 2) * (np.random.default_rng(6).random((N, N)) > -1)
-    v = 0.5 + 0.16 * (tone - 0.5) + 0.12 * (rings - 0.5) + 0.08 * (grain - 0.5) - 0.18 * knot
+    soft = fnoise(30, aniso=(6.0, 0.8), seed=12)
+    rings = np.sin((yy * 4 % 1.0) * 13 + grain * 4 + soft * 6 + shift * 30) * 0.5 + 0.5
+    knots_f1, _, kid = voronoi(5, seed=5, jitter=1.0)
+    knot = np.exp(-(knots_f1 * 7) ** 2) * (kid > 0.72)
+    v = 0.5 + 0.14 * (tone - 0.5) + 0.07 * (rings - 0.5) + 0.05 * (grain - 0.5) + 0.06 * (soft - 0.5) - 0.12 * knot
     # end joints: each board row has one butt joint at a random x
     joint_x = (np.random.default_rng(8).random(8)[board] + 0.0)
     jd = np.abs(((xx - joint_x + 0.5) % 1.0) - 0.5)
@@ -126,14 +127,16 @@ def sand():
 
 # 5. Rock: layered strata, cracks and chips (tile 3 m, used triplanar on cliffs).
 def rock():
-    f1, f2, cid = voronoi(10, seed=51)
-    crack = np.clip((f2 - f1) * 6, 0, 1)
+    f1, f2, cid = voronoi(6, seed=51, jitter=1.0)
+    crack = np.clip((f2 - f1) * 4, 0, 1) ** 0.7
     big = fnoise(8, seed=52)
+    mid = fnoise(24, seed=54)
     fine = fnoise(120, seed=53)
-    strata = np.sin((yy + big * 0.2) * np.pi * 2 * 9) * 0.5 + 0.5
-    v = 0.5 + 0.16 * (big - 0.5) + 0.08 * (fine - 0.5) + 0.07 * (strata - 0.5) + 0.08 * (cid - 0.5)
-    v = v * (0.55 + 0.45 * crack)
-    h = 0.5 * big + 0.15 * fine + 0.12 * strata + 0.35 * crack
+    strata = np.sin((yy + big * 0.12 + mid * 0.04) * np.pi * 2 * 6) * 0.5 + 0.5
+    ledge = np.clip((strata - 0.5) * 3.0, 0, 1)
+    v = 0.5 + 0.13 * (big - 0.5) + 0.08 * (mid - 0.5) + 0.06 * (fine - 0.5) + 0.1 * (strata - 0.5) + 0.06 * (cid - 0.5)
+    v = v * (0.72 + 0.28 * crack)
+    h = 0.4 * big + 0.2 * mid + 0.12 * fine + 0.25 * ledge + 0.25 * crack
     save("rock", grey(v), 0.75 + 0.15 * fine, h, 3.0)
 
 # 6. Cobbles: rounded stones with mortar (tile 2 m).
@@ -167,5 +170,22 @@ def moss():
     h = 0.55 * a + 0.3 * b + 0.3 * leaf
     save("moss", grey(v), 0.9 + 0.0 * a, h, 2.0)
 
-for fn in (planks, fabric, grass, sand, rock, cobble, mud, moss):
-    fn()
+# 9. Water: tileable ripple normals (two scrolling copies in the shader) and a foam
+#    mask (R = foam clumps, G = fine bubbles, B = caustic web) at 512 px.
+def water():
+    h = 0.6 * fnoise(10, aniso=(1.0, 0.7), seed=91) + 0.3 * fnoise(28, seed=92) + 0.12 * fnoise(80, seed=93)
+    n = normal_from_height(h, 0.9)
+    Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8), "RGB").save(f"{OUT}/water_n.png", optimize=True)
+    clump = np.clip((fnoise(12, seed=94) - 0.45) * 3.0, 0, 1)
+    f1, f2, _ = voronoi(18, seed=95, jitter=1.0)
+    bub = np.clip(1 - f1 * 3.0, 0, 1) ** 2
+    c1, c2, _ = voronoi(7, seed=96, jitter=1.0)
+    web = np.clip(1 - (c2 - c1) * 6.0, 0, 1) ** 2.5
+    m = np.stack([clump, bub, web], -1)
+    Image.fromarray((m * 255 + 0.5).astype(np.uint8), "RGB").save(f"{OUT}/water_m.png", optimize=True)
+
+if len(sys.argv) > 3 and sys.argv[3] == "water":
+    water()
+else:
+    for fn in (planks, fabric, grass, sand, rock, cobble, mud, moss, water):
+        fn()
