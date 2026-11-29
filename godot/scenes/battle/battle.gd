@@ -158,8 +158,6 @@ func _ready() -> void:
 	Sound.load_fighters([hero_id, foe_id])
 	_add_fighter("hero", hero_id, HERO_X, 1.0)
 	_add_fighter("foe", foe_id, FOE_X, -1.0)
-	if opts.get("boss", false):
-		F.foe.set_meta("base_scale", 1.3)
 	if Game.query.contains("auto"):
 		print("BATTLE_BUILD fight=%d world=%s ms=%.1f nodes=%d" % [_auto_runs + 1, "kept" if reused else "built", (Time.get_ticks_usec() - build_us) / 1000.0,
 			Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
@@ -233,16 +231,23 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 		_kept["toys"] = toys
 	if f.has_meta("base_scale"):
 		f.remove_meta("base_scale")
+	# per-toy size (Czernobog towers, Remy is dog-sized); a boss foe is a size up.
+	# _pose multiplies the node scale by base_scale, so anchors and hits follow.
+	var size: float = TFLook.size(id)
+	if side == "foe" and opts.get("boss", false):
+		size = min(size * 1.3, 2.0)
+	if size != 1.0:
+		f.set_meta("base_scale", size)
 	f.visible = true
-	f.base_x = x
+	f.base_x = x + signf(x) * maxf(size - 1.0, 0.0) * 0.55   # a big toy stands a step back
 	f.facing = facing
 	var aabb: AABB = f.mesh.get_aabb() if f.mesh else AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1.9, 1))
-	var h: float = max(1.0, aabb.end.y)
+	var h: float = max(1.0, aabb.end.y) * size
 	var mz: Array = chars[id].get("art", {}).get("anchors", {}).get("muzzle", [])
 	var muzzle := Vector3(mz[0], mz[1], mz[2]) / 100.0 if mz.size() == 3 else Vector3(aabb.end.x * 0.6, h * 0.72, 0)
-	info[side] = {"id": id, "height": h, "muzzle": muzzle, "front": max(0.4, aabb.end.x)}
+	info[side] = {"id": id, "height": h, "muzzle": muzzle, "front": max(0.4, aabb.end.x) * size}
 	if arena.tier != "forward_plus" and f.blob == null:
-		f.add_blob(clamp(aabb.size.x * 0.55, 0.7, 1.3), arena.soft_dot(128))
+		f.add_blob(clamp(aabb.size.x * 0.55, 0.7, 1.3) * size, arena.soft_dot(128))
 	F[side] = f
 	D[side] = {"strike": 0.0, "dash": 0.0, "hop": 0.0, "recoil": 0.0, "roar": 0.0, "guard": 0.0, "charge": 0.0,
 		"ko": 0.0, "spin": 0.0, "dizzy": 0.0, "cheer": 0.0, "dash_to": 1.7}
@@ -1274,31 +1279,36 @@ func _shot() -> Array:
 	var B: Fighter = F[_other(shot_side)]
 	var fa: float = A.facing
 	var ah: float = info[shot_side].height
+	var bh: float = info[_other(shot_side)].height
+	var kr: float = clamp(ah / 1.9, 0.75, 1.8)     # close shots stand back for a giant, lean in for a small toy
+	var big: float = maxf(maxf(ah, bh) - 1.9, 0.0)  # how far the tallest toy is over standard height
 	match shot_name:
 		"intro":
 			var k := ease_io(shot_t / 2.6)
 			return [Vector3(0, 6.5, 16.0).lerp(Vector3(-0.6, 2.2, 9.4), k), Vector3(0, 1.5, -2.0).lerp(Vector3(0, 1.2, 0), k), lerp(46.0, 40.0, k)]
 		"wide":
-			return [Vector3(sin(t * 0.2) * 0.3, 1.95, 8.6 - u * 0.3), Vector3(0, 1.2, 0), 40.0]
+			return [Vector3(sin(t * 0.2) * 0.3, 1.95 + big * 0.25, 8.6 - u * 0.3 + big * 0.8), Vector3(0, 1.2 + big * 0.3, 0), 40.0]
 		"question":
-			return [Vector3(0, 2.3, 9.4), Vector3(0, 1.45, 0), 40.0]
+			return [Vector3(0, 2.3 + big * 0.25, 9.4 + big * 0.8), Vector3(0, 1.45 + big * 0.3, 0), 40.0]
 		"attack":
-			return [Vector3(A.global_position.x - fa * 1.8, 1.0 + ah * 0.55, 3.6 - u * 0.4), B.global_position + Vector3(0, ah * 0.5, 0), 40.0]
+			var tb: float = maxf(bh - 1.9, 0.0)   # a giant target: stand further back so all of him stays in frame
+			var ab: float = maxf(ah - 1.9, 0.0)   # a giant attacker: pull out past his shoulder so he isn't cut off
+			return [Vector3(A.global_position.x - fa * (1.8 + tb * 0.6 + ab * 1.2), 1.0 + ah * 0.55 + tb * 0.25 + ab * 0.3, 3.6 - u * 0.4 + big * 0.9 + tb * 1.6 + ab * 2.4), B.global_position + Vector3(0, bh * 0.5, 0), 40.0 + tb * 3.0 + ab * 4.0]
 		"react":
 			var c := A.global_position
-			return [Vector3(c.x - fa * 1.2 + sin(t * 0.5) * 0.1, 1.5, 6.4 - u * 0.4), Vector3(c.x - fa * 0.3, ah * 0.5, 0), 40.0]
+			return [Vector3(c.x - fa * 1.2 + sin(t * 0.5) * 0.1, 1.5 + big * 0.4, 6.4 - u * 0.4 + big * 1.2), Vector3(c.x - fa * 0.3, ah * 0.5, 0), 40.0]
 		"charge":
-			return [_orbit(A.global_position + Vector3(0, ah * 0.65, 0), lerp(4.2, 3.4, u), 0.4, fa * lerp(55.0, 20.0, u)), A.global_position + Vector3(fa * 0.6, ah * 0.75, 0), 38.0]
+			return [_orbit(A.global_position + Vector3(0, ah * 0.65, 0), lerp(4.2, 3.4, u) * kr, 0.4, fa * lerp(55.0, 20.0, u)), A.global_position + Vector3(fa * 0.6, ah * 0.75, 0), 38.0]
 		"fire":
-			return [A.global_position + Vector3(-fa * 2.0, ah * 1.15, 1.6), B.global_position + Vector3(0, ah * 0.6, 0), 37.0]
+			return [A.global_position + Vector3(-fa * 2.0 * kr, ah * 1.15, 1.6 * kr + big * 0.8), B.global_position + Vector3(0, bh * 0.6, 0), 37.0]
 		"close":
-			return [_orbit(A.global_position + Vector3(0, ah * 0.6, 0), 4.0, 0.35, fa * lerp(45.0, 30.0, u)), A.global_position + Vector3(0, ah * 0.7, 0), 38.0]
+			return [_orbit(A.global_position + Vector3(0, ah * 0.6, 0), 4.0 * kr, 0.35, fa * lerp(45.0, 30.0, u)), A.global_position + Vector3(0, ah * 0.7, 0), 38.0]
 		"ko":
 			var c2 := A.global_position
-			return [Vector3(c2.x - fa * 1.0, 1.4, 6.4), Vector3(c2.x, 0.8, 0), 40.0]
+			return [Vector3(c2.x - fa * 1.0, 1.4 + big * 0.3, 6.4 + big * 1.0), Vector3(c2.x, 0.8 * kr, 0), 40.0]
 		"victory":
 			var v := ease_io(shot_t / 4.0)
-			return [_orbit(A.global_position + Vector3(0, 1.0, 0), lerp(4.6, 3.8, v), 0.45, fa * lerp(12.0, 60.0, v)), A.global_position + Vector3(fa * 0.3, ah * 0.75, 0), lerp(38.0, 34.0, v)]
+			return [_orbit(A.global_position + Vector3(0, 1.0 * kr, 0), lerp(4.6, 3.8, v) * kr, 0.45, fa * lerp(12.0, 60.0, v)), A.global_position + Vector3(fa * 0.3, ah * 0.75, 0), lerp(38.0, 34.0, v)]
 	return [Vector3(0, 1.9, 8.4), Vector3(0, 1.2, 0), 40.0]
 
 func _camera(dt: float) -> void:

@@ -17,6 +17,10 @@ uniform float rim_k = 0.45;
 uniform vec3 rim_color : source_color = vec3(0.55, 0.65, 1.0);
 uniform float flash = 0.0;
 uniform vec3 flash_color : source_color = vec3(1.0);
+uniform float gloss_k = 0.0;
+uniform float fill_k = 0.0;           // soft sky fill that lifts the toy's own paint (0 = off)
+uniform vec3 fill_color : source_color = vec3(1.0, 0.93, 0.85);
+uniform float rim_pow = 3.0;          // shine from the emit texture's green channel (0 = off)
 uniform float dissolve = 0.0;         // unused by default; kept for KO fades
 
 void fragment() {
@@ -29,13 +33,18 @@ void fragment() {
 	float metal = grey * metal_k;
 	ALBEDO = mix(c, flash_color, flash * 0.8);
 	METALLIC = metal * 0.85;
-	ROUGHNESS = mix(0.52, 0.28, metal);
-	SPECULAR = 0.5;
+	vec2 em = texture(emit_tex, UV).rg;  // r = glow mask, g = shine (painted plastic, scales, eyes)
+	float gloss = em.g * gloss_k;
+	ROUGHNESS = mix(mix(0.52, 0.28, metal), 0.14, gloss);
+	SPECULAR = 0.5 + 0.25 * gloss;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	NORMAL_MAP_DEPTH = normal_k;
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_pow);
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 fill = c * fill_color * fill_k * (0.3 + 0.7 * clamp(wn.y * 0.5 + 0.5, 0.0, 1.0));
 	float pulse = 1.0 - emit_pulse + emit_pulse * sin(TIME * 3.1 + UV.y * 18.0);
-	EMISSION = texture(emit_tex, UV).r * emit_color * emit_energy * pulse
+	EMISSION = em.r * emit_color * emit_energy * pulse
 		+ rim_color * fres * rim_k
+		+ fill
 		+ flash_color * flash * 1.6;
 }
