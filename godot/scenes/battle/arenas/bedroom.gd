@@ -11,6 +11,11 @@
 # (keep, pyramid roof, flag, round turret) stands off to the right as the
 # focal build, and the floorboards get real gaps, nail heads, scratches,
 # heel scuffs and worn patches.
+# Round 6: the empty centre wall is dressed: a muted star-and-stripe kid
+# wallpaper (painted in the paint mesh, no extra draw), a proper moulded
+# skirting board, two framed crayon drawings (a house under a sun, a rainbow)
+# and a low wooden toy chest against the wall behind the lane with a drum, a
+# ring stacker and a ball on its lid, all dimmer and calmer than the fighters.
 extends ArenaKit
 
 const PAINT_SHADER := preload("res://shaders/arenas/bedroom_paint.gdshader")
@@ -78,7 +83,8 @@ func dress() -> void:
 	var trim := mat(Color("#F2EEE6"), Color("#FFFFFF"), 0, 1, 0.6)
 	# walls and baseboards
 	box(Vector3(0, 6, -10.2), Vector3(40, 12, 0.4), wall, Vector3.ZERO, 0.05)
-	box(Vector3(0, 0.25, -9.95), Vector3(40, 0.5, 0.2), trim)
+	_skirting()
+	_wallpaper()
 	for sx in [-1.0, 1.0]:
 		box(Vector3(15.5 * sx, 6, -2), Vector3(0.4, 12, 18), wall, Vector3(0, -0.12 * sx, 0), 0.05)
 	_window(Vector3(5.5, 5.2, -9.95))
@@ -86,6 +92,9 @@ func dress() -> void:
 	_poster(Vector3(-8.6, 4.4, -9.98), Vector2(1.8, 2.3), Color("#F5C431"), Color("#2F7DE1"))
 	_poster(Vector3(-2.2, 4.9, -9.98), Vector2(1.4, 1.4), Color("#3CB25A"), Color("#E8443A"))
 	_fortress()
+	_drawing(Vector3(-0.9, 2.95, -9.97), Vector2(1.3, 1.0), 0)
+	_drawing(Vector3(1.75, 3.15, -9.97), Vector2(0.95, 1.2), 1)
+	_toy_chest(Vector3(0.35, 0, -9.3))
 	_bed(Vector3(-9.3, 0, -6.6))
 	_shelf(Vector3(10.6, 0, -8.6))
 	_nightstand(Vector3(-6.05, 0, -5.6))
@@ -305,10 +314,11 @@ func _fortress() -> void:
 		var n: int = st[2]
 		for lvl in n:
 			_ablock(Vector3(sx + rng.randf_range(-0.05, 0.05), lvl * bs, sz), bs * 0.98, PAL[rng.randi() % PAL.size()], Vector3(0, rng.randf_range(-0.22, 0.22), 0), 0.62)
-	# a couple that toppled, low in the middle
-	_ablock(Vector3(-0.4, 0, -7.6), bs, PAL[1], Vector3(PI * 0.5, 0.6, 0), 0.6)
-	_ablock(Vector3(1.5, 0, -8.1), bs * 0.9, PAL[4], Vector3(0, 0.5, 0), 0.6)
-	_ablock(Vector3(0.7, 0, -6.5), bs, PAL[5], Vector3(0.0, -0.4, -0.62), 0.45)
+	# a couple that toppled, low in the middle (round 6: a step nearer, so
+	# they sit below the toy chest's front instead of hiding it)
+	_ablock(Vector3(-0.5, 0, -6.1), bs, PAL[1], Vector3(PI * 0.5, 0.6, 0), 0.6)
+	_ablock(Vector3(1.6, 0, -6.4), bs * 0.9, PAL[4], Vector3(0, 0.5, 0), 0.6)
+	_ablock(Vector3(0.8, 0, -5.3), bs, PAL[5], Vector3(0.0, -0.4, -0.62), 0.45)
 
 func _flag(at: Vector3, col: Color) -> Node3D:
 	cyl(at + Vector3(0, 0.9, 0), 0.04, 0.05, 1.8, mat(Color("#E7E1D6")), 8)
@@ -323,6 +333,83 @@ func _flag(at: Vector3, col: Color) -> Node3D:
 	add_child(f)
 	sway(f, 1, 0.25, 2.2)
 	return f
+
+## Round 6: muted kid wallpaper over the back wall: soft dusty-blue stripes
+## with small pale stars, drawn by the paint shader (kind 0.15) on one quad
+## just off the wall, so it costs no draw. UV = wall metres.
+func _wallpaper() -> void:
+	var z := -9.99
+	var q := [Vector3(-15.3, 0.0, z), Vector3(15.3, 0.0, z), Vector3(15.3, 12.0, z), Vector3(-15.3, 12.0, z)]
+	_quad(_paint, q, Vector3(0, 0, 1), Color(0.35, 0.36, 0.4, 0.15), [Vector2(-15.3, 0.0), Vector2(15.3, 0.0), Vector2(15.3, 12.0), Vector2(-15.3, 12.0)])
+
+## Round 6: a moulded skirting board (was a plain white bar): a tall painted
+## board with a rounded top bead, a step and a small quarter-round shoe at the
+## floor, in a soft warm off-white that sits darker than the lit toys.
+func _skirting() -> void:
+	var paint := mat(Color("#B9B1A2"), Color("#D2CABA"), 0.0, 0.6, 0.55)
+	var shade := mat(Color("#8E877A"), Color("#A49C8E"), 0.0, 0.2, 0.6)
+	box(Vector3(0, 0.27, -9.93), Vector3(40, 0.54, 0.14), paint, Vector3.ZERO, 0.015)
+	box(Vector3(0, 0.5, -9.84), Vector3(40, 0.06, 0.06), shade, Vector3.ZERO, 0.01, false)
+	cyl(Vector3(0, 0.56, -9.86), 0.035, 0.035, 40.0, paint, 8, Vector3(0, 0, PI * 0.5), false)
+	cyl(Vector3(0, 0.03, -9.83), 0.045, 0.045, 40.0, shade, 6, Vector3(0, 0, PI * 0.5), false)
+
+## Round 6: a framed crayon drawing on the wall: a pale wood frame with a
+## cream mat in the kit mesh (no draw), the paper and its drawing in the paint
+## mesh (kind 0.05, picture id in UV2.x). Muted, so it stays background.
+func _drawing(at: Vector3, size: Vector2, pic: int) -> void:
+	var frame := mat(Color("#8A6E50"), Color("#A88A66"), at.y - 0.6, at.y + 0.6, 0.55)
+	var fw := 0.07
+	var hx := size.x * 0.5 + 0.09
+	var hy := size.y * 0.5 + 0.09
+	for sy in [-1.0, 1.0]:
+		box(at + Vector3(0, sy * hy, 0.03), Vector3(hx * 2.0 + fw, fw, 0.06), frame, Vector3.ZERO, 0.012, false)
+	for sx in [-1.0, 1.0]:
+		box(at + Vector3(sx * hx, 0, 0.03), Vector3(fw, hy * 2.0 + fw, 0.06), frame, Vector3.ZERO, 0.012, false)
+	box(at + Vector3(0, 0, 0.005), Vector3(hx * 2.0, hy * 2.0, 0.02), mat(Color("#B8B0A0")), Vector3.ZERO, 0.0, false)
+	var u := Vector3(size.x * 0.5, 0, 0)
+	var v := Vector3(0, size.y * 0.5, 0)
+	var c := at + Vector3(0, 0, 0.022)
+	_quad(_paint, [c - u - v, c + u - v, c + u + v, c - u + v], Vector3(0, 0, 1), Color(0.78, 0.74, 0.64, 0.05), [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], Vector2(float(pic), size.y / size.x))
+
+## Round 6: a low wooden toy chest against the wall behind the lane, in dim,
+## desaturated paint so the fighters stay brighter: plank body with a painted
+## front panel and a faded star, a domed lid with dark corner straps, and a
+## few toys left on top (a drum, a ring stacker, a ball).
+func _toy_chest(at: Vector3) -> void:
+	var body := mat(Color("#6E5844"), Color("#8A7058"), at.y, at.y + 0.9, 0.7)
+	var panel := mat(Color("#5A7A80"), Color("#6A8A90"), at.y, at.y + 0.9, 0.75)
+	var strap := mat(Color("#2E2622"), Color("#3E342E"), at.y, at.y + 1.1, 0.45)
+	var w := 2.4
+	var d := 0.8
+	box(at + Vector3(0, 0.4, 0), Vector3(w, 0.8, d), body, Vector3.ZERO, 0.04)
+	# plank grooves and a plinth
+	for k in 3:
+		box(at + Vector3(0, 0.2 + k * 0.22, d * 0.5 + 0.005), Vector3(w - 0.08, 0.015, 0.012), strap, Vector3.ZERO, 0.0, false)
+	box(at + Vector3(0, 0.05, 0.02), Vector3(w + 0.08, 0.1, d + 0.06), body, Vector3.ZERO, 0.02)
+	box(at + Vector3(0, 0.44, d * 0.5 + 0.02), Vector3(w * 0.62, 0.48, 0.03), panel, Vector3.ZERO, 0.03, false)
+	var star := mat(Color("#A8945E"), Color("#B8A46E"), at.y, at.y + 0.9, 0.7)
+	cyl(at + Vector3(0, 0.45, d * 0.5 + 0.04), 0.0, 0.17, 0.02, star, 5, Vector3(PI * 0.5, 0, 0), false)
+	# domed lid: a squashed half-cylinder along the chest
+	cyl(at + Vector3(0, 0.82, 0), 0.43, 0.43, w + 0.06, body, 16, Vector3(0, 0, PI * 0.5), true)
+	box(at + Vector3(0, 0.8, 0), Vector3(w + 0.08, 0.06, d + 0.06), body, Vector3.ZERO, 0.02)
+	for sx in [-1.0, 1.0]:
+		box(at + Vector3(sx * (w * 0.5 - 0.18), 0.45, d * 0.5 + 0.015), Vector3(0.09, 0.82, 0.02), strap, Vector3.ZERO, 0.01, false)
+		torus(at + Vector3(sx * (w * 0.5 + 0.02), 0.55, 0), 0.05, 0.08, strap, Vector3(0, 0, PI * 0.5), 8)
+	# toys on the lid (the lid top sits at y ~1.25)
+	var top := at.y + 1.24
+	var drum := mat(Color("#8A3C36"), Color("#A04A42"), top, top + 0.3, 0.6)
+	var skin := mat(Color("#C8BEA8"))
+	cyl(Vector3(at.x - 0.6, top + 0.17, at.z + 0.05), 0.26, 0.26, 0.34, drum, 14)
+	cyl(Vector3(at.x - 0.6, top + 0.345, at.z + 0.05), 0.265, 0.265, 0.02, skin, 14, Vector3.ZERO, false)
+	for k in 2:
+		cyl(Vector3(at.x - 0.6, top + 0.02 + k * 0.31, at.z + 0.05), 0.272, 0.272, 0.03, skin, 14, Vector3.ZERO, false)
+	var cols := [Color("#7A4A6E"), Color("#4A6E8A"), Color("#8A7A3E"), Color("#4E7A52")]
+	for k in 4:
+		var r := 0.22 - k * 0.04
+		torus(Vector3(at.x + 0.35, top + 0.05 + k * 0.095, at.z), r - 0.06, r, mat(cols[k], cols[k].lightened(0.1), 0, 9, 0.5), Vector3.ZERO, 12)
+	cyl(Vector3(at.x + 0.35, top + 0.25, at.z), 0.03, 0.03, 0.5, mat(Color("#9A8060")), 6, Vector3.ZERO, false)
+	ball(Vector3(at.x + 0.35, top + 0.52, at.z), 0.065, mat(Color("#9A8060")), Vector3.ONE, 8, Vector3.ZERO, false)
+	ball(Vector3(at.x + 0.85, at.y + 0.16, at.z + 0.55), 0.16, mat(Color("#8A6A3A"), Color("#A88450"), 0, 0.4, 0.3), Vector3.ONE, 12)
 
 func _window(at: Vector3) -> void:
 	var frame := mat(Color("#F4F0E8"), Color("#FFFFFF"), 0, 9, 0.5)

@@ -35,9 +35,14 @@ func theme() -> Dictionary:
 		"amb": Color("#8A88D8"), "amb_e": 0.34,
 		"sun": Color(0.9, 0.92, 1.0), "sun_e": 1.3, "sun_rot": Vector3(-40, -35, 0),
 		"fill": Color("#E09AD8"), "fill_e": 0.5, "fill_rot": Vector3(-15, 160, 0),
-		# round 5: the rim lights swing round to the sides (128 deg, not 152) so
-		# they graze each fighter's silhouette edge in gold instead of its back
-		"rim": Color(1.0, 0.74, 0.28), "rim_e": 6.5, "rim_mul": 1.9, "rim_rot": Vector3(-10, 128, 0), "lift_e": 0.55,
+		# round 6: at 128 deg the rim lights still pointed at the camera and lit
+		# only faces turned away from it (a sliver at the silhouette, washed out
+		# by the toy's own mint fresnel and the ink line). At 98 deg they are
+		# true side kickers: each lights the whole outer flank of both fighters
+		# in a deeper, saturated gold, and the lift goes cool lavender so the
+		# gold flanks stand against a cool front instead of a warm one.
+		"rim": Color(1.0, 0.7, 0.08), "rim_e": 6.0, "rim_mul": 1.9, "rim_rot": Vector3(-8, 104, 0),
+		"lift": Color(0.62, 0.68, 1.0), "lift_e": 0.5,
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.6, "sat": 1.12,
 		"fog": Color("#1E1650"),
 		"ground": {"pattern": 4, "hill": 0.0, "island": Vector2(0.5, 0.5), "island_c": Vector2(0.0, 0.0), "island_sink": 60.0},
@@ -81,9 +86,23 @@ func dress() -> void:
 	var pm := _finish(planets, PLANET_SH, false)
 	pm.material_override.set_shader_parameter("noise_tex", noise_tex)
 	_haze()
+	_crown_rim()
 
-## A soft lavender haze curtain behind the back rail: a lighter, calmer value
-## behind the fighters, and the castle pushed back into atmosphere.
+## Round 6: a third fighter-only gold light from high behind, so the tops of
+## heads, shoulders and branches catch a gold crown edge as well as the flanks.
+## Directional lights cost no extra draws on the web renderer (one uniform
+## block), unlike omni or spot lights, which re-draw every mesh they touch.
+func _crown_rim() -> void:
+	var l := DirectionalLight3D.new()
+	l.light_color = Color(1.0, 0.72, 0.1)
+	l.light_energy = 7.0
+	l.light_specular = 0.8
+	l.rotation_degrees = Vector3(-52, 180, 0)
+	l.light_cull_mask = RIM_LAYER
+	add_child(l)
+
+## A haze curtain behind the back rail (round 6: a dark, cool band behind the
+## fighters, fading out above so the castle stays clear).
 func _haze() -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(34.0, 4.6)
@@ -93,9 +112,10 @@ func _haze() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = HAZE_SH
 	m.set_shader_parameter("noise_tex", noise_tex)
-	# round 5: a dimmer, cooler curtain, so the band behind the lane is darker
-	m.set_shader_parameter("strength", 0.42)
-	m.set_shader_parameter("col", Color(0.3, 0.3, 0.6))
+	# round 6: the curtain now darkens instead of lifting: a deep cool navy
+	# band right behind the fighters, so their gold flanks cut out cleanly
+	m.set_shader_parameter("strength", 0.62)
+	m.set_shader_parameter("col", Color(0.04, 0.04, 0.16))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("keep", true)
