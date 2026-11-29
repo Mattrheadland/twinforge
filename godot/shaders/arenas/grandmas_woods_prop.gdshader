@@ -1,0 +1,144 @@
+// Grandma's Woods hand-built framing props (round 3 art pass): the mossy log,
+// the fern clumps and the patchwork quilts, all in one vertex-coloured mesh.
+// COLOR.rgb = linear albedo baked per vertex (moss, dirt, gradients), COLOR.a =
+// cavity (0 deep crevice .. 1 exposed). UV.x = material id (+ pattern / 10 for
+// fabric), UV.y = a material parameter, UV2 = local surface coordinates.
+// 0 bark, 1 cut wood end, 2 moss, 3 quilt fabric, 4 fern frond, 5 plain, 6 stone.
+// Patterns fade out by screen-space derivative so nothing shimmers on a phone.
+shader_type spatial;
+render_mode cull_disabled;
+#include "res://shaders/kit/kit_common.gdshaderinc"
+varying vec3 wpos;
+float gw_h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float gw_n(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(gw_h(i), gw_h(i + vec3(1,0,0)), f.x), mix(gw_h(i + vec3(0,1,0)), gw_h(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(gw_h(i + vec3(0,0,1)), gw_h(i + vec3(1,0,1)), f.x), mix(gw_h(i + vec3(0,1,1)), gw_h(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// fade factor for a pattern whose coordinate is q: 1 when its period covers
+// many pixels, 0 when it would alias
+float gw_aa(float q) { return 1.0 - smoothstep(0.18, 0.45, fwidth(q)); }
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec3 alb = COLOR.rgb;
+	float cav = COLOR.a;
+	float id = floor(UV.x + 0.001);
+	float sub = fract(UV.x + 0.001) * 10.0;
+	vec2 q = UV2;
+	float rough = 0.85;
+	float spec = 0.35;
+	float back = 0.0;
+	float m = gw_n(wpos * 3.1) * 0.6 + gw_n(wpos * 8.3) * 0.4;
+	if (id < 0.5) {
+		// bark: long fibres in the ridges, lichen speckle, deep dark crevices
+		// q = round-the-trunk position on a circle (periodic, no seam), UV.y = metres along
+		float fib = gw_n(vec3(q.x, q.y, UV.y * 1.6));
+		alb *= 0.84 + 0.26 * fib * gw_aa(q.x + q.y);
+		alb *= 0.9 + 0.2 * m;
+		alb *= mix(0.42, 1.0, smoothstep(0.0, 0.85, cav));
+		// worn pale ridge tops catch the light
+		alb *= 1.0 + 0.18 * smoothstep(0.75, 1.0, cav);
+		rough = 0.95;
+	} else if (id < 1.5) {
+		// cut end: pale sapwood, growth rings, darker heart, two radial checks
+		float r = q.x;
+		float a = q.y;
+		float wob = gw_n(vec3(cos(a) * 3.0, sin(a) * 3.0, 0.0)) * 0.06;
+		float rq = (r + wob) * 13.0;
+		float ring = smoothstep(0.55, 1.0, abs(sin(rq * 3.14159))) * gw_aa(rq);
+		alb *= 1.0 - 0.34 * ring;
+		alb = mix(alb, alb * vec3(0.72, 0.56, 0.44), smoothstep(0.45, 0.0, r) * 0.6);
+		float chk = 0.0;
+		for (int k = 0; k < 2; k++) {
+			float ca = float(k) * 2.6 + 0.7;
+			float da = abs(mod(a - ca + 3.14159, 6.28318) - 3.14159);
+			chk = max(chk, (1.0 - smoothstep(0.0, 0.05 * (1.0 - r * 0.6), da)) * smoothstep(0.15, 0.4, r));
+		}
+		alb *= 1.0 - 0.65 * chk;
+		alb *= 0.9 + 0.15 * m;
+		alb *= mix(0.55, 1.0, cav);
+		rough = 0.9;
+	} else if (id < 2.5) {
+		// moss: soft fuzzy mottle, lighter tips
+		float f = gw_n(wpos * 14.0) * 0.5 + gw_n(wpos * 5.0) * 0.5;
+		alb *= 0.78 + 0.45 * f;
+		alb *= mix(0.55, 1.0, cav);
+		rough = 1.0;
+		spec = 0.2;
+		back = 0.35;
+	} else if (id < 3.5) {
+		// quilt fabric: q = patch uv. Seams crease in, a dashed running stitch
+		// sits just inside each seam, some patches carry gingham or dots.
+		vec3 lite_c = mix(alb, vec3(1.0, 0.96, 0.88), 0.62);
+		vec3 dark_c = alb * 0.62;
+		float pat = sub;
+		if (pat > 0.5 && pat < 1.5) {
+			vec2 g = q * 4.0;
+			float aa = gw_aa(g.x) * gw_aa(g.y);
+			float cx = smoothstep(0.42, 0.58, abs(fract(g.x) - 0.5) * 2.0);
+			float cy = smoothstep(0.42, 0.58, abs(fract(g.y) - 0.5) * 2.0);
+			alb = mix(alb, lite_c, (cx * 0.5 + cy * 0.5) * aa);
+		} else if (pat > 1.5 && pat < 2.5) {
+			vec2 g = q * 3.0 + vec2(0.5 * step(1.0, mod(floor(q.y * 3.0), 2.0)), 0.0);
+			float d = length(fract(g) - 0.5);
+			alb = mix(alb, lite_c, (1.0 - smoothstep(0.17, 0.23, d)) * gw_aa(g.x));
+		} else if (pat > 2.5 && pat < 3.5) {
+			// little flowers: five dots round a centre
+			vec2 g = fract(q * 2.0) - 0.5;
+			float fl = 0.0;
+			for (int k = 0; k < 5; k++) {
+				float a = float(k) * 1.2566;
+				fl = max(fl, 1.0 - smoothstep(0.06, 0.1, length(g - vec2(cos(a), sin(a)) * 0.14)));
+			}
+			float ctr = 1.0 - smoothstep(0.05, 0.08, length(g));
+			alb = mix(alb, lite_c, fl * gw_aa(q.x * 2.0));
+			alb = mix(alb, vec3(0.95, 0.75, 0.25), ctr * gw_aa(q.x * 2.0));
+		}
+		float dx = min(q.x, 1.0 - q.x);
+		float dy = min(q.y, 1.0 - q.y);
+		float d = min(dx, dy);
+		float along = dx < dy ? q.y : q.x;
+		float st = (1.0 - smoothstep(0.008, 0.018, abs(d - 0.07))) * step(0.42, fract(along * 7.0)) * gw_aa(along * 7.0);
+		alb = mix(alb, vec3(0.97, 0.94, 0.86), st * 0.85);
+		// binding round the whole quilt (UV.y = distance to the quilt edge in metres)
+		float bind = 1.0 - smoothstep(0.045, 0.055, UV.y);
+		alb = mix(alb, vec3(0.93, 0.88, 0.78), bind);
+		alb *= mix(0.5, 1.0, smoothstep(0.0, 0.05, d) * (1.0 - bind) + bind);
+		alb *= 0.93 + 0.1 * gw_n(wpos * 6.0);
+		alb *= mix(0.6, 1.0, cav);
+		if (!FRONT_FACING) alb *= 0.78;
+		rough = 0.96;
+		spec = 0.18;
+		back = 0.45;
+		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		alb += alb * fr * 0.35;
+	} else if (id < 4.5) {
+		// fern frond: q.x across the leaflet (-1..1), q.y along it (0..1)
+		float vein = exp(-q.x * q.x * 40.0);
+		alb = mix(alb, alb * vec3(1.25, 1.3, 0.95), vein * 0.6);
+		alb *= 0.85 + 0.15 * (1.0 - abs(q.x));
+		alb *= mix(0.55, 1.0, cav);
+		if (!FRONT_FACING) alb *= vec3(0.75, 0.85, 0.7);
+		rough = 0.62;
+		spec = 0.4;
+		back = 0.9;
+	} else if (id < 5.5) {
+		alb *= mix(0.5, 1.0, cav);
+	} else {
+		// fieldstone: broad mottling and a few pits, calm at a distance
+		alb *= 0.82 + 0.3 * m;
+		alb *= 1.0 - 0.25 * smoothstep(0.62, 0.7, gw_n(wpos * 11.0)) * gw_aa(wpos.x * 11.0);
+		alb *= mix(0.55, 1.0, cav);
+		rough = 0.92;
+	}
+	// wear from the theme: dirt soaked up from the soil, darkest at the foot
+	float foot = 1.0 - smoothstep(-0.05, 0.38, wpos.y);
+	float blot = smoothstep(0.5, 0.8, gw_n(wpos * 1.7 + 4.0));
+	float dirt = clamp(foot * 0.85 + blot * 0.25 * (1.0 - cav) + (1.0 - cav) * 0.25, 0.0, 1.0) * grime * (id > 2.5 && id < 3.5 ? 0.25 : 1.0);
+	alb = mix(alb, alb * grime_col * 2.0, dirt * 0.8);
+	rough = clamp(rough + dirt * 0.1, 0.05, 1.0);
+	ALBEDO = stage_light(alb, wpos);
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+	BACKLIGHT = alb * back;
+}
