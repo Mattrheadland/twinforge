@@ -13,6 +13,14 @@ const SCLERA := Color("#FBF8F1")
 const MOUTH := Color("#3A1626")
 const BLUSH := Color("#F08A8A")
 const GOLD := Color("#F2BE45")
+## Curve detail for the rounded parts: how many more segments balls, limbs and
+## lathes get than the counts written in each build (Jitterbones keeps 1.0, its
+## sharp bones are meant to be blocky). Set per figure in build().
+const DETAIL := 1.5
+static var _q := 1.0
+static var _cur := ""       # figure being built, for the shared mesh cache
+static var _part_i := 0
+static var _cache := {}
 
 ## One part's mesh: a painted surface plus optional glowing surfaces.
 class Kit:
@@ -21,6 +29,8 @@ class Kit:
 	var rough := 0.72
 	var rim := 0.3
 	var main_mat: Material = null
+	# soft shading (board/minion_smooth.gd); Jitterbones keeps its flat facets as Matt asked
+	var smooth := not Minions._cur.begins_with("bones")
 
 	func _init() -> void:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -35,6 +45,18 @@ class Kit:
 		return e[2]
 
 	func mesh() -> ArrayMesh:
+		# figures of one kind are built the same every time, so each part's mesh
+		# is made once and shared (the soft shading pass is the slow bit)
+		var key := "%s#%d" % [Minions._cur, Minions._part_i]
+		Minions._part_i += 1
+		if Minions._cur != "" and Minions._cache.has(key):
+			return Minions._cache[key]
+		var m := _build()
+		if Minions._cur != "":
+			Minions._cache[key] = m
+		return m
+
+	func _build() -> ArrayMesh:
 		var m := ArrayMesh.new()
 		_commit(m, st, main_mat if main_mat != null else Art.vmat(rough, rim))
 		for key in glows:
@@ -50,6 +72,8 @@ class Kit:
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		if v.size() == 0:
 			return
+		if smooth:
+			arr = MinionSmooth.arrays(arr)
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		m.surface_set_material(m.get_surface_count() - 1, mat)
 
@@ -71,6 +95,9 @@ static func build(id: String, giant: bool = false) -> Node3D:
 	f.parts["rig"] = rig
 	var c: Color = d.color
 	var a: Color = d.accent
+	_q = 1.0 if id == "bones" else DETAIL
+	_cur = id
+	_part_i = 0
 	match id:
 		"rexlet": _rexlet(f, c, a)
 		"squirrel": _squirrel(f, c, a)
@@ -82,8 +109,12 @@ static func build(id: String, giant: bool = false) -> Node3D:
 		"imp": _imp(f, c, a)
 		"bones": _bones(f, c, a)
 	if giant:
+		_cur = id + "+giant"
+		_part_i = 0
 		_crown(f, a, c)
 		f.scale = Vector3.ONE * 2.6
+	_q = 1.0
+	_cur = ""
 	f.set_rest()
 	return f
 
@@ -130,18 +161,34 @@ static func _basis_z(dir: Vector3) -> Basis:
 	var y := z.cross(x).normalized()
 	return Basis(x, y, z)
 
-## Tapered faceted limb from a to b.
+static func _seg(n: int, lo: int = 3) -> int:
+	return maxi(lo, int(round(n * _q)))
+
+## Ball with this figure's curve detail.
+static func _ball(st: SurfaceTool, c: Vector3, r: Vector3, col: Color, seg: int = 8, rings: int = 5) -> void:
+	Art.add_ball(st, c, r, col, _seg(seg), _seg(rings, 2))
+
+## Prism with this figure's curve detail (round sides only; 4-sided stays square).
+static func _prism(st: SurfaceTool, base: Vector3, r0: float, r1: float, h: float, n: int, col: Color, top_col: Color = Color(0, 0, 0, 0), rot: float = 0.0, basis: Basis = Basis()) -> void:
+	Art.add_prism(st, base, r0, r1, h, _seg(n) if n > 4 else n, col, top_col, rot, basis)
+
+## Tapered limb from a to b.
 static func _limb(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, col: Color, n: int = 6) -> void:
 	var d := b - a
 	if d.length() < 0.0001:
 		return
-	Art.add_prism(st, a, r0, r1, d.length(), n, col, NONE, 0.0, _basis_y(d))
+	_prism(st, a, r0, r1, d.length(), n, col, NONE, 0.0, _basis_y(d))
 
 static func _cone(st: SurfaceTool, a: Vector3, b: Vector3, r: float, col: Color, n: int = 5) -> void:
 	_limb(st, a, b, r, 0.0, col, n)
 
 ## Oriented faceted ellipsoid (rings j0..j1 only, for caps and lids).
 static func _oball(st: SurfaceTool, c: Vector3, r: Vector3, col: Color, seg: int, rings: int, b: Basis = Basis(), j0: int = 0, j1: int = -1) -> void:
+	var rq := _seg(rings, 2)
+	j0 = int(round(float(j0) * rq / rings))
+	j1 = -1 if j1 < 0 else int(round(float(j1) * rq / rings))
+	rings = rq
+	seg = _seg(seg)
 	var je := rings if j1 < 0 else j1
 	for j in range(j0, je):
 		var v0 := PI * j / rings
@@ -163,6 +210,8 @@ static func _oball(st: SurfaceTool, c: Vector3, r: Vector3, col: Color, seg: int
 
 ## Surface of revolution from (radius, height) pairs; one colour per band.
 static func _lathe(st: SurfaceTool, base: Vector3, prof: Array, cols: Array, n: int, b: Basis = Basis(), rot: float = 0.0, alt: float = 0.0) -> void:
+	if alt == 0.0 and n > 4:
+		n = _seg(n)
 	for j in prof.size() - 1:
 		var p0: Vector2 = prof[j]
 		var p1: Vector2 = prof[j + 1]
@@ -230,6 +279,61 @@ static func _decal(st: SurfaceTool, c: Vector3, r: Vector3, yaw: float, pitch: f
 	var b := _basis_z(_snorm(r, yaw, pitch))
 	_oball(st, p, Vector3(size.x, size.y, 0.006), col, 8, 4, b)
 
+## Smooth tube swept through pts (Catmull-Rom), radius per point, rounded ends.
+## col_out paints the side facing `out_dir` (a lighter edge), col the rest;
+## `fluff` scallops the radius along the length for a soft furry outline.
+static func _tube(st: SurfaceTool, pts: Array, rads: Array, col: Color, col_out: Color, out_dir: Vector3, ring: int = 10, steps: int = 4, fluff: float = 0.0) -> void:
+	ring = _seg(ring)
+	var cs: Array = []
+	var rs: Array = []
+	for i in pts.size() - 1:
+		var p0: Vector3 = pts[maxi(i - 1, 0)]
+		var p1: Vector3 = pts[i]
+		var p2: Vector3 = pts[i + 1]
+		var p3: Vector3 = pts[mini(i + 2, pts.size() - 1)]
+		for k in steps:
+			var t := float(k) / steps
+			var t2 := t * t
+			var t3 := t2 * t
+			cs.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+			rs.append(lerpf(rads[i], rads[i + 1], t * t * (3.0 - 2.0 * t)))
+	cs.append(pts[pts.size() - 1])
+	rs.append(rads[rads.size() - 1])
+	var m := cs.size()
+	# frames carried along the curve so the rings never twist
+	var tan0: Vector3 = (cs[1] - cs[0]).normalized()
+	var nrm := tan0.cross(Vector3.RIGHT if absf(tan0.x) < 0.9 else Vector3.UP).normalized()
+	var rings_pts: Array = []
+	var rings_col: Array = []
+	for i in m:
+		var tg: Vector3 = ((cs[mini(i + 1, m - 1)] as Vector3) - (cs[maxi(i - 1, 0)] as Vector3)).normalized()
+		nrm = (nrm - tg * nrm.dot(tg)).normalized()
+		var bn := tg.cross(nrm)
+		var r: float = rs[i] * (1.0 + fluff * (0.5 + 0.5 * cos(float(i) / steps * TAU)))
+		var row: Array = []
+		var crow: Array = []
+		for j in ring:
+			var a := TAU * j / ring
+			var d := nrm * cos(a) + bn * sin(a)
+			row.append((cs[i] as Vector3) + d * r)
+			crow.append(col.lerp(col_out, clampf(d.dot(out_dir) * 1.6 - 0.4, 0.0, 1.0)))
+		rings_pts.append(row)
+		rings_col.append(crow)
+	for i in m - 1:
+		for j in ring:
+			var j1 := (j + 1) % ring
+			var cc: Color = (rings_col[i][j] as Color).lerp(rings_col[i + 1][j1], 0.5)
+			Art.quad(st, rings_pts[i][j], rings_pts[i + 1][j], rings_pts[i + 1][j1], rings_pts[i][j1], cc)
+	# rounded caps
+	_ball(st, cs[0], Vector3.ONE * rs[0], col, ring, 6)
+	_ball(st, cs[m - 1], Vector3.ONE * rs[m - 1], col_out.lerp(col, 0.4), ring, 6)
+
+## Limb with ball ends, so joints read round.
+static func _capsule(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, col: Color, n: int = 8) -> void:
+	_limb(st, a, b, r0, r1, col, n)
+	_ball(st, a, Vector3.ONE * r0, col, n, 5)
+	_ball(st, b, Vector3.ONE * r1, col, n, 5)
+
 ## Spike sticking out of an ellipsoid along its normal.
 static func _spike(st: SurfaceTool, c: Vector3, r: Vector3, yaw: float, pitch: float, length: float, rad: float, col: Color, n: int = 4) -> void:
 	var p := _surf(c, r, yaw, pitch, -0.08)
@@ -269,15 +373,15 @@ static func _rexlet(f: MinionFigure, c: Color, a: Color) -> void:
 	var k := Kit.new()
 	var bc := Vector3(0, 0.41, -0.02)
 	var br := Vector3(0.2, 0.22, 0.19)
-	Art.add_ball(k.st, bc, br, c, 10, 6)
-	Art.add_ball(k.st, Vector3(0, 0.38, 0.075), Vector3(0.15, 0.17, 0.125), belly, 10, 6)
+	_ball(k.st, bc, br, c, 10, 6)
+	_ball(k.st, Vector3(0, 0.38, 0.075), Vector3(0.15, 0.17, 0.125), belly, 10, 6)
 	for i in 3:
 		_spike(k.st, bc, br, PI, 1.05 - i * 0.42, 0.075 - i * 0.01, 0.042, dark)
 	_add(f, "body", k, Vector3.ZERO)
 	# tail
 	k = Kit.new()
 	_limb(k.st, Vector3(0, 0, 0.04), Vector3(0, -0.06, -0.16), 0.12, 0.085, c, 7)
-	Art.add_ball(k.st, Vector3(0, -0.06, -0.16), Vector3.ONE * 0.085, c, 7, 4)
+	_ball(k.st, Vector3(0, -0.06, -0.16), Vector3.ONE * 0.085, c, 7, 4)
 	_limb(k.st, Vector3(0, -0.06, -0.16), Vector3(0, -0.15, -0.34), 0.085, 0.02, c, 7)
 	_cone(k.st, Vector3(0, 0.06, -0.12), Vector3(0, 0.12, -0.18), 0.035, dark, 4)
 	_cone(k.st, Vector3(0, 0.0, -0.24), Vector3(0, 0.05, -0.29), 0.028, dark, 4)
@@ -285,9 +389,9 @@ static func _rexlet(f: MinionFigure, c: Color, a: Color) -> void:
 	# legs
 	for s: float in [-1.0, 1.0]:
 		k = Kit.new()
-		Art.add_ball(k.st, Vector3(0, -0.05, 0), Vector3(0.105, 0.125, 0.12), c, 8, 5)
+		_ball(k.st, Vector3(0, -0.05, 0), Vector3(0.105, 0.125, 0.12), c, 8, 5)
 		_limb(k.st, Vector3(0, -0.1, 0), Vector3(0, -0.22, 0.02), 0.075, 0.07, c, 7)
-		Art.add_ball(k.st, Vector3(0, -0.235, 0.05), Vector3(0.085, 0.048, 0.12), c.darkened(0.06), 8, 4)
+		_ball(k.st, Vector3(0, -0.235, 0.05), Vector3(0.085, 0.048, 0.12), c.darkened(0.06), 8, 4)
 		for tz: float in [-1.0, 0.0, 1.0]:
 			_cone(k.st, Vector3(tz * 0.04, -0.245, 0.13), Vector3(tz * 0.052, -0.255, 0.2), 0.022, claw, 4)
 		_add(f, "leg_r" if s > 0 else "leg_l", k, Vector3(s * 0.12, 0.285, 0.0))
@@ -295,7 +399,7 @@ static func _rexlet(f: MinionFigure, c: Color, a: Color) -> void:
 	for s: float in [-1.0, 1.0]:
 		k = Kit.new()
 		_limb(k.st, Vector3.ZERO, Vector3(s * 0.03, -0.07, 0.07), 0.045, 0.036, c, 6)
-		Art.add_ball(k.st, Vector3(s * 0.03, -0.075, 0.075), Vector3(0.045, 0.04, 0.045), c, 6, 4)
+		_ball(k.st, Vector3(s * 0.03, -0.075, 0.075), Vector3(0.045, 0.04, 0.045), c, 6, 4)
 		_cone(k.st, Vector3(s * 0.04, -0.09, 0.1), Vector3(s * 0.045, -0.11, 0.135), 0.015, claw, 4)
 		_cone(k.st, Vector3(s * 0.015, -0.09, 0.1), Vector3(s * 0.012, -0.11, 0.135), 0.015, claw, 4)
 		_add(f, "arm_r" if s > 0 else "arm_l", k, Vector3(s * 0.15, 0.5, 0.1))
@@ -303,11 +407,11 @@ static func _rexlet(f: MinionFigure, c: Color, a: Color) -> void:
 	k = Kit.new()
 	var hc := Vector3(0, 0.13, 0.02)
 	var hr := Vector3(0.195, 0.165, 0.18)
-	Art.add_ball(k.st, hc, hr, c, 12, 8)
+	_ball(k.st, hc, hr, c, 12, 8)
 	var sc := Vector3(0, 0.065, 0.15)
 	var sr := Vector3(0.145, 0.1, 0.13)
-	Art.add_ball(k.st, sc, sr, c, 12, 7)
-	Art.add_ball(k.st, Vector3(0, 0.03, 0.14), Vector3(0.125, 0.055, 0.11), belly, 10, 5)
+	_ball(k.st, sc, sr, c, 12, 7)
+	_ball(k.st, Vector3(0, 0.03, 0.14), Vector3(0.125, 0.055, 0.11), belly, 10, 5)
 	for s: float in [-1.0, 1.0]:
 		_decal(k.st, sc, sr, s * 0.22, 0.42, Vector2(0.014, 0.01), dark.darkened(0.3), 0.03)
 		_decal(k.st, hc, hr, s * 0.95, -0.15, Vector2(0.035, 0.022), BLUSH, 0.03)
@@ -322,7 +426,7 @@ static func _rexlet(f: MinionFigure, c: Color, a: Color) -> void:
 	_cone(k.st, hbase + hb * Vector3(0, 0.215, 0), hbase + hb * Vector3(0, 0.31, -0.02), 0.035, Color("#E8A23A"), 5)
 	for i in 5:
 		var ang := -PI * 0.15 + i * PI * 0.32
-		Art.add_ball(k.st, hbase + hb * Vector3(cos(ang) * 0.238, 0.012, sin(ang) * 0.238), Vector3.ONE * 0.016, a.lightened(0.35), 5, 3)
+		_ball(k.st, hbase + hb * Vector3(cos(ang) * 0.238, 0.012, sin(ang) * 0.238), Vector3.ONE * 0.016, a.lightened(0.35), 5, 3)
 	var pa := 0.5
 	var pp := hbase + hb * Vector3(cos(pa) * 0.188, 0.1, sin(pa) * 0.188)
 	var pb := _basis_z(hb * Vector3(cos(pa), 0.55, sin(pa)))
@@ -342,57 +446,47 @@ static func _squirrel(f: MinionFigure, c: Color, a: Color) -> void:
 	var dark := c.darkened(0.25)
 	var light := c.lightened(0.12)
 	var k := Kit.new()
-	Art.add_ball(k.st, Vector3(0, 0.29, 0), Vector3(0.165, 0.2, 0.15), c, 10, 6)
-	Art.add_ball(k.st, Vector3(0, 0.27, 0.065), Vector3(0.12, 0.16, 0.1), a, 10, 6)
+	_ball(k.st, Vector3(0, 0.29, 0), Vector3(0.165, 0.2, 0.15), c, 10, 6)
+	_ball(k.st, Vector3(0, 0.27, 0.065), Vector3(0.12, 0.16, 0.1), a, 10, 6)
 	for s: float in [-1.0, 1.0]:
-		Art.add_ball(k.st, Vector3(s * 0.115, 0.13, 0.04), Vector3(0.09, 0.1, 0.11), c, 8, 5)
-		Art.add_ball(k.st, Vector3(s * 0.1, 0.025, 0.13), Vector3(0.05, 0.028, 0.09), dark, 8, 4)
+		_ball(k.st, Vector3(s * 0.115, 0.13, 0.04), Vector3(0.09, 0.1, 0.11), c, 8, 5)
+		_ball(k.st, Vector3(s * 0.1, 0.025, 0.13), Vector3(0.05, 0.028, 0.09), dark, 8, 4)
 	# the acorn
-	Art.add_ball(k.st, Vector3(0, 0.3, 0.175), Vector3(0.05, 0.06, 0.05), Color("#E0A95A"), 8, 5)
-	Art.add_ball(k.st, Vector3(0, 0.345, 0.175), Vector3(0.056, 0.03, 0.056), Color("#5C3A1E"), 8, 4)
+	_ball(k.st, Vector3(0, 0.3, 0.175), Vector3(0.05, 0.06, 0.05), Color("#E0A95A"), 8, 5)
+	_ball(k.st, Vector3(0, 0.345, 0.175), Vector3(0.056, 0.03, 0.056), Color("#5C3A1E"), 8, 4)
 	_limb(k.st, Vector3(0, 0.37, 0.175), Vector3(0.01, 0.4, 0.175), 0.009, 0.007, Color("#5C3A1E"), 4)
 	_add(f, "body", k, Vector3.ZERO)
-	# tail: big S-curl rising behind the left shoulder and flicking out at the top;
-	# fluffy lumps with frosted tufts along the outer edge
+	# tail: one big fluffy S-curl rising behind the left shoulder, curling over at
+	# the top, with a frosted outer edge and a pale tip
 	k = Kit.new()
-	var pts := [Vector3(0, 0.03, -0.04), Vector3(-0.03, 0.16, -0.12), Vector3(-0.07, 0.33, -0.15), Vector3(-0.1, 0.5, -0.13),
-		Vector3(-0.12, 0.66, -0.08), Vector3(-0.17, 0.79, -0.02), Vector3(-0.26, 0.85, 0.02), Vector3(-0.34, 0.8, 0.04)]
-	var rad := [0.1, 0.14, 0.17, 0.185, 0.175, 0.15, 0.12, 0.085]
-	var frost := c.lightened(0.32)
-	for i in pts.size():
-		var p: Vector3 = pts[i]
-		var r: float = rad[i]
-		var col := c.lightened(0.04) if i % 2 == 0 else c.lightened(0.12)
-		Art.add_ball(k.st, p, Vector3(r * 1.0, r * 1.08, r * 1.05), col, 8, 5)
-		if i > 0:
-			var prev: Vector3 = pts[i - 1]
-			var along := (p - prev).normalized()
-			var side := along.cross(Vector3.BACK).normalized()
-			for tdir: Vector3 in [side, -side, (Vector3(0, 0, -1) + side * 0.3).normalized()]:
-				var b0 := p + tdir * r * 0.7
-				_oball(k.st, b0 + tdir * r * 0.12, Vector3(r * 0.42, r * 0.5, r * 0.42), frost, 6, 4, _basis_y(tdir + along * 0.6))
+	var pts := [Vector3(0, 0.03, -0.04), Vector3(-0.03, 0.16, -0.12), Vector3(-0.07, 0.33, -0.16), Vector3(-0.09, 0.5, -0.14),
+		Vector3(-0.1, 0.66, -0.08), Vector3(-0.15, 0.8, -0.01), Vector3(-0.25, 0.86, 0.03), Vector3(-0.33, 0.8, 0.05), Vector3(-0.34, 0.71, 0.04)]
+	var rad := [0.085, 0.13, 0.165, 0.18, 0.17, 0.15, 0.125, 0.1, 0.075]
+	_tube(k.st, pts, rad, c.lightened(0.04), c.lightened(0.34), Vector3(-0.6, 0.3, -0.75).normalized(), 9, 4, 0.04)
+	# cream curl at the tip
+	_ball(k.st, pts[pts.size() - 1] + Vector3(0.0, -0.01, 0.02), Vector3(0.07, 0.06, 0.065), c.lightened(0.45), 8, 5)
 	_add(f, "tail", k, Vector3(-0.05, 0.1, -0.13))
 	# arms holding the acorn
 	for s: float in [-1.0, 1.0]:
 		k = Kit.new()
 		var hand := Vector3(-s * 0.068, -0.085, 0.1)
 		_limb(k.st, Vector3.ZERO, hand, 0.04, 0.032, c, 6)
-		Art.add_ball(k.st, hand, Vector3(0.036, 0.032, 0.034), dark, 6, 4)
+		_ball(k.st, hand, Vector3(0.036, 0.032, 0.034), dark, 6, 4)
 		_add(f, "arm_r" if s > 0 else "arm_l", k, Vector3(s * 0.115, 0.41, 0.07))
 	# head
 	k = Kit.new()
 	var hc := Vector3(0, 0.11, 0.01)
 	var hr := Vector3(0.155, 0.14, 0.145)
-	Art.add_ball(k.st, hc, hr, c, 12, 8)
+	_ball(k.st, hc, hr, c, 12, 8)
 	var mc := Vector3(0, 0.055, 0.105)
 	var mr := Vector3(0.088, 0.066, 0.068)
-	Art.add_ball(k.st, mc, mr, a, 10, 6)
-	Art.add_ball(k.st, Vector3(0, 0.09, 0.172), Vector3(0.027, 0.02, 0.02), Color("#4A2626"), 6, 4)
+	_ball(k.st, mc, mr, a, 10, 6)
+	_ball(k.st, Vector3(0, 0.09, 0.172), Vector3(0.027, 0.02, 0.02), Color("#4A2626"), 6, 4)
 	Art.add_bevel_box(k.st, Vector3(-0.011, 0.0, 0.158), Vector3(0.02, 0.036, 0.012), 0.004, Color.WHITE)
 	Art.add_bevel_box(k.st, Vector3(0.011, 0.0, 0.158), Vector3(0.02, 0.036, 0.012), 0.004, Color.WHITE)
 	_smile(k.st, mc, mr, -0.05, 0.75, 0.25, 0.09, MOUTH, 0.04)
 	for s: float in [-1.0, 1.0]:
-		Art.add_ball(k.st, Vector3(s * 0.115, 0.045, 0.045), Vector3(0.06, 0.05, 0.055), a, 7, 4)
+		_ball(k.st, Vector3(s * 0.115, 0.045, 0.045), Vector3(0.06, 0.05, 0.055), a, 7, 4)
 		var e0 := Vector3(s * 0.08, 0.2, -0.01)
 		var e1 := Vector3(s * 0.12, 0.34, -0.03)
 		_cone(k.st, e0, e1, 0.05, c, 5)
@@ -408,107 +502,133 @@ static func _squirrel(f: MinionFigure, c: Color, a: Color) -> void:
 ## epaulettes, painted face with rosy cheeks, shako with a red plume, wooden sword
 ## held at "present arms", and a brass wind-up key in its back.
 static func _squire(f: MinionFigure, c: Color, a: Color) -> void:
+	# A wind-up tin soldier built from soft rounded shapes: egg-shaped coat with a
+	# flared hem, round head under a tall shako, mitten gloves, rounded boots,
+	# the wooden sword held up and the brass key turning in his back.
 	var tin := c
 	var tin_d := c.darkened(0.22)
 	var brass := Color("#D9A93F")
 	var wood := Color("#D2A46A")
 	var skin := Color("#F4CDA6")
 	var glove := Color("#F4F1EA")
+	var boot := Color("#2E2836")
 	var k := Kit.new()
 	k.rough = 0.42
 	k.rim = 0.4
-	Art.add_prism(k.st, Vector3(0, 0.255, 0), 0.142, 0.152, 0.06, 10, tin_d)
-	Art.add_prism(k.st, Vector3(0, 0.3, 0), 0.152, 0.137, 0.235, 10, tin)
-	_lathe(k.st, Vector3(0, 0.535, 0), [Vector2(0.137, 0.0), Vector2(0.115, 0.03), Vector2(0.0, 0.04)], [tin, tin.lightened(0.1)], 10)
-	Art.add_prism(k.st, Vector3(0, 0.3, 0), 0.159, 0.159, 0.04, 10, Color("#5B3A22"))
-	Art.add_bevel_box(k.st, Vector3(0, 0.32, 0.16), Vector3(0.055, 0.045, 0.016), 0.006, brass)
-	Art.add_prism(k.st, Vector3(0, 0.505, 0), 0.142, 0.14, 0.035, 10, a)
-	# diagonal sash wrapped on the torso
-	for i in 8:
-		var s0 := i / 8.0
-		var s1 := (i + 1) / 8.0
-		var ag0 := lerpf(-1.0, 0.95, s0)
-		var ag1 := lerpf(-1.0, 0.95, s1)
-		var y0 := lerpf(0.5, 0.345, s0)
-		var y1 := lerpf(0.5, 0.345, s1)
-		var r0 := (0.152 - (y0 - 0.3) / 0.235 * 0.015) * 1.065
-		var r1 := (0.152 - (y1 - 0.3) / 0.235 * 0.015) * 1.065
-		Art.quad(k.st, Vector3(sin(ag0) * r0, y0 + 0.028, cos(ag0) * r0), Vector3(sin(ag1) * r1, y1 + 0.028, cos(ag1) * r1),
-			Vector3(sin(ag1) * r1, y1 - 0.028, cos(ag1) * r1), Vector3(sin(ag0) * r0, y0 - 0.028, cos(ag0) * r0), a)
-	for s: float in [-1.0, 1.0]:
-		Art.add_ball(k.st, Vector3(s * 0.13, 0.54, 0.0), Vector3(0.062, 0.026, 0.055), brass, 8, 4)
-		Art.add_ball(k.st, Vector3(s * 0.085, 0.43, 0.135) if s > 0 else Vector3(s * 0.06, 0.38, 0.14), Vector3.ONE * 0.016, brass, 6, 3)
+	# coat: an egg from the hem up to the shoulders (radius, height above 0.25)
+	var prof := [Vector2(0.0, 0.0), Vector2(0.14, 0.0), Vector2(0.162, 0.018), Vector2(0.165, 0.05), Vector2(0.158, 0.11),
+		Vector2(0.15, 0.17), Vector2(0.14, 0.23), Vector2(0.122, 0.27), Vector2(0.09, 0.298), Vector2(0.05, 0.312), Vector2(0.0, 0.316)]
+	_lathe(k.st, Vector3(0, 0.25, 0), prof, [tin_d, tin_d, tin, tin, tin, tin, tin, tin.lightened(0.05), tin.lightened(0.08), tin.lightened(0.1)], 8)
+	var coat_r := func(y: float) -> float:
+		var h := y - 0.25
+		for i in prof.size() - 1:
+			var p0: Vector2 = prof[i]
+			var p1: Vector2 = prof[i + 1]
+			if h <= p1.y:
+				return lerpf(p0.x, p1.x, clampf((h - p0.y) / maxf(p1.y - p0.y, 0.0001), 0.0, 1.0))
+		return 0.0
+	# belt with a brass buckle
+	_lathe(k.st, Vector3(0, 0.3, 0), [Vector2(0.168, 0.0), Vector2(0.17, 0.02), Vector2(0.167, 0.04)], [Color("#5B3A22"), Color("#5B3A22")], 8)
+	_oball(k.st, Vector3(0, 0.32, 0.168), Vector3(0.032, 0.026, 0.012), brass, 8, 4)
+	# diagonal sash hugging the coat
+	for i in 10:
+		var s0 := i / 10.0
+		var s1 := (i + 1) / 10.0
+		var ag0 := lerpf(-1.05, 0.95, s0)
+		var ag1 := lerpf(-1.05, 0.95, s1)
+		var y0 := lerpf(0.505, 0.36, s0)
+		var y1 := lerpf(0.505, 0.36, s1)
+		var r0: float = coat_r.call(y0) * 1.05 + 0.004
+		var r1: float = coat_r.call(y1) * 1.05 + 0.004
+		Art.quad(k.st, Vector3(sin(ag0) * r0, y0 + 0.026, cos(ag0) * r0), Vector3(sin(ag1) * r1, y1 + 0.026, cos(ag1) * r1),
+			Vector3(sin(ag1) * r1, y1 - 0.026, cos(ag1) * r1), Vector3(sin(ag0) * r0, y0 - 0.026, cos(ag0) * r0), a)
+	# buttons down the front and rounded epaulettes
+	for y: float in [0.385, 0.43, 0.475]:
+		var rr: float = coat_r.call(y)
+		_ball(k.st, Vector3(0.0, y, rr * 0.99), Vector3(0.015, 0.015, 0.009), brass, 6, 4)
+	for sd: float in [-1.0, 1.0]:
+		_oball(k.st, Vector3(sd * 0.118, 0.535, 0.0), Vector3(0.062, 0.03, 0.058), brass, 7, 4, Basis(Vector3.BACK, -sd * 0.35))
+		for t in 4:
+			_limb(k.st, Vector3(sd * (0.15 + 0.004 * t), 0.518, -0.03 + 0.02 * t), Vector3(sd * (0.158 + 0.004 * t), 0.49, -0.03 + 0.02 * t), 0.006, 0.006, brass.darkened(0.1), 5)
 	_add(f, "body", k, Vector3.ZERO)
-	# legs
-	for s: float in [-1.0, 1.0]:
+	# legs: rounded trousers with a side stripe, round-toed boots
+	for sd: float in [-1.0, 1.0]:
 		k = Kit.new()
 		k.rough = 0.42
 		k.rim = 0.4
-		_limb(k.st, Vector3(0, 0.0, 0), Vector3(0, -0.22, 0), 0.058, 0.052, tin_d, 8)
-		_limb(k.st, Vector3(s * 0.05, -0.02, 0.0), Vector3(s * 0.047, -0.19, 0.0), 0.012, 0.012, a, 4)
-		Art.add_bevel_box(k.st, Vector3(0, -0.25, 0.022), Vector3(0.09, 0.07, 0.145), 0.02, Color("#2E2836"), Color("#4A4256"))
-		_add(f, "leg_r" if s > 0 else "leg_l", k, Vector3(s * 0.072, 0.285, 0))
-	# left arm hangs and swings
+		_capsule(k.st, Vector3(0, 0.0, 0), Vector3(0, -0.2, 0.004), 0.058, 0.05, tin_d, 6)
+		_limb(k.st, Vector3(sd * 0.054, -0.02, 0.0), Vector3(sd * 0.048, -0.19, 0.004), 0.011, 0.011, a, 6)
+		_oball(k.st, Vector3(0, -0.24, 0.024), Vector3(0.06, 0.045, 0.085), boot, 8, 4)
+		_oball(k.st, Vector3(0, -0.205, 0.006), Vector3(0.056, 0.03, 0.058), boot.lightened(0.12), 7, 3)
+		_lathe(k.st, Vector3(0, -0.282, 0.024), [Vector2(0.0, 0.0), Vector2(0.06, 0.0), Vector2(0.062, 0.012), Vector2(0.0, 0.012)], [boot.darkened(0.2)], 8, Basis().scaled(Vector3(1.0, 1.0, 1.4)))
+		_add(f, "leg_r" if sd > 0 else "leg_l", k, Vector3(sd * 0.072, 0.285, 0))
+	# left arm hangs and swings: round shoulder, sleeve, cuff, mitten glove
 	k = Kit.new()
 	k.rough = 0.42
-	Art.add_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.05, tin, 7, 4)
-	_limb(k.st, Vector3.ZERO, Vector3(-0.02, -0.18, 0.0), 0.046, 0.04, tin, 7)
-	Art.add_prism(k.st, Vector3(-0.019, -0.185, 0), 0.047, 0.047, 0.03, 7, a)
-	Art.add_ball(k.st, Vector3(-0.022, -0.215, 0.0), Vector3.ONE * 0.044, glove, 7, 4)
+	_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.052, tin, 7, 4)
+	_capsule(k.st, Vector3.ZERO, Vector3(-0.022, -0.17, 0.004), 0.047, 0.04, tin, 6)
+	_lathe(k.st, Vector3(-0.021, -0.18, 0.004), [Vector2(0.044, 0.0), Vector2(0.047, 0.015), Vector2(0.044, 0.03)], [a, a], 7)
+	_oball(k.st, Vector3(-0.024, -0.225, 0.008), Vector3(0.042, 0.048, 0.04), glove, 7, 5)
+	_oball(k.st, Vector3(-0.004, -0.215, 0.032), Vector3(0.016, 0.022, 0.016), glove, 6, 4)
 	_add(f, "arm_l", k, Vector3(-0.168, 0.505, 0))
 	# right arm presents the wooden sword
 	k = Kit.new()
 	k.rough = 0.42
-	Art.add_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.05, tin, 7, 4)
-	_limb(k.st, Vector3.ZERO, Vector3(0.02, -0.12, 0.0), 0.046, 0.042, tin, 7)
-	Art.add_ball(k.st, Vector3(0.02, -0.12, 0.0), Vector3.ONE * 0.042, tin, 6, 4)
-	_limb(k.st, Vector3(0.02, -0.12, 0.0), Vector3(0.0, -0.145, 0.1), 0.042, 0.04, tin, 7)
-	_limb(k.st, Vector3(0.0, -0.145, 0.085), Vector3(0.0, -0.148, 0.11), 0.045, 0.045, a, 7)
-	var hand := Vector3(0.0, -0.148, 0.13)
-	Art.add_ball(k.st, hand, Vector3.ONE * 0.042, glove, 7, 4)
+	_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.052, tin, 7, 4)
+	_capsule(k.st, Vector3.ZERO, Vector3(0.02, -0.12, 0.0), 0.047, 0.043, tin, 6)
+	_capsule(k.st, Vector3(0.02, -0.12, 0.0), Vector3(0.0, -0.145, 0.085), 0.043, 0.04, tin, 6)
+	_lathe(k.st, Vector3(0.0, -0.145, 0.085), [Vector2(0.044, 0.0), Vector2(0.047, 0.014), Vector2(0.044, 0.028)], [a, a], 7, _basis_y(Vector3(0, -0.1, 1.0)))
+	var hand := Vector3(0.0, -0.148, 0.135)
+	_oball(k.st, hand, Vector3(0.044, 0.042, 0.042), glove, 7, 5)
 	var sb := Basis(Vector3.BACK, -0.12) * Basis(Vector3.RIGHT, 0.12)
-	_limb(k.st, hand + sb * Vector3(0, -0.06, 0.005), hand + sb * Vector3(0, 0.03, 0.005), 0.017, 0.017, Color("#7A4E2C"), 5)
-	Art.add_bevel_box(k.st, hand + sb * Vector3(0, 0.045, 0.005), Vector3(0.11, 0.025, 0.035), 0.008, Color("#9C6B3C"), NONE, sb)
-	Art.add_bevel_box(k.st, hand + sb * Vector3(0, 0.2, 0.005), Vector3(0.05, 0.29, 0.018), 0.008, wood, NONE, sb)
-	var tip0 := hand + sb * Vector3(-0.025, 0.345, 0.005)
-	var tip1 := hand + sb * Vector3(0.025, 0.345, 0.005)
-	var tipx := hand + sb * Vector3(0.0, 0.39, 0.005)
+	_capsule(k.st, hand + sb * Vector3(0, -0.06, 0.005), hand + sb * Vector3(0, 0.03, 0.005), 0.016, 0.016, Color("#7A4E2C"), 6)
+	_oball(k.st, hand + sb * Vector3(0, 0.045, 0.005), Vector3(0.058, 0.014, 0.02), Color("#9C6B3C"), 7, 3, sb)
+	# blade: a rounded wooden slat with a pointed tip
+	Art.add_bevel_box(k.st, hand + sb * Vector3(0, 0.2, 0.005), Vector3(0.048, 0.29, 0.018), 0.009, wood, NONE, sb)
+	var tip0 := hand + sb * Vector3(-0.024, 0.345, 0.005)
+	var tip1 := hand + sb * Vector3(0.024, 0.345, 0.005)
+	var tipx := hand + sb * Vector3(0.0, 0.392, 0.005)
 	Art.tri(k.st, tip0, tipx, tip1, wood.lightened(0.08))
 	Art.quad(k.st, tip0 + sb * Vector3(0, 0, 0.009), tipx, tipx, tip0 + sb * Vector3(0, 0, -0.009), wood)
-	Art.add_ball(k.st, hand + sb * Vector3(0, -0.07, 0.005), Vector3.ONE * 0.022, brass, 6, 3)
+	Art.quad(k.st, tip1 + sb * Vector3(0, 0, -0.009), tipx, tipx, tip1 + sb * Vector3(0, 0, 0.009), wood)
+	_ball(k.st, hand + sb * Vector3(0, -0.07, 0.005), Vector3.ONE * 0.022, brass, 6, 4)
 	_add(f, "arm_r", k, Vector3(0.168, 0.505, 0))
-	# head
+	# head: a big round face under a tall shako
 	k = Kit.new()
 	k.rough = 0.5
-	var hc := Vector3(0, 0.125, 0.0)
-	var hr := Vector3(0.122, 0.118, 0.118)
-	_limb(k.st, Vector3(0, -0.01, 0), Vector3(0, 0.05, 0), 0.05, 0.05, tin_d, 7)
-	Art.add_ball(k.st, hc, hr, skin, 12, 8)
-	for s: float in [-1.0, 1.0]:
-		_decal(k.st, hc, hr, s * 0.75, -0.25, Vector2(0.028, 0.022), Color("#E2554F"), 0.03)
-		_eye(k, _surf(hc, hr, s * 0.38, 0.06, -0.22), 0.058, _snorm(hr, s * 0.32, 0.06), Vector2(-s * 0.1, 0.0))
-	_smile(k.st, hc, hr, -0.42, 0.42, 0.14, 0.06, MOUTH, 0.04)
-	# shako
-	Art.add_prism(k.st, hc + Vector3(0, 0.055, -0.01), 0.128, 0.118, 0.16, 10, tin_d, tin)
-	Art.add_prism(k.st, hc + Vector3(0, 0.07, -0.01), 0.132, 0.132, 0.025, 10, a)
-	Art.add_bevel_box(k.st, hc + Vector3(0, 0.065, 0.115), Vector3(0.19, 0.018, 0.075), 0.007, Color("#2E2836"))
-	Art.add_star(k.st, hc + Vector3(0, 0.15, 0.12), 0.04, 0.018, 0.012, brass, Basis(Vector3.RIGHT, PI * 0.5))
-	Art.add_ball(k.st, hc + Vector3(0, 0.225, -0.01), Vector3.ONE * 0.03, brass, 6, 4)
-	Art.add_ball(k.st, hc + Vector3(0, 0.3, -0.025), Vector3(0.045, 0.085, 0.055), a, 8, 6)
-	Art.add_ball(k.st, hc + Vector3(0, 0.355, -0.04), Vector3(0.034, 0.05, 0.04), a.lightened(0.1), 7, 4)
+	var hc := Vector3(0, 0.13, 0.0)
+	var hr := Vector3(0.13, 0.125, 0.124)
+	_limb(k.st, Vector3(0, -0.01, 0), Vector3(0, 0.05, 0), 0.048, 0.048, skin.darkened(0.08), 7)
+	_ball(k.st, hc, hr, skin, 10, 7)
+	for sd: float in [-1.0, 1.0]:
+		_decal(k.st, hc, hr, sd * 0.72, -0.25, Vector2(0.03, 0.022), Color("#E98A86"), 0.03)
+		_eye(k, _surf(hc, hr, sd * 0.36, 0.05, -0.22), 0.06, _snorm(hr, sd * 0.3, 0.05), Vector2(-sd * 0.1, 0.0))
+		_ball(k.st, _surf(hc, hr, sd * 1.45, -0.05, -0.1), Vector3(0.026, 0.034, 0.022), skin.darkened(0.04), 7, 4)   # ears
+		_oball(k.st, _surf(hc, hr, sd * 1.15, 0.38, -0.12), Vector3(0.05, 0.034, 0.05), Color("#6B4426"), 8, 4)      # hair tufts
+	_ball(k.st, _surf(hc, hr, 0.0, -0.1, -0.04), Vector3(0.024, 0.02, 0.02), skin.darkened(0.06), 7, 4)                # nose
+	_smile(k.st, hc, hr, -0.42, 0.4, 0.14, 0.06, MOUTH, 0.04)
+	# shako: a slightly flared drum with a rounded top edge, red band, visor, badge, plume
+	var sh := hc + Vector3(0, 0.06, -0.008)
+	_lathe(k.st, sh, [Vector2(0.0, 0.0), Vector2(0.124, 0.0), Vector2(0.126, 0.012), Vector2(0.127, 0.03), Vector2(0.129, 0.055),
+		Vector2(0.133, 0.15), Vector2(0.134, 0.162), Vector2(0.126, 0.172), Vector2(0.06, 0.176), Vector2(0.0, 0.177)],
+		[tin_d, tin_d, a, a, tin_d, tin_d, tin, tin, tin], 8)
+	_oball(k.st, sh + Vector3(0, 0.004, 0.105), Vector3(0.1, 0.012, 0.055), boot, 12, 4, Basis(Vector3.RIGHT, 0.18))
+	Art.add_star(k.st, sh + Vector3(0, 0.1, 0.13), 0.038, 0.017, 0.012, brass, Basis(Vector3.RIGHT, PI * 0.5))
+	_ball(k.st, sh + Vector3(0, 0.188, 0.0), Vector3.ONE * 0.026, brass, 8, 5)
+	_oball(k.st, sh + Vector3(0, 0.255, -0.008), Vector3(0.042, 0.075, 0.048), a, 7, 6, Basis(Vector3.RIGHT, -0.12))
+	_oball(k.st, sh + Vector3(0, 0.312, -0.02), Vector3(0.026, 0.04, 0.03), a.lightened(0.12), 8, 5, Basis(Vector3.RIGHT, -0.25))
 	_add(f, "head", k, Vector3(0, 0.555, 0))
 	f.crown_part = "head"
-	f.crown_pos = hc + Vector3(0, 0.215, -0.01)
+	f.crown_pos = sh + Vector3(0, 0.17, 0)
 	f.crown_size = 1.3
-	# wind-up key
+	# wind-up key with round bows
 	k = Kit.new()
 	k.rough = 0.35
 	k.rim = 0.4
-	_limb(k.st, Vector3.ZERO, Vector3(0, 0, -0.07), 0.017, 0.017, brass, 5)
-	Art.add_ball(k.st, Vector3(0, 0, -0.075), Vector3.ONE * 0.026, brass, 6, 4)
-	for s: float in [-1.0, 1.0]:
-		Art.add_ball(k.st, Vector3(s * 0.055, 0, -0.085), Vector3(0.05, 0.036, 0.013), brass.lightened(0.05), 8, 4)
-	_add(f, "key", k, Vector3(0, 0.43, -0.14))
+	_capsule(k.st, Vector3.ZERO, Vector3(0, 0, -0.07), 0.016, 0.016, brass, 7)
+	for sd: float in [-1.0, 1.0]:
+		_oball(k.st, Vector3(sd * 0.052, 0, -0.085), Vector3(0.048, 0.036, 0.016), brass.lightened(0.05), 8, 4)
+	_add(f, "key", k, Vector3(0, 0.43, -0.15))
 
 ## Rock Minnow: a little blue fish standing on its forked tail, rock-armour plates
 ## and spikes down its back, big eyes and a wide grin, armoured fin "arms".
@@ -518,8 +638,8 @@ static func _minnow(f: MinionFigure, c: Color, a: Color) -> void:
 	var k := Kit.new()
 	var bc := Vector3(0, 0.32, 0)
 	var br := Vector3(0.215, 0.3, 0.195)
-	Art.add_ball(k.st, bc, br, c, 12, 8)
-	Art.add_ball(k.st, Vector3(0, 0.25, 0.07), Vector3(0.16, 0.21, 0.135), belly, 10, 6)
+	_ball(k.st, bc, br, c, 12, 8)
+	_ball(k.st, Vector3(0, 0.25, 0.07), Vector3(0.16, 0.21, 0.135), belly, 10, 6)
 	_smile(k.st, bc, br, 0.02, 0.5, 0.14, 0.085, MOUTH, 0.035)
 	_smile(k.st, bc, br, -0.075, 0.26, 0.05, 0.05, Color("#F07C8C"), 0.045, 5)
 	for s: float in [-1.0, 1.0]:
@@ -548,7 +668,8 @@ static func _minnow(f: MinionFigure, c: Color, a: Color) -> void:
 	_add(f, "body", k, Vector3(0, 0.32, 0))
 	# tail stalk and forked fin it stands on
 	k = Kit.new()
-	_limb(k.st, Vector3(0, 0.05, 0), Vector3(0, -0.15, 0), 0.13, 0.075, c, 9)
+	_lathe(k.st, Vector3(0, -0.18, 0), [Vector2(0.0, 0.0), Vector2(0.06, 0.012), Vector2(0.076, 0.05), Vector2(0.085, 0.11),
+		Vector2(0.105, 0.17), Vector2(0.125, 0.215), Vector2(0.13, 0.25), Vector2(0.0, 0.27)], [c], 12)
 	for s: float in [-1.0, 1.0]:
 		var lb := Basis(Vector3.BACK, -s * 0.48)
 		_oball(k.st, Vector3(s * 0.115, -0.215, 0.02), Vector3(0.14, 0.05, 0.085), c.darkened(0.08), 9, 5, lb)
@@ -575,10 +696,10 @@ static func _crab(f: MinionFigure, c: Color, a: Color) -> void:
 	var k := Kit.new()
 	var bc := Vector3(0, 0.21, 0)
 	var br := Vector3(0.26, 0.135, 0.205)
-	Art.add_ball(k.st, bc, br, c, 12, 7)
-	Art.add_ball(k.st, Vector3(0, 0.155, 0.025), Vector3(0.23, 0.085, 0.18), a, 10, 5)
+	_ball(k.st, bc, br, c, 12, 7)
+	_ball(k.st, Vector3(0, 0.155, 0.025), Vector3(0.23, 0.085, 0.18), a, 10, 5)
 	for s: float in [-1.0, 1.0]:
-		Art.add_ball(k.st, Vector3(s * 0.1, 0.32, -0.03), Vector3(0.07, 0.035, 0.06), c.lightened(0.1), 7, 4)
+		_ball(k.st, Vector3(s * 0.1, 0.32, -0.03), Vector3(0.07, 0.035, 0.06), c.lightened(0.1), 7, 4)
 		_spike(k.st, bc, br, s * 1.45, 0.25, 0.05, 0.03, c.lightened(0.05))
 		_decal(k.st, bc, br, s * 0.55, 0.05, Vector2(0.035, 0.022), Color("#FFB0A0"), 0.03)
 		var s0 := Vector3(s * 0.07, 0.32, 0.1)
@@ -598,7 +719,7 @@ static func _crab(f: MinionFigure, c: Color, a: Color) -> void:
 			var p1 := Vector3(s * 0.15, 0.1, dz * 1.4 - 0.02)
 			var p2 := Vector3(s * 0.25, -0.15, dz * 1.9 - 0.04)
 			_limb(k.st, p0, p1, 0.04, 0.035, dark, 5)
-			Art.add_ball(k.st, p1, Vector3.ONE * 0.037, dark, 5, 3)
+			_ball(k.st, p1, Vector3.ONE * 0.037, dark, 5, 3)
 			_limb(k.st, p1, p2, 0.035, 0.014, dark, 5)
 		_add(f, "legs_r" if s > 0 else "legs_l", k, Vector3(s * 0.2, 0.155, -0.02))
 	# claws, each with a hinged pincer
@@ -606,11 +727,11 @@ static func _crab(f: MinionFigure, c: Color, a: Color) -> void:
 		k = Kit.new()
 		var e := Vector3(s * 0.1, 0.11, 0.05)
 		_limb(k.st, Vector3.ZERO, e, 0.045, 0.04, c, 6)
-		Art.add_ball(k.st, e, Vector3.ONE * 0.042, c, 6, 4)
+		_ball(k.st, e, Vector3.ONE * 0.042, c, 6, 4)
 		_limb(k.st, e, Vector3(s * 0.13, 0.2, 0.08), 0.04, 0.038, c, 6)
 		var pc := Vector3(s * 0.15, 0.29, 0.1)
 		_oball(k.st, pc, Vector3(0.105, 0.125, 0.085), c, 10, 6, Basis(Vector3.BACK, -s * 0.2))
-		Art.add_ball(k.st, pc + Vector3(-s * 0.03, 0.02, 0.06), Vector3(0.05, 0.06, 0.035), c.lightened(0.12), 7, 4)
+		_ball(k.st, pc + Vector3(-s * 0.03, 0.02, 0.06), Vector3(0.05, 0.06, 0.035), c.lightened(0.12), 7, 4)
 		var j0 := pc + Vector3(-s * 0.04, 0.09, 0.01)
 		var j1 := pc + Vector3(-s * 0.075, 0.2, 0.02)
 		_limb(k.st, j0, j1, 0.05, 0.03, c, 6)
@@ -620,7 +741,7 @@ static func _crab(f: MinionFigure, c: Color, a: Color) -> void:
 		var q1 := Vector3(s * 0.035, 0.09, 0.01)
 		var q2 := Vector3(-s * 0.005, 0.17, 0.015)
 		_limb(k.st, Vector3.ZERO, q1, 0.055, 0.045, c, 6)
-		Art.add_ball(k.st, q1, Vector3.ONE * 0.045, c, 6, 4)
+		_ball(k.st, q1, Vector3.ONE * 0.045, c, 6, 4)
 		_limb(k.st, q1, q2, 0.045, 0.012, a, 6)
 		_add(f, "pincer_r" if s > 0 else "pincer_l", k, pc + Vector3(s * 0.04, 0.09, 0.005), claw)
 	# bubbles
@@ -630,7 +751,7 @@ static func _crab(f: MinionFigure, c: Color, a: Color) -> void:
 	for e in bl:
 		var p: Vector3 = e[0]
 		var r: float = e[1]
-		Art.add_ball(k.st, p, Vector3.ONE * r, Color.WHITE, 8, 5)
+		_ball(k.st, p, Vector3.ONE * r, Color.WHITE, 8, 5)
 		_oball(k.g(Color.WHITE, 0.4), p + Vector3(-r * 0.42, r * 0.45, r * 0.62), Vector3.ONE * r * 0.24, Color.WHITE, 5, 3)
 	_add(f, "bubbles", k, Vector3(0.02, 0.2, 0.26), null, false)
 	f.crown_part = "body"
@@ -643,23 +764,23 @@ static func _frog(f: MinionFigure, c: Color, a: Color) -> void:
 	var belly := Color("#EDE5A2")
 	var dark := c.darkened(0.25)
 	var k := Kit.new()
-	Art.add_ball(k.st, Vector3(0, 0.24, -0.01), Vector3(0.26, 0.2, 0.23), c, 12, 7)
+	_ball(k.st, Vector3(0, 0.24, -0.01), Vector3(0.26, 0.2, 0.23), c, 12, 7)
 	var hc := Vector3(0, 0.4, 0.04)
 	var hr := Vector3(0.25, 0.15, 0.215)
-	Art.add_ball(k.st, hc, hr, c, 12, 7)
-	Art.add_ball(k.st, Vector3(0, 0.2, 0.1), Vector3(0.19, 0.15, 0.14), belly, 10, 6)
-	Art.add_ball(k.st, Vector3(0, 0.32, 0.135), Vector3(0.16, 0.06, 0.11), belly, 10, 5)
+	_ball(k.st, hc, hr, c, 12, 7)
+	_ball(k.st, Vector3(0, 0.2, 0.1), Vector3(0.19, 0.15, 0.14), belly, 10, 6)
+	_ball(k.st, Vector3(0, 0.32, 0.135), Vector3(0.16, 0.06, 0.11), belly, 10, 5)
 	for s: float in [-1.0, 1.0]:
-		Art.add_ball(k.st, Vector3(s * 0.13, 0.515, 0.07), Vector3(0.1, 0.095, 0.095), c, 9, 6)
+		_ball(k.st, Vector3(s * 0.13, 0.515, 0.07), Vector3(0.1, 0.095, 0.095), c, 9, 6)
 		_eye(k, Vector3(s * 0.13, 0.54, 0.115), 0.08, Vector3(s * 0.25, 0.2, 1.0), Vector2(-s * 0.12, 0.05))
 		_decal(k.st, hc, hr, s * 0.72, -0.05, Vector2(0.045, 0.028), a, 0.03)
 		_decal(k.st, hc, hr, s * 0.1, 0.32, Vector2(0.01, 0.007), dark.darkened(0.3), 0.03)
 		_decal(k.st, Vector3(0, 0.24, -0.01), Vector3(0.26, 0.2, 0.23), s * 2.3, 0.4, Vector2(0.045, 0.035), dark, 0.02)
 		# front arms
 		_limb(k.st, Vector3(s * 0.15, 0.24, 0.14), Vector3(s * 0.17, 0.04, 0.17), 0.042, 0.035, c, 6)
-		Art.add_ball(k.st, Vector3(s * 0.17, 0.025, 0.19), Vector3(0.05, 0.022, 0.05), c, 7, 4)
+		_ball(k.st, Vector3(s * 0.17, 0.025, 0.19), Vector3(0.05, 0.022, 0.05), c, 7, 4)
 		for tz: float in [-1.0, 0.0, 1.0]:
-			Art.add_ball(k.st, Vector3(s * 0.17 + tz * 0.03, 0.022, 0.235 - absf(tz) * 0.01), Vector3.ONE * 0.017, c.lightened(0.15), 5, 3)
+			_ball(k.st, Vector3(s * 0.17 + tz * 0.03, 0.022, 0.235 - absf(tz) * 0.01), Vector3.ONE * 0.017, c.lightened(0.15), 5, 3)
 	_decal(k.st, Vector3(0, 0.24, -0.01), Vector3(0.26, 0.2, 0.23), PI, 0.55, Vector2(0.05, 0.04), dark, 0.02)
 	_smile(k.st, hc, hr, -0.12, 0.95, 0.2, 0.05, MOUTH, 0.035, 9)
 	_add(f, "body", k, Vector3.ZERO)
@@ -669,7 +790,7 @@ static func _frog(f: MinionFigure, c: Color, a: Color) -> void:
 		_oball(k.st, Vector3(s * 0.04, 0.0, 0.0), Vector3(0.09, 0.12, 0.15), c, 9, 6, Basis(Vector3.RIGHT, -0.4))
 		_oball(k.st, Vector3(s * 0.075, -0.13, 0.11), Vector3(0.065, 0.024, 0.1), c.darkened(0.08), 8, 4)
 		for tz: float in [-1.0, 0.0, 1.0]:
-			Art.add_ball(k.st, Vector3(s * 0.075 + tz * 0.04, -0.13, 0.2 - absf(tz) * 0.015), Vector3.ONE * 0.02, c.lightened(0.15), 5, 3)
+			_ball(k.st, Vector3(s * 0.075 + tz * 0.04, -0.13, 0.2 - absf(tz) * 0.015), Vector3.ONE * 0.02, c.lightened(0.15), 5, 3)
 		_add(f, "leg_r" if s > 0 else "leg_l", k, Vector3(s * 0.2, 0.155, -0.04))
 	# lily-pad hat: deep teal pad with a notch and veins, a pink water-lily on top
 	k = Kit.new()
@@ -706,7 +827,7 @@ static func _frog(f: MinionFigure, c: Color, a: Color) -> void:
 		var ang := TAU * i / 5.0 + 0.3
 		_oball(k.st, fc + hb * Vector3(cos(ang) * 0.026, 0.05, sin(ang) * 0.026), Vector3(0.02, 0.05, 0.028), a.lightened(0.3), 6, 4,
 			hb * Basis(Vector3.UP, -ang) * Basis(Vector3.BACK, -0.35))
-	Art.add_ball(k.st, fc + hb * Vector3(0, 0.06, 0), Vector3.ONE * 0.026, Color("#FFD23F"), 6, 4)
+	_ball(k.st, fc + hb * Vector3(0, 0.06, 0), Vector3.ONE * 0.026, Color("#FFD23F"), 6, 4)
 	_add(f, "hat", k, Vector3(0.02, 0.64, -0.08))
 	f.crown_part = "hat"
 	f.crown_pos = Vector3(0.0, 0.05, 0.0)
@@ -718,17 +839,17 @@ static func _sprout(f: MinionFigure, c: Color, a: Color) -> void:
 	var bark := c.lightened(0.14)
 	var bark_l := c.lightened(0.26)
 	var wood := Color("#D9B07A")
-	var n := 10
+	var n := 16
 	var rot := PI * 0.5 - PI / n
 	var y0 := 0.05
 	var R := 0.2
 	var k := Kit.new()
 	_lathe(k.st, Vector3(0, y0, 0), [Vector2(0.245, 0.0), Vector2(0.222, 0.06), Vector2(R, 0.13), Vector2(R, 0.62), Vector2(0.19, 0.67)],
-		[bark.darkened(0.1), bark, bark, bark_l], n, Basis(), rot, 0.18)
+		[bark.darkened(0.1), bark, bark, bark_l], n, Basis(), rot, 0.12)
 	# root flare bumps
 	for i in 5:
 		var ang := TAU * i / 5.0 + 0.6
-		Art.add_ball(k.st, Vector3(sin(ang) * 0.22, y0 + 0.04, cos(ang) * 0.22), Vector3(0.05, 0.05, 0.05), bark.darkened(0.08), 6, 3)
+		_ball(k.st, Vector3(sin(ang) * 0.22, y0 + 0.04, cos(ang) * 0.22), Vector3(0.05, 0.05, 0.05), bark.darkened(0.08), 6, 3)
 	# cut top: wood rings
 	var yt := y0 + 0.67
 	var rings := [[0.19, 0.165, bark_l], [0.165, 0.12, wood], [0.12, 0.095, wood.darkened(0.18)], [0.095, 0.05, wood], [0.05, 0.0, wood.darkened(0.25)]]
@@ -829,8 +950,8 @@ static func _imp(f: MinionFigure, c: Color, a: Color) -> void:
 	var horn := Color("#CDBDEB")
 	var k := Kit.new()
 	k.rim = 0.5
-	Art.add_ball(k.st, Vector3(0, 0.29, 0), Vector3(0.14, 0.165, 0.13), body, 10, 6)
-	Art.add_ball(k.st, Vector3(0, 0.27, 0.06), Vector3(0.1, 0.12, 0.085), light, 10, 5)
+	_ball(k.st, Vector3(0, 0.29, 0), Vector3(0.14, 0.165, 0.13), body, 10, 6)
+	_ball(k.st, Vector3(0, 0.27, 0.06), Vector3(0.1, 0.12, 0.085), light, 10, 5)
 	for s: float in [-1.0, 1.0]:
 		var root := Vector3(s * 0.06, 0.38, -0.1)
 		var rim := [Vector3(s * 0.12, 0.47, -0.15), Vector3(s * 0.21, 0.53, -0.17), Vector3(s * 0.2, 0.44, -0.16), Vector3(s * 0.27, 0.41, -0.17), Vector3(s * 0.2, 0.35, -0.15), Vector3(s * 0.21, 0.28, -0.14), Vector3(s * 0.12, 0.31, -0.12)]
@@ -842,8 +963,8 @@ static func _imp(f: MinionFigure, c: Color, a: Color) -> void:
 	k.rim = 0.5
 	var hc := Vector3(0, 0.15, 0.01)
 	var hr := Vector3(0.195, 0.17, 0.17)
-	Art.add_ball(k.st, hc, hr, body, 12, 8)
-	Art.add_ball(k.st, Vector3(0, 0.08, 0.09), Vector3(0.12, 0.075, 0.095), light, 10, 6)
+	_ball(k.st, hc, hr, body, 12, 8)
+	_ball(k.st, Vector3(0, 0.08, 0.09), Vector3(0.12, 0.075, 0.095), light, 10, 6)
 	var eg := k.g(a.lightened(0.25), 1.6)
 	for s: float in [-1.0, 1.0]:
 		var dir := _snorm(hr, s * 0.36, 0.12)
@@ -858,9 +979,9 @@ static func _imp(f: MinionFigure, c: Color, a: Color) -> void:
 		var p2 := p1 + Vector3(s * 0.015, 0.055, -0.01)
 		var p3 := p2 + Vector3(-s * 0.02, 0.045, -0.01)
 		_limb(k.st, p0, p1, 0.048, 0.036, horn, 6)
-		Art.add_ball(k.st, p1, Vector3.ONE * 0.036, horn, 6, 3)
+		_ball(k.st, p1, Vector3.ONE * 0.036, horn, 6, 3)
 		_limb(k.st, p1, p2, 0.036, 0.024, horn, 6)
-		Art.add_ball(k.st, p2, Vector3.ONE * 0.024, horn, 5, 3)
+		_ball(k.st, p2, Vector3.ONE * 0.024, horn, 5, 3)
 		_cone(k.st, p2, p3, 0.024, a.lightened(0.2), 5)
 		# pointy ears
 		var q0 := _surf(hc, hr, s * 1.35, 0.15, -0.12)
@@ -877,7 +998,7 @@ static func _imp(f: MinionFigure, c: Color, a: Color) -> void:
 		k.rim = 0.5
 		var hand := Vector3(s * 0.1, -0.1, 0.03)
 		_limb(k.st, Vector3.ZERO, hand, 0.032, 0.024, body, 5)
-		Art.add_ball(k.st, hand, Vector3.ONE * 0.04, light, 7, 4)
+		_ball(k.st, hand, Vector3.ONE * 0.04, light, 7, 4)
 		_add(f, "arm_r" if s > 0 else "arm_l", k, Vector3(s * 0.125, 0.37, 0.02))
 	# legs with curly pointed shoes
 	for s: float in [-1.0, 1.0]:
@@ -895,10 +1016,10 @@ static func _imp(f: MinionFigure, c: Color, a: Color) -> void:
 		var t0: Vector3 = tp[i]
 		var t1: Vector3 = tp[i + 1]
 		_limb(k.st, t0, t1, 0.03 - i * 0.005, 0.025 - i * 0.005, body, 5)
-		Art.add_ball(k.st, t1, Vector3.ONE * (0.025 - i * 0.005), body, 5, 3)
+		_ball(k.st, t1, Vector3.ONE * (0.025 - i * 0.005), body, 5, 3)
 	var hp := Vector3(0, 0.2, -0.245)
 	for s: float in [-1.0, 1.0]:
-		Art.add_ball(k.st, hp + Vector3(s * 0.028, 0.015, 0), Vector3(0.036, 0.036, 0.022), a, 7, 4)
+		_ball(k.st, hp + Vector3(s * 0.028, 0.015, 0), Vector3(0.036, 0.036, 0.022), a, 7, 4)
 	_oball(k.st, hp + Vector3(0, -0.03, 0), Vector3(0.05, 0.05, 0.02), a, 4, 3, Basis(Vector3.BACK, PI * 0.25) * Basis(Vector3.RIGHT, 0.0))
 	_add(f, "tail", k, Vector3(0, 0.2, -0.11))
 	f.crown_part = "head"
@@ -912,10 +1033,10 @@ static func _bones(f: MinionFigure, c: Color, a: Color) -> void:
 	var bone_d := c.darkened(0.2)
 	var socket := Color("#30264A")
 	var k := Kit.new()
-	Art.add_ball(k.st, Vector3(0, 0.3, 0), Vector3(0.1, 0.055, 0.075), bone, 8, 4)
+	_ball(k.st, Vector3(0, 0.3, 0), Vector3(0.1, 0.055, 0.075), bone, 8, 4)
 	_limb(k.st, Vector3(0, 0.3, -0.01), Vector3(0, 0.6, -0.01), 0.026, 0.026, bone_d, 6)
 	for y: float in [0.36, 0.41]:
-		Art.add_ball(k.st, Vector3(0, y, -0.01), Vector3(0.036, 0.018, 0.036), bone, 6, 3)
+		_ball(k.st, Vector3(0, y, -0.01), Vector3(0.036, 0.018, 0.036), bone, 6, 3)
 	var rib := [[0.54, 0.125], [0.49, 0.118], [0.44, 0.1]]
 	for e in rib:
 		var ry: float = e[0]
@@ -930,7 +1051,7 @@ static func _bones(f: MinionFigure, c: Color, a: Color) -> void:
 	_limb(k.st, Vector3(-0.14, 0.58, -0.01), Vector3(0.14, 0.58, -0.01), 0.022, 0.022, bone, 5)
 	# bow tie
 	var bt := Vector3(0, 0.61, 0.045)
-	Art.add_ball(k.st, bt, Vector3(0.024, 0.022, 0.018), a.darkened(0.1), 6, 4)
+	_ball(k.st, bt, Vector3(0.024, 0.022, 0.018), a.darkened(0.1), 6, 4)
 	for s: float in [-1.0, 1.0]:
 		_cone(k.st, bt + Vector3(s * 0.085, 0, -0.005), bt, 0.042, a, 4)
 	_add(f, "torso", k, Vector3.ZERO)
@@ -938,10 +1059,10 @@ static func _bones(f: MinionFigure, c: Color, a: Color) -> void:
 	k = Kit.new()
 	var hc := Vector3(0, 0.17, 0.0)
 	var hr := Vector3(0.195, 0.175, 0.175)
-	Art.add_ball(k.st, hc, hr, bone, 12, 8)
+	_ball(k.st, hc, hr, bone, 12, 8)
 	var lc := Vector3(0, 0.07, 0.05)
 	var lr := Vector3(0.135, 0.075, 0.115)
-	Art.add_ball(k.st, lc, lr, bone, 10, 6)
+	_ball(k.st, lc, lr, bone, 10, 6)
 	var pg := k.g(a, 1.8)
 	for s: float in [-1.0, 1.0]:
 		var dir := _snorm(hr, s * 0.34, 0.1)
@@ -968,19 +1089,19 @@ static func _bones(f: MinionFigure, c: Color, a: Color) -> void:
 	var head := _add(f, "head", k, Vector3(0, 0.62, 0))
 	# jaw
 	k = Kit.new()
-	Art.add_ball(k.st, Vector3(0, -0.02, 0.05), Vector3(0.115, 0.045, 0.09), bone, 10, 5)
+	_ball(k.st, Vector3(0, -0.02, 0.05), Vector3(0.115, 0.045, 0.09), bone, 10, 5)
 	_add(f, "jaw", k, Vector3(0, 0.035, 0.02), head)
 	# arms
 	for s: float in [-1.0, 1.0]:
 		k = Kit.new()
 		var el := Vector3(s * 0.05, -0.14, 0.0)
 		var wr := Vector3(s * 0.06, -0.27, 0.04)
-		Art.add_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.034, bone, 6, 4)
+		_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.034, bone, 6, 4)
 		_limb(k.st, Vector3.ZERO, el, 0.022, 0.02, bone, 5)
-		Art.add_ball(k.st, el, Vector3.ONE * 0.032, bone, 6, 4)
+		_ball(k.st, el, Vector3.ONE * 0.032, bone, 6, 4)
 		_limb(k.st, el, wr, 0.02, 0.018, bone, 5)
 		var hp := wr + Vector3(s * 0.005, -0.03, 0.01)
-		Art.add_ball(k.st, hp, Vector3(0.045, 0.042, 0.035), bone, 8, 5)
+		_ball(k.st, hp, Vector3(0.045, 0.042, 0.035), bone, 8, 5)
 		for i in 3:
 			_cone(k.st, hp + Vector3(s * (0.015 - i * 0.015), -0.025, 0.01), hp + Vector3(s * (0.02 - i * 0.02), -0.065, 0.015), 0.013, bone, 4)
 		_add(f, "arm_r" if s > 0 else "arm_l", k, Vector3(s * 0.15, 0.57, -0.01))
@@ -988,9 +1109,9 @@ static func _bones(f: MinionFigure, c: Color, a: Color) -> void:
 	for s: float in [-1.0, 1.0]:
 		k = Kit.new()
 		var kn := Vector3(0, -0.11, 0.01)
-		Art.add_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.03, bone, 6, 3)
+		_ball(k.st, Vector3.ZERO, Vector3.ONE * 0.03, bone, 6, 3)
 		_limb(k.st, Vector3.ZERO, kn, 0.024, 0.022, bone, 5)
-		Art.add_ball(k.st, kn, Vector3.ONE * 0.033, bone, 6, 4)
+		_ball(k.st, kn, Vector3.ONE * 0.033, bone, 6, 4)
 		_limb(k.st, kn, Vector3(0, -0.21, 0.0), 0.022, 0.02, bone, 5)
 		_oball(k.st, Vector3(0, -0.235, 0.035), Vector3(0.06, 0.042, 0.09), a, 9, 5)
 		_oball(k.st, Vector3(0, -0.268, 0.035), Vector3(0.062, 0.012, 0.092), Color("#F6F3FA"), 9, 3)
@@ -1017,7 +1138,7 @@ static func _crown(f: MinionFigure, a: Color, body: Color) -> void:
 		var b := Vector3(cos(ang) * cr * 1.02, ch * 0.8, sin(ang) * cr * 1.02)
 		var tp := Vector3(cos(ang) * cr * 1.08, ch * 2.1, sin(ang) * cr * 1.08)
 		_cone(k.st, b, tp, cr * 0.32, GOLD, 4)
-		Art.add_ball(k.st, tp, Vector3.ONE * cr * 0.13, GOLD.lightened(0.25), 5, 3)
+		_ball(k.st, tp, Vector3.ONE * cr * 0.13, GOLD.lightened(0.25), 5, 3)
 		var gp := Vector3(cos(ang + PI / 5.0) * cr * 1.06, ch * 0.5, sin(ang + PI / 5.0) * cr * 1.06)
 		_oball(k.g(gem, 1.6), gp, Vector3.ONE * cr * 0.14, gem, 6, 3)
 	var crown := _add(f, "crown", k, f.crown_pos, par)
