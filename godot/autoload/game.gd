@@ -43,7 +43,9 @@ func _ready() -> void:
 	# tall screen shows the same side-to-side view (both toys) with more sky and
 	# floor, instead of cutting the toys off at the sides.
 	get_tree().node_added.connect(_fit_cam)
-	get_tree().root.size_changed.connect(_fit_all_cams)
+	# deferred: on a turn, the toy-stage SubViewports take their new size after this
+	# signal, and the camera fit has to read the new shape
+	get_tree().root.size_changed.connect(func(): _fit_all_cams.call_deferred())
 	if OS.has_feature("web") and "probe" in query:
 		add_child(load("res://autoload/web_probe.gd").new())   # test hook, ?probe only
 

@@ -22,6 +22,7 @@ func _ready() -> void:
 	index = _load_index()
 	slot = int(index.active)
 	data = _load_slot(slot)
+	data["battle"] = null   # an old build kept quit fights here; nothing restores them, and one blocks the first fight
 
 static func path_for(s: int) -> String:
 	return PATH if s == 0 else "user://save_%d.json" % s
@@ -43,13 +44,19 @@ func _load_index() -> Dictionary:
 		var p = list[i] if i < list.size() else null
 		if p is Dictionary:
 			profiles.append(_clean_profile(p, i))
-		elif i == 0 or (list.is_empty() and FileAccess.file_exists(path_for(i))):
+		elif list.is_empty() and (i == 0 or FileAccess.file_exists(path_for(i))):
 			profiles.append(_clean_profile({"pathway": _load(path_for(i)).get("settings", {}).get("pathway", "early")}, i))
 		else:
 			profiles.append(null)
+	if profiles.count(null) == SLOTS:   # never leave nobody to play as
+		profiles[0] = _clean_profile({"pathway": _load(path_for(0)).get("settings", {}).get("pathway", "early")}, 0)
 	var active := int(raw.get("active", 0))
 	if active < 0 or active >= SLOTS or profiles[active] == null:
 		active = 0
+		for i in SLOTS:
+			if profiles[i] != null:
+				active = i
+				break
 	return {"v": 1, "active": active, "profiles": profiles}
 
 static func clean_name(n, fallback: String) -> String:
@@ -108,6 +115,7 @@ func switch_to(s: int) -> void:
 	data.settings["pathway"] = index.profiles[s].pathway
 	write()
 	write_index()
+	_reload_board()
 
 func _device_settings() -> Dictionary:
 	var out := {}
@@ -226,6 +234,17 @@ func reset() -> void:
 	if p != null:
 		data.settings["pathway"] = p.pathway
 	write()
+	_reload_board()
+
+# Board progress lives in its own autoload, loaded once at boot; it has to follow
+# the save in use, or one child's board would be shown (and saved) as another's.
+func _reload_board() -> void:
+	var pr := get_node_or_null("/root/Progress")
+	if pr and pr.has_method("load_game"):
+		pr.load_game()
+	var bs = load("res://scenes/board/board.gd") if ResourceLoader.exists("res://scenes/board/board.gd") else null
+	if bs:
+		bs.drop_kept()
 
 func _load(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):

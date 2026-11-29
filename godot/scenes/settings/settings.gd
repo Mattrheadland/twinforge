@@ -134,7 +134,7 @@ func _reset_row() -> void:
 	Glass.hold_gate(b, 2.0, func():
 		Save.reset()
 		Sound.sfx("blockDrop")
-		b.text = "DONE", func(v): p.v = v; b.modulate = Color.WHITE.lerp(Color(1, 0.6, 0.6), v))
+		Game.goto("settings"), func(v): p.v = v; b.modulate = Color.WHITE.lerp(Color(1, 0.6, 0.6), v))
 	tick = b.get_meta("hold_tick")
 	b.set_process(true)
 	set_meta("reset_tick", tick)

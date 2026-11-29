@@ -30,6 +30,16 @@ var _req: HTTPRequest
 func setup(args: Dictionary) -> void:
 	_args = args
 
+# A board parked from a fight that was quit belongs to the player who was playing:
+# on a switch of player or a start-over it's let go, not resumed for someone else.
+static func drop_kept() -> void:
+	if _keep and is_instance_valid(_keep):
+		var h := _keep.get_parent()
+		_keep.queue_free()
+		if h and h.name == "KeptBoard":
+			h.queue_free()
+	_keep = null
+
 # The board's screens are laid out for a 1280 x 720 canvas (the game's are 1920 x 1080);
 # it lays the canvas out that way while it's up and gives the game's back when it goes.
 const BOARD_CANVAS := Vector2i(1280, 720)

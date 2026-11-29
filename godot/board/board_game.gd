@@ -86,6 +86,9 @@ func _fit_3d_resolution() -> void:
 # ------------------------------------------------------------------ setup
 
 func start_board(hero: String) -> void:
+	busy = true   # ROLL stays off until the first turn starts
+	if hud:
+		hud.show_roll(false)
 	hero_id = hero
 	Progress.state["hero"] = hero
 	for f in figures.values():
@@ -340,7 +343,7 @@ func _make_token() -> void:
 	count3d.outline_size = 40
 	count3d.outline_modulate = UIStyle.INK
 	count3d.pixel_size = 0.005
-	count3d.position = Vector3(0, 2.6, 0)
+	count3d.position = Vector3(0, maxf(2.6, _token_h() + 0.7), 0)
 	count3d.no_depth_test = true
 	count3d.visible = false
 	token.add_child(count3d)
@@ -621,6 +624,13 @@ func _on_roll() -> void:
 	busy = true
 	hud.show_roll(false)
 	sfx("press")
+	if BoardLogic.is_gate(board, run, run.pos):
+		# still standing on a boss gate (the fight was lost): fight again, no walking past it
+		await _land()
+		_save()
+		_refresh_hud()
+		_turn()
+		return
 	var golden := int(run.items.get("golden_die", 0)) > 0
 	var n := BoardLogic.roll(run, rnd.randf)
 	await _roll_die(n, golden)
@@ -634,7 +644,7 @@ func _on_roll() -> void:
 func _roll_die(n: int, golden: bool) -> void:
 	_show_die_mesh(golden)
 	die.visible = true
-	var top := token.global_position + Vector3(0, 2.9, 0)
+	var top := token.global_position + Vector3(0, maxf(2.9, _token_h() + 1.0), 0)
 	die.global_position = token.global_position + Vector3(0, 0.6, 0)
 	die.scale = Vector3.ONE * 0.2
 	sfx("whoosh")
@@ -809,19 +819,25 @@ func _land() -> void:
 		"event":
 			await _event(sp)
 
-func _star_burst(n: int) -> void:
+func _star_burst(n: int, add := true, shown := -1) -> void:
 	sfx("coin")
-	for i in n:
-		var s := Art.mesh_instance(_star_mesh(), Art.glow_mat(UIStyle.GOLD, 1.6), self, token.global_position + Vector3(0, 1.6, 0))
+	var th := _token_h()
+	for i in (n if shown < 0 else shown):
+		var s := Art.mesh_instance(_star_mesh(), Art.glow_mat(UIStyle.GOLD, 1.6), self, token.global_position + Vector3(0, maxf(1.6, th * 0.8), 0))
 		var tw := create_tween()
-		tw.tween_property(s, "global_position", token.global_position + Vector3(0, 3.4, 0), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(s, "global_position", token.global_position + Vector3(0, maxf(3.4, th + 1.2), 0), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(s, "rotation:y", TAU * 2.0, 0.8)
 		tw.tween_property(s, "scale", Vector3.ZERO, 0.25)
 		tw.tween_callback(s.queue_free)
 		await get_tree().create_timer(0.18).timeout
-	Progress.add_stars(Progress.state, n)
+	if add:
+		Progress.add_stars(Progress.state, n)
 	_refresh_hud()
 	await get_tree().create_timer(0.6).timeout
+
+# how tall the hero's board token stands (a giant toy's die and stars rise over its head)
+func _token_h() -> float:
+	return float(token.get_meta("height", 1.9)) if token and token.has_meta("height") else 1.9
 
 func _star_mesh() -> Mesh:
 	if star_mesh == null:
@@ -851,7 +867,10 @@ func _boss(sp: Dictionary) -> void:
 	var f: Node3D = figures.get(sp.id)
 	_play_music("boss")
 	var base := _behind(sp)
-	await _shot(base + Vector3(0, 2.4, 7.5), base + Vector3(0, 1.5, 0), 0.7)
+	# stand back for a tall boss so all of him is in the shot (Czernobog is ~6 tall here)
+	var bh := float(f.get_meta("height", 2.0)) if f and f.has_meta("height") else 2.0
+	var over := maxf(bh - 2.0, 0.0)
+	await _shot(base + Vector3(0, 2.4 + over * 0.5, 7.5 + over * 1.3), base + Vector3(0, maxf(1.5, bh * 0.5), 0), 0.7)
 	if f:
 		# the boss leaps up and slams down
 		var land_at := f.global_position
@@ -936,7 +955,7 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 		if int(run.items.get("clover", 0)) > 0:
 			run.items.clover = int(run.items.clover) - 1
 			extra = 1
-		await _star_burst(int(out.stars) + extra)
+		await _star_burst(extra, true, int(out.stars) + extra)   # out.stars were added by Progress.award
 		if out.evolved:
 			_freeze_board(true)
 			await Evolution.play(self, hero_id, int(out.tier_to))
