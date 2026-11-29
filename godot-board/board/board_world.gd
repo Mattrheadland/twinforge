@@ -207,13 +207,13 @@ func _train() -> void:
 		var fwd := (q - p).normalized()
 		var side := fwd.cross(Vector3.UP).normalized()
 		var basis := Basis(side, Vector3.UP, fwd)
-		Art.add_bevel_box(st, p - Vector3(0, 0.06, 0), Vector3(0.9, 0.07, 0.16), 0.02, Color("#9A6A3E"), Color(0, 0, 0, 0), basis)
+		Art.add_bevel_box(st, p - Vector3(0, 0.06, 0), Vector3(1.15, 0.07, 0.18), 0.02, Color("#9A6A3E"), Color(0, 0, 0, 0), basis)
 		if int(d / 0.35) % 6 == 0:
 			var g := ground(p.x, p.z)
 			var top := p.y - 0.1
 			var bot := maxf(g, Terrain.WATER - 1.0)
 			if top - bot > 0.15:
-				for sx in [-0.38, 0.38]:
+				for sx in [-0.5, 0.5]:
 					var lp: Vector3 = p + side * sx
 					Art.add_prism(st, Vector3(lp.x, bot, lp.z), 0.06, 0.06, top - bot, 6, Color("#E8473A"))
 		d += 0.35
@@ -223,13 +223,13 @@ func _train() -> void:
 		var a := train_curve.sample_baked(k * 0.2, true)
 		var b := train_curve.sample_baked(minf((k + 1) * 0.2, length), true)
 		var side := (b - a).normalized().cross(Vector3.UP).normalized()
-		for sx in [-0.26, 0.26]:
+		for sx in [-0.36, 0.36]:
 			var o1: Vector3 = side * sx
 			Art.add_bevel_box(st, (a + b) * 0.5 + o1, Vector3(0.06, 0.06, (b - a).length() + 0.02), 0.0, Color("#C8CCD8"), Color(0, 0, 0, 0), Basis(side, Vector3.UP, (b - a).normalized()))
 	Art.mesh_instance(st.commit(), Art.vmat(0.5, 0.25), self)
 	# engine and two cars
-	var cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E")]
-	for c in 3:
+	var cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#3DBA5A"), Color("#8E54D8")]
+	for c in 5:
 		var cst := SurfaceTool.new()
 		cst.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var col: Color = cols[c]
@@ -242,11 +242,12 @@ func _train() -> void:
 		else:
 			Art.add_bevel_box(cst, Vector3(0, 0.62, 0), Vector3(0.56, 0.3, 0.9), 0.05, col)
 			for b in 2:
-				Art.add_bevel_box(cst, Vector3(0.1 - 0.2 * b, 0.86, 0.15 - 0.3 * b), Vector3(0.3, 0.3, 0.3), 0.05, cols[(c + b + 1) % 3])
+				Art.add_bevel_box(cst, Vector3(0.1 - 0.2 * b, 0.86, 0.15 - 0.3 * b), Vector3(0.3, 0.3, 0.3), 0.05, cols[(c + b + 1) % 5])
 		for w in 4:
 			var wp := Vector3(-0.34 if w % 2 == 0 else 0.34, 0.16, -0.3 if w < 2 else 0.3)
 			Art.add_prism(cst, wp - Vector3(0.05 * sign(wp.x), 0, 0), 0.15, 0.15, 0.1, 10, Color("#2E2E38"), Color("#F3C21E"), 0.0, Basis(Vector3.FORWARD, PI / 2))
 		var car := Art.mesh_instance(cst.commit(), Art.vmat(0.45, 0.3), self)
+		car.scale = Vector3.ONE * 1.35
 		train_cars.append(car)
 	var smoke := CPUParticles3D.new()
 	smoke.amount = 14
@@ -284,30 +285,115 @@ func _flags() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var pole := SurfaceTool.new()
 	pole.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var apex: Array = []
 	for t in tops:
 		var base := o + Vector3(t[0].x, 0, t[0].y)
 		base.y = ground(base.x, base.z) + float(t[1]) - (0.4 if t[0].x == 1 else 0.0)
-		Art.add_prism(pole, base, 0.04, 0.03, 1.4, 5, Color("#4A3A2A"))
-		var p0 := base + Vector3(0, 1.35, 0)
-		var col: Color = t[2]
-		# a pennant: triangle strip with UV.x = distance from pole
-		var n := 6
+		apex.append(base)
+		Art.add_prism(pole, base, 0.05, 0.035, 2.1, 6, Color("#4A3A2A"))
+		Art.add_ball(pole, base + Vector3(0, 2.12, 0), Vector3(0.09, 0.09, 0.09), Color("#F3C21E"), 6, 3)
+		# a big swallow-tail pennant: UV.x = distance from the pole
+		_flag_strip(st, base + Vector3(0, 2.0, 0), Vector3.RIGHT, 1.9, 0.85, t[2], true)
+	# bunting strung from each corner tower to the keep
+	var cols := [Color("#E8473A"), Color("#F3C21E"), Color("#3E7FE0"), Color("#3DBA5A"), Color("#FFFFFF")]
+	for side in [1, 2]:
+		var a0: Vector3 = apex[side] + Vector3(0, 0.9, 0)
+		var a1: Vector3 = apex[0] + Vector3(0, -0.9, 0)
+		var n := 12
 		for k in n:
-			var u0 := float(k) / n
-			var u1 := float(k + 1) / n
-			var a := p0 + Vector3(u0 * 1.1, -0.25 * u0, 0)
-			var b := p0 + Vector3(u1 * 1.1, -0.25 * u1, 0)
-			var a2 := p0 + Vector3(u0 * 1.1, -0.5 + 0.25 * u0, 0)
-			var b2 := p0 + Vector3(u1 * 1.1, -0.5 + 0.25 * u1, 0)
-			for v in [[a, u0], [b, u1], [b2, u1], [a, u0], [b2, u1], [a2, u0]]:
-				st.set_color(col if k % 2 == 0 else col.lightened(0.15))
+			var t0 := (k + 0.15) / float(n)
+			var t1 := (k + 0.85) / float(n)
+			var p0 := a0.lerp(a1, t0) - Vector3(0, sin(t0 * PI) * 0.9, 0)
+			var p1 := a0.lerp(a1, t1) - Vector3(0, sin(t1 * PI) * 0.9, 0)
+			var tip := (p0 + p1) * 0.5 - Vector3(0, 0.42, 0)
+			var c: Color = cols[k % cols.size()]
+			for v in [[p0, 0.0], [p1, 0.0], [tip, 1.0]]:
+				st.set_color(c)
 				st.set_uv(Vector2(v[1], 0))
 				st.set_normal(Vector3.BACK)
 				st.add_vertex(v[0])
+		# the rope
+		var prev := a0
+		for k in range(1, 13):
+			var t := k / 12.0
+			var q := a0.lerp(a1, t) - Vector3(0, sin(t * PI) * 0.9, 0)
+			Art.add_prism(pole, prev, 0.015, 0.015, prev.distance_to(q), 3, Color("#E8DCC0"), Color(0, 0, 0, 0), 0.0, _toward_basis(q - prev))
+			prev = q
+	# long royal banners hanging down the keep's front, hinged at the top
+	var kb: Vector3 = apex[0] - Vector3(0, 1.25 * 1.6, 0)
+	for sx in [-0.6, 0.6]:
+		var top := kb + Vector3(sx, -0.55, 1.42)
+		Art.add_prism(pole, top + Vector3(-0.4, 0, 0), 0.03, 0.03, 0.8, 4, Color("#4A3A2A"), Color(0, 0, 0, 0), 0.0, Basis(Vector3.FORWARD, -PI / 2))
+		_hang_strip(st, top, 0.66, 2.1, Color("#C8303A") if sx < 0 else Color("#3E62C8"))
 	Art.mesh_instance(pole.commit(), Art.vmat(0.8, 0.1), self)
 	var fm := ShaderMaterial.new()
 	fm.shader = load("res://board/flag.gdshader")
 	Art.mesh_instance(st.commit(), fm, self)
+
+func _toward_basis(d: Vector3) -> Basis:
+	var y := d.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	return Basis(x, y, x.cross(y).normalized())
+
+## A pennant in the XY plane from p along dir: n strips, UV.x = distance from the pole.
+func _flag_strip(st: SurfaceTool, p0: Vector3, dir: Vector3, length: float, height: float, col: Color, swallow: bool) -> void:
+	var n := 8
+	for k in n:
+		var u0 := float(k) / n
+		var u1 := float(k + 1) / n
+		var h0 := height * (1.0 - 0.45 * u0)
+		var h1 := height * (1.0 - 0.45 * u1)
+		var a := p0 + dir * u0 * length
+		var b := p0 + dir * u1 * length
+		var a2 := a - Vector3(0, h0, 0)
+		var b2 := b - Vector3(0, h1, 0)
+		var c := col if k % 2 == 0 else col.lightened(0.12)
+		if swallow and k == n - 1:
+			# notch: two points instead of a square end
+			var m := (b + b2) * 0.5 - dir * length * 0.1
+			for v in [[a, u0], [b, u1], [m, u1], [a, u0], [m, u1], [a2, u0], [a2, u0], [m, u1], [b2, u1]]:
+				_fv(st, v[0], v[1], c)
+		else:
+			for v in [[a, u0], [b, u1], [b2, u1], [a, u0], [b2, u1], [a2, u0]]:
+				_fv(st, v[0], v[1], c)
+	# a gold stripe near the pole
+	var s0 := p0 + dir * 0.08
+	var s1 := p0 + dir * 0.22
+	for v in [[s0, 0.04], [s1, 0.12], [s1 - Vector3(0, height * 0.97, 0), 0.12], [s0, 0.04], [s1 - Vector3(0, height * 0.97, 0), 0.12], [s0 - Vector3(0, height, 0), 0.04]]:
+		_fv(st, v[0] + Vector3(0, 0, 0.004), v[1], Color("#F3D24A"))
+
+## A banner hanging from a rod at top (centre), UV.x = distance from the rod, pointed hem.
+func _hang_strip(st: SurfaceTool, top: Vector3, width: float, length: float, col: Color) -> void:
+	var n := 8
+	for k in n:
+		var u0 := float(k) / n
+		var u1 := float(k + 1) / n
+		var y0 := -u0 * length
+		var y1 := -u1 * length
+		for sx in [-1.0, 1.0]:
+			var w: float = width * 0.5 * sx
+			var c := col if (sx < 0) == (k % 2 == 0) else col.darkened(0.1)
+			var a := top + Vector3(0, y0, 0)
+			var b := top + Vector3(0, y1 if k < n - 1 else y1 - 0.0, 0)
+			var aw := top + Vector3(w, y0, 0)
+			var bw := top + Vector3(w, y1 + (0.35 if k == n - 1 else 0.0), 0)
+			for v in [[a, u0], [aw, u0], [bw, u1], [a, u0], [bw, u1], [b, u1]]:
+				_fv(st, v[0], v[1], c)
+	# gold crest in the middle
+	var cc := top + Vector3(0, -length * 0.35, 0.01)
+	for k in 8:
+		var a0 := TAU * k / 8.0
+		var a1 := TAU * (k + 1) / 8.0
+		var u := 0.35
+		_fv(st, cc, u, Color("#F3D24A"))
+		_fv(st, cc + Vector3(cos(a0), sin(a0), 0) * width * 0.22, u, Color("#F3D24A"))
+		_fv(st, cc + Vector3(cos(a1), sin(a1), 0) * width * 0.22, u, Color("#F3D24A"))
+
+func _fv(st: SurfaceTool, p: Vector3, u: float, c: Color) -> void:
+	st.set_color(c)
+	st.set_uv(Vector2(u, 0))
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(p)
 
 ## A visible barrier on each locked branch: castle portcullis, boathouse gate, sunken lily pads.
 func _gates() -> void:
@@ -348,6 +434,25 @@ func _gates() -> void:
 				Art.add_bevel_box(moving, Vector3(0, 0.25 + 0.5 * k, 0), Vector3(1.8, 0.07, 0.07), 0.01, Color("#4A4A58"))
 			for k in 5:
 				Art.add_prism(moving, Vector3(-0.8 + 0.4 * k, 0.02, 0), 0.06, 0.0, -0.18, 4, Color("#4A4A58"))
+			# the lowered drawbridge deck in front of the gate, with iron straps
+			for k in 7:
+				var z := -0.25 - 0.26 * k
+				Art.add_bevel_box(posts, Vector3(0, 0.05, z), Vector3(2.0, 0.08, 0.24), 0.02, Color("#9A6A3E").darkened(0.08 * (k % 2)))
+			for sx2 in [-0.7, 0.7]:
+				Art.add_bevel_box(posts, Vector3(sx2, 0.1, -1.03), Vector3(0.1, 0.03, 1.7), 0.01, Color("#4A4A58"))
+			# chains from the gatehouse down to the deck's front corners
+			for sx2 in [-1.0, 1.0]:
+				var c0 := Vector3(sx2 * 0.95, 2.2, -0.2)
+				var c1 := Vector3(sx2 * 0.95, 0.12, -1.85)
+				for k in 11:
+					var t := k / 10.0
+					var cp := c0.lerp(c1, t) - Vector3(0, sin(t * PI) * 0.15, 0)
+					Art.add_ball(posts, cp, Vector3(0.05, 0.07, 0.05) if k % 2 == 0 else Vector3(0.07, 0.05, 0.05), Color("#3E3E4A"), 5, 3)
+			# winch wheels on the outside of the posts
+			for sx2 in [-1.55, 1.55]:
+				Art.add_prism(posts, Vector3(sx2, 1.5, 0), 0.32, 0.32, 0.08, 10, Color("#7A5534"), Color(0, 0, 0, 0), 0.0, Basis(Vector3.FORWARD, PI / 2))
+				for k in 4:
+					Art.add_bevel_box(posts, Vector3(sx2 + (0.04 if sx2 > 0 else -0.04), 1.5, 0), Vector3(0.04, 0.6, 0.06), 0.01, Color("#5A3E26"), Color(0, 0, 0, 0), Basis(Vector3.RIGHT, k * PI / 4))
 		else: # key gate
 			for sx in [-1.1, 1.1]:
 				Art.add_prism(posts, Vector3(sx, 0, 0), 0.12, 0.1, 1.6, 6, Color("#7A5534"))
@@ -460,14 +565,14 @@ func _lighthouse() -> void:
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.15
 	cone.bottom_radius = 1.6
-	cone.height = 9.0
-	cone.radial_segments = 12
-	cone.material = Art.glow_mat(Color(1.0, 0.95, 0.6, 0.18), 1.2)
+	cone.height = 11.0
+	cone.radial_segments = 14
+	cone.material = Art.glow_mat(Color(1.0, 0.95, 0.6, 0.24), 1.5)
 	var m := MeshInstance3D.new()
 	m.mesh = cone
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.rotation_degrees = Vector3(0, 0, 90)
-	m.position = Vector3(4.6, 0, 0)
+	m.position = Vector3(5.6, 0, 0)
 	beam.add_child(m)
 
 func _boats_and_fish() -> void:
@@ -612,7 +717,8 @@ func _shafts_and_mist() -> void:
 	gt.fill_to = Vector2(1.0, 0.5)
 	gt.width = 64
 	gt.height = 64
-	for mw in [[3, Color(0.92, 0.97, 0.9, 0.14)], [4, Color(0.82, 0.8, 1.0, 0.15)]]:
+	_bog_mist_patches()
+	for mw in [[3, Color(0.92, 0.97, 0.9, 0.18)], [4, Color(0.82, 0.8, 1.0, 0.15)]]:
 		var o: Vector3 = BoardData.WORLD_DEFS[mw[0]].origin
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -626,7 +732,7 @@ func _shafts_and_mist() -> void:
 		q.size = Vector2(4.5, 2.2)
 		q.material = mat
 		var p := CPUParticles3D.new()
-		p.amount = 22
+		p.amount = 34 if mw[0] == 3 else 22
 		p.lifetime = 16.0
 		p.preprocess = 16.0
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -648,6 +754,42 @@ func _shafts_and_mist() -> void:
 		p.position = o + Vector3(0, Terrain.WATER + 0.7, 0)
 		p.visibility_aabb = AABB(Vector3(-20, -2, -14), Vector3(40, 5, 28))
 		add_child(p)
+
+## Flat mist patches lying on the bog's open water, drifting slowly (one shared material).
+func _bog_mist_patches() -> void:
+	var o: Vector3 = BoardData.WORLD_DEFS[3].origin
+	var nt := NoiseTexture2D.new()
+	nt.width = 128
+	nt.height = 128
+	nt.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.03
+	fn.fractal_octaves = 3
+	nt.noise = fn
+	var m := ShaderMaterial.new()
+	m.shader = load("res://board/mist_patch.gdshader")
+	m.set_shader_parameter("noise_tex", nt)
+	var made := 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3303
+	for t in 200:
+		if made >= 11:
+			break
+		var x := o.x + rng.randf_range(-16, 16)
+		var z := o.z + rng.randf_range(-12, 13)
+		if ground(x, z) > Terrain.WATER - 0.1:
+			continue
+		var q := PlaneMesh.new()
+		var sz := rng.randf_range(4.0, 7.0)
+		q.size = Vector2(sz, sz * rng.randf_range(0.55, 0.8))
+		var mi := MeshInstance3D.new()
+		mi.mesh = q
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(x, Terrain.WATER + 0.12 + 0.05 * (made % 3), z)
+		mi.rotation.y = rng.randf() * TAU
+		add_child(mi)
+		made += 1
 
 func _glow_dot(r: float, col: Color) -> Mesh:
 	var sm := SphereMesh.new()
@@ -692,7 +834,7 @@ func _process(dt: float) -> void:
 		var length := train_curve.get_baked_length()
 		train_t = fmod(train_t + dt * train_speed, length)
 		for c in train_cars.size():
-			var d := fmod(train_t - c * 1.15 + length, length)
+			var d := fmod(train_t - c * 1.55 + length, length)
 			var p := train_curve.sample_baked(d, true)
 			var q := train_curve.sample_baked(fmod(d + 0.3, length), true)
 			train_cars[c].global_position = p

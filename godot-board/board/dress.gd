@@ -646,6 +646,14 @@ _pl_bog_low)
 	# cattail beds all along the shoreline
 	_sprinkle(o, 26, Vector2(-17, 17), Vector2(-13, 15), W - 0.25, W + 0.45, 0.45, false,
 _pl_cattail, 0.6)
+	# mangroves standing on their roots where the shore meets the water (sides and back)
+	var mg := _sprinkle(o, 7, Vector2(-18, 18), Vector2(-14, 7), W - 0.9, W + 0.35, 1.1, true,
+_pl_mangrove, 1.6)
+	if OS.has_environment("TF_DEBUG_DRESS"):
+		print("bog mangroves: ", mg)
+	# flowering water lilies on the open water near the shore
+	_sprinkle(o, 14, Vector2(-17, 17), Vector2(-13, 15), W - 1.4, W - 0.2, 0.7, false,
+_pl_lily, 0.9)
 	# a half-sunk rowboat off the front shore
 	for t in 60:
 		var p := o + Vector3(rv.randf_range(-12, 12), 0, rv.randf_range(6, 14))
@@ -685,6 +693,33 @@ func _rv_bedroom(o: Vector3) -> void:
 	# beaches: crayon spills, marbles, little block walls, all low so the front stays open
 	_sprinkle(o, 9, Vector2(-16, 16), Vector2(-12, 14), Terrain.WATER + 0.1, Terrain.WATER + 0.9, 0.9, false,
 _pl_beach_toys, 1.0)
+	# scale cues: a giant pencil cup of crayons, crayons and a pencil dropped on the beach,
+	# stacks of picture books, and an open book laid over a water inlet as a bridge
+	var cup := _spot(o, Vector2(-16, 16), Vector2(-9, 8), 1.2, func(p): return -_slope(p.x, p.z) * 3.0 - absf(p.y - Terrain.WATER - 0.6) - absf(p.x - o.x + 13) * 0.08, 0.3)
+	if cup != Vector3.INF:
+		_model("crayon_cup", cup - Vector3(0, 0.05, 0), rv.randf() * TAU, Vector3.ONE * 1.6, cols[4])
+		for k in 5:
+			var a := TAU * k / 5.0 + 0.3
+			var tilt := 0.12 + 0.08 * rv.randf()
+			var b := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, -PI / 2 + tilt) * Basis.from_scale(Vector3.ONE * 1.45)
+			var cp := cup + Vector3(cos(a) * 0.32, 0.875 * 1.45 + 0.35 + 0.15 * rv.randf(), sin(a) * 0.32)
+			var c: Color = cols[k]
+			PropLib.add(st, gl, "crayon", Transform3D(b, cp), c, c.lightened(0.6))
+		reserve(cup, 1.2)
+	_sprinkle(o, 4, Vector2(-16, 16), Vector2(-12, 14), Terrain.WATER + 0.1, Terrain.WATER + 1.2, 1.6, false, _pl_giant_crayon, 1.2)
+	var bs := 0
+	for t in 40:
+		if bs >= 2:
+			break
+		var bp := _spot(o, Vector2(-16, 16) if bs == 0 else Vector2(-16, 16), Vector2(-10, 12), 1.3, func(p): return rv.randf() - _slope(p.x, p.z) * 4.0, 0.25)
+		if bp == Vector3.INF:
+			break
+		var a0 := rv.randf() * TAU
+		for k in 3 + bs:
+			_model("book", bp + Vector3(0, 0.33 * k - 0.03, 0), a0 + rv.randf_range(-0.35, 0.35), Vector3.ONE * (1.0 - 0.06 * k), cols[(k * 2 + bs) % 5])
+		reserve(bp, 1.4)
+		bs += 1
+	_book_bridge(o)
 	# toy boats bobbing just offshore
 	var boats := 0
 	for t in 80:
@@ -702,7 +737,7 @@ func _rv_forest(o: Vector3) -> void:
 	# the haunted tower crowns the right-hand hill
 	var ht := _spot(o, Vector2(5, 15), Vector2(-11, 2), 1.8, func(p): return p.y - absf(p.z + 4) * 0.05, 0.45)
 	if ht != Vector3.INF:
-		_model("haunted_tower", ht - Vector3(0, 0.15, 0), -0.4, Vector3.ONE * 0.82)
+		_model("haunted_tower", ht - Vector3(0, 0.15, 0), -0.3, Vector3.ONE * 0.92)
 		reserve(ht, 1.9)
 		# a giant pumpkin patch at its foot
 		for k in 3:
@@ -735,6 +770,8 @@ func _rv_forest(o: Vector3) -> void:
 		_model("jack", pk, rv.randf_range(-0.5, 0.5), Vector3.ONE * 1.9)
 		reserve(gy, 2.4)
 		reserve(pk, 0.7)
+	# ground detail between the paths: glow mushrooms, rocks, roots, stumps and leaf litter
+	_sprinkle(o, 34, Vector2(-16, 16), Vector2(-11, 13), W + 0.15, 9.0, 0.35, false, _pl_forest_floor, 0.7)
 	# pumpkins in the front mud
 	_sprinkle(o, 6, Vector2(-15, 15), Vector2(2, 13), W + 0.15, 9.0, 0.5, false,
 		func(p, k): _model("pumpkin", p, rv.randf() * TAU, Vector3.ONE * (1.0 + 0.6 * rv.randf())), 0.8)
@@ -787,6 +824,39 @@ func _rv_pier(o: Vector3) -> void:
 		func(p, k): _model("umbrella" if k % 2 == 0 else "crate", p, rv.randf() * TAU, Vector3.ONE), 1.5)
 	_sprinkle(o, 14, Vector2(-16, 16), Vector2(-12, -2), W + 0.2, 9.0, 0.4, false,
 		func(p, k): grass(p, Color("#6AAE48"), "dune_grass"), 0.8)
+	# rowboats moored along the boardwalk, each tied to a post (gulls sit on some posts)
+	var bcols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#3DBA5A"), Color("#F4F1EA")]
+	var moored := 0
+	for t in 500:
+		if moored >= 5:
+			break
+		var p := o + Vector3(rv.randf_range(-15, 15), 0, rv.randf_range(-11, 14))
+		var g := ground(p.x, p.z)
+		var pd := terrain.path_dist(p.x, p.z)
+		if g > W - 0.4 or pd < 1.45 or pd > 2.3 or not free_at(Vector2(p.x, p.z), 1.25):
+			continue
+		var yaw := _path_angle(p)
+		_model("rowboat", Vector3(p.x, W - 0.1, p.z), yaw + PI / 2 + rv.randf_range(-0.12, 0.12), Vector3.ONE * 0.95, bcols[moored % 5])
+		# mooring post between the boat and the boardwalk
+		var toward := Vector3(cos(yaw + PI / 2), 0, -sin(yaw + PI / 2))
+		var q := terrain.path_dist(p.x + toward.x, p.z + toward.z) < pd
+		var post := p + (toward if q else -toward) * 0.85
+		Art.add_prism(st, Vector3(post.x, W - 0.6, post.z), 0.09, 0.08, 1.35, 7, Color("#7A5534"), Color("#9A6A3E"))
+		Art.add_prism(st, Vector3(post.x, W + 0.45, post.z), 0.1, 0.1, 0.06, 7, Color("#D8C8A0"))
+		if moored % 2 == 0:
+			_model("gull_perched", Vector3(post.x, W + 0.75, post.z), rv.randf() * TAU, Vector3.ONE * 1.3)
+		reserve(Vector3(p.x, 0, p.z), 1.25)
+		moored += 1
+	# a fishing boat lying off the back of the island
+	for t in 300:
+		var p := o + Vector3(rv.randf_range(-15, 15), 0, rv.randf_range(-15, -6))
+		if ground(p.x, p.z) > W - 1.0 or _near_land(Vector3(p.x, 0, p.z), 2.6) or not _near_land(Vector3(p.x, 0, p.z), 6.0) or not free_at(Vector2(p.x, p.z), 2.2):
+			continue
+		var a := rv.randf_range(-0.6, 0.6) + PI * 0.5
+		_model("fishing_boat", Vector3(p.x, W - 0.18, p.z), a, Vector3.ONE * 1.1, Color("#3E7FE0"))
+		_model("gull_perched", Vector3(p.x, W - 0.18 + 1.42 * 1.1, p.z) + Basis(Vector3.UP, a) * Vector3(0.2, 0, -0.35), a + 1.0, Vector3.ONE * 1.3)
+		reserve(Vector3(p.x, 0, p.z), 2.2)
+		break
 	# sea rocks just offshore, and channel buoys
 	var rocks := 0
 	var buoys := 0
@@ -800,6 +870,9 @@ func _rv_pier(o: Vector3) -> void:
 		if rocks < 6 and _near_land(Vector3(p.x, 0, p.z), 1.6):
 			var s := 0.8 + 0.7 * rv.randf()
 			_model("rock_a" if rocks % 2 == 0 else "rock_b", Vector3(p.x, W - 0.35 * s, p.z), rv.randf() * TAU, Vector3(s, s * 1.3, s), Color(0.62, 0.58, 0.55))
+			if rocks % 3 == 0:
+				var rt := Vector3(p.x, W - 0.35 * s, p.z)
+				_model("gull_perched", rt + Vector3(0, _top_of(rt, s), 0), rv.randf() * TAU, Vector3.ONE * 1.3)
 			reserve(Vector3(p.x, 0, p.z), 1.2)
 			rocks += 1
 		elif buoys < 3 and not _near_land(Vector3(p.x, 0, p.z), 2.5) and _near_land(Vector3(p.x, 0, p.z), 4.5):
@@ -852,6 +925,63 @@ func _pl_bog_low(p: Vector3, k: int) -> void:
 		_model("log", p - Vector3(0, 0.06, 0), rv.randf() * TAU, Vector3.ONE * (0.8 + 0.3 * rv.randf()))
 	else:
 		_model("stump", p - Vector3(0, 0.04, 0), rv.randf() * TAU, Vector3.ONE * (0.9 + 0.4 * rv.randf()))
+
+## Rough height of a rock_a/rock_b top above its base at scale s (the models are ~0.9 tall).
+func _top_of(_p: Vector3, s: float) -> float:
+	return 0.6 * s * 1.3 - 0.03
+
+func _pl_giant_crayon(p: Vector3, k: int) -> void:
+	if k == 3:
+		_model("pencil", p - Vector3(0, 0.04, 0), rv.randf() * TAU, Vector3.ONE * 1.3)
+	else:
+		crayon(p - Vector3(0, 0.05, 0), 2.1 + 0.4 * rv.randf(), TOY_COLS[(k * 2 + 1) % 5], rv.randf() * TAU)
+
+## An open book laid face down over a little water inlet, both covers on dry land.
+func _book_bridge(o: Vector3) -> void:
+	var W := Terrain.WATER
+	for t in 400:
+		var p := o + Vector3(rv.randf_range(-16, 16), 0, rv.randf_range(-12, 14))
+		var g := ground(p.x, p.z)
+		if g > W - 0.1 or g < W - 1.2 or not free_at(Vector2(p.x, p.z), 1.8):
+			continue
+		for k in 8:
+			var a := TAU * k / 8.0
+			var d := Vector3(cos(a), 0, sin(a))
+			var e0 := p + d * 1.9
+			var e1 := p - d * 1.9
+			var g0 := ground(e0.x, e0.z)
+			var g1 := ground(e1.x, e1.z)
+			if g0 > W + 0.05 and g1 > W + 0.05 and absf(g0 - g1) < 0.5 and g0 < W + 1.0:
+				var y := maxf(g0, g1) - 0.12
+				_model("book_tent", Vector3(p.x, y, p.z), -a, Vector3(1.4, 1.2, 1.3), Color("#3E7FE0"))
+				reserve(Vector3(p.x, y, p.z), 2.0)
+				if OS.has_environment("TF_DEBUG_DRESS"):
+					print("book bridge at ", p - o)
+				return
+
+func _pl_forest_floor(p: Vector3, k: int) -> void:
+	match k % 7:
+		0, 4:
+			for m in 2:
+				var mp := p + Vector3(rv.randf_range(-0.35, 0.35), 0, rv.randf_range(-0.35, 0.35))
+				mp.y = ground(mp.x, mp.z)
+				_model("mushroom_glow", mp, rv.randf() * TAU, Vector3.ONE * (0.55 + 0.35 * rv.randf()))
+		1:
+			rock(p - Vector3(0, 0.08, 0), 0.35 + 0.25 * rv.randf(), Color("#5A5468"))
+		2:
+			_model("log", p - Vector3(0, 0.08, 0), rv.randf() * TAU, Vector3.ONE * (0.55 + 0.2 * rv.randf()))
+		3:
+			_model("stump", p - Vector3(0, 0.05, 0), rv.randf() * TAU, Vector3.ONE * (0.6 + 0.3 * rv.randf()))
+		5:
+			_model("mushroom", p, rv.randf() * TAU, Vector3.ONE * (0.7 + 0.3 * rv.randf()))
+		6:
+			_model("gravestone", p, rv.randf_range(-0.6, 0.6), Vector3.ONE * (0.55 + 0.15 * rv.randf()))
+
+func _pl_mangrove(p: Vector3, k: int) -> void:
+	_model("mangrove", Vector3(p.x, Terrain.WATER - 0.12, p.z), rv.randf() * TAU, _jit(p, 0.85 + 0.3 * rv.randf()))
+
+func _pl_lily(p: Vector3, k: int) -> void:
+	_model("lily_bloom", Vector3(p.x, Terrain.WATER + 0.01, p.z), rv.randf() * TAU, Vector3.ONE * (1.1 + 0.4 * rv.randf()))
 
 func _pl_cattail(p: Vector3, k: int) -> void:
 	_model("cattails", Vector3(p.x, maxf(p.y, Terrain.WATER - 0.1), p.z), rv.randf() * TAU, Vector3.ONE * (0.8 + 0.5 * rv.randf()))

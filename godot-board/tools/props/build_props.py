@@ -218,6 +218,125 @@ def crayon(name):
     return p
 
 
+@model("book")
+def book(name):
+    """Giant closed hardback (2.0 x 1.5 x 0.34): rounded spine, cover boards overhanging a ruled
+    page block, a gold title band. Cover = tint."""
+    p = Prop(name, ao=0.6, ao_dist=0.4)
+    W, D, H, t = 2.0, 1.5, 0.34, 0.05
+    cover = hexc("#E8E8E8", TINT)
+    bm = bm_new()
+    for z in (t / 2, H - t / 2):
+        prim_box(bm, (W, D, t), (0, 0, z))
+    p.part(bm, [cover], mods=[BEV(0.015, 2, 40)], smooth=35, nz=0.04, nzf=10)
+    # spine (half cylinder on -X)
+    bm = bm_new()
+    rows = []
+    for i in range(9):
+        a = -math.pi / 2 + math.pi * i / 8
+        x = -W / 2 - math.cos(a) * 0.06
+        z = H / 2 + math.sin(a) * (H / 2)
+        rows.append([(x, -D / 2, z), (x, D / 2, z)])
+    strip(bm, rows)
+    p.part(bm, [mul(cover, 0.85)], smooth=180)
+    # page block with ruled edges
+    bm = bm_new()
+    prim_box(bm, (W - 0.1, D - 0.08, H - 2 * t), (0.02, 0, H / 2))
+    p.part(bm, [hexc("#F4ECD8")], smooth=35,
+           colfn=lambda pp, n, c, pi: mul(c, 0.82 if (abs(n.z) < 0.5 and int((pp.z) * 140) % 2 == 0) else 1.0))
+    # gold bands across the spine and front cover
+    bm = bm_new()
+    for x in (-0.55, -0.4):
+        prim_box(bm, (0.06, D + 0.01, 0.012), (x, 0, H + 0.002))
+    prim_box(bm, (0.9, 0.5, 0.008), (0.25, 0, H + 0.002))
+    p.part(bm, [hexc("#F3C21E")], smooth=35)
+    return p
+
+
+@model("book_tent")
+def book_tent(name):
+    """Giant open book laid face down as an arch (a book bridge): 2.6 across the span, 1.6 deep,
+    ~1.0 tall at the spine. Cover = tint, pages fan underneath."""
+    p = Prop(name, ao=0.6, ao_dist=0.5)
+    cover = hexc("#E8E8E8", TINT)
+    D = 1.6
+    bm = bm_new()
+    for sx in (-1, 1):
+        rows = []
+        for i in range(7):
+            u = i / 6
+            x = sx * (0.0 + 1.3 * u)
+            z = 1.0 - 0.95 * u ** 1.25
+            rows.append([(x, -D / 2, z), (x, D / 2, z)])
+        if sx > 0:
+            rows = rows[::-1]
+        strip(bm, rows)
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.05)
+    p.part(bm, [cover], smooth=50, nz=0.04, nzf=8)
+    # page fans under each cover
+    bm = bm_new()
+    for sx in (-1, 1):
+        for j in range(5):
+            rows = []
+            for i in range(7):
+                u = i / 6
+                x = sx * (0.05 + (1.2 - 0.02 * j) * u)
+                z = 0.96 - 0.035 * j - (0.9 - 0.02 * j) * u ** (1.25 + 0.12 * j)
+                rows.append([(x, -D / 2 + 0.05, z), (x, D / 2 - 0.05, z)])
+            if sx > 0:
+                rows = rows[::-1]
+            strip(bm, rows)
+    p.part(bm, [hexc("#F4ECD8")], smooth=60, grad=(0.75, 1.05))
+    # spine ribbon bookmark
+    bm = bm_new()
+    rows = [[(0.0, 0.35, 1.05), (0.0, 0.45, 1.05)], [(0.05, 0.35, 0.6), (0.05, 0.45, 0.6)], [(0.12, 0.38, 0.05), (0.14, 0.48, 0.05)]]
+    strip(bm, rows)
+    p.part(bm, [hexc("#E8473A")], smooth=180)
+    return p
+
+
+@model("crayon_cup")
+def crayon_cup(name):
+    """Giant pencil cup (r 0.55, 1.1 tall) with a rolled rim and polka dots. Cup = tint."""
+    p = Prop(name, ao=0.6, ao_dist=0.4)
+    bm = bm_new()
+    lathe(bm, [(0.0, 0.0), (0.5, 0.0), (0.53, 0.04), (0.56, 1.0), (0.6, 1.04), (0.6, 1.1), (0.54, 1.1), (0.5, 1.02), (0.47, 0.12), (0.0, 0.12)], 28)
+
+    def dots(pp, n, c, pi):
+        a = math.atan2(pp.y, pp.x)
+        u, v = a * 0.56 / 0.22, pp.z / 0.22
+        du, dv = u - round(u + 0.5 * (round(v) % 2)) + 0.5 * (round(v) % 2), v - round(v)
+        return hexc("#FFFFFF", 0) if (math.hypot(pp.x, pp.y) > 0.52 and 0.15 < pp.z < 0.98 and du * du + dv * dv < 0.06) else c
+    p.part(bm, [hexc("#E8E8E8", TINT)], smooth=40, colfn=dots)
+    return p
+
+
+@model("pencil")
+def pencil(name):
+    """Giant yellow pencil lying along Godot +Z, 3.2 long: hex body, wood cone, graphite tip,
+    silver ferrule and pink eraser."""
+    p = Prop(name, ao=0.5, ao_dist=0.35)
+    r = 0.13
+    rot = R('X', -math.pi / 2)
+    place = T(0, 1.6, r) @ rot
+    bm = bm_new()
+    lathe(bm, [(0, 0.3), (r, 0.3), (r, 2.6), (0, 2.6)], 6)
+    p.part(bm, [hexc("#F3C21E")], mat=place, smooth=20, nz=0.03, nzf=8)
+    bm = bm_new()
+    lathe(bm, [(r * 0.99, 2.6), (0.04, 3.0), (0, 3.0)], 12)
+    p.part(bm, [hexc("#E8C090")], mat=place, smooth=180)
+    bm = bm_new()
+    lathe(bm, [(0.042, 2.99), (0.0, 3.13)], 10)
+    p.part(bm, [hexc("#3A3A44")], mat=place, smooth=180)
+    bm = bm_new()
+    lathe(bm, [(r + 0.006, 0.12), (r + 0.006, 0.32)], 12, rfn=lambda th, z, rr: rr + 0.006 * (1 if int(z * 60) % 2 else 0))
+    p.part(bm, [hexc("#C8CCD8")], mat=place, smooth=40)
+    bm = bm_new()
+    lathe(bm, [(0, 0.0), (r * 0.9, 0.0), (r, 0.03), (r, 0.13)], 12)
+    p.part(bm, [hexc("#FF8FA8")], mat=place, smooth=60)
+    return p
+
+
 @model("ball")
 def ball(name):
     """Toy ball, radius 1, centre 1 m up: four-colour gores, white caps, raised seams."""
@@ -1605,6 +1724,93 @@ def rowboat(name):
     return p
 
 
+@model("fishing_boat")
+def fishing_boat(name):
+    """Little fishing boat (3.4 long along Godot +Z): round-bilged hull = tint, white wheelhouse
+    with windows, a mast with a boom, a net heap, buoys on the rail and a red waterline."""
+    p = Prop(name, ao=0.6, ao_dist=0.6)
+    L, B = 3.4, 1.3
+    rows = []
+    for i in range(13):
+        u = i / 12
+        y = -L / 2 + L * u
+        w = B / 2 * (math.sin(math.pi * min(1.0, u * 1.05)) ** 0.55 if u < 0.95 else 0.25)
+        w = max(0.04, w)
+        bow = max(0.0, u - 0.7) / 0.3
+        row = []
+        for j in range(9):
+            a = math.pi * j / 8
+            row.append((math.cos(a) * w, -y, -0.45 * math.sin(a) ** 1.4 + 0.55 + 0.25 * bow * bow))
+        rows.append(row)
+    bm = bm_new()
+    strip(bm, rows)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    p.part(bm, [hexc("#E8E8E8", TINT)], smooth=180,
+           colfn=lambda pp, n, c, pi: hexc("#C8303A", 0) if pp.z < 0.2 else (mul(c, 0.8) if 0.42 < pp.z < 0.5 else c))
+    bm = bm_new()
+    drows = []
+    for i in range(13):
+        u = i / 12
+        y = -L / 2 + L * u
+        w = B / 2 * (math.sin(math.pi * min(1.0, u * 1.05)) ** 0.55 if u < 0.95 else 0.25)
+        w = max(0.04, w) * 0.92
+        bow = max(0.0, u - 0.7) / 0.3
+        z = 0.5 + 0.25 * bow * bow
+        drows.append([(-w, -y, z), (w, -y, z)])
+    strip(bm, drows)
+    p.part(bm, [hexc("#B88A56")], smooth=35, colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.15 * (int(pp.x * 14) % 2)))
+    bm = bm_new()
+    prim_box(bm, (0.9, 0.9, 0.8), (0, 0.35, 0.9))
+    p.part(bm, [hexc("#F4F1EA")], mods=[BEV(0.04, 2, 40)], smooth=35)
+    bm = bm_new()
+    prim_box(bm, (1.05, 1.05, 0.08), (0, 0.35, 1.34))
+    p.part(bm, [hexc("#3E7FE0")], mods=[BEV(0.02, 1, 40)], smooth=35)
+    bm = bm_new()
+    for x in (-0.25, 0.25):
+        prim_box(bm, (0.3, 0.02, 0.24), (x, -0.105, 1.02))
+    for y in (0.15, 0.55):
+        prim_box(bm, (0.02, 0.24, 0.24), (0.455, y, 1.02))
+        prim_box(bm, (0.02, 0.24, 0.24), (-0.455, y, 1.02))
+    p.part(bm, [hexc("#FFD27A")], glow=True)
+    bm = bm_new()
+    sweep(bm, [Vector((0, 1.1, 0.5)), Vector((0, 1.1, 2.6))], [0.045, 0.03], 6)
+    sweep(bm, [Vector((0, 1.1, 1.0)), Vector((0, -0.6, 0.85))], [0.03, 0.025], 5)
+    p.part(bm, [hexc("#6A4428")], smooth=180)
+    bm = meta_bm([((0.1, -0.85, 0.62), 0.32, (1.3, 1, 0.5)), ((-0.15, -1.05, 0.6), 0.26, (1, 1.2, 0.5))], resolution=0.06)
+    displace(bm, 0.03, 9.0, seed=4)
+    p.part(bm, [hexc("#4A8A6A")], smooth=180, target=400, nz=0.2, nzf=30)
+    bm = bm_new()
+    for k, y in enumerate((-0.4, 0.0, 0.4)):
+        prim_uvsphere(bm, 0.09, 8, 5, center=(0.6, y, 0.6))
+    p.part(bm, [hexc("#F39A2A")], smooth=180)
+    return p
+
+
+@model("gull_perched")
+def gull_perched(name):
+    """A gull sitting on a post or roof (0.45 long along Godot +Z): white body and head,
+    grey folded wings with black tips, yellow beak and legs."""
+    p = Prop(name, ao=0.3, ao_dist=0.1)
+    bm = bm_new()
+    prim_uvsphere(bm, 0.12, 12, 8, center=(0, 0.02, 0.17), scale=(0.85, 1.6, 0.9))
+    prim_uvsphere(bm, 0.075, 10, 7, center=(0, -0.15, 0.31))
+    p.part(bm, [hexc("#F8F8F4")], smooth=180)
+    bm = bm_new()
+    for sx in (-1, 1):
+        prim_uvsphere(bm, 0.1, 10, 6, center=(sx * 0.085, 0.07, 0.21), scale=(0.35, 1.8, 0.6))
+    p.part(bm, [hexc("#9AA0AE")], smooth=180, colfn=lambda pp, n, c, pi: hexc("#2E2E38") if pp.y > 0.2 else c)
+    bm = bm_new()
+    lathe(bm, [(0.022, 0.0), (0.015, 0.06), (0.0, 0.08)], 6, mat=T(0, -0.22, 0.3) @ R('X', math.pi / 2))
+    for sx in (-0.04, 0.04):
+        prim_box(bm, (0.015, 0.015, 0.1), (sx, 0.02, 0.05))
+    p.part(bm, [hexc("#F3C21E")], smooth=180)
+    bm = bm_new()
+    for sx in (-0.03, 0.03):
+        prim_uvsphere(bm, 0.012, 6, 4, center=(sx, -0.21, 0.33))
+    p.part(bm, [hexc("#1A1A20")])
+    return p
+
+
 @model("shell")
 def shell(name):
     """Little scallop shell lying on the sand (~0.3 m)."""
@@ -1710,57 +1916,169 @@ def cauldron(name):
 
 @model("cypress")
 def cypress(name):
-    """Bald cypress: fluted buttress trunk, layered flat-topped canopy, hanging moss, knees."""
-    p = Prop(name, ao=0.7, ao_dist=0.9)
+    """Swamp bald cypress: wide fluted buttress, tall bare trunk, crooked limbs carrying flat
+    drooping pads (a broad umbrella, not a cone), curtains of hanging moss, and knees."""
+    p = Prop(name, ao=0.75, ao_dist=1.0)
     r = rnd(13)
-    bark_c = hexc("#5A4632")
+    bark_c = hexc("#5E4A36")
 
     def rfn(th, z, rr):
-        t = max(0.0, min(1.0, z / 1.4))
-        flute = 0.45 * (1 - t) ** 2.2
-        return rr * (1 + flute * (0.5 + 0.5 * math.cos(6 * th)) + 0.04 * math.sin(11 * th + z * 6))
+        t = max(0.0, min(1.0, z / 1.1))
+        flute = 0.9 * (1 - t) ** 2.4
+        return rr * (1 + flute * (0.5 + 0.5 * math.cos(7 * th + 0.4 * math.sin(3 * th))) + 0.05 * math.sin(13 * th + z * 7))
     bm = bm_new()
-    lathe(bm, [(0.4, -0.08), (0.38, 0.0), (0.3, 0.25), (0.24, 0.6), (0.2, 1.0), (0.17, 1.6), (0.13, 2.4), (0.0, 2.6)], 16,
+    lathe(bm, [(0.46, -0.1), (0.44, 0.0), (0.32, 0.18), (0.24, 0.45), (0.19, 0.9), (0.165, 1.6), (0.14, 2.4), (0.11, 3.1), (0.06, 3.6), (0.0, 3.7)], 20,
           rfn=rfn, cap_bot=False)
-    p.part(bm, [bark_c], smooth=180, colfn=bark(bark_c, hexc("#36281C")), grad=(0.7, 1.0))
-    # knees
+    p.part(bm, [bark_c], smooth=180, colfn=bark(bark_c, hexc("#3A2C20")), grad=(0.62, 1.05))
+    # knees poking out of the mud
     bm = bm_new()
-    for k in range(4):
-        a = TAU * k / 4 + r.uniform(-0.4, 0.4)
-        d = r.uniform(0.6, 0.9)
-        h = r.uniform(0.15, 0.28)
-        lathe(bm, [(0.09, -0.05), (0.08, 0.0), (0.05, h * 0.7), (0.0, h)], 7, mat=T(math.cos(a) * d, math.sin(a) * d, 0))
-    p.part(bm, [mul(bark_c, 1.1)], smooth=180)
-    # canopy: stacked lumpy layers
-    balls = []
-    for layer, (z, rad) in enumerate(((1.45, 0.8), (1.95, 0.78), (2.45, 0.72), (2.95, 0.62), (3.45, 0.5), (3.85, 0.36))):
-        for k in range(6):
-            a = TAU * k / 6 + layer * 0.6
-            balls.append(((math.cos(a) * rad * 0.5, math.sin(a) * rad * 0.5, z + r.uniform(-0.06, 0.06)), rad * 0.66, (1, 1, 0.75)))
-        balls.append(((0.04 * layer, 0, z + 0.1), rad * 0.8, (1, 1, 0.8)))
-    bm = meta_bm(balls, resolution=0.07)
-    fit(bm, (0.05, 0.0, 2.7), (1.6, 1.5, 3.1))
-    displace(bm, 0.035, 4.5, seed=6)
-    leaf = hexc("#3C5E34")
-    p.part(bm, [leaf], smooth=180, target=1500, colfn=leafy(leaf, top_k=1.25, bot_k=0.55, warm=hexc("#6E8A3E"), cool=hexc("#24463A"), seed=2))
-    # hanging moss strands
+    for k in range(6):
+        a = TAU * k / 6 + r.uniform(-0.4, 0.4)
+        d = r.uniform(0.75, 1.25)
+        h = r.uniform(0.14, 0.32)
+        lathe(bm, [(0.1, -0.05), (0.09, 0.0), (0.055, h * 0.7), (0.02, h * 0.95), (0.0, h)], 7, mat=T(math.cos(a) * d, math.sin(a) * d, 0))
+    p.part(bm, [mul(bark_c, 1.08)], smooth=180, grad=(0.7, 1.1))
+    # crooked limbs, each ending in a flat pad of needles
+    limbs = bm_new()
+    pads = []
+    tips = []
+    for k in range(6):
+        a = TAU * k / 6 + r.uniform(-0.3, 0.3)
+        z0 = 2.0 + 0.28 * k + r.uniform(-0.1, 0.1)
+        L = r.uniform(0.95, 1.35) * (1.0 - 0.07 * k)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        p0 = Vector((0, 0, z0))
+        p1 = p0 + d * L * 0.45 + Vector((0, 0, 0.18))
+        p2 = p0 + d * L + Vector((0, 0, 0.12 + r.uniform(-0.08, 0.1)))
+        sweep(limbs, [p0, p1, p2], [0.075, 0.05, 0.022], 6, cap_start=False)
+        tips.append(p2)
+        sz = r.uniform(0.85, 1.05)
+        pads.append(((p2.x, p2.y, p2.z + 0.08), 0.55 * sz, (1.25, 1.25, 0.55)))
+        pads.append(((p1.x, p1.y, p1.z + 0.08), 0.42 * sz, (1.15, 1.15, 0.55)))
+        for j in range(3):
+            b = r.uniform(0, TAU)
+            off = Vector((math.cos(b), math.sin(b), 0)) * r.uniform(0.25, 0.45)
+            pads.append(((p2.x + off.x, p2.y + off.y, p2.z + r.uniform(-0.05, 0.12)), 0.36 * sz, (1.2, 1.2, 0.6)))
+    pads.append(((0, 0, 3.55), 0.7, (1.3, 1.3, 0.55)))
+    pads.append(((0.15, -0.1, 3.9), 0.45, (1.2, 1.2, 0.6)))
+    p.part(limbs, [mul(bark_c, 0.92)], smooth=180, colfn=bark(bark_c, hexc("#3A2C20")))
+    bm = meta_bm(pads, resolution=0.06)
+    displace(bm, 0.05, 3.6, seed=6)
+    # sag the pad edges so they droop like real cypress sprays
+    for v in bm.verts:
+        rr = math.hypot(v.co.x, v.co.y)
+        v.co.z -= 0.06 * max(0.0, rr - 0.4) ** 1.5
+    leaf = hexc("#3A5A2C")
+    p.part(bm, [leaf], smooth=180, target=2400,
+           colfn=leafy(leaf, top_k=1.2, bot_k=0.42, warm=hexc("#6E8238"), cool=hexc("#1C382A"), seed=2))
+    # hanging moss: ragged curtains under every pad
     bm = bm_new()
-    for k in range(9):
-        a = TAU * k / 9 + r.uniform(-0.2, 0.2)
-        zt = r.choice((1.45, 2.15, 2.8))
-        rad = 0.62 if zt < 2 else (0.55 if zt < 2.5 else 0.45)
-        base = Vector((math.cos(a) * rad, math.sin(a) * rad, zt))
-        L = r.uniform(0.45, 0.8)
+    for k in range(26):
+        t0 = tips[k % len(tips)]
+        a = r.uniform(0, TAU)
+        base = Vector((t0.x + math.cos(a) * r.uniform(0.05, 0.5), t0.y + math.sin(a) * r.uniform(0.05, 0.5), t0.z - 0.05))
+        L = r.uniform(0.55, 1.35)
         d = Vector((math.cos(a), math.sin(a), 0))
         side = Vector((-d.y, d.x, 0))
         rows = []
-        for j in range(5):
-            t = j / 4
-            c = base + d * 0.04 * math.sin(t * 5) + Vector((0, 0, -L * t))
-            w = 0.07 * (1 - t) ** 0.7 + 0.004
-            rows.append([c - side * w, c + side * w] if j < 4 else [c, c])
+        for j in range(7):
+            t = j / 6
+            c = base + d * 0.05 * math.sin(t * 6 + k) + side * 0.04 * math.sin(t * 9 + k * 2) + Vector((0, 0, -L * t))
+            w = (0.11 * (1 - t) ** 0.6 + 0.006) * (0.7 + 0.3 * math.sin(t * 17 + k))
+            rows.append([c - side * w, c, c + side * w] if j < 6 else [c, c, c])
         strip(bm, rows)
-    p.part(bm, [hexc("#8FA868")], smooth=180, grad=(0.7, 1.05))
+    p.part(bm, [hexc("#9CA87C")], smooth=180, grad=(0.6, 1.05), nz=0.12, nzf=12)
+    return p
+
+
+@model("mangrove")
+def mangrove(name):
+    """Mangrove: the trunk stands on a cage of arching prop roots, a dense rounded crown,
+    and thin aerial roots dangling from the limbs."""
+    p = Prop(name, ao=0.75, ao_dist=0.9)
+    r = rnd(29)
+    bark_c = hexc("#6A5A48")
+    roots = bm_new()
+    hub = Vector((0, 0, 0.95))
+    for k in range(11):
+        a = TAU * k / 11 + r.uniform(-0.2, 0.2)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        reach = r.uniform(0.85, 1.35)
+        zs = hub.z + r.uniform(-0.15, 0.35)
+        s0 = Vector((0, 0, zs)) + d * 0.08
+        pts = [s0]
+        for j in range(1, 6):
+            t = j / 5
+            pts.append(Vector((0, 0, 0)) + d * (0.08 + reach * t) + Vector((0, 0, zs * (1 - t ** 1.6) + 0.35 * math.sin(t * math.pi) - 0.1 * t)))
+        sweep(roots, pts, [0.1, 0.09, 0.08, 0.072, 0.066, 0.075], 7, cap_start=False)
+    p.part(roots, [bark_c], smooth=180, colfn=bark(bark_c, hexc("#3E3428")), grad=(0.6, 1.0))
+    bm = bm_new()
+    sweep(bm, [Vector((0, 0, 0.7)), Vector((0.05, 0, 1.4)), Vector((-0.05, 0.03, 2.0)), Vector((0, 0, 2.4))], [0.16, 0.13, 0.11, 0.08], 10, cap_start=True)
+    limbs = []
+    for k in range(5):
+        a = TAU * k / 5 + 0.3
+        d = Vector((math.cos(a), math.sin(a), 0))
+        z0 = 1.8 + 0.12 * k
+        p2 = Vector((0, 0, z0)) + d * r.uniform(0.6, 0.9) + Vector((0, 0, 0.45))
+        sweep(bm, [Vector((0, 0, z0)), Vector((0, 0, z0)) + d * 0.3 + Vector((0, 0, 0.25)), p2], [0.07, 0.05, 0.03], 6, cap_start=False)
+        limbs.append(p2)
+    p.part(bm, [bark_c], smooth=180, colfn=bark(bark_c, hexc("#3E3428")))
+    balls = [((0, 0, 2.55), 0.75, (1.4, 1.4, 0.8))]
+    for k, lp in enumerate(limbs):
+        balls.append(((lp.x * 1.1, lp.y * 1.1, lp.z + 0.1), 0.55, (1.1, 1.1, 0.75)))
+    for k in range(6):
+        a = TAU * k / 6 + 0.5
+        balls.append(((math.cos(a) * 0.5, math.sin(a) * 0.5, 2.95), 0.45, (1, 1, 0.8)))
+    bm = meta_bm(balls, resolution=0.065)
+    displace(bm, 0.06, 4.0, seed=11)
+    leaf = hexc("#3E6A3A")
+    p.part(bm, [leaf], smooth=180, target=2400,
+           colfn=leafy(leaf, top_k=1.3, bot_k=0.45, warm=hexc("#7A9A48"), cool=hexc("#1E3E30"), seed=5))
+    bm = bm_new()
+    for k in range(10):
+        lp = limbs[k % len(limbs)]
+        a = r.uniform(0, TAU)
+        b0 = lp + Vector((math.cos(a) * 0.3, math.sin(a) * 0.3, -0.2))
+        L = r.uniform(0.6, 1.4)
+        sweep(bm, [b0, b0 + Vector((0.03, 0, -L * 0.5)), b0 + Vector((0, 0.02, -L))], [0.018, 0.014, 0.008], 4, cap_start=False)
+    p.part(bm, [mul(bark_c, 1.15)], smooth=180)
+    return p
+
+
+@model("lily_bloom")
+def lily_bloom(name):
+    """A raft of three lily pads with an open water lily: two rings of petals and a gold heart."""
+    p = Prop(name, ao=0.35, ao_dist=0.15)
+    r = rnd(41)
+    bm = bm_new()
+    for (cx, cy, rad, rot) in ((0.0, 0.0, 0.45, 0.2), (0.62, 0.25, 0.32, 2.1), (-0.3, 0.55, 0.28, 4.0)):
+        rows = []
+        for f in (0.0, 0.35, 0.7, 0.92, 1.0):
+            row = []
+            for i in range(21):
+                a = rot + 0.25 + (TAU - 0.5) * i / 20
+                rr = rad * f
+                row.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr, 0.02 + 0.015 * (f ** 6)))
+            rows.append(row)
+        strip(bm, rows)
+    p.part(bm, [hexc("#4E9A3E")], smooth=180,
+           colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.25 * abs(math.sin(math.atan2(pp.y, pp.x) * 6)) ** 6 + 0.15 * noise.noise(pp * 6)))
+    pet = bm_new()
+    for ring, (n, L, tilt, z) in enumerate(((10, 0.3, 0.75, 0.03), (8, 0.22, 0.35, 0.05))):
+        for k in range(n):
+            a = TAU * k / n + ring * 0.3
+            rows = []
+            for j in range(4):
+                t = j / 3
+                w = 0.08 * math.sin(math.pi * min(1.0, t * 0.95 + 0.05)) + 0.002
+                c = Vector((math.cos(a) * L * t * math.cos(tilt), math.sin(a) * L * t * math.cos(tilt), z + L * t * math.sin(tilt) + 0.03 * t * t))
+                side = Vector((-math.sin(a), math.cos(a), 0)) * w
+                rows.append([c - side, c, c + side])
+            strip(pet, rows, mat=T(-0.08, -0.05, 0.0))
+    p.part(pet, [hexc("#FFF2F6")], smooth=180, colfn=lambda pp, n, c, pi: mix(c, hexc("#FF8FBF"), max(0.0, min(1.0, (math.hypot(pp.x + 0.08, pp.y + 0.05) - 0.08) / 0.2)) * 0.75))
+    bm = bm_new()
+    lathe(bm, [(0, 0.03), (0.065, 0.06), (0.055, 0.12), (0, 0.13)], 8, mat=T(-0.08, -0.05, 0.0))
+    p.part(bm, [hexc("#FFD23A")], smooth=180, nz=0.15, nzf=40)
     return p
 
 
@@ -2463,16 +2781,26 @@ def haunted_tower(name):
     p.part(bm, [hexc("#3A2E52")], smooth=180, colfn=lambda pp, n, c, pi: mul(c, 0.8 + 0.25 * (int(pp.z * 7) % 2)))
     # windows (glow) and door
     bm = bm_new()
-    for z, a in ((1.4, -1.4), (2.5, -1.9), (2.8, -0.9), (3.1, -2.6)):
+    for z, a, k in ((1.6, -0.95, 1.3), (2.0, -2.2, 1.3), (2.85, -1.57, 1.8), (3.3, -2.55, 1.1), (3.15, -0.55, 1.1)):
         c = Vector((math.cos(a) * 1.0, math.sin(a) * 1.0, z)) + lean(z)
-        extrude_poly(bm, [(-0.14, -0.22), (0.14, -0.22), (0.14, 0.12), (0, 0.25), (-0.14, 0.12)], 0.06,
+        extrude_poly(bm, [(-0.14 * k, -0.22 * k), (0.14 * k, -0.22 * k), (0.14 * k, 0.12 * k), (0, 0.25 * k), (-0.14 * k, 0.12 * k)], 0.07,
                      mat=T(*c) @ R('Z', a + math.pi / 2) @ R('X', math.pi / 2))
+    # lantern by the door
+    lathe(bm, [(0, 0.0), (0.09, 0.02), (0.1, 0.18), (0.07, 0.22), (0, 0.24)], 8, mat=T(0.55, -1.22, 0.85))
     p.part(bm, [hexc("#FFB84A")], glow=True, colfn=lambda pp, n, c, pi: mix(c, hexc("#FFE8A0"), 0.3))
     bm = bm_new()
     a = -math.pi / 2
     extrude_poly(bm, [(-0.32, 0.0), (0.32, 0.0), (0.32, 0.7), (0.0, 1.0), (-0.32, 0.7)], 0.08,
                  mat=T(0, -1.18, 0.05) @ R('X', math.pi / 2))
     p.part(bm, [hexc("#3A2A20")], smooth=35, colfn=lambda pp, n, c, pi: mul(c, 0.85 + 0.15 * math.sin(pp.x * 40)))
+    # window sills and the lantern's bracket
+    bm = bm_new()
+    for z, a, k in ((1.6, -0.95, 1.3), (2.0, -2.2, 1.3), (2.85, -1.57, 1.8), (3.3, -2.55, 1.1), (3.15, -0.55, 1.1)):
+        c = Vector((math.cos(a) * 1.06, math.sin(a) * 1.06, z - 0.24 * k)) + lean(z)
+        prim_box(bm, (0.38 * k, 0.12, 0.06), (0, 0, 0), mat=T(*c) @ R('Z', a + math.pi / 2))
+    prim_box(bm, (0.05, 0.2, 0.05), (0.55, -1.12, 1.12))
+    prim_box(bm, (0.03, 0.03, 0.12), (0.55, -1.22, 1.13))
+    p.part(bm, [hexc("#2E2A34")], smooth=35)
     # ivy
     bm = bm_new()
     for k in range(4):
@@ -2489,27 +2817,50 @@ def haunted_tower(name):
 
 @model("gravestone")
 def gravestone(name):
-    """Mossy round-topped headstone (0.6 wide, 0.85 tall) on a little mound, leaning back."""
-    p = Prop(name, ao=0.6, ao_dist=0.35)
-    poly = [(-0.3, 0.0), (0.3, 0.0), (0.3, 0.55)] + [(0.3 * math.cos(math.pi * i / 10), 0.55 + 0.3 * math.sin(math.pi * i / 10)) for i in range(1, 10)] + [(-0.3, 0.55)]
+    """Weathered round-topped headstone (0.6 wide, 0.85 tall): chipped edges, cracks, grime
+    running down from the top, moss only at the foot, on a dark earth mound. Dark enough to
+    read against the night grass from the board camera."""
+    p = Prop(name, ao=0.7, ao_dist=0.35)
+    r = rnd(57)
+    poly = [(-0.3, 0.0), (0.3, 0.0), (0.3, 0.55)] + [(0.3 * math.cos(math.pi * i / 12), 0.55 + 0.3 * math.sin(math.pi * i / 12)) for i in range(1, 12)] + [(-0.3, 0.55)]
     bm = bm_new()
-    extrude_poly(bm, poly, 0.14, mat=T(0, 0.07, -0.05) @ R('X', math.pi / 2))
+    extrude_poly(bm, poly, 0.15, mat=T(0, 0.075, -0.05) @ R('X', math.pi / 2))
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
+    # broken corner and chipped rim
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0.2, 0, 0.78), plane_no=Vector((0.7, 0.1, 0.7)).normalized(), clear_outer=True)
+    edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+    if edges:
+        bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+    for v in bm.verts:
+        v.co += Vector((noise.noise(v.co * 7) * 0.012, noise.noise(v.co * 7 + Vector((3, 1, 2))) * 0.01, noise.noise(v.co * 7 + Vector((5, 2, 9))) * 0.012))
 
     def colfn(pp, n, c, pi):
-        moss = max(0.0, 0.18 - pp.z) * 2.5 + max(0.0, n.z) * 0.35
         v = noise.noise(Vector((pp.x * 9, pp.z * 9, pp.y * 9)))
-        base = mul(c, 0.85 + 0.2 * v)
-        return mix(base, hexc("#4E6438"), min(0.8, max(0.0, moss + v * 0.2)))
-    p.part(bm, [hexc("#6E6A7C")], mods=[BEV(0.025, 2, 40)], smooth=35, colfn=colfn)
+        base = mul(c, 0.8 + 0.22 * v)
+        # grime streaks running down from the top
+        streak = max(0.0, noise.noise(Vector((pp.x * 22, 0.0, 0.5))) * 1.6) * min(1.0, max(0.0, pp.z - 0.2) * 1.6)
+        base = mul(base, 1.0 - 0.35 * min(1.0, streak))
+        # cracks
+        cr = abs(noise.noise(Vector((pp.x * 6 + 4.0, pp.z * 3.5, pp.y * 6))))
+        if cr < 0.035:
+            base = mul(base, 0.35)
+        moss = max(0.0, 0.16 - pp.z) * 3.0
+        return mix(base, hexc("#3A4A2C"), min(0.75, max(0.0, moss + v * 0.15)))
+    p.part(bm, [hexc("#55505E")], mods=[BEV(0.02, 2, 40)], smooth=35, colfn=colfn)
+    # carved cross, sunk dark
     bm = bm_new()
-    prim_box(bm, (0.06, 0.03, 0.3), (0, -0.075, 0.5))
-    prim_box(bm, (0.22, 0.03, 0.06), (0, -0.075, 0.56))
-    p.part(bm, [hexc("#5A5668")], smooth=35)
+    prim_box(bm, (0.06, 0.02, 0.3), (0, -0.078, 0.5))
+    prim_box(bm, (0.22, 0.02, 0.06), (0, -0.078, 0.56))
+    p.part(bm, [hexc("#2E2A34")], smooth=35)
+    # dark earth mound with a few dead leaves
     bm = bm_new()
-    prim_uvsphere(bm, 0.5, 12, 6, center=(0, 0.45, 0), scale=(1.0, 1.4, 0.25))
+    prim_uvsphere(bm, 0.5, 14, 7, center=(0, 0.45, 0), scale=(1.0, 1.4, 0.22))
     cut_below(bm, -0.01)
-    p.part(bm, [hexc("#4E5A3A")], smooth=180, nz=0.15, nzf=10)
-    p.base_mat = R('X', -0.12) @ R('Y', 0.06)
+    displace(bm, 0.03, 6.0, seed=3)
+    p.part(bm, [hexc("#3A3028")], smooth=180, nz=0.2, nzf=12,
+           colfn=lambda pp, n, c, pi: mix(c, hexc("#6A4A2A"), 0.6) if noise.noise(pp * 14) > 0.35 else c)
+    p.base_mat = R('X', -0.14) @ R('Y', 0.08)
     return p
 
 
