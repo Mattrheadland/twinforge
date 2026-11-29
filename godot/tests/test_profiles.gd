@@ -66,6 +66,7 @@ func _main() -> void:
 	_reload()
 
 	ok(S.profile_count() == 1 and S.slot == 0, "a fresh device has player 1")
+	ok(G.is_first_session(), "a fresh one-player device gets the guided first fight")
 	ok(S.profile(0).name == "Player 1", "player 1 is named Player 1")
 	S.set_setting("music", 0.25)
 	S.data.progress.stars = 4
@@ -78,6 +79,7 @@ func _main() -> void:
 	ok(is_equal_approx(float(S.setting("music")), 0.25), "sound settings follow the device")
 	ok(int(S.data.progress.stars) == 0, "the new player starts with no stars")
 	ok(not S.create_profile(1, {"name": "X"}), "a taken slot can't be created again")
+	ok(not G.is_first_session(), "with two players a new one who never fought is not thrown into the guided fight at launch")
 	S.data.progress.stars = 9
 	S.write()
 

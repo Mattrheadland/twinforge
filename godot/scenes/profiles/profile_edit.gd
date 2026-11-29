@@ -180,7 +180,10 @@ func _delete_row(ui: CanvasLayer, p: Dictionary) -> void:
 		typed.visible = true
 		go.visible = true
 		warn.visible = true
-		typed.grab_focus())
+		if typed.has_meta("ask"):
+			(typed.get_meta("ask") as Callable).call_deferred()   # web: the phone's own text box
+		else:
+			typed.grab_focus())
 	typed.text_changed.connect(func(t): go.disabled = t != String(p.name))
 	go.pressed.connect(func():
 		if Save.delete_profile(slot, typed.text):
@@ -189,12 +192,31 @@ func _delete_row(ui: CanvasLayer, p: Dictionary) -> void:
 
 # The web export can't raise the phone keyboard for a LineEdit, so on web a tap on
 # the box asks with the browser's own text prompt instead (the phone keyboard comes up there).
+# The tap lands on a clear button over the box, and the box itself never takes
+# focus: asking from inside the box's focus signal made the box grab focus again
+# as soon as the prompt closed, so the prompt came back over and over (and the
+# name typed was lost when the page ran out of stack). Nov 29 QA.
 func _web_typing(le: LineEdit, title: String) -> void:
 	if not OS.has_feature("web"):
 		return
-	le.focus_entered.connect(func():
-		le.release_focus()
+	le.focus_mode = Control.FOCUS_NONE
+	le.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hit := Button.new()
+	hit.name = "TypeHere"
+	hit.flat = true
+	hit.focus_mode = Control.FOCUS_NONE
+	hit.set_anchors_preset(Control.PRESET_FULL_RECT)
+	le.add_child(hit)
+	var asking := [false]
+	var ask := func():
+		if asking[0] or not is_instance_valid(le) or not le.is_visible_in_tree():
+			return
+		asking[0] = true
 		var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify(title), JSON.stringify(le.text)], true)
-		if r != null:
+		if r != null and is_instance_valid(le):
 			le.text = String(r).strip_edges().substr(0, le.max_length)
-			le.text_changed.emit(le.text))
+			le.text_changed.emit(le.text)
+		asking[0] = false
+	le.set_meta("ask", ask)
+	# deferred: the prompt opens after the tap has finished, not in the middle of it
+	hit.pressed.connect(func(): ask.call_deferred())
