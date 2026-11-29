@@ -10,6 +10,7 @@ class_name ArenaKit
 extends Arena
 
 const KIT := preload("res://shaders/kit/kit.gdshader")
+const RIM_LAYER := 1 << 19
 const KIT_HERO := preload("res://shaders/kit/kit_hero.gdshader")
 const KIT_BAKED := preload("res://shaders/kit/kit_baked.gdshader")
 
@@ -110,12 +111,37 @@ func _lights() -> void:
 	fill.light_specular = 0.0
 	fill.rotation_degrees = T.get("fill_rot", Vector3(-25, 150, 0))
 	add_child(fill)
+	# rim: a back light aimed at the camera so fighters' edges pop off the background
+	if T.get("rim_e", 2.2) > 0.0:
+		# two mirrored back lights, one per fighter's outer edge
+		var rr: Vector3 = T.get("rim_rot", Vector3(-28, 150, 0))
+		for k in 2:
+			var rim := DirectionalLight3D.new()
+			rim.light_color = T.get("rim", Color(1.0, 0.86, 0.7))
+			rim.light_energy = T.get("rim_e", 2.2)
+			rim.light_specular = 0.6
+			rim.rotation_degrees = rr if k == 0 else Vector3(rr.x, 360.0 - rr.y, rr.z)
+			rim.light_cull_mask = RIM_LAYER
+			add_child(rim)
+		get_tree().process_frame.connect(_rim_fighters, CONNECT_ONE_SHOT)
+
+## Fighters join the rim light's layer, so the rim lights only them, never the set.
+func _rim_fighters() -> void:
+	for n in get_parent().get_children():
+		if n is Fighter:
+			_rim_layer(n)
+
+func _rim_layer(n: Node) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers |= RIM_LAYER
+	for c in n.get_children():
+		_rim_layer(c)
 
 func _ground() -> void:
 	var gd: Dictionary = T.get("ground", {})
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(80, 60)
-	var flat: bool = gd.get("hill", 2.0) == 0.0 and not gd.has("island")
+	var flat: bool = gd.get("hill", 2.0) == 0.0 and not gd.has("island") and float(gd.get("furrow_h", 0.0)) == 0.0
 	pm.subdivide_width = 8 if flat else (120 if lite else 200)
 	pm.subdivide_depth = 6 if flat else (92 if lite else 150)
 	var g := MeshInstance3D.new()
@@ -748,6 +774,10 @@ func ground_y(x: float, z: float) -> float:
 		var c: Vector2 = gd.get("island_c", Vector2.ZERO)
 		var e := ((Vector2(x, z) - c) / isl).length()
 		y -= smoothstep(0.92, 1.12, e) * float(gd.get("island_sink", 1.4))
+	var fh := float(gd.get("furrow_h", 0.0))
+	if fh > 0.0:
+		var inlane := (1.0 - smoothstep(1.4, 2.6, absf(z - 0.2))) * (1.0 - smoothstep(5.0, 7.5, absf(x)))
+		y += maxf(sin(z * 4.6), -0.4) * fh * (1.0 - inlane * 0.85)
 	return y
 
 static var _tuft_mesh: ArrayMesh

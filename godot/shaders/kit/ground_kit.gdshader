@@ -29,6 +29,13 @@ uniform float wear = 0.0;
 uniform float puddles = 0.0;
 uniform vec3 dust : source_color = vec3(0.6, 0.55, 0.45);
 uniform float shore_wet = 0.0;
+// Art-review additions: a packed path down the fight lane, sun dapple, large-scale
+// breakup so no surface reads as a repeating pattern, and raised soil furrows.
+uniform vec3 lane_col : source_color = vec3(0.45, 0.36, 0.27);
+uniform float lane_amt = 0.0;
+uniform float dapple = 0.0;
+uniform float breakup = 0.0;
+uniform float furrow_h = 0.0;
 varying vec3 wpos;
 varying vec3 lpos;
 varying float ring;
@@ -41,6 +48,10 @@ void vertex() {
 	ring = smoothstep(4.5, 9.0, d);
 	float n = texture(noise_tex, w.xz * 0.035).r;
 	VERTEX.y += ((n - 0.35) * hill * ring + ring * ring * 1.2 * sign(hill)) ;
+	if (furrow_h > 0.0) {
+		float inlane = (1.0 - smoothstep(1.4, 2.6, abs(w.z - 0.2))) * (1.0 - smoothstep(5.0, 7.5, abs(w.x)));
+		VERTEX.y += max(sin(w.z * 4.6 + n * 0.8), -0.4) * furrow_h * (1.0 - inlane * 0.85);
+	}
 	if (island.x > 0.0) {
 		float e = length((w.xz - island_c) / island);
 		VERTEX.y -= smoothstep(0.92, 1.12, e) * island_sink;
@@ -142,6 +153,17 @@ void fragment() {
 		c = mix(c, c3, grass);
 		nm.y = cos(wpos.z * 4.6 + n2 * 0.8) * 0.6;
 	}
+	if (breakup > 0.0) {
+		float b1 = nz(wpos.xz * 0.045 + 21.0); float b2 = nz(wpos.xz * 0.13 + 4.0);
+		c *= mix(1.0, 0.72 + 0.5 * b1 * (0.6 + 0.8 * b2), breakup);
+		c = mix(c, c * vec3(1.05, 0.97, 0.9), smoothstep(0.55, 0.8, b2) * breakup * 0.5);
+	}
+	if (lane_amt > 0.0) {
+		float ln = (1.0 - smoothstep(0.9 + n2 * 0.6, 2.4 + n2 * 0.8, abs(wpos.z - 0.2))) * (1.0 - smoothstep(4.5, 7.5, abs(wpos.x) + n1 * 1.5));
+		c = mix(c, lane_col * (0.82 + 0.3 * n3), ln * lane_amt);
+		r = mix(r, 0.92, ln * lane_amt);
+		nm *= 1.0 - ln * lane_amt * 0.7;
+	}
 	if (wear > 0.0) {
 		float sc = nz(wpos.xz * 0.31 + 13.0); float sc2 = nz(wpos.xz * 1.9 + 3.0);
 		float lane = (1.0 - smoothstep(1.0, 2.8, abs(wpos.z - 0.2))) * (1.0 - smoothstep(4.5, 7.0, abs(wpos.x)));
@@ -164,6 +186,12 @@ void fragment() {
 		float band = smoothstep(0.7, 0.93, e) * shore_wet;
 		c *= mix(1.0, 0.62, band);
 		r = mix(r, 0.12, band);
+	}
+	if (dapple > 0.0) {
+		float d1 = nz(wpos.xz * 0.21 + vec2(TIME * 0.004, 0.0));
+		float d2 = nz(wpos.xz * 0.53 - vec2(0.0, TIME * 0.006));
+		float lit = smoothstep(0.42, 0.62, d1 * 0.65 + d2 * 0.45);
+		c *= mix(1.0, mix(0.62, 1.22, lit), dapple);
 	}
 	ALBEDO = stage_light(c, wpos);
 	ROUGHNESS = r;
