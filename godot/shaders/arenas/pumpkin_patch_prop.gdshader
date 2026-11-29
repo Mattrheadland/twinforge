@@ -4,11 +4,21 @@
 // 1 loose straw, 2 burlap. On bales UV.y = position along the bale (m) and
 // UV2 = position across it (m), so strands run lengthwise and the twine bands
 // sit at fixed spots; the cut ends get bristly stubble instead.
+// Round 4 adds: 3 soil clod, 4 pumpkin (UV.x fraction = lobes / 100, UV2 =
+// cos/sin round the gourd), 5 wood (stems, handles; UV2.y = metres along),
+// 6 plain, 7 chipped red paint over rust, 8 plaid flannel, 9 denim. Warm
+// lights (the scarecrow's lantern, the jack-o'-lanterns) are painted on every
+// prop nearby from `lights`, so the hero reads lit on the web build too.
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/kit/kit_common.gdshaderinc"
 uniform vec3 twine_col : source_color = vec3(0.42, 0.27, 0.16);
 uniform float half_len = 0.9;
+uniform vec4 lights[6];
+uniform int light_count = 0;
+uniform vec3 light_col : source_color = vec3(1.0, 0.62, 0.25);
+uniform float light_gain = 1.6;
+uniform vec3 moon_col : source_color = vec3(0.55, 0.6, 0.85);
 varying vec3 wpos;
 float pp_h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float pp_n(vec3 p) {
@@ -57,6 +67,68 @@ void fragment() {
 		if (!FRONT_FACING) NORMAL = -NORMAL;
 		alb *= mix(0.6, 1.0, cav);
 		rough = 0.85;
+	} else if (id > 2.5 && id < 3.5) {
+		// soil clod: crumbly mottle, a cool moonlit crown
+		alb *= 0.8 + 0.35 * pp_n(wpos * 18.0) * pp_aa(wpos.x * 18.0) + 0.1 * pp_n(wpos * 5.0);
+		alb *= mix(0.5, 1.0, cav);
+		rough = 0.97;
+		spec = 0.2;
+	} else if (id > 3.5 && id < 4.5) {
+		// pumpkin: dark crevices between the lobes, a paler band down each
+		// lobe, fine ribbing, waxy
+		float nl = floor(fract(UV.x + 0.0001) * 100.0 + 0.5);
+		float th = atan(UV2.y, UV2.x);
+		float L = th * nl / 6.28318;
+		float lobe = abs(cos(3.14159 * L));
+		float crev = 1.0 - smoothstep(0.0, 0.32, lobe);
+		alb *= mix(1.0, 0.42, crev * smoothstep(0.03, 0.15, UV.y) * (1.0 - smoothstep(0.86, 0.97, UV.y)));
+		alb *= 1.0 + 0.1 * smoothstep(0.75, 1.0, lobe);
+		float rib = sin(L * 6.28318 * 4.0);
+		alb *= 1.0 + 0.05 * rib * pp_aa(L * 4.0);
+		alb *= 0.94 + 0.12 * pp_n(wpos * 7.0);
+		alb *= mix(0.55, 1.0, cav);
+		rough = 0.42;
+		spec = 0.55;
+	} else if (id > 4.5 && id < 5.5) {
+		// wood / woody stem: fibres along it
+		float f = pp_n(vec3(UV2.x * 3.0, UV2.y * 26.0, 0.0));
+		alb *= 0.8 + 0.35 * mix(0.5, f, pp_aa(UV2.y * 26.0));
+		alb *= mix(0.5, 1.0, cav);
+		rough = 0.88;
+	} else if (id > 5.5 && id < 6.5) {
+		alb *= mix(0.55, 1.0, cav);
+		rough = 0.75;
+	} else if (id > 6.5 && id < 7.5) {
+		// painted sheet metal: red paint chipped away to rust at the edges and
+		// in blotches, rust streaks running down
+		float chip = smoothstep(0.55, 0.62, pp_n(wpos * 6.0) * 0.7 + pp_n(wpos * 17.0) * 0.3 + (1.0 - cav) * 0.35);
+		float streak = smoothstep(0.6, 0.8, pp_n(vec3(wpos.x * 14.0, wpos.y * 1.5, wpos.z * 14.0)));
+		vec3 rust = vec3(0.32, 0.13, 0.05) * (0.7 + 0.6 * pp_n(wpos * 23.0));
+		alb = mix(alb, rust, clamp(chip + streak * 0.35, 0.0, 1.0));
+		alb *= mix(0.55, 1.0, cav);
+		rough = mix(0.5, 0.95, chip);
+		spec = mix(0.5, 0.2, chip);
+	} else if (id > 7.5 && id < 8.5) {
+		// plaid flannel: red with dark crossing bands and a thin yellow line
+		vec3 p = wpos * 5.0;
+		float bx = smoothstep(0.35, 0.45, abs(fract(p.x + p.z) - 0.5));
+		float by = smoothstep(0.35, 0.45, abs(fract(p.y) - 0.5));
+		float aa = pp_aa(p.y);
+		alb = mix(alb, alb * 0.35, (bx * 0.5 + by * 0.5) * aa);
+		float ln = 1.0 - smoothstep(0.02, 0.05, abs(fract(p.y + 0.25) - 0.5));
+		alb = mix(alb, vec3(0.7, 0.55, 0.15), ln * 0.6 * aa);
+		alb *= mix(0.5, 1.0, cav);
+		rough = 0.95;
+		spec = 0.2;
+	} else if (id > 8.5 && id < 9.5) {
+		// denim: fine diagonal twill, faded on the high spots
+		vec3 p = wpos * 60.0;
+		float tw = sin(p.x + p.y + p.z) * 0.5 + 0.5;
+		alb *= mix(1.0, 0.88 + 0.2 * tw, pp_aa(p.x + p.y));
+		alb = mix(alb, alb * 1.35 + vec3(0.03), smoothstep(0.6, 0.8, pp_n(wpos * 4.0)) * cav * 0.6);
+		alb *= mix(0.5, 1.0, cav);
+		rough = 0.96;
+		spec = 0.2;
 	} else {
 		// burlap: a coarse even weave, darker in the folds
 		vec3 p = wpos * 34.0;
@@ -71,7 +143,18 @@ void fragment() {
 	float blot = smoothstep(0.55, 0.8, pp_n(wpos * 1.8 + 7.0));
 	float dirt = clamp(foot * 0.85 + blot * 0.3 + (1.0 - cav) * 0.25, 0.0, 1.0) * grime;
 	alb = mix(alb, alb * grime_col * 2.2, dirt * 0.75);
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// cool moonlight catching whatever faces the sky (clods, pumpkin tops)
+	alb = mix(alb, alb * 0.75 + moon_col * 0.05, smoothstep(0.75, 1.0, wn.y) * 0.35);
+	vec3 lit = vec3(0.0);
+	for (int i = 0; i < light_count; i++) {
+		vec3 L = lights[i].xyz - wpos;
+		float d = length(L);
+		float a = clamp(1.0 - d / lights[i].w, 0.0, 1.0);
+		lit += a * a * (0.25 + 0.75 * max(dot(wn, L / max(d, 0.001)), 0.0));
+	}
 	ALBEDO = stage_light(alb, wpos);
+	EMISSION = alb * light_col * lit * light_gain;
 	ROUGHNESS = clamp(rough + dirt * 0.08, 0.05, 1.0);
 	SPECULAR = spec;
 }
