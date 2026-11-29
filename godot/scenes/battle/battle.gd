@@ -122,7 +122,7 @@ func _ready() -> void:
 	if not ids.has(hero_id):
 		hero_id = "rex"
 	var foe_id: String = opts.get("foe", "")
-	if not ids.has(foe_id) or foe_id == hero_id:
+	if not (ids.has(foe_id) or Data.minions.has(foe_id)) or foe_id == hero_id:
 		foe_id = Game.opponent_for(hero_id)
 	# the hero fights in its equipped armor and move styles (core/gear.gd, src/main.js startBattle)
 	var toys_rec: Dictionary = Save.data.get("toys", {}) if Save.data.get("toys") is Dictionary else {}
@@ -228,9 +228,14 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 		f.reset()
 	else:
 		var m: Dictionary = Data.toy_model(id)
-		f = Fighter.new()
-		add_child(f)
-		f.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
+		if m.is_empty() and Data.minions.has(id):   # a board minion (scenes/battle/minion_fighter.gd)
+			f = MinionFighter.new()
+			add_child(f)
+			(f as MinionFighter).setup_minion(id)
+		else:
+			f = Fighter.new()
+			add_child(f)
+			f.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
 		toys[id] = f
 		_kept["toys"] = toys
 	if f.has_meta("base_scale"):
