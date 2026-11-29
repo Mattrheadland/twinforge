@@ -1287,7 +1287,9 @@ func _shot() -> Array:
 		"question":
 			return [Vector3(0, 2.3 + big * 0.25, 9.4 + big * 0.8), Vector3(0, 1.45 + big * 0.3, 0), 40.0]
 		"attack":
-			return [Vector3(A.global_position.x - fa * 1.8, 1.0 + ah * 0.55, 3.6 - u * 0.4 + big * 0.9), B.global_position + Vector3(0, bh * 0.5, 0), 40.0]
+			var tb: float = maxf(bh - 1.9, 0.0)   # a giant target: stand further back so all of him stays in frame
+			var ab: float = maxf(ah - 1.9, 0.0)   # a giant attacker: pull out past his shoulder so he isn't cut off
+			return [Vector3(A.global_position.x - fa * (1.8 + tb * 0.6 + ab * 1.2), 1.0 + ah * 0.55 + tb * 0.25 + ab * 0.3, 3.6 - u * 0.4 + big * 0.9 + tb * 1.6 + ab * 2.4), B.global_position + Vector3(0, bh * 0.5, 0), 40.0 + tb * 3.0 + ab * 4.0]
 		"react":
 			var c := A.global_position
 			return [Vector3(c.x - fa * 1.2 + sin(t * 0.5) * 0.1, 1.5 + big * 0.4, 6.4 - u * 0.4 + big * 1.2), Vector3(c.x - fa * 0.3, ah * 0.5, 0), 40.0]
