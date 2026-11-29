@@ -258,10 +258,30 @@ func _set_on(on: bool, kind: String) -> void:
 	Sound.sfx("select")
 	_render.call_deferred()
 
+var _copy_cb: JavaScriptObject
+
 func _copy() -> void:
-	DisplayServer.clipboard_set(TFLearningLog.report_text(build()))
+	var text := TFLearningLog.report_text(build())
 	Sound.sfx("select")
-	copied.text = "Copied"
+	if not OS.has_feature("web"):
+		DisplayServer.clipboard_set(text)
+		copied.text = "Copied"
+		return
+	# On a phone the browser can refuse the copy (it isn't inside the tap itself), so only
+	# say "Copied" once it worked; otherwise offer the phone's share sheet instead.
+	copied.text = "Copying..."
+	_copy_cb = JavaScriptBridge.create_callback(func(a: Array):
+		var r := str(a[0]) if a.size() > 0 else ""
+		copied.text = {"copied": "Copied", "shared": "Shared"}.get(r, "Couldn't copy here"))
+	var win = JavaScriptBridge.get_interface("window")
+	win.tfCopyDone = _copy_cb
+	win.tfCopyText = text
+	JavaScriptBridge.eval("""(() => {
+		const t = window.tfCopyText, done = (r) => window.tfCopyDone(r);
+		const share = () => (navigator.share ? navigator.share({ title: 'TwinForge report', text: t }).then(() => done('shared'), () => done('no')) : done('no'));
+		if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => done('copied'), share);
+		else share();
+	})()""", true)
 
 static func _pct(p: Variant) -> String:
 	return "–" if p == null else "%s%%" % TFQRng.jstr(p)
