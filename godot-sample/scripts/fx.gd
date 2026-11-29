@@ -15,7 +15,9 @@ func setup(a: Arena) -> void:
 	arena = a
 	lite = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	noise_tex = a.noise_tex
-	star_tex = _star_texture()
+	if _star_cache == null:
+		_star_cache = _star_texture()  # baked pixel by pixel, so once per page load
+	star_tex = _star_cache
 	font = FontVariation.new()
 	font.base_font = ThemeDB.fallback_font
 	font.variation_embolden = 0.9
@@ -34,20 +36,41 @@ func _star_texture() -> ImageTexture:
 			img.set_pixel(x, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)
 
+static var _star_cache: ImageTexture
+static var _ramps := {}
+static var _curves := {}
+static var _meshes := {}
+static var _pool: FxPool
+
+func pool() -> FxPool:
+	if not is_instance_valid(_pool):
+		_pool = FxPool.new()
+		_pool.name = "FxPool"
+		get_tree().root.add_child.call_deferred(_pool)
+	return _pool
+
 func _ramp(cols: Array, offs: Array) -> GradientTexture1D:
+	var rk := str(cols) + str(offs)
+	if _ramps.has(rk):
+		return _ramps[rk]
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array(offs)
 	g.colors = PackedColorArray(cols)
 	var t := GradientTexture1D.new()
 	t.gradient = g
+	_ramps[rk] = t
 	return t
 
 func _curve(points: Array) -> CurveTexture:
+	var ck := str(points)
+	if _curves.has(ck):
+		return _curves[ck]
 	var c := Curve.new()
 	for p in points:
 		c.add_point(p)
 	var t := CurveTexture.new()
 	t.curve = c
+	_curves[ck] = t
 	return t
 
 func _free_later(n: Node, sec: float) -> void:
@@ -55,6 +78,16 @@ func _free_later(n: Node, sec: float) -> void:
 
 # Generic one-shot burst. opts: amount, life, speed, spread, gravity, size, color(s), trail, bounce, star, dir, damp, shape_r
 func burst(at: Vector3, o := {}) -> GPUParticles3D:
+	var key := str(o)
+	var pl := pool()
+	var reused := pl.take(key)
+	if reused:
+		reused.one_shot = true
+		reused.position = at
+		reused.visible = true
+		reused.restart()
+		get_tree().create_timer(reused.lifetime + 1.0, true, false, false).timeout.connect(pl.release.bind(key, reused))
+		return reused
 	var p := GPUParticles3D.new()
 	p.amount = o.get("amount", 60)
 	p.lifetime = o.get("life", 1.0)
@@ -142,9 +175,12 @@ func burst(at: Vector3, o := {}) -> GPUParticles3D:
 		q.material = arena.billboard_mat(Color(1, 1, 1, 1), energy, o.get("add", true), tex)
 		p.draw_pass_1 = q
 	p.position = at
-	add_child(p)
+	if pl.is_inside_tree():
+		pl.add_child(p)
+	else:
+		pl.add_child.call_deferred(p)
 	p.emitting = true
-	_free_later(p, p.lifetime + 1.0)
+	get_tree().create_timer(p.lifetime + 1.0, true, false, false).timeout.connect(pl.release.bind(key, p))
 	return p
 
 func sparks(at: Vector3, col := Color(1.0, 0.55, 0.15), amount := 90) -> void:
@@ -162,35 +198,44 @@ func dust(at: Vector3, amount := 30) -> void:
 		"cols": [Color(0.5, 0.38, 0.4, 0.0), Color(0.5, 0.38, 0.4, 0.7), Color(0.4, 0.3, 0.35, 0.0)], "offs": [0.0, 0.1, 1.0]})
 
 func debris(at: Vector3, amount := 24) -> void:
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.06, 0.045, 0.05)
-	bm.material = arena.carved(Color(0.3, 0.2, 0.25), Color(0.45, 0.3, 0.35))
+	var bm: BoxMesh = _meshes.get("debris")
+	if bm == null:
+		bm = BoxMesh.new()
+		bm.size = Vector3(0.06, 0.045, 0.05)
+		bm.material = arena.carved(Color(0.3, 0.2, 0.25), Color(0.45, 0.3, 0.35))
+		_meshes["debris"] = bm
 	burst(at, {"amount": amount, "life": 1.6, "speed": 6.0, "dir": Vector3.UP, "spread": 55.0, "size": 1.4, "mesh": bm, "bounce": true, "spin": 300.0,
 		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0]})
 
 func leaves(at: Vector3, amount := 40) -> void:
-	var q := QuadMesh.new()
-	q.size = Vector2(0.1, 0.065)
-	var m := StandardMaterial3D.new()
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.7
-	q.material = m
+	var q: QuadMesh = _meshes.get("leaf")
+	if q == null:
+		q = QuadMesh.new()
+		q.size = Vector2(0.1, 0.065)
+		var m := StandardMaterial3D.new()
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.7
+		q.material = m
+		_meshes["leaf"] = q
 	burst(at, {"amount": amount, "life": 3.0, "speed": 3.0, "dir": Vector3.UP, "spread": 80.0, "size": 1.0, "mesh": q, "gravity": Vector3(0, -1.6, 0), "damp": 1.5, "turb": 1.5, "spin": 400.0,
 		"cols": [Color.WHITE, Color.WHITE, Color(1, 1, 1, 1)], "offs": [0.0, 0.5, 1.0],
 		"initial_cols": [Color(1.0, 0.5, 0.1), Color(0.55, 0.2, 0.6), Color(0.15, 0.6, 0.6)]})
 
 func confetti(at: Vector3) -> void:
-	var q := QuadMesh.new()
-	q.size = Vector2(0.075, 0.045)
-	var m := StandardMaterial3D.new()
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.vertex_color_use_as_albedo = true
-	m.metallic = 0.6
-	m.roughness = 0.25
-	m.emission_enabled = true
-	m.emission = Color(0.2, 0.2, 0.2)
-	q.material = m
+	var q: QuadMesh = _meshes.get("confetti")
+	if q == null:
+		q = QuadMesh.new()
+		q.size = Vector2(0.075, 0.045)
+		var m := StandardMaterial3D.new()
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		m.metallic = 0.6
+		m.roughness = 0.25
+		m.emission_enabled = true
+		m.emission = Color(0.2, 0.2, 0.2)
+		q.material = m
+		_meshes["confetti"] = q
 	burst(at, {"amount": 220, "life": 4.0, "speed": 9.0, "dir": Vector3.UP, "spread": 40.0, "size": 1.0, "mesh": q, "gravity": Vector3(0, -3.0, 0), "damp": 2.2, "turb": 1.2, "spin": 720.0,
 		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0], "shape_r": 0.3,
 		"initial_cols": [Color(0.84, 0.15, 0.24), Color(1.0, 0.79, 0.08), Color(0.11, 0.31, 0.85), Color(0.18, 0.62, 0.27), Color(0.42, 0.25, 0.63)], "initial_offs": [0.0, 0.25, 0.5, 0.75, 1.0]})
@@ -372,6 +417,8 @@ func word(text: String, at: Vector3, col: Color, size := 1.0, life := 1.1) -> La
 
 # ---------- crystal answer gems ----------
 func gem_mesh() -> ArrayMesh:
+	if _meshes.has("gem"):
+		return _meshes["gem"]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var top := Vector3(0, 0.42, 0)
@@ -389,7 +436,8 @@ func gem_mesh() -> ArrayMesh:
 		for tri in [[ring[i], crown[i], ring[j]], [crown[i], top, crown[(i + 1) % 6]], [ring[j], crown[i], crown[(i + 1) % 6]], [ring[i], ring[j], bot]]:
 			st.add_vertex(tri[0]); st.add_vertex(tri[1]); st.add_vertex(tri[2])
 	st.generate_normals()
-	return st.commit()
+	_meshes["gem"] = st.commit()
+	return _meshes["gem"]
 
 func gem(at: Vector3, label: String, col: Color) -> Node3D:
 	var root := Node3D.new()
@@ -455,7 +503,10 @@ func roots(center: Vector3, count := 7) -> Array:
 			pts.append(base + inward + Vector3(sin(t * 5.0 + i) * 0.15, t * h, cos(t * 4.0 + i) * 0.12))
 			rad.append(lerp(0.2, 0.025, t))
 		var mi := MeshInstance3D.new()
-		mi.mesh = arena._tube(pts, rad, 7)
+		var mk := "root%s_%d" % [center, i]
+		if not _meshes.has(mk):
+			_meshes[mk] = arena._tube(pts, rad, 7)
+		mi.mesh = _meshes[mk]
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/root.gdshader")
 		mi.material_override = m
@@ -464,7 +515,17 @@ func roots(center: Vector3, count := 7) -> Array:
 	return out
 
 func ghosts(center: Vector3, life := 3.0) -> GPUParticles3D:
-	var p := GPUParticles3D.new()
+	var pl := pool()
+	var key := "ghosts"
+	var p := pl.take(key)
+	if p:
+		p.position = center
+		p.visible = true
+		p.restart()
+		get_tree().create_timer(life, true, false, false).timeout.connect(func(): p.emitting = false)
+		get_tree().create_timer(life + 3.0, true, false, false).timeout.connect(pl.release.bind(key, p))
+		return p
+	p = GPUParticles3D.new()
 	p.amount = 46
 	p.lifetime = 2.2
 	p.visibility_aabb = AABB(Vector3(-10, -2, -10), Vector3(20, 10, 20))
@@ -510,10 +571,13 @@ func ghosts(center: Vector3, life := 3.0) -> GPUParticles3D:
 		gq.material = arena.billboard_mat(Color(0.8, 0.5, 1.0), 3.2, true)
 		p.draw_pass_1 = gq
 	p.position = center
-	add_child(p)
+	if pl.is_inside_tree():
+		pl.add_child(p)
+	else:
+		pl.add_child.call_deferred(p)
 	p.emitting = true
 	get_tree().create_timer(life, true, false, false).timeout.connect(func(): p.emitting = false)
-	_free_later(p, life + 3.0)
+	get_tree().create_timer(life + 3.0, true, false, false).timeout.connect(pl.release.bind(key, p))
 	return p
 
 func shield(at: Vector3, r := 1.6) -> MeshInstance3D:
