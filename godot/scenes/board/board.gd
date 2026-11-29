@@ -200,8 +200,14 @@ func _mount() -> bool:
 		_cover.queue_free()
 		return true
 	_note.text = "The board didn't load. Check the connection and try again."
+	if _bar:
+		_bar.visible = false
+	var again := Glass.pill("TRY AGAIN", Color("#2E9E44"), Vector2(420, 120), 56)
+	again.position = Vector2(960 - 440, 760)
+	again.pressed.connect(func(): Game.goto("board", _args))
+	_cover.add_child(again)
 	var back := Glass.pill("BACK", Color("#3E7FE0"), Vector2(360, 120), 56)
-	back.position = Vector2(960 - 180, 760)
+	back.position = Vector2(960 + 40, 760)
 	back.pressed.connect(func(): Game.goto("modes"))
 	_cover.add_child(back)
 	return false
@@ -218,7 +224,7 @@ func _fetch_pack() -> String:
 	_req = HTTPRequest.new()
 	# the web build's HTTPRequest leaves download_file empty, so take the body and write it
 	_req.download_chunk_size = 1 << 20
-	_req.timeout = 120.0
+	_req.timeout = 0.0   # no cap: 100 MB on a phone connection can take minutes; the bar shows it moving
 	add_child(_req)
 	if _req.request(url) != OK:
 		return ""
