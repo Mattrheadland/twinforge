@@ -15,6 +15,11 @@
 // COLOR.r = radial position e/1.9 (0 centre, 1/1.9 waterline, 1.9/1.9 outer fade)
 // COLOR.g = 1 for pools, 0 for mud-only bands.
 // COLOR.ba = outward direction across the bank (xz, packed 0..1).
+// Round 8: the pools sit in real hollows (see bog_shack_ground) and the mesh
+// carries the ground's slope in its normals, so the bank is lit as a slope:
+// a black glossy wet edge at the water, a soft earth face with faint layers,
+// and dark peat with moss along the top where it feathers into the margin.
+// The pale drying silt, its cracks and the boot prints are gone (speckle).
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
@@ -32,13 +37,15 @@ uniform vec3 silt : source_color = vec3(0.17, 0.125, 0.07);
 uniform vec3 weed : source_color = vec3(0.27, 0.37, 0.11);
 uniform vec3 fly : source_color = vec3(0.85, 1.0, 0.4);
 varying vec3 wpos;
+varying vec3 wnrm;
 float nz(vec2 p) { return texture(noise_tex, p).r; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// decal: pull toward the camera so the coarse ground mesh never pokes through
 	vec3 cam = INV_VIEW_MATRIX[3].xyz;
-	VERTEX += (inverse(MODEL_MATRIX) * vec4(normalize(cam - wpos) * 0.09, 0.0)).xyz;
+	VERTEX += (inverse(MODEL_MATRIX) * vec4(normalize(cam - wpos) * 0.06, 0.0)).xyz;
 }
 void fragment() {
 	float e = COLOR.r * 1.9;
@@ -53,33 +60,28 @@ void fragment() {
 	// ---- mud bank ----
 	float bank = e - wl;
 	float bn = bank + (n3 - 0.5) * 0.12 + (n1 - 0.5) * 0.14;
-	// pools: glossy wet lip -> sticky brown mud -> pale drying silt
-	float midm = smoothstep(0.04, 0.3, bn);
-	float dryp = smoothstep(0.32, 0.8, bn);
-	float wet = 1.0 - smoothstep(0.06, 0.4, bn);
-	vec3 pmc = mix(mix(mud_wet, mud_mid, midm), mud_dry, dryp);
+	// pools: black glossy wet edge -> soft earth face with faint layers ->
+	// dark peat and moss along the top of the bank
+	float face = smoothstep(0.02, 0.14, bn);
+	float topb = smoothstep(0.24, 0.42, bn);
+	float wet = 1.0 - smoothstep(0.03, 0.2, bn);
+	float strata = 0.5 + 0.5 * sin(wpos.y * 70.0 + n2 * 4.0 + n1 * 3.0);
+	vec3 soil = mix(mud_mid * 0.9, mud_dry * 0.72, strata * 0.45) * (0.85 + 0.3 * n1);
+	vec3 pmc = mix(mud_wet * 0.5, soil, face);
+	pmc = mix(pmc, mix(mud * 0.85, weed * 0.42, 0.35 + 0.4 * n2), topb);
+	float dryp = topb;
 	// mud-only lane bands keep their round-3 look
 	float dryb = smoothstep(1.02, 1.3, e + (n3 - 0.5) * 0.2);
 	vec3 bmc = mix(mud * 0.7, mud_dry, dryb);
 	float dry = mix(dryb, dryp, pool);
 	wet = mix(1.0 - dryb, wet, pool);
-	vec3 mc = mix(bmc, pmc, pool) * (0.85 + 0.3 * n3);
-	// cracked crust where the silt has dried out
-	vec2 cg0 = p * 2.2 + (vec2(nz(p * 0.7), nz(p * 0.7 + 3.3)) - 0.5) * 0.9;
-	vec2 cf = fract(cg0) - 0.5;
-	float crack = smoothstep(0.42, 0.49, max(abs(cf.x), abs(cf.y)));
-	mc *= 1.0 - crack * dryp * pool * 0.35;
-	// boot prints and silt ripples; on the sticky band they hold water
-	float prints = smoothstep(0.7, 0.78, nz(p * 2.6 + 3.0));
-	float puddle = prints * smoothstep(0.02, 0.14, bn) * (1.0 - smoothstep(0.42, 0.62, bn)) * pool;
-	mc *= 1.0 - prints * 0.22;
-	mc = mix(mc, mud_wet * 0.45, puddle * 0.8);
+	vec3 mc = mix(bmc, pmc, pool) * (0.92 + 0.16 * n3);
+	float puddle = 0.0;
 	// green scum creeping onto the wet bank
 	float scum = smoothstep(0.62, 0.8, nz(p * 1.7 + 6.0)) * (1.0 - dry) * pool;
 	mc = mix(mc, weed * 0.3, scum * 0.45);
-	float mr = mix(mix(0.3, 0.85, dry), mix(0.14, 0.88, smoothstep(0.08, 0.5, bn)), pool) + prints * 0.1;
-	mr = mix(mr, 0.06, puddle);
-	vec2 mn = vec2(nz(p * 3.1 + vec2(0.02, 0.0)) - n3, nz(p * 3.1 + vec2(0.0, 0.02)) - n3) * 2.5;
+	float mr = mix(mix(0.3, 0.85, dry), mix(0.12, 0.8, smoothstep(0.05, 0.3, bn)), pool);
+	vec2 mn = vec2(nz(p * 3.1 + vec2(0.02, 0.0)) - n3, nz(p * 3.1 + vec2(0.0, 0.02)) - n3) * 1.5;
 	// the lip rising out of the water faces the pool, so it catches the light
 	float slope = smoothstep(-0.03, 0.05, bank) * (1.0 - smoothstep(0.14, 0.36, bank)) * pool;
 	// ---- water surface: slow swell + ripple rings ----
@@ -162,9 +164,9 @@ void fragment() {
 	EMISSION = wem * open + msheen * (1.0 - water);
 	// world-space normal: the bank lip tilts toward the water, the mud is bumpy,
 	// the water stays flat (its ripples live in the fake reflection)
-	vec3 nb = vec3(-odir.x * slope * 0.9 - mn.x * 0.3, 1.0, -odir.y * slope * 0.9 - mn.y * 0.3);
+	vec3 nb = normalize(wnrm) + vec3(-odir.x * slope * 0.35 - mn.x * 0.3, 0.0, -odir.y * slope * 0.35 - mn.y * 0.3);
 	vec3 nwld = normalize(mix(nb, vec3(0.0, 1.0, 0.0), water));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nwld, 0.0)).xyz);
 	// feather the mud out into the grass over a wide ragged band
-	ALPHA = 1.0 - smoothstep(mix(1.18, 1.42, pool), mix(1.34, 1.86, pool), e + (n3 - 0.5) * 0.14 + (n1 - 0.5) * 0.16);
+	ALPHA = 1.0 - smoothstep(mix(1.18, 1.34, pool), mix(1.34, 1.62, pool), e + (n3 - 0.5) * 0.1 + (n1 - 0.5) * 0.16);
 }
