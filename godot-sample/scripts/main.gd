@@ -257,7 +257,7 @@ func _events() -> void:
 			var o = gems[i]
 			fx.burst(o.global_position, {"amount": 40, "life": 1.0, "speed": 4.0, "size": 1.0, "trail": true, "bounce": true, "energy": 4.0,
 				"cols": [Color(0.8, 0.95, 1, 1), Color(0.4, 0.7, 1.0, 1), Color(0.2, 0.3, 0.8, 0)]})
-			o.queue_free()
+			o.hide()
 	)
 	at(6.1, func():
 		var g = gems[1]
@@ -267,7 +267,7 @@ func _events() -> void:
 		tw.tween_callback(func():
 			fx.stars(muzzle(), 20)
 			rex.flash = 0.8
-			g.queue_free())
+			g.hide())
 	)
 	at(6.7, func():
 		orb_mi = fx.orb(muzzle(), Color(1.0, 0.5, 0.12), 0.05)
@@ -298,7 +298,7 @@ func _events() -> void:
 		var fl := fx.light(hit, Color(1.0, 0.6, 0.25), 25.0, 10.0, not arena.lite)
 		var ftw := create_tween()
 		ftw.tween_property(fl, "light_energy", 0.0, 0.7)
-		ftw.tween_callback(fl.queue_free)
+		ftw.tween_callback(fl.hide)
 		word("BOOM!", hit + Vector3(0, 1.1, 0.4), Color(1.0, 0.8, 0.15), 1.2)
 		kick(tree, 1.0)
 		damage("tree", 0.55)
@@ -338,7 +338,7 @@ func _events() -> void:
 		get_tree().create_timer(2.8).timeout.connect(func():
 			var stw := create_tween()
 			stw.tween_property(sl, "light_energy", 0.0, 0.4)
-			stw.tween_callback(sl.queue_free))
+			stw.tween_callback(sl.hide))
 	)
 	at(11.9, func():
 		root_meshes = fx.roots(Vector3(REX_X, 0, 0), 8)
@@ -365,7 +365,7 @@ func _events() -> void:
 		for r in root_meshes:
 			var tw := create_tween()
 			tw.tween_method(func(v): r.material_override.set_shader_parameter("grow", v), 1.0, 0.0, 0.5)
-			tw.tween_callback(r.queue_free)
+			tw.tween_callback(r.hide)
 	)
 	at(14.2, func():
 		var stw := create_tween()
@@ -402,7 +402,7 @@ func _events() -> void:
 		var fl := fx.light(hit, Color(1.0, 0.85, 0.4), 20.0, 8.0, not arena.lite)
 		var ftw := create_tween()
 		ftw.tween_property(fl, "light_energy", 0.0, 0.6)
-		ftw.tween_callback(fl.queue_free)
+		ftw.tween_callback(fl.hide)
 		kick(tree, 1.2)
 		shake = 0.7
 		fov_kick = -8.0
@@ -777,6 +777,8 @@ func _mark(n: Node) -> void:
 func _sweep(n: Node) -> int:
 	var gone := 0
 	for c in n.get_children():
+		if c.has_meta("pooled"):
+			continue  # reused effect nodes stay for the next loop (fx.reset_slots hides them)
 		if _keep.has(c.get_instance_id()):
 			gone += _sweep(c)
 		else:
@@ -788,6 +790,7 @@ func _restart() -> void:
 	for tw in get_tree().get_processed_tweens():
 		tw.kill()
 	var gone := _sweep(self)
+	fx.reset_slots()
 	cover = null
 	t = 0.0
 	frame = 0
@@ -799,6 +802,8 @@ func _restart() -> void:
 	hp = {"rex": 1.0, "tree": 1.0}
 	gems = []
 	words = []
+	for wl in _word_pool:
+		_free_word(wl)
 	root_meshes = []
 	orb_mi = null
 	orb_light = null
@@ -849,18 +854,39 @@ func _restart() -> void:
 var words: Array = []
 var word_font: FontVariation
 
+var _word_pool: Array = []
+
+# Word labels are reused from loop to loop, so a hit word never adds or frees a node.
+func _take_word_label() -> Label:
+	for l in _word_pool:
+		if l.get_meta("free", false):
+			l.set_meta("free", false)
+			return l
+	var n := Label.new()
+	n.add_theme_font_override("font", word_font)
+	n.add_theme_color_override("font_outline_color", Color(0.078, 0.067, 0.102))
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	n.set_meta("pooled", true)
+	n.set_meta("free", false)
+	n.visible = false
+	hud.add_child(n)
+	_word_pool.append(n)
+	return n
+
+func _free_word(l: Label) -> void:
+	l.visible = false
+	l.set_meta("free", true)
+
 func word(text: String, at: Vector3, col: Color, size := 1.0, life := 1.1) -> void:
-	var l := Label.new()
+	var l := _take_word_label()
 	l.text = text
 	var fs := int(clamp(95.0 * size, 64.0, 136.0))
-	l.add_theme_font_override("font", word_font)
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0.078, 0.067, 0.102))
 	l.add_theme_constant_override("outline_size", int(fs * 0.3))
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hud.add_child(l)
+	l.modulate.a = 1.0
+	l.size = Vector2.ZERO
 	l.size = l.get_minimum_size()
 	l.pivot_offset = l.size * 0.5
 	l.scale = Vector2.ONE * 0.1
@@ -870,7 +896,8 @@ func word(text: String, at: Vector3, col: Color, size := 1.0, life := 1.1) -> vo
 	tw.tween_property(l, "scale", Vector2.ONE, 0.1)
 	tw.tween_interval(max(0.0, life - 0.22))
 	tw.tween_property(l, "modulate:a", 0.0, 0.25)
-	tw.tween_callback(l.queue_free)
+	tw.tween_callback(_free_word.bind(l))
+	words = words.filter(func(w): return w.l != l)
 	words.append({"l": l, "at": at, "t0": t, "life": life, "placed": false})
 
 func _layout_words() -> void:
@@ -882,7 +909,7 @@ func _layout_words() -> void:
 		taken.append(Rect2(960.0 - bw * 0.5 - 20.0, 175.0, bw + 40.0, 130.0))
 	var keep: Array = []
 	for w in words:
-		if not is_instance_valid(w.l):
+		if not is_instance_valid(w.l) or w.l.get_meta("free", false):
 			continue
 		var l: Label = w.l
 		keep.append(w)
