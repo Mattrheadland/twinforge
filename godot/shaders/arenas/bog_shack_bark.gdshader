@@ -33,7 +33,26 @@ void vertex() {
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
-	if (COLOR.b > 0.5) {
+	if (COLOR.b > 0.15 && COLOR.b < 0.5) {
+		// round 7: painted boat wood (the rowboat's gunwale and stem caps).
+		// COLOR.r = tone (0 cream rail, 1 teal hull paint). Old flaking paint
+		// over grey wood along the grain, darker and wet near the water, with
+		// a glossy wet highlight along the top so the rim reads at a glance.
+		vec2 uv = UV;
+		float tone = COLOR.r;
+		vec3 paint = mix(vec3(0.86, 0.8, 0.66), vec3(0.16, 0.48, 0.44), tone);
+		float grain = kn(vec3(uv.x * 30.0, uv.y * 2.5, 3.0));
+		float flake = smoothstep(0.75, 0.8, kn(vec3(uv.x * 30.0, uv.y * 14.0, 7.0)) * 0.8 + kn(vec3(uv.x * 6.0, uv.y * 2.0, 1.0)) * 0.2) * 0.85;
+		vec3 c = mix(paint * (0.9 + 0.15 * grain), vec3(0.24, 0.2, 0.16) * (0.8 + 0.4 * grain), flake);
+		float h = wpos.y - water_y;
+		float wet = 1.0 - smoothstep(0.32, 0.55, h);
+		c *= mix(1.0, 0.62, wet);
+		c = mix(c, vec3(0.1, 0.14, 0.07), (1.0 - smoothstep(0.3, 0.38, h)) * 0.5);
+		float top = smoothstep(0.35, 0.85, wnrm.y);
+		ALBEDO = stage_light(c, wpos);
+		ROUGHNESS = mix(mix(0.6, 0.85, flake), 0.12, max(top * (1.0 - flake), wet * 0.6));
+		SPECULAR = mix(0.4, 0.75, top);
+	} else if (COLOR.b > 0.5) {
 		float t = COLOR.a;
 		float rd = COLOR.r;
 		vec2 uv = UV;

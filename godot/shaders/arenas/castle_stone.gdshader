@@ -52,7 +52,7 @@ void fragment() {
 		sky = mix(sky, vec3(1.0, 0.95, 0.88), cl * 0.45);
 		float hx = wpos.x + rw.x * (wpos.z + 10.0) / dz;
 		float blur = 0.12 + fwidth(hy) * 2.0;
-		float course = smoothstep(0.75, 0.95, fract(hy / 0.58)) * (1.0 - smoothstep(4.8, 5.3, hy)) * (1.0 - smoothstep(0.08, 0.3, fwidth(hy)));
+		float course = smoothstep(0.75, 0.95, fract(hy / 0.4)) * (1.0 - smoothstep(4.8, 5.3, hy)) * (1.0 - smoothstep(0.08, 0.3, fwidth(hy)));
 		vec3 wallc = mix(vec3(0.68, 0.54, 0.4), vec3(0.52, 0.54, 0.6), smoothstep(-2.0, 3.0, hx));
 		wallc *= 1.0 - 0.12 * course;
 		wallc *= 0.85 + 0.25 * smoothstep(0.0, 4.5, hy);
@@ -108,9 +108,17 @@ void fragment() {
 		c *= 1.0 - 0.18 * step(0.25, dressed) * step(dressed, 0.75);
 		c = mix(c, moss_col * (0.75 + 0.5 * m2), moss * 0.85);
 		rr = mix(rr, 0.95, moss);
-		// worn pale arrises on the chamfers, catching the low sun
-		float wear = edge * smoothstep(0.35, 0.65, kn(wpos * 6.0 + id * 5.0));
-		c = mix(c, c * 1.22 + vec3(0.025), wear * 0.55 * (1.0 - moss));
+		// worn pale arrises on the chamfers, catching the low sun (round 7:
+		// more of them, and chipped dark nicks breaking the edge here and there)
+		float wn1 = kn(wpos * 6.0 + id * 5.0);
+		float wear = edge * smoothstep(0.3, 0.6, wn1);
+		c = mix(c, c * 1.28 + vec3(0.03, 0.025, 0.015), wear * 0.6 * (1.0 - moss));
+		float chip = edge * smoothstep(0.7, 0.85, kn(wpos * 11.0 + id * 9.0)) * fine;
+		c *= 1.0 - 0.35 * chip;
+		// mortar depth (round 7): a coursed block's sides sit down in the raked
+		// joint, so they fall into shadow, darkest at the back of the joint
+		float jside = UV.y;
+		c *= mix(1.0, 0.62, smoothstep(0.35, 0.95, jside) * (1.0 - 0.6 * smoothstep(0.5, 0.9, wn.y)));
 		// soot licking up the wall above each torch
 		for (int i = 0; i < 2; i++) {
 			vec4 t = torch_pts[i];
@@ -121,5 +129,9 @@ void fragment() {
 		ALBEDO = stage_light(c, wpos);
 		ROUGHNESS = rr;
 		SPECULAR = 0.35;
+		// round 7: warm light bounced off the sunlit courtyard into the shade,
+		// so the shaded tower reads as warm stone, not cold blue (strongest on
+		// the right, where the tower drops the wall into shade)
+		EMISSION = c * vec3(1.0, 0.75, 0.5) * mix(0.12, 0.34, smoothstep(1.0, 6.0, wpos.x)) * (1.0 - jside * 0.5);
 	}
 }

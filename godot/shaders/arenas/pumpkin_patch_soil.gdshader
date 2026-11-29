@@ -34,6 +34,7 @@ varying vec3 wnrm;
 varying float ring;
 float ps_h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 ps_h22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+float pp_dss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return 6.0 * t * (1.0 - t) / (b - a); }
 float nb(vec2 p, float lod) { return textureLod(noise_tex, p, lod).r; }
 float furrow_ph(vec2 w) { return w.y * 3.0 + sin(w.x * 0.35) * 0.9; }
 float inlane(vec2 w) { return (1.0 - smoothstep(1.4, 2.6, abs(w.y - 0.2))) * (1.0 - smoothstep(5.0, 7.5, abs(w.x))); }
@@ -123,10 +124,103 @@ void fragment() {
 	c *= 1.0 - 0.3 * shadow;
 	// fine crumbs: noise only, no lines
 	c *= 1.0 - 0.12 * smoothstep(0.55, 0.8, nb(p * 7.0 + 2.0, 0.0)) * fine * (1.0 - lnm * 0.7);
-	// the packed lane: lighter, smoother, a few scuffs
-	float lane = (1.0 - smoothstep(0.9 + n1 * 0.6, 2.3 + n1 * 0.8, abs(p.y - 0.2))) * (1.0 - smoothstep(4.6, 7.4, abs(p.x) + n1 * 1.6));
-	lane *= lane_amt;
-	c = mix(c, lane_col * (0.74 + 0.22 * n2), lane);
+	// the packed lane (round 7): a trodden dirt path. Two cart-wheel ruts with
+	// damp dark troughs and pressed-up lips, boot prints walking along it,
+	// small pebbles with contact shadows, darker damp patches, and weedy,
+	// crumbly soil where it meets the beds. Everything is quieter in the
+	// middle third where the fighters stand.
+	float lane0 = (1.0 - smoothstep(0.9 + n1 * 0.6, 2.3 + n1 * 0.8, abs(p.y - 0.2))) * (1.0 - smoothstep(4.6, 7.4, abs(p.x) + n1 * 1.6));
+	float lane = lane0 * lane_amt;
+	vec2 pg = vec2(0.0);
+	float wetk = 0.0;
+	if (lane0 > 0.002) {
+		float lz = p.y - 0.2;
+		float az = abs(lz);
+		float calm = mix(0.3, 1.0, smoothstep(0.3, 0.8, az));
+		vec3 pc = lane_col * (0.8 + 0.16 * n2) * (0.93 + 0.14 * nb(p * vec2(0.16, 0.45) + 9.0, 3.0));
+		// damp, darker patches (more of them toward the edges)
+		float dmp = smoothstep(0.55, 0.7, nb(p * vec2(0.2, 0.42) + vec2(3.7, 1.9), 3.0) + 0.15 * (n2 - 0.5));
+		dmp *= mix(0.45, 1.0, smoothstep(0.3, 0.9, az));
+		// the ruts
+		for (int i = 0; i < 2; i++) {
+			float fi = float(i);
+			float rc = mix(-0.84, 0.76, fi) + 0.07 * sin(p.x * 0.43 + fi * 2.0) + 0.025 * sin(p.x * 1.3 + fi);
+			float dz = lz - rc;
+			float w = 0.15 + 0.025 * sin(p.x * 0.7 + fi * 3.0);
+			float on = smoothstep(0.22, 0.42, nb(vec2(p.x * 0.07 + fi * 5.0, 0.3 + fi), 2.0));
+			float ad = abs(dz);
+			float tr = 1.0 - smoothstep(w * 0.45, w, ad);
+			float lp = smoothstep(w * 0.85, w * 1.15, ad) * (1.0 - smoothstep(w * 1.15, w * 1.9, ad));
+			float dtr = -pp_dss(w * 0.45, w, ad);
+			float dlp = pp_dss(w * 0.85, w * 1.15, ad) * (1.0 - smoothstep(w * 1.15, w * 1.9, ad)) - smoothstep(w * 0.85, w * 1.15, ad) * pp_dss(w * 1.15, w * 1.9, ad);
+			float dh = (-0.6 * dtr + 0.3 * dlp) * sign(dz) * on;
+			pg.y += dh * 0.022;
+			pc *= 1.0 - tr * on * (0.34 + 0.1 * dmp);
+			pc = mix(pc, pc * 1.16 + vec3(0.012, 0.01, 0.005), lp * on * 0.7);
+			// pressed streaks along the trough
+			pc *= 1.0 - tr * on * 0.08 * smoothstep(0.45, 0.7, nb(vec2(p.x * 0.6, dz * 9.0 + fi), 1.0)) * fine;
+			wetk = max(wetk, tr * on * 0.55);
+		}
+		// boot prints walking along the path, one per cell at most
+		{
+			vec2 cs = vec2(0.46, 0.3);
+			vec2 g = vec2(p.x, lz) / cs;
+			vec2 gi = floor(g);
+			float hid = ps_h(gi + 31.0);
+			if (hid < 0.5 && az < 1.55) {
+				vec2 hc = ps_h22(gi + 7.0);
+				vec2 ctr = (gi + 0.5 + (hc - 0.5) * 0.35) * cs;
+				float ang = (fract(hid * 13.7) < 0.5 ? 0.0 : 3.14159) + (hc.x - 0.5) * 0.6;
+				vec2 dq = vec2(p.x, lz) - ctr;
+				vec2 q = vec2(cos(ang) * dq.x + sin(ang) * dq.y, -sin(ang) * dq.x + cos(ang) * dq.y);
+				vec2 r1 = vec2(0.052, 0.036); vec2 o1 = vec2(0.045, 0.0);
+				vec2 r2 = vec2(0.034, 0.03); vec2 o2 = vec2(-0.062, 0.002);
+				vec2 e1 = (q - o1) / r1; vec2 e2 = (q - o2) / r2;
+				float l1 = length(e1); float l2 = length(e2);
+				float e = min(l1, l2);
+				vec2 de = l1 < l2 ? e1 / (r1 * max(l1, 0.001)) : e2 / (r2 * max(l2, 0.001));
+				float k = calm * mid * (0.6 + 0.4 * fract(hid * 7.1));
+				float tr = 1.0 - smoothstep(0.7, 1.0, e);
+				float dhe = 0.5 * pp_dss(0.7, 1.0, e) + 0.18 * (pp_dss(1.0, 1.15, e) * (1.0 - smoothstep(1.15, 1.45, e)) - smoothstep(1.0, 1.15, e) * pp_dss(1.15, 1.45, e));
+				vec2 gq = dhe * de;
+				pg += vec2(cos(ang) * gq.x - sin(ang) * gq.y, sin(ang) * gq.x + cos(ang) * gq.y) * 0.006 * k;
+				float tread = 0.5 + 0.5 * sin(q.x * 150.0);
+				pc *= 1.0 - tr * k * (0.32 + 0.08 * tread * fine);
+				pc = mix(pc, pc * 1.12, smoothstep(1.0, 1.12, e) * (1.0 - smoothstep(1.12, 1.4, e)) * k * 0.6);
+			}
+		}
+		// pebbles: little domes with a contact shadow, fewer in the middle
+		{
+			float cs = 0.17;
+			vec2 g = p / cs + 3.1;
+			vec2 gi = floor(g);
+			float hid = ps_h(gi + 77.0);
+			if (hid < 0.13 * mix(0.25, 1.0, calm)) {
+				vec2 hc = ps_h22(gi + 5.0);
+				float rr = (0.012 + 0.018 * fract(hid * 31.0)) / cs;
+				vec2 d = fract(g) - (0.3 + 0.4 * hc);
+				float dl = length(d * vec2(1.0, 1.25));
+				float t = clamp(1.0 - dl / rr, 0.0, 1.0);
+				float dome = sqrt(max(0.0, 1.0 - pow(dl / rr, 2.0)));
+				vec3 pb = mix(vec3(0.34, 0.31, 0.27), vec3(0.52, 0.48, 0.4), fract(hid * 17.0)) * (0.8 + 0.3 * dome);
+				float cont = smoothstep(rr * 1.7, rr, dl) * (1.0 - step(0.001, t));
+				pc *= 1.0 - 0.35 * cont * mid;
+				pc = mix(pc, pb, step(0.001, t) * mid);
+				pg += -(d / max(dl, 0.0001)) * (dl / rr) / max(dome, 0.3) * step(0.001, t) * 0.6 * mid;
+			}
+		}
+		pc *= mix(1.0, 0.66, dmp);
+		wetk = max(wetk, dmp);
+		// weedy, crumbly soil where the path meets the beds
+		float edge = smoothstep(0.12, 0.45, lane0) * (1.0 - smoothstep(0.55, 0.92, lane0));
+		pc *= 1.0 - 0.18 * edge * smoothstep(0.4, 0.7, nb(p * 2.3 + 1.0, 1.0));
+		float weed = edge * smoothstep(0.42, 0.68, nb(p * 1.6 + 6.0, 2.0) * 0.7 + n2 * 0.3);
+		pc = mix(pc, c3 * (0.9 + 0.5 * nb(p * 5.0, 1.0)) * vec3(1.0, 1.15, 0.85), weed * 0.75);
+		pg *= mid;
+		c = mix(c, pc, lane);
+		pg *= lane;
+		wetk *= lane;
+	}
 	// weeds creeping in on the far hills
 	c = mix(c, c3 * (0.8 + 0.4 * n2), smoothstep(0.55, 0.8, n1 * 0.6 + m1 * 0.4) * ring * 0.7);
 	// moonlit sheen on up-facing surfaces only: ridge tops and clod crowns
@@ -134,12 +228,14 @@ void fragment() {
 	float up = smoothstep(0.93, 0.995, wn.y);
 	float sheen = up * (0.35 + 0.65 * ridge) * (0.6 + 0.5 * ch);
 	c = mix(c, c * 0.6 + moon_col * 0.16, sheen * 0.45 * (1.0 - lane * 0.5));
+	// damp ground on the path holds a faint cool moonlit sheen
+	c = mix(c, c * 0.8 + moon_col * 0.07, wetk * up * 0.55);
 	// the clod relief bends the real normal (world space -> view space); the
 	// mesh carries no tangents, so no normal map
 	vec2 cg = cf.yz / cell * 0.045 * cl;
 	vec2 gn = (vec2(nb(p * 0.3 + vec2(0.01, 0.0) + 4.4, 3.0), nb(p * 0.3 + vec2(0.0, 0.01) + 4.4, 3.0)) - n2) * 2.0 * mid;
-	vec3 pn = normalize(wn + vec3(-cg.x - gn.x * 0.3, 0.0, -cg.y - gn.y * 0.3));
-	float r = mix(0.95, 0.85, lane);
+	vec3 pn = normalize(wn + vec3(-cg.x - gn.x * 0.3 - pg.x, 0.0, -cg.y - gn.y * 0.3 - pg.y));
+	float r = mix(mix(0.95, 0.85, lane), 0.48, wetk);
 	ALBEDO = stage_light(c, wpos);
 	ROUGHNESS = r;
 	SPECULAR = 0.3;

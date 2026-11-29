@@ -41,7 +41,11 @@ func theme() -> Dictionary:
 		# true side kickers: each lights the whole outer flank of both fighters
 		# in a deeper, saturated gold, and the lift goes cool lavender so the
 		# gold flanks stand against a cool front instead of a warm one.
-		"rim": Color(1.0, 0.7, 0.08), "rim_e": 6.0, "rim_mul": 1.9, "rim_rot": Vector3(-8, 104, 0),
+		# round 7: that gold was overdone (Spooky Tree washed to cream, Battle
+		# Rex's red edges blown to orange). The kickers swing a little further
+		# behind (an edge, not a whole flank), drop to about 40% of the energy
+		# and lose most of the saturation: a clear, tasteful gold line.
+		"rim": Color(1.0, 0.79, 0.44), "rim_e": 3.6, "rim_mul": 1.45, "rim_rot": Vector3(-10, 116, 0),
 		"lift": Color(0.62, 0.68, 1.0), "lift_e": 0.5,
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.6, "sat": 1.12,
 		"fog": Color("#1E1650"),
@@ -94,9 +98,11 @@ func dress() -> void:
 ## block), unlike omni or spot lights, which re-draw every mesh they touch.
 func _crown_rim() -> void:
 	var l := DirectionalLight3D.new()
-	l.light_color = Color(1.0, 0.72, 0.1)
-	l.light_energy = 7.0
-	l.light_specular = 0.8
+	# round 7: dimmed from 7.0 to a soft crown (it stacked on the side rims and
+	# blew out the tops of both fighters)
+	l.light_color = Color(1.0, 0.86, 0.6)
+	l.light_energy = 1.6
+	l.light_specular = 0.3
 	l.rotation_degrees = Vector3(-52, 180, 0)
 	l.light_cull_mask = RIM_LAYER
 	add_child(l)

@@ -173,6 +173,7 @@ func dress() -> void:
 	# distant forest: three pine rows and a far ridge, each lighter and bluer,
 	# with drifting fog banks between them and moonlit edges (one mesh, one draw)
 	_far_forest()
+	_left_edge()
 	_spores()
 	_leaves()
 	_mushroom_pools()
@@ -1194,6 +1195,148 @@ func _padd(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U2
 	for k in ix:
 		_pa.i.append(k + off)
 
+# ---- left lane edge (round 7) -------------------------------------------------------
+## The dark band left of the lane gets low dressing: a mossy hollow stump with
+## roots flaring into the soil, low ferns and a few small glowing mushrooms.
+## All of it goes into the one prop mesh (no new draws), on its own rng so the
+## rest of the arena's layout stays put; nothing rises above knee height.
+func _left_edge() -> void:
+	var keep := rng
+	rng = RandomNumberGenerator.new()
+	rng.seed = 7071
+	var sc := Vector3(-5.15, 0, -2.25)
+	_hollow_stump(sc, 0.82)
+	_crawl_root(sc + Vector3(0.2, 0, 0.15), Vector3(-4.35, 0, -1.35))
+	for f in [[Vector3(-4.65, 0, -0.95), 0.75], [Vector3(-6.95, 0, -0.55), 0.95], [Vector3(-5.95, 0, -3.3), 0.9], [Vector3(-7.55, 0, -2.45), 0.85], [Vector3(-4.45, 0, -3.55), 0.7], [Vector3(-6.3, 0, 0.15), 0.65],
+			[Vector3(-5.3, 0, -4.7), 0.95], [Vector3(-7.2, 0, -4.4), 1.0], [Vector3(-4.3, 0, -5.4), 0.8], [Vector3(-6.4, 0, -5.6), 0.85]]:
+		_fern(f[0], f[1])
+	# small glowing caps at the stump's foot and along the roots
+	for m in [[Vector3(-4.72, 0, -2.0), 0.24], [Vector3(-4.9, 0, -1.76), 0.16], [Vector3(-5.66, 0, -1.88), 0.2], [Vector3(-5.85, 0, -4.95), 0.22], [Vector3(-5.6, 0, -5.15), 0.15]]:
+		var p: Vector3 = m[0]
+		p.y = ground_y(p.x, p.z)
+		_shroom(p, m[1], rng.randi_range(1, 6))
+	# a faint cyan pool on the soil round those caps (floor glow only: it sits
+	# past the tenth pool, so it adds no moss or bark bounce)
+	_pools.append([Vector3(-5.0, ground_y(-5.0, -1.75), -1.75), 0.95, CYAN * 0.8])
+	_pools.append([Vector3(-5.75, ground_y(-5.75, -5.0), -5.0), 0.8, CYAN * 0.7])
+	rng = keep
+
+## A short, broken, hollow stump: flared root buttresses at the foot, bark with
+## moss on the shaded side, a jagged pale rim and a dark hollow inside.
+func _hollow_stump(at: Vector3, s: float) -> void:
+	at.y = ground_y(at.x, at.z)
+	var sd := rng.randf() * 20.0
+	var sides := 18
+	var rows := 6
+	var H := 0.62 * s
+	var R := 0.34 * s
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var top := PackedFloat32Array()
+	for j in sides + 1:
+		var a := TAU * j / sides
+		top.append(H * (1.0 + 0.32 * (_nz(Vector3(cos(a) * 1.8, sin(a) * 1.8, sd)) - 0.5) * 2.0 + 0.12 * sin(a * 3.0 + sd)))
+	for rI in rows:
+		var t := float(rI) / (rows - 1)
+		for j in sides + 1:
+			var a := TAU * j / sides
+			var d := Vector3(cos(a), 0, sin(a))
+			var flare := (1.0 - smoothstep(0.0, 0.45, t)) * (0.25 + 0.55 * maxf(0.0, sin(a * 5.0 + sd)))
+			var ridge := sin(a * 13.0 + _nz(Vector3(a, t * 3.0, sd)) * 4.0)
+			var rr := R * (1.0 + flare + 0.05 * ridge)
+			var y := lerpf(-0.06, top[j], t)
+			P.append(at + d * rr + Vector3(0, y, 0))
+			var mz := smoothstep(0.1, 0.7, -sin(a) * 0.8 + (_nz(Vector3(a * 2.0, t * 4.0, sd + 3.0)) - 0.5) * 1.2) * smoothstep(0.1, 0.6, t)
+			var col := Color("#86707C").lerp(Color("#BCA6B0"), clampf(0.5 + 0.5 * ridge, 0.0, 1.0) * 0.5)
+			col = col.lerp(Color("#3A7650").lerp(Color("#5E9A58"), _nz(Vector3(a * 6.0, t * 8.0, sd))), mz * 0.85)
+			C.append(_lin(col, clampf(0.65 + 0.35 * ridge, 0.0, 1.0)))
+			U.append(Vector2(7.0, sd))
+			U2.append(Vector2(float(j) / sides, y))
+	_pgrid(P, C, U, U2, rows, sides + 1, false, Vector3.ZERO, 3)
+	# the broken rim (pale end grain) and the hollow running down into the dark
+	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+	for rI in 3:
+		var f := float(rI) / 2.0
+		for j in sides + 1:
+			var a := TAU * j / sides
+			var d := Vector3(cos(a), 0, sin(a))
+			P.append(at + d * R * lerpf(1.0, 0.68, f) + Vector3(0, top[j] - f * 0.05 * s, 0))
+			C.append(_lin(Color("#8A7062").lerp(Color("#B09482"), f), 1.0 - f * 0.2))
+			U.append(Vector2(8.0, 0.0))
+			U2.append(Vector2(f, 0.0))
+	_pgrid(P, C, U, U2, 3, sides + 1, false, Vector3.UP, 0)
+	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+	for k in 4:
+		var f := float(k) / 3.0
+		for j in sides + 1:
+			var a := TAU * j / sides
+			var d := Vector3(cos(a), 0, sin(a))
+			P.append(at + d * R * 0.68 * (1.0 - 0.15 * f) + Vector3(0, lerpf(top[j] - 0.05 * s, 0.02, f), 0))
+			C.append(_lin(Color("#2A1E1E").lerp(Color("#050304"), f), 1.0))
+			U.append(Vector2(8.0, 0.0))
+			U2.append(Vector2(1.0 + f, 0.0))
+	# normals face in, toward the hollow's axis
+	_pgrid(P, C, U, U2, 4, sides + 1, false, Vector3.DOWN, 0)
+	_fix_inward(P.size())
+
+## Flip the last added grid so its faces look in toward its centre line (the
+## stump hollow), whatever _padd guessed from its hint.
+func _fix_inward(nv: int) -> void:
+	var v0: int = _pa.v.size() - nv
+	var ctr := Vector3.ZERO
+	for i in range(v0, _pa.v.size()):
+		ctr += _pa.v[i]
+	ctr /= float(nv)
+	var score := 0.0
+	for i in range(v0, _pa.v.size()):
+		var r: Vector3 = _pa.v[i] - ctr
+		r.y = 0.0
+		score += (_pa.n[i] as Vector3).dot(r)
+	if score <= 0.0:
+		return
+	for i in range(v0, _pa.v.size()):
+		_pa.n[i] = -(_pa.n[i] as Vector3)
+	var i0: int = _pa.i.size() - 1
+	while i0 >= 2 and _pa.i[i0] >= v0:
+		var k: int = _pa.i[i0 - 1]
+		_pa.i[i0 - 1] = _pa.i[i0]
+		_pa.i[i0] = k
+		i0 -= 3
+
+## A low fern: seven arching fronds from one crown, each a tapering strip with
+## serrated edges (alternate leaflet tips) and a raised midrib, top side
+## only (the camera looks down on them). Prop id 9.
+func _fern(at: Vector3, s: float) -> void:
+	at.y = ground_y(at.x, at.z)
+	var fronds := 7
+	var spin := rng.randf() * TAU
+	var seed := rng.randf() * 9.0
+	var rows := 9
+	for fI in fronds:
+		var a := spin + TAU * fI / fronds + rng.randf_range(-0.3, 0.3)
+		var d := Vector3(cos(a), 0, sin(a))
+		var side := d.cross(Vector3.UP)
+		var L := s * rng.randf_range(0.45, 0.65)
+		var Hh := s * rng.randf_range(0.2, 0.3)
+		var W := s * rng.randf_range(0.15, 0.19)
+		var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+		var base := Color("#163A30")
+		var tip := Color("#4A8A5C").lerp(Color("#5E8A3E"), rng.randf() * 0.5)
+		for r in rows:
+			var t := float(r) / (rows - 1)
+			var sp := at + d * (L * t) + Vector3(0, Hh * sin(t * PI * 0.8) - Hh * 0.35 * t * t, 0)
+			var w := W * sin(PI * pow(t, 0.75)) * (1.0 if r % 2 == 0 else 0.72)
+			var col := _lin(base.lerp(tip, smoothstep(0.0, 0.8, t)), 1.0)
+			var lift := Vector3(0, w * 0.35, 0)
+			P.append(sp + side * w + d * w * 0.4 - lift)
+			P.append(sp)
+			P.append(sp - side * w + d * w * 0.4 - lift)
+			for k in 3:
+				C.append(col)
+				U.append(Vector2(9.0, seed))
+				U2.append(Vector2(float(k) - 1.0, t))
+		# top side only: the camera always looks down on these low fronds
+		_pgrid(P, C, U, U2, rows, 3, false, Vector3.UP, 0)
+
 # ---- distant forest (round 6): pine rows receding into moonlit fog ------------------
 # Three rows of jagged pines and a far ridge, back to front, with a fog bank
 # between each pair of rows. All one transparent mesh drawn in that order, so
@@ -1205,12 +1348,16 @@ var _fv: PackedVector3Array
 var _fnrm: PackedVector3Array
 var _fc: PackedColorArray
 var _fu: PackedVector2Array
+var _fu2: PackedVector2Array
 
-func _ftri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color, u: Vector2) -> void:
+## u2: the pine's trunk axis (x, z), so the shader shades the cone per pixel
+## from the true radial direction (round 7: no facets at all).
+func _ftri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color, u: Vector2, u2 := Vector2.ZERO) -> void:
 	_fv.append_array(PackedVector3Array([a, b, c]))
 	_fnrm.append_array(PackedVector3Array([na, nb, nc]))
 	_fc.append_array(PackedColorArray([ca, cb, cc]))
 	_fu.append_array(PackedVector2Array([u, u, u]))
+	_fu2.append_array(PackedVector2Array([u2, u2, u2]))
 
 ## Colour of a pine at height y over its row's ground: darker inside the
 ## crown, lighter at the needle tips, sinking into the row's fog near the soil.
@@ -1218,46 +1365,60 @@ func _fcol(row: Dictionary, y: float, gy: float, shade: float) -> Color:
 	var c: Color = (row.col as Color).lerp(row.tip, clampf(shade, 0.0, 1.0))
 	if shade < 0.0:
 		# the underside of a tier: shaded, but lit softly by the fog below it
-		c = (row.col as Color).lerp(row.fog, 0.28)
+		c = (row.col as Color).lerp(row.fog, 0.16).darkened(0.08)
 	var low := 1.0 - smoothstep(gy - 0.2, gy + float(row.fog_h), y)
 	var f := clampf(float(row.depth) + low * float(row.fog_low), 0.0, 1.0)
 	return _lin(c.lerp(row.fog, f))
 
+## Round 7: a soft layered pine silhouette. Four smooth tiers, each a gently
+## scalloped skirt (no spiky alternate notches) with smooth normals, so the
+## row reads as one flat-ish fill with a soft moonlit edge instead of a heap
+## of lit facets. Colour barely changes over a tier: a touch lighter at the
+## tip, sinking into the row's fog toward the soil.
 func _fpine(row: Dictionary, at: Vector3, h: float) -> void:
 	var gy := at.y
 	var u := Vector2(0, row.rim)
 	var tiers := 4
-	var w := h * rng.randf_range(0.3, 0.38)
+	var w := h * rng.randf_range(0.3, 0.37)
 	var spin := rng.randf() * TAU
-	var lean := Vector3(rng.randf_range(-0.04, 0.04), 0, 0) * h
+	var lean := Vector3(rng.randf_range(-0.03, 0.03), 0, 0) * h
+	# the far rows are coarser (they are small on screen), the nearest finer
+	var n := 12 if float(row.rim) > 0.9 else 8
+	var ax := Vector2(at.x, at.z)
 	for k in tiers:
 		var t := float(k) / tiers
 		var yb := gy + h * (0.12 + t * 0.66)
-		var yt := gy + h * (0.42 + t * 0.58) if k < tiers - 1 else gy + h * 1.04
-		var R := w * (1.0 - t * 0.68)
+		var yt := gy + h * (0.44 + t * 0.56) if k < tiers - 1 else gy + h * 1.03
+		var R := w * (1.0 - t * 0.66)
 		var apex := at + Vector3(0, yt - gy, 0) + lean * (yt - gy) / h
-		var ctr := at + Vector3(0, yb - gy + (yt - yb) * 0.18, 0) + lean * (yb - gy) / h
-		var n := 9
 		var rim := []
+		var dirs := []
+		var ph := rng.randf() * TAU
 		for j in n:
-			var a := spin + TAU * j / n + rng.randf_range(-0.12, 0.12)
-			var rr := R * (1.0 if j % 2 == 0 else rng.randf_range(0.62, 0.8))
-			var droop := (0.16 if j % 2 == 0 else 0.0) * R * 0.5
-			rim.append(at + Vector3(cos(a) * rr, yb - gy - droop, sin(a) * rr) + lean * (yb - gy) / h)
+			var a := spin + TAU * j / n
+			# soft scallops: a slow lobe round the skirt and a gentle sag between
+			# every other point
+			var rr := R * (0.94 + 0.06 * sin(a * 3.0 + ph))
+			var droop := R * (0.07 if j % 2 == 0 else 0.0)
+			var d := Vector3(cos(a), 0, sin(a))
+			dirs.append(d)
+			rim.append(at + d * rr + Vector3(0, yb - gy - droop, 0) + lean * (yb - gy) / h)
 		var slope := R / maxf(yt - yb, 0.1)
+		var ca := _fcol(row, apex.y, gy, 0.5)
 		for j in n:
+			var j1 := (j + 1) % n
 			var p0: Vector3 = rim[j]
-			var p1: Vector3 = rim[(j + 1) % n]
-			var d0 := Vector3(p0.x - at.x, 0, p0.z - at.z).normalized()
-			var d1 := Vector3(p1.x - at.x, 0, p1.z - at.z).normalized()
+			var p1: Vector3 = rim[j1]
+			var d0: Vector3 = dirs[j]
+			var d1: Vector3 = dirs[j1]
 			var n0 := (d0 + Vector3(0, slope, 0)).normalized()
 			var n1 := (d1 + Vector3(0, slope, 0)).normalized()
+			# the skirt (the far material draws both sides, so from below its
+			# inside closes the tier: no separate underside); the apex
+			# takes the face's own mid normal, so shading rolls smoothly round
+			# the cone instead of fanning out from a lit tip
 			var na := (n0 + n1).normalized()
-			var sh0 := 0.55 if j % 2 == 0 else 0.2
-			var sh1 := 0.55 if (j + 1) % 2 == 0 else 0.2
-			# outer skirt (wound to face out) and the dark underside
-			_ftri(apex, p1, p0, na, n1, n0, _fcol(row, apex.y, gy, 0.75), _fcol(row, p1.y, gy, sh1), _fcol(row, p0.y, gy, sh0), u)
-			_ftri(ctr, p0, p1, Vector3.DOWN, (d0 - Vector3(0, 0.6, 0)).normalized(), (d1 - Vector3(0, 0.6, 0)).normalized(), _fcol(row, ctr.y, gy, -1.0), _fcol(row, p0.y, gy, -1.0), _fcol(row, p1.y, gy, -1.0), u)
+			_ftri(apex, p1, p0, na, n1, n0, ca, _fcol(row, p1.y, gy, 0.3), _fcol(row, p0.y, gy, 0.3), u, ax)
 
 ## A vertical fog bank: dense at the soil, thinning to nothing at the top.
 func _fbank(z: float, top: float, col: Color, alpha: float) -> void:
@@ -1286,12 +1447,15 @@ func _far_forest() -> void:
 	_fnrm = PackedVector3Array()
 	_fc = PackedColorArray()
 	_fu = PackedVector2Array()
+	_fu2 = PackedVector2Array()
+	# round 7: each row is a flatter fill, a clearer step lighter and bluer
+	# than the one in front, with a taller, gentler fog gradient at its foot
 	var rows := [
-		{"z": -33.5, "x": 36.0, "dx": 1.75, "h": Vector2(5.6, 8.2), "col": Color("#22306A"), "tip": Color("#2E3E80"), "fog": Color("#4A5EAC"), "depth": 0.12, "fog_low": 0.85, "fog_h": 3.2, "rim": 0.45},
-		{"z": -26.5, "x": 29.0, "dx": 1.85, "h": Vector2(5.0, 7.2), "col": Color("#141C4A"), "tip": Color("#1E2A62"), "fog": Color("#3A4C9C"), "depth": 0.05, "fog_low": 0.8, "fog_h": 2.6, "rim": 0.75},
-		{"z": -20.0, "x": 23.0, "dx": 1.95, "h": Vector2(4.5, 6.8), "col": Color("#070B22"), "tip": Color("#0F1738"), "fog": Color("#2C3B86"), "depth": 0.0, "fog_low": 0.7, "fog_h": 2.0, "rim": 1.0},
+		{"z": -33.5, "x": 36.0, "dx": 1.75, "h": Vector2(5.6, 8.2), "col": Color("#2E3E80"), "tip": Color("#36488C"), "fog": Color("#4A5EAC"), "depth": 0.26, "fog_low": 0.85, "fog_h": 4.2, "rim": 0.45},
+		{"z": -26.5, "x": 29.0, "dx": 1.85, "h": Vector2(5.0, 7.2), "col": Color("#1E2A64"), "tip": Color("#263472"), "fog": Color("#3A4C9C"), "depth": 0.12, "fog_low": 0.8, "fog_h": 3.4, "rim": 0.75},
+		{"z": -20.0, "x": 23.0, "dx": 1.95, "h": Vector2(4.5, 6.8), "col": Color("#0F173E"), "tip": Color("#16204C"), "fog": Color("#2C3B86"), "depth": 0.02, "fog_low": 0.72, "fog_h": 2.6, "rim": 1.0},
 	]
-	var banks := [[-29.8, 4.8, Color("#384A92"), 0.6], [-23.2, 4.0, Color("#2A3B84"), 0.5], [-17.8, 2.6, Color("#1E2C6A"), 0.28]]
+	var banks := [[-29.8, 5.2, Color("#3C4E96"), 0.62], [-23.2, 4.4, Color("#2C3D86"), 0.52], [-17.8, 2.8, Color("#1E2C6A"), 0.3]]
 	# far ridge: a ragged wall of tree tops right at the horizon haze
 	var rz := -41.0
 	var ridge := {"col": Color("#33458E"), "tip": Color("#3C509C"), "fog": Color("#5064B2"), "depth": 0.0, "fog_low": 0.9, "fog_h": 3.5}
@@ -1310,6 +1474,8 @@ func _far_forest() -> void:
 		var u := Vector2(0, 0.25)
 		_ftri(a, c, b, Vector3.BACK, Vector3.UP, Vector3.BACK, _fcol(ridge, a.y, g0, 0.0), _fcol(ridge, c.y, g0, 1.0), _fcol(ridge, b.y, g1, 0.0), u)
 		_ftri(b, c, d, Vector3.BACK, Vector3.UP, Vector3.UP, _fcol(ridge, b.y, g1, 0.0), _fcol(ridge, c.y, g0, 1.0), _fcol(ridge, d.y, g1, 1.0), u)
+	# a fog bank between the ridge and the back row too
+	_fbank(-37.5, 5.6, Color("#4658A4"), 0.6)
 	for ri in rows.size():
 		var row: Dictionary = rows[ri]
 		var list := []
@@ -1335,6 +1501,7 @@ func _far_forest() -> void:
 	arr[Mesh.ARRAY_NORMAL] = _fnrm
 	arr[Mesh.ARRAY_COLOR] = _fc
 	arr[Mesh.ARRAY_TEX_UV] = _fu
+	arr[Mesh.ARRAY_TEX_UV2] = _fu2
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var m := ShaderMaterial.new()

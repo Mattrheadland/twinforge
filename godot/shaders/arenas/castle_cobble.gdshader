@@ -3,7 +3,7 @@
 // bevelled shoulder up from the joint and a low domed top. COLOR.rgb = the
 // stone's tint (linear), COLOR.a = polish (worn smooth and pale in the fight
 // lane); UV.x = height up the stone (0 at the joint, 0.86 at the shoulder, 1
-// at the crown); UV.y = wetness (the dark ring round the puddle); UV2.x =
+// at the crown); UV.y = old per-stone wetness (unused since round 7); UV2.x =
 // per-stone id, UV2.y = closeness to the walls (darker, mossier).
 // Dirt and moss pack the joints and creep up the shoulders away from the
 // lane, a fine stone grain bump fades with screen footprint, and contrast
@@ -16,6 +16,11 @@ uniform vec4 glow_pts[8];          // world xyz + radius: warm pools (inner yard
 uniform int glow_count = 0;
 uniform vec3 glow_col : source_color = vec3(1.0, 0.6, 0.3);
 uniform float glow_energy = 1.4;
+// round 7: the puddle (centre, radii, turn) so the damp halo is painted per
+// pixel, a soft fade instead of a stepped ring of whole wet stones
+uniform vec2 pud_c = vec2(2.55, 3.35);
+uniform vec2 pud_r = vec2(1.05, 0.55);
+uniform float pud_rot = -0.25;
 #include "res://shaders/kit/kit_common.gdshaderinc"
 varying vec3 wpos;
 void vertex() {
@@ -24,7 +29,11 @@ void vertex() {
 void fragment() {
 	float polish = COLOR.a;
 	float h = UV.x;
-	float wet = UV.y;
+	vec2 po = wpos.xz - pud_c;
+	vec2 pq = vec2(po.x * cos(pud_rot) + po.y * sin(pud_rot), -po.x * sin(pud_rot) + po.y * cos(pud_rot));
+	float pd = length(pq / pud_r) + (kn(vec3(wpos.xz * 1.6, 2.0)) - 0.5) * 0.6;
+	float wet = 1.0 - smoothstep(0.7, 2.1, pd);
+	wet *= wet * (3.0 - 2.0 * wet);
 	float id = UV2.x;
 	float wall = UV2.y;
 	float fp = fwidth(wpos.x) + fwidth(wpos.z);
@@ -46,14 +55,18 @@ void fragment() {
 	// busiest thing on screen); the lane gets a soft dusty pallor instead
 	c *= 1.0 + 0.04 * smoothstep(0.75, 1.0, h);
 	c = mix(c, c * 0.9 + vec3(0.05, 0.045, 0.04), polish * 0.5);
-	// wet ring round the puddle: darker, glossy stone, dirt joints almost black
-	c = mix(c, c * 0.45, wet * 0.85);
+	// damp halo round the puddle: darker, slightly cooler, glossy stone with the
+	// joints soaked almost black, fading out softly over a stone or two
+	c = mix(c, c * vec3(0.34, 0.35, 0.38), wet * 0.92);
+	c *= 1.0 - 0.35 * wet * (1.0 - cav);
 	// calm with distance: stone-to-stone contrast drops toward one soft average
 	c = mix(c, mix(c, calm_col * (0.85 + 0.3 * macro), 0.55), far);
 	ALBEDO = stage_light(c, wpos);
 	float rough = mix(0.92, 0.48, polish * cav) + (m2 - 0.5) * 0.1 * fine;
-	ROUGHNESS = clamp(mix(rough, 0.12, wet * cav), 0.04, 1.0);
-	SPECULAR = mix(0.4, 0.75, wet);
+	// damp, not mirror-wet: a soft gloss (a hard mirror picked up the bright
+	// sky and turned the damp stones paler instead of darker)
+	ROUGHNESS = clamp(mix(rough, 0.55, wet * cav), 0.04, 1.0);
+	SPECULAR = mix(0.4, 0.28, wet);
 	// fine pitted grain on the stone faces
 	float e = 0.02;
 	vec3 gp = wpos * 23.0;
