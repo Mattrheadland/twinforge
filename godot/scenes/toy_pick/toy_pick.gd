@@ -15,8 +15,9 @@ func _ready() -> void:
 	back.add_child(Backdrop.new())
 	stage = ToyStage.mount(self)
 	# shift the plinth into the left half of the screen
-	stage.cam.position = Vector3(2.35, 1.55, 6.6)
-	stage.cam.look_at(Vector3(2.35, 1.0, 0), Vector3.UP)
+	# the toy stands centred in the left half; the names fill the right half
+	stage.cam.position = Vector3(1.75, 1.55, 6.6)
+	stage.cam.look_at(Vector3(1.75, 1.0, 0), Vector3.UP)
 	var ui := CanvasLayer.new()
 	Glass.center_layer(ui)
 	add_child(ui)
@@ -36,11 +37,11 @@ func _ready() -> void:
 		grid.add_child(c)
 		cards[id] = c
 	var home := Glass.pill("BACK", Color("#6A6F86"), Vector2(220, 100), 40)
-	home.position = Vector2(40, 1080 - 140)
+	home.position = Vector2(40, 30)  # top corner, away from the big GO
 	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("title"))
 	ui.add_child(home)
 	go = Glass.pill("GO!", Color("#2E9E44"), Vector2(360, 130), 72)
-	go.position = Vector2(400, 1080 - 165)
+	go.position = Vector2(1232, 660)  # right under the names, where the thumb already is
 	go.pressed.connect(_go)
 	ui.add_child(go)
 	var last: String = Save.data.get("lastToy", "")

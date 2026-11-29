@@ -444,7 +444,7 @@ func _build() -> void:
 	_card.add_theme_stylebox_override("panel", sb)
 	_card.anchor_left = 0.5
 	_card.anchor_right = 0.5
-	_card.offset_top = 50
+	_card.offset_top = 130  # below the health bars, so it never covers them
 	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_root.add_child(_card)
 	_card.resized.connect(_on_card_resized)
@@ -503,9 +503,23 @@ func _build() -> void:
 	# in: fade + the banner springs open
 	var tw := _root.create_tween()
 	tw.tween_property(_root, "modulate:a", 1.0, 0.2)
-	_card.scale = Vector2(0.6, 0.6)
+	var k := _card_scale()
+	var w := _card.get_combined_minimum_size().x
+	if w > 1.0:
+		k = minf(k, 1840.0 / w)  # long reading cards never run off the screen
+	k = maxf(k, minf(1.0, 1840.0 / maxf(w, 1.0)))
+	_card.scale = Vector2(0.6, 0.6) * k
 	var tw2 := _card.create_tween()
-	tw2.tween_property(_card, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw2.tween_property(_card, "scale", Vector2.ONE * k, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# The card reads from across the room for the youngest kids: phone screens are
+# small and 3-5 year olds need the picture big, older kids get room for words.
+func _card_scale() -> float:
+	match str(_opts.get("pathway", "")):
+		"early": return 1.5
+		"growing": return 1.3
+	return 1.15
 
 
 func _fill_prompt() -> void:

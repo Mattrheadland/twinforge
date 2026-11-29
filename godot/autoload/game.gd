@@ -70,7 +70,9 @@ func finish_battle(result: Dictionary) -> void:
 	last_result = result
 	battle_finished.emit(result)
 	if result["from"] == "board" and ResourceLoader.exists(SCENES["board"]):
-		return  # the board takes it from here (it listens to battle_finished)
+		# the board node was freed when the fight started, so hand it the result
+		goto("board", {"result": result})
+		return
 	goto("result", result)
 
 # A foe with a Godot model, never the hero itself (src/data/characters.js opponentFor).
