@@ -161,7 +161,7 @@ func _ready() -> void:
 	if opts.get("boss", false):
 		F.foe.set_meta("base_scale", 1.3)
 	if Game.query.contains("auto"):
-		print("BATTLE_BUILD world=%s ms=%.1f nodes=%d" % ["kept" if reused else "built", (Time.get_ticks_usec() - build_us) / 1000.0,
+		print("BATTLE_BUILD fight=%d world=%s ms=%.1f nodes=%d" % [_auto_runs + 1, "kept" if reused else "built", (Time.get_ticks_usec() - build_us) / 1000.0,
 			Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	word_layer = CanvasLayer.new()
 	word_layer.layer = 4
@@ -1151,6 +1151,10 @@ func _sync_status() -> void:
 # ---------------------------------------------------------------- per frame
 func _process(delta: float) -> void:
 	frame += 1
+	if auto:
+		var real_ms := delta / maxf(0.01, Engine.time_scale) * 1000.0
+		if real_ms > 700.0 and frame > 3:
+			print("SLOW_FRAME ms=%d fight=%d shot=%s phase=%s" % [int(real_ms), _auto_runs + 1, shot_name, phase])
 	if hitstop > 0:
 		hitstop -= 1
 		Engine.time_scale = 0.05 if not calm else 1.0
