@@ -97,10 +97,10 @@ func _lights() -> void:
 	sun.light_color = T.get("sun", Color(1.0, 0.93, 0.8))
 	sun.light_energy = T.get("sun_e", 1.4)
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
+	sun.shadow_blur = T.get("shadow_blur", 2.0)
 	sun.light_angular_distance = 1.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 32.0
+	sun.directional_shadow_max_distance = T.get("shadow_dist", 24.0)
 	sun.shadow_normal_bias = 1.2
 	sun.rotation_degrees = T.get("sun_rot", Vector3(-48, -32, 0))
 	add_child(sun)
@@ -175,6 +175,9 @@ func _ground() -> void:
 			m.set_shader_parameter(k, gd[k])
 	_stage(m)
 	g.material_override = m
+	# the floor never casts: self-shadowing on the hills and soil rows drew a
+	# woven acne pattern (read as knit/felt/herringbone by the art review)
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground_mat = m
 	g.position = Vector3(0, 0, -12)
 	add_child(g)
@@ -204,6 +207,7 @@ func _ground() -> void:
 
 func _backdrop() -> void:
 	dress()
+	_contact_grime()
 	_sun_shafts()
 	for n in swaying + spinning + bobbing:
 		_compact(n[0])
@@ -1013,3 +1017,55 @@ func _kit_bake(list: Array) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return out
+
+
+## Contact grime (round 4): a soft dark blob on the floor under every prop that
+## stands on the ground, so barrels, crates and mushrooms sit in the set instead
+## of floating. One MultiMesh, one draw, no shadows. Skips big set pieces
+## (walls, merged meshes), anything not touching the floor and nodes marked
+## "no_contact". Theme "contact": 0 turns it off; "contact_col" tints it.
+func _contact_grime() -> void:
+	var amt: float = T.get("contact", 0.55)
+	if amt <= 0.0:
+		return
+	var spots: Array = []
+	for c in get_children():
+		if not (c is MeshInstance3D) or c.has_meta("no_contact") or c.mesh == null:
+			continue
+		var mi := c as MeshInstance3D
+		var bb: AABB = mi.global_transform * mi.get_aabb() if mi.is_inside_tree() else mi.transform * mi.get_aabb()
+		var foot := Vector2(bb.size.x, bb.size.z)
+		if foot.x < 0.12 or foot.y < 0.12 or foot.x > 3.2 or foot.y > 3.2:
+			continue
+		var cx := bb.position.x + bb.size.x * 0.5
+		var cz := bb.position.z + bb.size.z * 0.5
+		var gy := ground_y(cx, cz)
+		if absf(bb.position.y - gy) > 0.25 or bb.size.y < 0.08:
+			continue
+		# not in the fight lane (fighters stand there)
+		if absf(cz - 0.2) < 1.0 and absf(cx) < 4.0:
+			continue
+		spots.append([Vector3(cx, gy + 0.02, cz), foot * 0.62 + Vector2(0.12, 0.12)])
+	if spots.is_empty():
+		return
+	var q := QuadMesh.new()
+	q.size = Vector2(2, 2)
+	q.orientation = PlaneMesh.FACE_Y
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = q
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		var s: Array = spots[i]
+		var r: Vector2 = s[1]
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(r.x, 1.0, r.y)), s[0]))
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://shaders/kit/contact_kit.gdshader")
+	sm.set_shader_parameter("amount", amt)
+	sm.set_shader_parameter("tint", T.get("contact_col", Color(0.08, 0.06, 0.05)))
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	node.material_override = sm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.set_meta("keep", true)
+	add_child(node)
