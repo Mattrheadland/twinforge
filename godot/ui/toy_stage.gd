@@ -6,6 +6,7 @@ extends Node3D
 
 const STAGE_MAX := 1.75
 const FRAME_H := 2.1   # tallest toy the screens' own camera framing fits
+const GIANT_ROOM := 0.7   # a giant's head may rise this far above a standard toy's before the camera pulls back
 var cam: Camera3D
 var _cam_home := Transform3D()
 var _cam_set := false
@@ -134,7 +135,11 @@ func show_toy(id: String, def := {}) -> void:
 		fighter.fit = minf(1.0, 2.0 / maxf(0.5, fighter.mesh.get_aabb().end.y))
 	# each toy at its fight size (ui/look.gd SIZE: Czernobog towers, Remy is
 	# dog-sized), capped so the biggest still fits the stage's frame
-	var sz := minf(TFLook.size(id), STAGE_MAX)
+	# A menu shows one toy alone, so a giant is eased in (half its extra height) and the camera
+	# pulls back less: Czernobog still towers over his plinth and every toy keeps its order by size,
+	# but he isn't shrunk to a speck. Small toys (Remy, Bassford, Arthur) show at their true size.
+	var full := TFLook.size(id)
+	var sz := minf(full if full <= 1.0 else 1.0 + (full - 1.0) * 0.5, STAGE_MAX)
 	if sz != 1.0:
 		fighter.set_meta("base_scale", sz)
 	_frame(sz)
@@ -161,7 +166,10 @@ func _frame(sz: float) -> void:
 	var t := 6.0 if absf(fwd.z) < 0.001 else -_cam_home.origin.z / fwd.z
 	var q := _cam_home.origin + fwd * t
 	var cy := minf(q.y, FRAME_H - 0.5)
-	var k := maxf(1.0, (top * sz - cy) / (FRAME_H - cy))
+	# a giant is allowed to stand taller than the standard frame (the screens have headroom), so he
+	# reads bigger than a standard toy instead of being zoomed down to the same height
+	var head := FRAME_H + (GIANT_ROOM if top * sz > FRAME_H else 0.0)
+	var k := maxf(1.0, (top * sz - cy) / (head - cy))
 	cam.transform = Transform3D(_cam_home.basis, q + (_cam_home.origin - q) * k)
 
 ## Show (or clear) the armor ring and evolution gems for kitted character `def`.

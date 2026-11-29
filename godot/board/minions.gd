@@ -124,6 +124,7 @@ static func build(id: String, giant: bool = false) -> Node3D:
 		"sprout": _sprout(f, c, a)
 		"imp": _imp(f, c, a)
 		"bones": _bones(f, c, a)
+	_use_baked(f, id)
 	if giant:
 		_cur = id + "+giant"
 		_part_i = 0
@@ -134,6 +135,137 @@ static func build(id: String, giant: bool = false) -> Node3D:
 	_skin_id = ""
 	f.set_rest()
 	return f
+
+# ------------------------------------------------------------------ sculpted minions
+# Final character audit (Nov 29): each minion can have a sculpted model, made with the same
+# sculpt kit as the fighters (board/minion_models/<id>.rigged.glb plus baked albedo, normal and
+# emit maps). It is rigid-skinned with one bone per moving part, named as the parts here, so each
+# part's code-built mesh is swapped for its sculpted piece and every idle, cheer and hit still
+# moves the same nodes. The code build still runs first: it sets the parts, their pivots and the
+# crown spot. A part the sculpt doesn't cover keeps its code-built mesh. No model: all code-built.
+const BAKED_DIR := "res://board/minion_models/"
+const BAKED_SCALE := 0.5   # sculpts are made at twice minion size, in sculpt-kit axes (front +X)
+static var _baked := {}    # id -> {part name: ArrayMesh}, built once per kind and shared
+
+static func _use_baked(f: MinionFigure, id: String) -> void:
+	var meshes := _baked_parts(id, f)
+	if meshes.is_empty():
+		return
+	for n in meshes:
+		var mi := f.parts.get(n) as MeshInstance3D
+		if mi:
+			mi.mesh = meshes[n]
+
+static func _baked_parts(id: String, f: MinionFigure) -> Dictionary:
+	if _baked.has(id):
+		return _baked[id]
+	var out := {}
+	_baked[id] = out
+	var path := BAKED_DIR + id + ".rigged.glb"
+	if not ResourceLoader.exists(path):
+		return out
+	var sc: Node = (load(path) as PackedScene).instantiate()
+	var mi := _skinned(sc)
+	if mi == null or mi.mesh == null or mi.skin == null:
+		sc.free()
+		return out
+	var skel := mi.get_node_or_null(mi.skeleton) as Skeleton3D
+	var bind_names: Array[String] = []
+	for i in mi.skin.get_bind_count():
+		var nm := String(mi.skin.get_bind_name(i))
+		if nm == "" and skel != null and mi.skin.get_bind_bone(i) >= 0:
+			nm = skel.get_bone_name(mi.skin.get_bind_bone(i))
+		bind_names.append(nm)
+	var mat := _baked_mat(id)
+	var arr := mi.mesh.surface_get_arrays(0)
+	sc.free()
+	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var N: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var TG = arr[Mesh.ARRAY_TANGENT]
+	var UV: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var B: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var W: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var I: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var nb := 4 if B.size() == V.size() * 4 else 8
+	# each vertex's part: its heaviest bone
+	var vpart := PackedStringArray()
+	vpart.resize(V.size())
+	for v in V.size():
+		var best := 0
+		for j in nb:
+			if W[v * nb + j] > W[v * nb + best]:
+				best = j
+		var bi := B[v * nb + best]
+		vpart[v] = bind_names[bi] if bi < bind_names.size() else ""
+	# sort triangles into parts (by the first corner's part)
+	var tris := {}
+	for t in range(0, I.size(), 3):
+		var pn := vpart[I[t]]
+		if not f.parts.has(pn) or pn == "rig":
+			continue
+		if not tris.has(pn):
+			tris[pn] = PackedInt32Array()
+		var a: PackedInt32Array = tris[pn]
+		a.append(I[t]); a.append(I[t + 1]); a.append(I[t + 2])
+		tris[pn] = a
+	var has_tan: bool = TG != null and (TG as PackedFloat32Array).size() == V.size() * 4
+	for pn in tris:
+		var origin := _rig_pos(f.parts[pn], f.parts["rig"])
+		var remap := {}
+		var pv := PackedVector3Array(); var pnm := PackedVector3Array(); var puv := PackedVector2Array()
+		var ptg := PackedFloat32Array(); var idx := PackedInt32Array()
+		for old: int in tris[pn]:
+			if not remap.has(old):
+				remap[old] = pv.size()
+				var q: Vector3 = V[old]
+				pv.append(Vector3(-q.z, q.y, q.x) * BAKED_SCALE - origin)
+				var nn: Vector3 = N[old]
+				pnm.append(Vector3(-nn.z, nn.y, nn.x))
+				puv.append(UV[old])
+				if has_tan:
+					var tg: PackedFloat32Array = TG
+					ptg.append(-tg[old * 4 + 2]); ptg.append(tg[old * 4 + 1]); ptg.append(tg[old * 4]); ptg.append(tg[old * 4 + 3])
+			idx.append(remap[old])
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = pv
+		a[Mesh.ARRAY_NORMAL] = pnm
+		a[Mesh.ARRAY_TEX_UV] = puv
+		if has_tan:
+			a[Mesh.ARRAY_TANGENT] = ptg
+		a[Mesh.ARRAY_INDEX] = idx
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.surface_set_material(0, mat)
+		out[pn] = m
+	return out
+
+static func _skinned(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D and (n as MeshInstance3D).skin != null:
+		return n
+	for c in n.get_children():
+		var r := _skinned(c)
+		if r:
+			return r
+	return null
+
+# A part's rest position in the rig's space (parts never rotate at rest).
+static func _rig_pos(n: Node3D, rig: Node3D) -> Vector3:
+	var t := Transform3D()
+	while n != null and n != rig:
+		t = n.transform * t
+		n = n.get_parent() as Node3D
+	return t.origin
+
+# The fighters' own toy paint (shaders/toy.gdshader) with the sculpt's baked maps.
+static func _baked_mat(id: String) -> Material:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/toy.gdshader")
+	for k in ["albedo", "normal", "emit"]:
+		var tp := BAKED_DIR + "%s_%s.png" % [id, k]
+		if ResourceLoader.exists(tp):
+			m.set_shader_parameter(k + "_tex", load(tp))
+	return m
 
 ## The textured paint for a minion's parts (one cached material per minion, roughness and rim).
 static func skin_mat(rough: float, rim: float) -> Material:
