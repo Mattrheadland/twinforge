@@ -10,5 +10,7 @@ void fragment() {
 	float shimmer = 0.75 + 0.25 * sin(TIME * 0.6 + UV.x * 9.0 + NODE_POSITION_WORLD.x);
 	// fade cards seen edge-on so they never read as flat slabs
 	float face = abs(dot(NORMAL, VIEW));
+	// fade out with distance so far-away shafts never show as solid pillars
+	face *= 1.0 - smoothstep(22.0, 40.0, length(VERTEX));
 	ALBEDO = col.rgb * side * fade * shimmer * strength * smoothstep(0.15, 0.6, face);
 }

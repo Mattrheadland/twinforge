@@ -65,6 +65,8 @@ static var variant := ""
 static func is_b() -> bool:
 	if variant == "":
 		variant = "a"
+		if OS.get_environment("TF_LOOK").to_lower() == "b":
+			variant = "b"
 		for a in OS.get_cmdline_user_args():
 			if a == "--look=b":
 				variant = "b"

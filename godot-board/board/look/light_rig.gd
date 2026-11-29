@@ -31,6 +31,8 @@ var world_x := Callable()
 static func mode() -> String:
 	if force != "":
 		return force
+	if Look.is_b():
+		return "b"
 	var e := OS.get_environment("TF_LOOK")
 	if e != "":
 		return e.to_lower()

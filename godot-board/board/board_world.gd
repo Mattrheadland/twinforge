@@ -113,6 +113,9 @@ func _environment() -> void:
 	fill.light_color = Color("#B8C8FF")
 	fill.light_energy = 0.28
 	add_child(fill)
+	# option B light and post rig (graphics thread); does nothing in option A. It is a
+	# child node, so its per-frame blend runs after this script's and wins in B.
+	LightRig.attach(self, env, sun, fill, func(): return clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0))
 
 func _sky() -> void:
 	sky_mat = ShaderMaterial.new()
@@ -575,7 +578,6 @@ func _shafts_and_mist() -> void:
 	var shaft_sh: Shader = load("res://board/look/shaft.gdshader")
 	# world, colour, strength, spots (x, z offsets from the world centre)
 	var specs := [
-		[0, Color("#FFE8C0"), 0.14, [Vector2(-9, -6), Vector2(-5, -7)]],
 		[4, Color("#C8D0FF"), 0.20, [Vector2(-8, -4), Vector2(1, -7), Vector2(9, -5)]],
 	]
 	for sp in specs:
