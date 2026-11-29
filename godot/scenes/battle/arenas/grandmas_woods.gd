@@ -11,6 +11,8 @@ extends ArenaKit
 const LEAF := preload("res://shaders/arenas/grandmas_woods_leaf.gdshader")
 const PROP := preload("res://shaders/arenas/grandmas_woods_prop.gdshader")
 const MEADOW := preload("res://shaders/arenas/grandmas_woods_meadow.gdshader")
+const HILLS := preload("res://shaders/arenas/grandmas_woods_hills.gdshader")
+const SMOKE := preload("res://shaders/arenas/grandmas_woods_smoke.gdshader")
 static var _leaf_tex: ImageTexture
 
 var _cards: Array = []    # [Transform3D, Color]
@@ -22,18 +24,18 @@ func theme() -> Dictionary:
 	return {
 		"shafts": {"count": 3, "col": Color(1.0, 0.85, 0.55), "alpha": 0.085, "x": Vector2(-10.0, 10.0), "z": Vector2(-11.0, -5.0), "w": Vector2(0.9, 2.0), "len": 17.0},
 		"exposure": 0.96,
-		"fog_amt": 0.42, "fog_begin": 24.0, "fog_end": 72.0, "fog_sky": 0.15,
+		"fog_amt": 0.42, "fog_begin": 24.0, "fog_end": 72.0, "fog_sky": 0.04,
 		"grime_col": Color(0.28, 0.25, 0.18),
 		"grime": 0.55,
 		"stage": {"c": Vector3(0, 0, -1.0), "r": Vector2(6.0, 18.0), "dark": 0.35, "tint": Color(0.75, 0.82, 0.9)},
 		"contrast": 1.1, "sat": 1.1,
-		"sky": {"halo": 0.9, "zenith": Color("#3E86DC"), "horizon": Color("#FFE2B0"), "below": Color("#A8C890"), "sun_dir": Vector3(0.8, 0.53, -0.29),
-			"sun_col": Color(1.0, 0.82, 0.55), "clouds": 0.45, "cloud_col": Color("#FFF4E4"), "cloud_shade": Color("#D8C8C0")},
+		"sky": {"halo": 1.2, "zenith": Color("#3F8AE4"), "horizon": Color("#FFC47E"), "below": Color("#E8D8A8"), "sun_dir": Vector3(0.8, 0.53, -0.29),
+			"sun_col": Color(1.0, 0.8, 0.5), "clouds": 0.42, "cloud_col": Color("#FFF2DC"), "cloud_shade": Color("#C8B4B8")},
 		"amb": Color("#9ABCB4"), "amb_e": 0.3,
 		"sun": Color(1.0, 0.8, 0.54), "sun_e": 2.5, "sun_rot": Vector3(-32, 110, 0),
 		"fill": Color(0.6, 0.85, 0.88), "fill_e": 0.38, "fill_rot": Vector3(-25, -30, 0),
 		"rim": Color(1.0, 0.86, 0.62), "rim_e": 2.0,
-		"fog": Color("#E8DCB8"),
+		"fog": Color("#D2D8C4"),
 		"ground": {"hill": 1.6, "sun_g": Color("#A2C452"), "shade_g": Color("#30582A"), "olive": Color("#6E7834"),
 			"path_col": Color("#B8A274"), "clover_col": Color("#3E7A2E"), "dapple": 0.35, "glow_col": Color(1.0, 0.8, 0.5)},
 		"motes": [
@@ -83,8 +85,7 @@ func dress() -> void:
 			continue
 		_far_tree(Vector3(x, 0, -27.0 - rng.randf() * 5.0), rng.randf_range(5.0, 7.0), 1.8)
 	_ns = false
-	skyline(-40.0, 0.5, 9.0, Color("#4E7A4E"), "trees", 11)
-	skyline(-58.0, 0.5, 13.0, Color("#86A48A"), "trees", 12)
+	_hills()
 	_leaf_cards()
 	# picket fence along the back of the meadow, with a gate gap for the path
 	_picket(Vector3(-13.5, 0, -8.6), Vector3(-5.0, 0, -9.0))
@@ -335,6 +336,123 @@ func _leaf_cards() -> void:
 	mi.material_override = m
 	add_child(mi)
 
+# ---- backdrop (round 5) -----------------------------------------------------------
+## Four ranges of hills behind the wood, each lighter and bluer than the one in
+## front, wooded crowns on the near two, soft peaks on the last, valley mist
+## pooling at the foot of every range and a warm edge where the low sun from
+## the right catches the ridges. One vertex-coloured mesh, one draw.
+func _hills() -> void:
+	var fn := FastNoiseLite.new()
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.fractal_octaves = 3
+	var haze_b := Color("#B9CDD2")
+	var mist := Color("#EDE3C6")
+	var sunc := Color("#FFD9A0")
+	# z, low, high, colour, wooded, haze, crown size, peakiness
+	var L := [
+		[-38.0, 0.6, 5.0, Color("#456E50"), 1.0, 0.22, 0.75, 0.0],
+		[-50.0, 2.6, 8.4, Color("#5A8270"), 0.8, 0.38, 0.9, 0.1],
+		[-64.0, 3.8, 11.0, Color("#7898A0"), 0.4, 0.54, 0.0, 0.35],
+		[-84.0, 5.0, 15.5, Color("#9AB2C4"), 0.0, 0.68, 0.0, 0.8],
+	]
+	var V := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array()
+	for li in L.size():
+		var l: Array = L[li]
+		var z: float = l[0]
+		var D := 8.5 - z
+		var half := D * 0.72 + 6.0
+		var seg := 0.22 + li * 0.12
+		var n := int(half * 2.0 / seg)
+		fn.seed = 91 + li * 7
+		fn.frequency = 0.022 - li * 0.003
+		var tops := PackedFloat32Array()
+		for i in n + 1:
+			var x := -half + half * 2.0 * i / n
+			var u := fn.get_noise_1d(x) * 0.5 + 0.5
+			var t: float = lerpf(l[1], l[2], u)
+			# soft peaks on the far ranges
+			var pk: float = l[7]
+			if pk > 0.0:
+				t += pk * 3.2 * pow(1.0 - absf(fn.get_noise_1d(x * 1.7 + 40.0)), 3.0)
+			# rounded tree crowns along the near ridges
+			var cs: float = l[6]
+			if cs > 0.0:
+				var cell := floorf(x / cs)
+				var f := (x / cs - cell) * 2.0 - 1.0
+				var rnd := fposmod(sin(cell * 12.9898 + li * 3.1) * 43758.5453, 1.0)
+				t += sqrt(maxf(0.0, 1.0 - f * f)) * cs * (0.12 + 0.34 * rnd * rnd)
+			tops.append(t)
+		var base: Color = (l[3] as Color).lerp(haze_b, l[5])
+		var off := V.size()
+		for i in n + 1:
+			var x := -half + half * 2.0 * i / n
+			var t := tops[i]
+			var slope := (tops[mini(i + 1, n)] - tops[maxi(i - 1, 0)]) / (seg * 2.0)
+			var lit := clampf(-slope * 1.6, 0.0, 1.0)
+			var warm := (0.1 + 0.22 * lit) * (1.0 - float(l[5]) * 0.6)
+			var ridge := base.lerp(sunc, warm).lightened(0.06)
+			var body := base.lerp(sunc, warm * 0.35)
+			var foot := base.lerp(mist, 0.55 + float(l[5]) * 0.25)
+			var rows := [[t, ridge], [t - 0.45, body], [lerpf(t, -2.0, 0.45), body.lerp(foot, 0.35)], [-3.0, foot]]
+			for r in rows:
+				V.append(Vector3(x, r[0], z - (3.0 - r[0]) * 0.02))
+				var cc: Color = (r[1] as Color).srgb_to_linear()
+				cc.a = l[4]
+				C.append(cc)
+		for i in n:
+			for r in 3:
+				var a := off + i * 4 + r
+				I.append_array(PackedInt32Array([a, a + 4, a + 1, a + 1, a + 4, a + 5]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_COLOR] = C
+	arr[Mesh.ARRAY_INDEX] = I
+	var N := PackedVector3Array()
+	N.resize(V.size())
+	N.fill(Vector3(0, 0, 1))
+	arr[Mesh.ARRAY_NORMAL] = N
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := ShaderMaterial.new()
+	m.shader = HILLS
+	m.set_shader_parameter("noise_tex", noise_tex)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
+	add_child(mi)
+
+## Chimney smoke: soft puffs that swell, drift off to the right on the breeze
+## and fade, so the plume reads against the dark canopy. One particle draw.
+func _smoke(at: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 16
+	for i in n:
+		var sd := rng.randf()
+		var ph := (float(i) + rng.randf_range(-0.2, 0.2)) / n
+		for k in [0, 1, 2, 0, 2, 3]:
+			var q: Vector2 = [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1)][k]
+			st.set_uv(q)
+			st.set_uv2(Vector2(ph, sd))
+			st.set_normal(Vector3(0, 0, 1))
+			st.add_vertex(Vector3.ZERO)
+	var m := ShaderMaterial.new()
+	m.shader = SMOKE
+	m.set_shader_parameter("noise_tex", noise_tex)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(7, 5, 4))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
+	mi.position = at
+	add_child(mi)
+
 # ---- cottage ----------------------------------------------------------------------
 ## Grandma's cottage (round 4): cream plaster walls in a dark timber frame
 ## (beveled beams, diagonal braces) on a grey fieldstone plinth, fish-scale
@@ -441,17 +559,17 @@ func _cottage(at: Vector3, yaw: float, k: float) -> void:
 	# stone chimney rising through the back slope, a soft smoke plume curling away
 	var cx := -1.9
 	var cz := -0.75
-	_pbeam(P.call(Vector3(cx, WT, cz)), P.call(Vector3(cx, WT + 0.1 + 9 * 0.28, cz)), 0.66 * k, 0.56 * k, b.z, Color("#8A847A"), 6.0, 0.03 * k)
-	for row in 9:
+	_pbeam(P.call(Vector3(cx, WT, cz)), P.call(Vector3(cx, WT + 0.1 + 8 * 0.28, cz)), 0.66 * k, 0.56 * k, b.z, Color("#8A847A"), 6.0, 0.03 * k)
+	for row in 8:
 		var y := WT + 0.1 + row * 0.28
 		var o := 0.1 if row % 2 == 0 else -0.1
 		for lp in [Vector3(cx - 0.17 + o, y, cz + 0.27), Vector3(cx + 0.17 + o, y, cz + 0.27), Vector3(cx - 0.33, y, cz + o)]:
 			var cb := Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(1.0, 0.62, 0.9) * rng.randf_range(0.9, 1.1))
 			_pstone(lumpy(_sphere(0.24 * k, 6), 0.05 * k, 3.5 / k, (row + int(lp.x * 10.0)) % 6), Transform3D(cb, P.call(lp)), Color("#8A8276").lerp(Color("#B0A496"), rng.randf()))
-	var ctop := WT + 0.1 + 9 * 0.28
+	var ctop := WT + 0.1 + 8 * 0.28
 	box(P.call(Vector3(cx, ctop, cz)), Vector3(0.9, 0.14, 0.82) * k, mat(Color("#5A524C"), Color("#7A7068"), 0, 9, 0.9), R, 0.04)
 	cyl(P.call(Vector3(cx, ctop + 0.2, cz)), 0.15 * k, 0.17 * k, 0.28 * k, mat(Color("#8A4A34"), Color("#A85E44"), 0, 9, 0.85), 10)
-	motes({"amount": 8, "col": Color(0.95, 0.95, 0.97), "energy": 1.0, "add": false, "size": 0.8, "box": Vector3(0.1, 0.06, 0.1), "pos": P.call(Vector3(cx, ctop + 0.45, cz)), "dir": Vector3(-0.8, 1, 0.2), "spread": 10.0, "vel": 0.3, "life": 4.0, "twinkle": 0.8, "tex": soft_dot(64)})
+	_smoke(P.call(Vector3(cx, ctop + 0.42, cz)))
 	# green plank door with an arched top
 	var green := Color("#3E7A5A")
 	var gm := mat(Color("#3E7A5A"), Color("#5E9A7A"), 0, 9, 0.7)

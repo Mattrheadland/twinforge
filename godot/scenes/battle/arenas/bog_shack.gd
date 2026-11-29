@@ -11,12 +11,12 @@ extends ArenaKit
 
 const POOL_SHADER := preload("res://shaders/arenas/bog_shack_pool.gdshader")
 const MOSS_SHADER := preload("res://shaders/arenas/bog_shack_moss.gdshader")
+const BARK_SHADER := preload("res://shaders/arenas/bog_shack_bark.gdshader")
 
 # pools: centre x, z, radius x, radius z (off the lane, never under the fighters)
 const POOLS := [[-6.6, -3.1, 2.7, 1.4], [5.6, -4.3, 2.5, 1.3], [-1.2, -4.9, 1.9, 0.85], [-2.4, 3.65, 1.55, 0.85], [2.55, 3.75, 1.7, 0.9], [-10.0, 0.6, 1.6, 1.4]]
 
 var _moss_st: SurfaceTool
-var _bark: ShaderMaterial
 
 func theme() -> Dictionary:
 	return {
@@ -46,7 +46,6 @@ func theme() -> Dictionary:
 func dress() -> void:
 	_moss_st = SurfaceTool.new()
 	_moss_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_bark = hero_mat(Color("#3E3228"), Color("#6A5A48"), -0.3, 6.0, 0.9, {"crack": 0.45, "crack_scale": 1.6, "moss": 0.45, "moss_col": Color("#4E6A34"), "wet_y": 0.15, "grain": 0.3})
 	_pools()
 	# round 4: the shack sits lower, further back and a little left, so its
 	# roof and stovepipe stay under the HUD name in the top band
@@ -92,10 +91,22 @@ func dress() -> void:
 	_knees(Vector3(-5.6, 0, -1.9), 0.7)
 	_rowboat(Vector3(2.9, 0.0, 3.55), 0.35)
 	_frog(Vector3(-5.6, 0, -2.6))
-	# far treeline silhouettes
-	for i in 16:
-		var x := -40.0 + i * 5.2
-		_cypress(Vector3(x, -0.3, -30.0 - rng.randf() * 8.0), rng.randf_range(1.4, 1.9), false)
+	# cypress knees poking out of the bog pools and the open water
+	for pl in [[-6.6, -3.1, 2.7, 1.4], [5.6, -4.3, 2.5, 1.3], [-10.0, 0.6, 1.6, 1.4], [2.55, 3.75, 1.7, 0.9]]:
+		for k in 2:
+			var a := rng.randf() * TAU
+			var rr := rng.randf_range(0.35, 0.8)
+			var p := Vector3(pl[0] + cos(a) * pl[2] * rr, 0, pl[1] + sin(a) * pl[3] * rr)
+			if absf(p.z - 0.1) < 2.2 and absf(p.x) < 5.5:
+				continue
+			_knees(Vector3(p.x, -0.3, p.z), rng.randf_range(0.55, 0.8), 3)
+	for i in 5:
+		var p := Vector3(rng.randf_range(-15, 15), -0.3, rng.randf_range(-15, -8))
+		if absf(p.x) < 8.0 and p.z > -10.0:
+			continue
+		_knees(p, rng.randf_range(0.7, 1.0), 3)
+	# far treeline: misty cypress silhouettes in three ranges
+	_misty_trees()
 	var pool_skip := func(x, z): return _in_pool(x, z, 1.3)
 	# tall marsh grass off the lane, ankle-high stubble in it so feet always read
 	grass({"count": 1500, "rect": Rect2(-14, -12, 28, 16), "root": Color("#22301A"), "tip": Color("#7E8A3E"), "smin": 0.9, "smax": 1.7, "wind": 0.6,
@@ -105,8 +116,8 @@ func dress() -> void:
 	grass({"count": 1500, "rect": Rect2(-9, -5.8, 18, 8.1), "root": Color("#2A2E18"), "tip": Color("#6E7434"), "smin": 0.28, "smax": 0.5, "wind": 0.3,
 		"skip": pool_skip})
 	litter({"count": 26, "rect": Rect2(-10, -5.5, 20, 9), "kinds": ["leaf", "pebble", "leaf"], "cols": [Color("#5A4A2A"), Color("#6A6A34"), Color("#3A4A2A")], "skip": func(x, z): return (absf(z - 0.1) < 1.3 and absf(x) < 4.2) or _in_pool(x, z, 1.25)})
-	skyline(-40.0, -0.3, 8.0, Color("#4A5A58"), "spiky", 31)
 	_flush_moss()
+	_flush_bark()
 
 ## Plain 12-triangle box for boards far from the camera, where a bevel
 ## would never show (the kit box is 192 triangles).
@@ -206,65 +217,164 @@ func _mud_band(st: SurfaceTool, x0: float, x1: float, z: float, w: float) -> voi
 				st.set_normal(Vector3.UP)
 				st.add_vertex(v[0])
 
-# ---- cypress ----------------------------------------------------------------------
+# ---- cypress (round 5) --------------------------------------------------------------
+## Trunks, buttress roots and knees all go into one bark mesh with its own
+## shader (bog_shack_bark): one draw, casting shadows. UV = (around, along) in
+## metres, COLOR.r = ridge (0 fissure .. 1 ridge), COLOR.g = 1 on knees/roots.
+var _bk := {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "i": PackedInt32Array()}
+
+## A rows x cols vertex grid (row-major, open: the last column repeats the
+## first so the bark texture has no seam) with smooth normals, faces pointing
+## away from the piece's centre.
+func _bk_grid(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, rows: int, cols: int, ring := true) -> void:
+	var ix := PackedInt32Array()
+	for r in rows - 1:
+		for j in cols - 1:
+			var a := r * cols + j
+			ix.append_array(PackedInt32Array([a, a + 1, a + cols, a + 1, a + cols + 1, a + cols]))
+	var N := PackedVector3Array()
+	N.resize(P.size())
+	for t in range(0, ix.size(), 3):
+		var a := P[ix[t]]
+		var fn := (P[ix[t + 2]] - a).cross(P[ix[t + 1]] - a)
+		for k in 3:
+			N[ix[t + k]] += fn
+	if ring:
+		for r in rows:
+			var a := r * cols
+			var b := a + cols - 1
+			var m := N[a] + N[b]
+			N[a] = m
+			N[b] = m
+	var score := 0.0
+	for r in rows:
+		var ctr := Vector3.ZERO
+		for j in cols - 1:
+			ctr += P[r * cols + j]
+		ctr /= float(cols - 1)
+		for j in cols:
+			var i := r * cols + j
+			N[i] = N[i].normalized() if N[i].length_squared() > 1e-12 else Vector3.UP
+			score += N[i].dot(P[i] - ctr)
+	if score < 0.0:
+		for t in range(0, ix.size(), 3):
+			var k := ix[t + 1]
+			ix[t + 1] = ix[t + 2]
+			ix[t + 2] = k
+		for i in N.size():
+			N[i] = -N[i]
+	var off: int = _bk.v.size()
+	_bk.v.append_array(P)
+	_bk.n.append_array(N)
+	_bk.c.append_array(C)
+	_bk.u.append_array(U)
+	for k in ix:
+		_bk.i.append(k + off)
+
+func _flush_bark() -> void:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _bk.v
+	arr[Mesh.ARRAY_NORMAL] = _bk.n
+	arr[Mesh.ARRAY_COLOR] = _bk.c
+	arr[Mesh.ARRAY_TEX_UV] = _bk.u
+	arr[Mesh.ARRAY_INDEX] = _bk.i
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := ShaderMaterial.new()
+	m.shader = BARK_SHADER
+	_stage(m, true)
+	m.set_shader_parameter("water_y", T.get("water", {}).get("y", -0.3))
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = m
+	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
+	add_child(mi)
+
 static var _trunk_cache := {}
-## Buttressed cypress trunk: flared lobes at the foot, vertical bark ridges up
-## the bole, a gentle lean. Built once per size.
-func _trunk_mesh(s: float, variant: int) -> ArrayMesh:
+## Buttressed cypress trunk: wide fluted buttresses at the foot that run out
+## into the ground, deep vertical bark ridges up the bole (sharp fissures,
+## broad ridges, wavering with height), a gentle lean. Built once per size.
+func _trunk_grid(s: float, variant: int) -> Array:
 	var key := "%.2f|%d" % [s, variant]
 	if _trunk_cache.has(key):
 		return _trunk_cache[key]
 	var h := 6.8 * s
-	var rings := 24
-	var sides := 28
+	var rings := 30
+	var sides := 44
 	var ph := variant * 1.37
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var grid := []
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array()
+	var nl := 5 + variant % 2
 	for i in rings + 1:
 		var tt := float(i) / rings
-		var y := -0.6 + (h + 0.6) * pow(tt, 1.35)
+		var y := -0.7 + (h + 0.7) * pow(tt, 1.45)
 		var yy := maxf(y, 0.0)
 		var t := clampf(y / h, 0.0, 1.0)
-		var base := lerpf(0.5 * s, 0.17 * s, pow(t, 0.6))
-		var flare := 0.95 * s * exp(-yy / (0.6 * s))
+		var base := lerpf(0.46 * s, 0.16 * s, pow(t, 0.55))
+		var flare := 1.25 * s * exp(-yy / (0.55 * s))
 		var cx := sin(y * 0.35 + ph) * 0.18 * s
 		var cz := cos(y * 0.28 + ph) * 0.1 * s
-		var row := []
-		for k in sides:
+		for k in sides + 1:
 			var a := TAU * k / sides
-			var lobe := 0.5 + 0.5 * sin(5.0 * a + ph + sin(a * 2.0 + ph) * 0.8)
-			var r := base + flare * (0.2 + 0.8 * lobe * lobe)
-			r *= 1.0 + 0.05 * sin(19.0 * a + 2.5 * sin(y * 1.1 + ph)) + 0.025 * sin(41.0 * a + y * 3.0)
-			row.append(Vector3(cx + cos(a) * r, y, cz + sin(a) * r))
-		grid.append(row)
-	for i in rings:
-		for k in sides:
-			var k2 := (k + 1) % sides
-			for v in [grid[i][k], grid[i + 1][k], grid[i][k2], grid[i][k2], grid[i + 1][k], grid[i + 1][k2]]:
-				st.add_vertex(v)
-	st.generate_normals()
-	var out := st.commit()
+			# buttress lobes: sharp fins at the foot that soften into the bole
+			var lobe := 0.5 + 0.5 * sin(nl * a + ph + sin(a * 2.0 + ph) * 0.9)
+			lobe = pow(lobe, 2.6)
+			var r := base + flare * (0.12 + 0.88 * lobe)
+			# bark ridges: broad ridges, narrow deep fissures, twisting slowly
+			var f := absf(sin(a * 7.0 + 1.6 * sin(y * 0.45 + ph) + 0.5 * sin(y * 1.7 + a * 3.0)))
+			var rd := pow(f, 0.3)
+			var f2 := absf(sin(a * 17.0 + y * 0.6 + ph * 2.0))
+			rd = rd * 0.75 + pow(f2, 0.5) * 0.25
+			r *= 1.0 + 0.17 * (rd - 0.75) * (0.6 + 0.4 * (1.0 - t))
+			P.append(Vector3(cx + cos(a) * r, y, cz + sin(a) * r))
+			C.append(Color(rd * (1.0 - 0.3 * lobe * (1.0 - smoothstep(0.0, 1.0, yy))), 0.0, 0.0, 1.0))
+			U.append(Vector2(a * (0.46 * s + flare * 0.3), y))
+	var out := [P, C, U, rings + 1, sides + 1]
 	_trunk_cache[key] = out
 	return out
 
-func _cypress(at: Vector3, s: float, shadow := true) -> void:
-	if not shadow:
-		var fb := mat(Color("#3A3430"), Color("#55504A"), at.y, at.y + 6 * s, 0.9)
-		tube(at, [Vector3.ZERO, Vector3(0.1, 2.0 * s, 0), Vector3(-0.1, 4.5 * s, 0.1), Vector3(0.05, 6.5 * s, 0)], [0.9 * s, 0.4 * s, 0.3 * s, 0.18 * s], fb, 7, false)
-		var fl := mat(Color("#2E3E30"), Color("#4E5E40"), at.y + 5 * s, at.y + 8 * s, 0.9)
-		for k in 3:
-			ball(at + Vector3(rng.randf_range(-1.2, 1.2) * s, 6.6 * s + k * 0.4 * s, 0), 1.3 * s, fl, Vector3(1.4, 0.45, 1.0), 8, Vector3.ZERO, false)
-		return
-	_place(_trunk_mesh(s, rng.randi() % 4), _bark, at, Vector3(0, rng.randf() * TAU, 0))
+func _bk_place(g: Array, xf: Transform3D) -> void:
+	var P: PackedVector3Array = g[0]
+	var Q := PackedVector3Array()
+	Q.resize(P.size())
+	for i in P.size():
+		Q[i] = xf * P[i]
+	_bk_grid(Q, g[1], g[2], g[3], g[4])
+
+## A bark tube (root or branch) along pts with radii, into the bark mesh.
+func _bk_tube(pts: Array, radii: Array, sides := 8, knee := 1.0) -> void:
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array()
+	var along := 0.0
+	for i in pts.size():
+		var p: Vector3 = pts[i]
+		if i > 0:
+			along += p.distance_to(pts[i - 1])
+		var fwd: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var side := fwd.cross(Vector3(0.3, 0.2, 1).normalized()).normalized()
+		var up := side.cross(fwd).normalized()
+		var rr: float = radii[i]
+		for k in sides + 1:
+			var a := TAU * k / sides
+			var rd := 0.5 + 0.5 * sin(a * 3.0 + along * 2.0)
+			P.append(p + (side * cos(a) + up * sin(a)) * rr * (1.0 + 0.08 * (rd - 0.5)))
+			C.append(Color(rd, knee, 0.0, 1.0))
+			U.append(Vector2(a * rr, along))
+	_bk_grid(P, C, U, pts.size(), sides + 1)
+
+func _cypress(at: Vector3, s: float) -> void:
+	var yaw := rng.randf() * TAU
+	_bk_place(_trunk_grid(s, rng.randi() % 4), Transform3D(Basis(Vector3.UP, yaw), at))
 	var root_m := mat(Color("#3A2E24"), Color("#5E4E3C"), -0.3, 0.8, 0.85)
-	for k in 6:
-		var a := TAU * k / 6.0 + rng.randf() * 0.5
+	# surface roots snaking out between the buttress fins and into the mud
+	for k in 5:
+		var a := TAU * k / 5.0 + rng.randf() * 0.5 + yaw
 		var d := Vector3(cos(a), 0, sin(a))
-		var ln := rng.randf_range(1.3, 2.2) * s
-		tube(at, [d * 0.45 * s + Vector3(0, 0.55 * s, 0), d * ln * 0.45 + Vector3(0, 0.3 * s, 0), d * ln * 0.8 + Vector3(0, 0.05, 0), d * ln + Vector3(0, -0.3, 0)], [0.2 * s, 0.14 * s, 0.09 * s, 0.05 * s], root_m, 7)
-	_knees(at + Vector3(rng.randf_range(-1.5, 1.5) * s, 0.1, rng.randf_range(0.8, 1.6) * s), 0.6 * s, 4, false)
-	# canopy: flat sculpted tiers, Spanish moss hanging off every one
+		var ln := rng.randf_range(1.5, 2.4) * s
+		var sd := d.cross(Vector3.UP) * rng.randf_range(-0.3, 0.3)
+		_bk_tube([at + d * 0.55 * s + Vector3(0, 0.35 * s, 0), at + d * ln * 0.5 + sd + Vector3(0, 0.12 * s, 0), at + d * ln * 0.85 + sd * 1.5 + Vector3(0, -0.02, 0), at + d * ln + sd * 1.8 + Vector3(0, -0.3, 0)], [0.17 * s, 0.12 * s, 0.08 * s, 0.05 * s], 8, 0.6)
+	_knees(at + Vector3(rng.randf_range(-1.5, 1.5) * s, 0.0, rng.randf_range(0.9, 1.7) * s), 0.6 * s, 3)
+	# canopy: flat sculpted tiers on branches
 	var leaf := mat(Color("#263E26"), Color("#5A7A3A"), at.y + 5.5 * s, at.y + 8.5 * s, 0.85)
 	var dark := mat(Color("#1C2C1E"), Color("#36502E"), at.y + 5.5 * s, at.y + 8 * s, 0.9)
 	for k in 6:
@@ -274,8 +384,7 @@ func _cypress(at: Vector3, s: float, shadow := true) -> void:
 		for m in 4:
 			var o := Vector3(rng.randf_range(-1.1, 1.1) * s, -0.35 * s, rng.randf_range(-0.2, 0.9) * s)
 			_moss_hud_safe(c + o, rng.randf_range(0.7, 1.8) * s, rng.randf_range(0.14, 0.26) * s)
-		# a branch reaching out to each tier
-		tube(at, [Vector3(0, 5.0 * s, 0), (c - at) * Vector3(0.5, 0, 0.5) + Vector3(0, 5.9 * s, 0), (c - at) - Vector3(0, 0.3 * s, 0)], [0.16 * s, 0.1 * s, 0.05 * s], root_m, 6)
+		_bk_tube([at + Vector3(0, 5.0 * s, 0), at + (c - at) * Vector3(0.5, 0, 0.5) + Vector3(0, 5.9 * s, 0), c - Vector3(0, 0.3 * s, 0)], [0.16 * s, 0.1 * s, 0.05 * s], 6, 0.3)
 	_place(lumpy(_sphere(1.3 * s, 12), 0.2 * s, 1.5 / s, 5), leaf, at + Vector3(0, 7.4 * s, 0), Vector3.ZERO, Vector3(1.4, 0.48, 1.1))
 	# trees at the sides of the frame get a low branch dripping moss, so the
 	# swamp keeps its moss below the HUD band instead of in it
@@ -283,74 +392,168 @@ func _cypress(at: Vector3, s: float, shadow := true) -> void:
 	if absf(fx) > 0.5 and absf(fx) < 1.12:
 		_low_moss(at, s, -signf(at.x), root_m)
 
-func _knees(at: Vector3, s: float, n := 7, shadow := true) -> void:
-	var m := mat(Color("#3A2E26"), Color("#8A7860"), at.y - 0.1, at.y + 0.9 * s, 0.85)
+## Cypress knees: knobbly grey-brown cones poking up out of the mud or water,
+## rounded tops, ridged sides, a flared foot (into the bark mesh).
+func _knees(at: Vector3, s: float, n := 7) -> void:
 	for k in n:
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(0.0, 0.75) * s
 		var h := rng.randf_range(0.35, 0.95) * s * (1.0 - r * 0.4)
-		var p := at + Vector3(cos(a) * r * 1.3, -0.1, sin(a) * r * 0.8)
-		var sp := CylinderMesh.new()
-		sp.top_radius = 0.03 * s
-		sp.bottom_radius = 0.17 * s * (0.7 + h)
-		sp.height = h
-		sp.radial_segments = 12
-		sp.rings = 7
-		_place(lumpy(sp, 0.06 * s, 4.5 / s, k % 6), m, p + Vector3(0, h * 0.5, 0), Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * TAU, rng.randf_range(-0.2, 0.2)), Vector3.ONE, shadow)
-		ball(p + Vector3(0, h - 0.02, 0), 0.06 * s, m, Vector3(1.2, 0.8, 1.2), 6, Vector3.ZERO, shadow)
+		var p := at + Vector3(cos(a) * r * 1.3, -0.12, sin(a) * r * 0.8)
+		_knee(p, h, 0.17 * s * (0.7 + h), rng.randf_range(-0.2, 0.2), p.z > 0.0)
+
+func _knee(p: Vector3, h: float, rb: float, lean: float, near: bool) -> void:
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array()
+	var rows := 10 if near else 6
+	var sides := 16 if near else 10
+	var ph := rng.randf() * TAU
+	var tilt := Vector3(lean, 0, rng.randf_range(-0.15, 0.15))
+	for i in rows + 1:
+		var t := float(i) / rows
+		var y := h * (1.0 - pow(1.0 - t, 1.6)) - 0.15
+		# flared foot, tapering neck, a rounded knob on top
+		var rr := rb * (1.0 + 0.6 * exp(-t * 6.0)) * lerpf(1.0, 0.32, pow(t, 0.8))
+		if t > 0.82:
+			rr *= sqrt(maxf(0.0, 1.0 - pow((t - 0.82) / 0.18, 2.0))) * 1.15
+		for k in sides + 1:
+			var a := TAU * k / sides
+			var rd := pow(absf(sin(a * 3.0 + ph + t * 2.0)), 0.5)
+			var q := Vector3(cos(a) * rr * (1.0 + 0.22 * (rd - 0.5)) + tilt.x * y, y, sin(a) * rr * (1.0 + 0.22 * (rd - 0.5)) + tilt.z * y)
+			P.append(p + q)
+			C.append(Color(rd, 1.0, 0.0, 1.0))
+			U.append(Vector2(a * rb, y))
+	_bk_grid(P, C, U, rows + 1, sides + 1)
+
+## Far treeline: three ranges of flat cypress silhouettes in the mist, each
+## paler and closer to the fog colour than the one in front. Flat geometry in
+## the kit mesh: no extra draw.
+func _misty_trees() -> void:
+	var fogc: Color = T.get("fog", Color("#8AA296"))
+	var L := [[-22.0, Color("#26322C"), 0.55, 8, 0.95], [-29.0, Color("#2E3E37"), 0.68, 11, 1.08], [-38.0, Color("#3A4E47"), 0.8, 14, 1.22]]
+	for li in L.size():
+		var l: Array = L[li]
+		var z: float = l[0]
+		var col: Color = (l[1] as Color).lerp(fogc, l[2])
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var half := (8.45 - z) * 0.75 + 4.0
+		var n: int = l[3]
+		var sc: float = l[4]
+		var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+			for v in [a, b, c, a, c, d]:
+				st.set_normal(Vector3(0, 0.25, 1).normalized())
+				st.add_vertex(v)
+		# a low band of shrubs and reeds the trunks stand in
+		var segs := 80
+		for i in segs:
+			var x0 := -half + half * 2.0 * i / segs
+			var x1 := -half + half * 2.0 * (i + 1) / segs
+			var t0 := 0.6 + 0.35 * absf(sin(x0 * 1.3 + li)) + 0.2 * sin(x0 * 0.4)
+			var t1 := 0.6 + 0.35 * absf(sin(x1 * 1.3 + li)) + 0.2 * sin(x1 * 0.4)
+			quad.call(Vector3(x0, -1.0, z), Vector3(x0, t0 * sc, z), Vector3(x1, t1 * sc, z), Vector3(x1, -1.0, z))
+		for k in n:
+			var x := -half + (k + rng.randf_range(0.2, 0.8)) * half * 2.0 / n
+			var s := sc * rng.randf_range(0.8, 1.2)
+			var h := 6.5 * s
+			var zz := z + rng.randf_range(-0.4, 0.4)
+			# flared trunk
+			var ys := [0.0, 0.5, 1.3, 3.0, h]
+			var ws := [1.05, 0.55, 0.36, 0.26, 0.15]
+			var lean := rng.randf_range(-0.12, 0.12)
+			for q in ys.size() - 1:
+				var ya: float = ys[q]
+				var yb: float = ys[q + 1]
+				var wa: float = ws[q] * s
+				var wb: float = ws[q + 1] * s
+				quad.call(Vector3(x - wa + lean * ya, ya - 0.2, zz), Vector3(x - wb + lean * yb, yb, zz), Vector3(x + wb + lean * yb, yb, zz), Vector3(x + wa + lean * ya, ya - 0.2, zz))
+			# flat-topped canopy tiers (clusters of soft lobes) with moss drapes under them
+			var crown := Vector2(x + lean * h * 0.85, h * 0.84)
+			for tq in 7:
+				var a := rng.randf() * TAU
+				var cx := crown.x + cos(a) * rng.randf_range(0.3, 1.4) * s
+				var cy := crown.y + sin(a) * rng.randf_range(0.2, 0.6) * s
+				var rx := rng.randf_range(0.55, 1.0) * s
+				var ry := rng.randf_range(0.35, 0.55) * s
+				var m := 16
+				var kk := float(k * 7 + tq)
+				for j in m:
+					var a0 := TAU * j / m
+					var a1 := TAU * (j + 1) / m
+					var wob0 := 1.0 + 0.22 * sin(a0 * 5.0 + kk) + 0.12 * sin(a0 * 11.0 + kk * 2.3)
+					var wob1 := 1.0 + 0.22 * sin(a1 * 5.0 + kk) + 0.12 * sin(a1 * 11.0 + kk * 2.3)
+					var p0 := Vector3(cx + cos(a0) * rx * wob0, cy + sin(a0) * ry * (0.8 if sin(a0) < 0.0 else 1.0) * wob0, zz)
+					var p1 := Vector3(cx + cos(a1) * rx * wob1, cy + sin(a1) * ry * (0.8 if sin(a1) < 0.0 else 1.0) * wob1, zz)
+					for v in [Vector3(cx, cy, zz), p1, p0]:
+						st.set_normal(Vector3(0, 0.25, 1).normalized())
+						st.add_vertex(v)
+				for d in 2:
+					var dx := cx + rng.randf_range(-0.8, 0.8) * rx
+					var dl := rng.randf_range(0.4, 1.2) * s
+					var dw := rng.randf_range(0.04, 0.09) * s
+					for v in [Vector3(dx - dw, cy - ry * 0.3, zz), Vector3(dx + dw, cy - ry * 0.3, zz), Vector3(dx + rng.randf_range(-0.05, 0.05), cy - ry * 0.3 - dl, zz)]:
+						st.set_normal(Vector3(0, 0.25, 1).normalized())
+						st.add_vertex(v)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat(col.lerp(fogc, 0.45), col.darkened(0.1), -0.5, 6.0 * sc, 0.95)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.set_meta("no_contact", true)
+		add_child(mi)
 
 const CAM := Vector3(0, 1.95, 8.45)  # the wide fight camera (fov 40)
 ## Degrees above the camera's eye line; the HUD bars and names sit above ~9.
 func _elev(p: Vector3) -> float:
 	return rad_to_deg(atan2(p.y - CAM.y, Vector2(p.x - CAM.x, p.z - CAM.z).length()))
 
-## Canopy moss: trimmed so no strand hangs down past the thin top fringe of
-## the frame (14 deg is ~3% from the top, above the health bars).
+## Canopy moss: only strands that hang entirely above the wide shot's frame
+## (closer shots see them); nothing hangs into the HUD band at the top.
 func _moss_hud_safe(top: Vector3, ln: float, w: float) -> void:
-	if _elev(top) < 14.0:
-		return
-	var lo := 0.0
-	var hi := ln
-	for i in 8:
-		var mid := (lo + hi) * 0.5
-		if _elev(top - Vector3(0, mid, 0)) >= 14.0:
-			lo = mid
-		else:
-			hi = mid
-	ln = lo
-	if ln < 0.25:
+	if _elev(top - Vector3(0, ln, 0)) < 16.0:
 		return
 	_moss(top, ln, w)
 
 ## A low side branch reaching toward the lane, thick with hanging moss. Its
-## height is picked so the moss sits well below the HUD band (top at ~5.5 deg).
+## height is picked so the moss sits well below the HUD band (top at ~3.5 deg).
 func _low_moss(at: Vector3, s: float, toward: float, m: Material) -> void:
 	var d := Vector2(at.x - CAM.x, at.z - CAM.z).length()
-	var h := minf(CAM.y + d * tan(deg_to_rad(5.5)) - 0.25, 5.4 * s)
+	var h := minf(CAM.y + d * tan(deg_to_rad(3.5)) - 0.25, 5.2 * s)
 	var tip := Vector3(toward * 2.2 * s, h + 0.25, 0.7 * s)
-	tube(at, [Vector3(0, h - 0.5, 0), Vector3(toward * 1.0 * s, h, 0.3 * s), tip], [0.17 * s, 0.1 * s, 0.04 * s], m, 6)
+	_bk_tube([at + Vector3(0, h - 0.5, 0), at + Vector3(toward * 1.0 * s, h, 0.3 * s), at + tip], [0.17 * s, 0.1 * s, 0.04 * s], 6, 0.3)
 	for k in 9:
-		var t := rng.randf_range(0.25, 1.0)
+		var t := rng.randf_range(0.2, 1.0)
 		var p := at + Vector3(toward * 2.2 * s * t, h - 0.05 + 0.25 * t, 0.7 * s * t + rng.randf_range(-0.15, 0.15))
-		_moss(p, rng.randf_range(0.6, 1.4) * s * (1.2 - t * 0.4), rng.randf_range(0.1, 0.18) * s)
+		_moss(p, rng.randf_range(0.8, 1.7) * s * (1.2 - t * 0.4), rng.randf_range(0.08, 0.14) * s)
 
-## One strand of Spanish moss into the shared swaying moss mesh.
+## One clump of Spanish moss into the shared swaying moss mesh: three or four
+## stringy strands of different lengths, in two crossing planes and two
+## depths, so the clump has volume and reads as hair, not a card.
+## UV = (across, along 0..1); UV2 = (strand tone, strand length in metres).
 func _moss(top: Vector3, ln: float, w: float) -> void:
-	var segs := 7
-	var ph := rng.randf() * TAU
-	for i in segs:
-		var t0 := float(i) / segs
-		var t1 := float(i + 1) / segs
-		var p0 := top + Vector3(sin(t0 * 5.0 + ph) * 0.09, -ln * t0, 0)
-		var p1 := top + Vector3(sin(t1 * 5.0 + ph) * 0.09, -ln * t1, 0)
-		var w0 := w * (1.0 - t0 * 0.75)
-		var w1 := w * (1.0 - t1 * 0.75)
-		var q := [[p0 - Vector3(w0, 0, 0), Vector2(0, t0)], [p0 + Vector3(w0, 0, 0), Vector2(1, t0)], [p1 + Vector3(w1, 0, 0), Vector2(1, t1)],
-			[p0 - Vector3(w0, 0, 0), Vector2(0, t0)], [p1 + Vector3(w1, 0, 0), Vector2(1, t1)], [p1 - Vector3(w1, 0, 0), Vector2(0, t1)]]
-		for v in q:
-			_moss_st.set_uv(v[1])
-			_moss_st.set_normal(Vector3(0, 0.2, 1).normalized())
-			_moss_st.add_vertex(v[0])
+	var ns := 3 + rng.randi() % 2
+	for q in ns:
+		var yaw := rng.randf_range(-0.7, 0.7) + (0.0 if q % 2 == 0 else PI * 0.5 * signf(rng.randf() - 0.5) * 0.7)
+		var side := Vector3(cos(yaw), 0, sin(yaw))
+		var o := Vector3(rng.randf_range(-1, 1) * w * 1.2, rng.randf_range(0.0, 0.06), rng.randf_range(-0.12, 0.12))
+		var l := ln * rng.randf_range(0.55, 1.0)
+		var ww := w * rng.randf_range(0.7, 1.1)
+		var tone := rng.randf()
+		var segs := 8
+		var ph := rng.randf() * TAU
+		var prev: Array = []
+		for i in segs + 1:
+			var t := float(i) / segs
+			var c := top + o + Vector3(sin(t * 4.0 + ph) * 0.07, -l * t, cos(t * 3.0 + ph) * 0.04)
+			var wd := ww * (1.0 - t * 0.6) * (0.85 + 0.3 * sin(t * 9.0 + ph))
+			var row := [c - side * wd, c + side * wd]
+			if i > 0:
+				var t0 := float(i - 1) / segs
+				var q4 := [[prev[0], Vector2(0, t0)], [prev[1], Vector2(1, t0)], [row[1], Vector2(1, t)], [prev[0], Vector2(0, t0)], [row[1], Vector2(1, t)], [row[0], Vector2(0, t)]]
+				for v in q4:
+					_moss_st.set_uv(v[1])
+					_moss_st.set_uv2(Vector2(tone, l))
+					_moss_st.set_normal(Vector3(0, 0.15, 1).normalized())
+					_moss_st.add_vertex(v[0])
+			prev = row
 
 func _flush_moss() -> void:
 	var mi := MeshInstance3D.new()
