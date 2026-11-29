@@ -55,7 +55,7 @@ void fragment() {
 		float fz = fwidth(gz) + 0.0001;
 		float fx = fwidth(gx) + 0.0001;
 		// gap width varies board to board (older boards shrank more)
-		float gwz = 0.022 + 0.03 * id;
+		float gwz = 0.014 + 0.016 * id;
 		float gap = 1.0 - smoothstep(gwz, gwz + fz * 1.5, gz);
 		float shade = (1.0 - smoothstep(gwz, gwz + 0.13, gz)) * (1.0 - gap);
 		float catchl = smoothstep(1.0 - 0.05, 1.0 - 0.01, gz) * (1.0 - smoothstep(1.0 - 0.01, 1.0, gz));
@@ -76,10 +76,10 @@ void fragment() {
 		float worn = smoothstep(0.45, 0.75, texture(noise_tex, p * 0.18 + 0.5).r) * traffic;
 		// the floor fades out under the rug and its fringe
 		float rugm = smoothstep(1.02, 1.08, length(vec2(p.x / 5.2, p.y / 2.86)));
-		vec3 dark = vec3(0.06, 0.035, 0.02);
+		vec3 dark = vec3(0.13, 0.075, 0.035);
 		c = dark;
-		a = max(gap * 0.85, max(joint * 0.8, nail * 0.7));
-		a = max(a, shade * 0.32);
+		a = max(gap * 0.6, max(joint * 0.5, nail * 0.6));
+		a = max(a, shade * 0.2);
 		a = max(a, scratch * 0.38);
 		a = max(a, heel * 0.3);
 		// light catch on the far lip and the dull worn patches lighten instead
