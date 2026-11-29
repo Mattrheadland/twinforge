@@ -17,6 +17,8 @@ const SCENES := {
 	"modes": "res://scenes/modes/modes.gd",
 	"ladder": "res://scenes/modes/ladder.gd",
 	"arcade": "res://scenes/modes/arcade.gd",
+	"profiles": "res://scenes/profiles/profiles.gd",
+	"profile_edit": "res://scenes/profiles/profile_edit.gd",
 }
 
 var current: Node

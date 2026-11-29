@@ -1,19 +1,172 @@
-# Save: one local save (user://save.json, with a .bak copy), same shape as the
-# three.js save (src/save.js defaultSave) so the logic ports read it unchanged.
-# Profiles (up to 3 players) come later; this is player 1.
+# Save: up to three players, each with their own local save (user://save.json for
+# player 1, save_1.json / save_2.json for the others, each with a .bak copy), same
+# shape as the three.js save (src/save.js defaultSave) so the logic ports read it
+# unchanged. user://profiles.json is the index: names, pictures, learning pathway
+# and who is playing now. Sound and screen settings belong to the device and
+# follow whoever is playing (src/save.js DEVICE_SETTINGS).
 extends Node
 
 const PATH := "user://save.json"
 const BAK := "user://save.json.bak"
+const INDEX := "user://profiles.json"
+const SLOTS := 3
+const NAME_MAX := 12
 const PATHWAYS := ["early", "growing", "older"]  # Early (3-5), Growing (5-7), Older (8-10)
+const DEVICE_SETTINGS := ["music", "sfx", "voice", "reducedMotion", "haptics", "showFps"]
 
 var data := {}
+var slot := 0
+var index := {}
 
 func _ready() -> void:
-	data = _load(PATH)
-	if data.is_empty():
-		data = _load(BAK)
-	data = _merge(default_save(), data)
+	index = _load_index()
+	slot = int(index.active)
+	data = _load_slot(slot)
+
+static func path_for(s: int) -> String:
+	return PATH if s == 0 else "user://save_%d.json" % s
+
+func _load_slot(s: int) -> Dictionary:
+	var p := path_for(s)
+	var d := _load(p)
+	if d.is_empty():
+		d = _load(p + ".bak")
+	return _merge(default_save(), d)
+
+# A missing or broken index is rebuilt: player 1 always exists (the save from
+# before profiles simply becomes player 1), other slots exist if their file does.
+func _load_index() -> Dictionary:
+	var raw := _load(INDEX)
+	var profiles := []
+	var list: Array = raw.get("profiles", []) if raw.get("profiles") is Array else []
+	for i in SLOTS:
+		var p = list[i] if i < list.size() else null
+		if p is Dictionary:
+			profiles.append(_clean_profile(p, i))
+		elif i == 0 or (list.is_empty() and FileAccess.file_exists(path_for(i))):
+			profiles.append(_clean_profile({"pathway": _load(path_for(i)).get("settings", {}).get("pathway", "early")}, i))
+		else:
+			profiles.append(null)
+	var active := int(raw.get("active", 0))
+	if active < 0 or active >= SLOTS or profiles[active] == null:
+		active = 0
+	return {"v": 1, "active": active, "profiles": profiles}
+
+static func clean_name(n, fallback: String) -> String:
+	var t := String(n if n != null else "").strip_edges()
+	t = t.substr(0, NAME_MAX)
+	return t if t != "" else fallback
+
+func _clean_profile(p: Dictionary, i: int) -> Dictionary:
+	var pw = p.get("pathway")
+	return {"name": clean_name(p.get("name"), "Player %d" % (i + 1)), "avatar": String(p.get("avatar", "") if p.get("avatar") != null else ""),
+		"pathway": pw if pw in PATHWAYS else "early", "created": p.get("created", Time.get_unix_time_from_system())}
+
+func write_index() -> void:
+	var f := FileAccess.open(INDEX, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(index))
+
+func profile(s := -1) -> Variant:
+	return index.profiles[slot if s < 0 else s]
+
+func profile_count() -> int:
+	return index.profiles.filter(func(p): return p != null).size()
+
+# Each slot as a card: name, picture, pathway, stars and level, or empty.
+func profiles() -> Array:
+	var out := []
+	for i in SLOTS:
+		var p = index.profiles[i]
+		if p == null:
+			out.append({"slot": i, "empty": true})
+			continue
+		var d: Dictionary = data if i == slot else _load_slot(i)
+		var c: Dictionary = p.duplicate()
+		c["slot"] = i
+		c["empty"] = false
+		c["active"] = i == slot
+		c["stars"] = int(d.get("progress", {}).get("stars", 0))
+		c["level"] = int(d.get("player", {}).get("level", 1))
+		c["xp"] = int(d.get("player", {}).get("xp", 0))
+		out.append(c)
+	return out
+
+func switch_to(s: int) -> void:
+	if s < 0 or s >= SLOTS or index.profiles[s] == null:
+		push_warning("Save.switch_to: no player in slot %d" % s)
+		return
+	if s == slot:
+		return
+	write()
+	var device := _device_settings()
+	slot = s
+	index.active = s
+	data = _load_slot(s)
+	for k in device:
+		data.settings[k] = device[k]
+	data.settings["pathway"] = index.profiles[s].pathway
+	write()
+	write_index()
+
+func _device_settings() -> Dictionary:
+	var out := {}
+	for k in DEVICE_SETTINGS:
+		if data.get("settings", {}).has(k):
+			out[k] = data.settings[k]
+	return out
+
+# A new player in an empty slot; they become the one playing.
+func create_profile(s: int, opts: Dictionary) -> bool:
+	if s < 0 or s >= SLOTS or index.profiles[s] != null:
+		return false
+	var p := _clean_profile(opts, s)
+	p["created"] = Time.get_unix_time_from_system()
+	index.profiles[s] = p
+	var fresh := default_save()
+	for k in _device_settings():
+		fresh.settings[k] = data.settings[k]
+	fresh.settings["pathway"] = p.pathway
+	_write_file(path_for(s), fresh)
+	write_index()
+	switch_to(s)
+	return true
+
+# Name, picture or pathway. Changing the pathway never erases progress.
+func update_profile(s: int, changes: Dictionary) -> void:
+	var cur = index.profiles[s] if s >= 0 and s < SLOTS else null
+	if cur == null:
+		return
+	var next: Dictionary = cur.duplicate()
+	next.merge(changes, true)
+	next = _clean_profile(next, s)
+	next["created"] = cur.created
+	index.profiles[s] = next
+	write_index()
+	if s == slot:
+		set_setting("pathway", next.pathway)
+	else:
+		var d := _load_slot(s)
+		d.settings["pathway"] = next.pathway
+		_write_file(path_for(s), d)
+
+# The one thing that can't be undone, so the grown-up types the name. The last
+# player can't be deleted (there is always someone to play as).
+func delete_profile(s: int, typed_name: String) -> bool:
+	var cur = index.profiles[s] if s >= 0 and s < SLOTS else null
+	if cur == null or typed_name != cur.name or profile_count() <= 1:
+		return false
+	if s == slot:
+		for i in SLOTS:
+			if i != s and index.profiles[i] != null:
+				switch_to(i)
+				break
+	index.profiles[s] = null
+	write_index()
+	for f in [path_for(s), path_for(s) + ".bak"]:
+		if FileAccess.file_exists(f):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	return true
 
 func default_save() -> Dictionary:
 	var skills := {}
@@ -50,17 +203,28 @@ func set_setting(key: String, value) -> void:
 
 func write() -> void:
 	data["updated"] = Time.get_unix_time_from_system()
-	var txt := JSON.stringify(data)
-	if FileAccess.file_exists(PATH):
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(PATH), ProjectSettings.globalize_path(BAK))
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	_write_file(path_for(slot), data)
+
+func _write_file(p: String, d: Dictionary) -> void:
+	var txt := JSON.stringify(d)
+	if FileAccess.file_exists(p):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(p), ProjectSettings.globalize_path(p + ".bak"))
+	var f := FileAccess.open(p, FileAccess.WRITE)
 	if f == null:
 		push_warning("Save: could not write (%s)" % FileAccess.get_open_error())
 		return
 	f.store_string(txt)
 
+# Start over for the player playing now; the other players and the device
+# settings are kept.
 func reset() -> void:
+	var device := _device_settings()
 	data = default_save()
+	for k in device:
+		data.settings[k] = device[k]
+	var p = profile()
+	if p != null:
+		data.settings["pathway"] = p.pathway
 	write()
 
 func _load(path: String) -> Dictionary:

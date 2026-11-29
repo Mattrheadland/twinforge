@@ -5,7 +5,7 @@ extends Node
 
 var box: VBoxContainer
 
-const PATHWAY_NAMES := {"early": "Early (3-5)", "growing": "Growing (6-7)", "older": "Older (8-10)"}
+const PATHWAY_NAMES := {"early": "Early (3-5)", "growing": "Growing (5-7)", "older": "Older (8-10)"}
 
 func _ready() -> void:
 	var back := CanvasLayer.new()
@@ -33,6 +33,7 @@ func _ready() -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 22)
 	scroll.add_child(box)
+	_players_row()
 	_choice("Learning level", "pathway", ["early", "growing", "older"], PATHWAY_NAMES)
 	_toggle("Learning questions", "learning", true, "Off: a fair battle with a cheer or timing tap instead of questions")
 	_toggle("Timing ring when learning is off (6+)", "offTiming", true, "")
@@ -70,7 +71,28 @@ func _choice(text: String, key: String, values: Array, names: Dictionary) -> voi
 		var on := b.get_theme_stylebox("pressed").duplicate() as StyleBoxFlat
 		on.bg_color = Glass.GOLD.darkened(0.1)
 		b.add_theme_stylebox_override("pressed", on)
-		b.toggled.connect(func(p): if p: Save.set_setting(key, v); Sound.sfx("select"))
+		b.toggled.connect(func(p):
+			if not p:
+				return
+			if key == "pathway":
+				Save.update_profile(Save.slot, {"pathway": v})   # the player's card keeps it too
+			else:
+				Save.set_setting(key, v)
+			Sound.sfx("select"))
+		r.add_child(b)
+
+# Players: each one's name (tap to edit), the one playing now in gold, and an
+# Add button for an open slot. Settings below are for the player playing now.
+func _players_row() -> void:
+	var r := _row("Players")
+	for c in Save.profiles():
+		var b: Button
+		if c.empty:
+			b = Glass.pill("+ ADD", Color("#3B5C8C"), Vector2(240, 80), 30)
+		else:
+			b = Glass.pill(String(c.name).to_upper(), Glass.GOLD.darkened(0.15) if c.active else Color("#4E5BD8"), Vector2(240, 80), 28)
+			b.clip_text = true
+		b.pressed.connect(func(): Sound.sfx("select"); Game.goto("profile_edit", {"slot": c.slot, "back": "settings"}))
 		r.add_child(b)
 
 func _toggle(text: String, key: String, def: bool, note: String) -> void:
