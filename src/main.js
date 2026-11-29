@@ -795,6 +795,7 @@ class App {
     const kit = normalizeKit(resume && resume.kit ? resume.kit : rec.kit, rec);
     // a retry after repeated defeats against this foe starts with a little energy (logic/outcome.js retryHand)
     const startEnergy = stop && stop.retry ? retryHand(this.save.data.progress, foeId) : 0;
+    this.audio.loadFor?.([heroId, foeId]); // the two fighters' move sounds (audio/recorded.js FIGHTER_SOUNDS)
     this.battle = new BattleController({ app: this, chars: kitChars(CHARACTERS, heroId, kit, rec), heroId, foeId, resume, stop, startEnergy });
     if (!resume) this.battle.state.kit = kit;
     if (stop && !resume) {
@@ -837,6 +838,7 @@ class App {
       index: Math.max(0, ROSTER.indexOf(lastHero)),
       onGear: (id) => { this.leaveGallery(); this.gearUp(id, null, () => this.goGallery(id), { preview: true }); },
       onShow: (id) => {
+        this.audio.loadFor?.(id);
         this.stage.setFighters(kitted(id), null);
         this.gallery.busy = false;
         this.audio.sfx('select');

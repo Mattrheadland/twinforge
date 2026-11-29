@@ -57,7 +57,98 @@ export const SAMPLES = {
   thunder: [{ file: 'thunder', gain: 0.68 }],
   cheer: [{ file: 'cheer', gain: 0.75 }],
   ooh: [{ file: 'ooh', gain: 0.6 }],
+  // any toy raising its guard, and the dizzy stars (every fighter can use these, so they load with the rest)
+  shieldUp: [{ file: 'shield-up', gain: 0.5 }],
+  dizzy: [{ file: 'dizzy', gain: 0.55 }],
 };
 
-// Every file a sound effect can use (for loading and for the sound-check page).
-export const sampleFiles = () => new Set(Object.values(SAMPLES).flat().flatMap((l) => l.files || [l.file]));
+// Character move sounds: each toy's special move and its own move sounds, designed by
+// tools/sfx_moves.py (own work, docs/ASSET_RIGHTS.md 3h). These load per fighter when a battle or the
+// gallery shows that toy (FIGHTER_SOUNDS), so a phone only decodes the two fighters it needs.
+// Several reuse the name of the synth sound they replace (giggle, howl, orbitalStrike...), so the
+// recording wins and the synth stays as the fallback.
+export const MOVE_SAMPLES = {
+  // Battle Rex
+  rexRoar: [{ file: 'rex-roar', gain: 0.8 }],
+  rexCannon: [{ file: 'rex-cannon', gain: 0.95 }],
+  // Spooky Tree
+  hauntedForest: [{ file: 'haunted-forest', gain: 0.8 }],
+  // Rockfish
+  tidalRage: [{ file: 'tidal-rage', gain: 0.95 }],
+  splash: [{ file: 'splash', gain: 0.75, jitter: 0.05 }],
+  splashSmall: [{ file: 'splash', gain: 0.32, rate: 1.4, jitter: 0.1 }],
+  // Young Arthur
+  stoneRumble: [{ file: 'stone-rumble', gain: 0.8 }],
+  swordDraw: [{ file: 'sword-draw', gain: 0.75 }],
+  // Wicked Wanda
+  potionStorm: [{ file: 'potion-storm', gain: 0.7 }],
+  glassPop: [{ file: 'glass-pop', gain: 0.55, jitter: 0.08 }],
+  // Czernobog
+  midnightStorm: [{ file: 'midnight-storm', gain: 0.8 }],
+  // Remy Roo
+  powerPaws: [{ file: 'power-paws', gain: 0.75 }],
+  pawStamp: [{ file: 'paw-stamp', gain: 0.55, jitter: 0.08 }],
+  // William Bassford
+  freshBatteries: [{ file: 'fresh-batteries', gain: 0.75 }],
+  plaqueSwing: [{ file: 'plaque-swing', gain: 0.75 }],
+  // Capt'n Crookhook
+  hookShing: [{ file: 'hook-shing', gain: 0.65, jitter: 0.04 }],
+  squawk: [{ file: 'squawk', gain: 0.6, jitter: 0.04 }],
+  barrelClonk: [{ file: 'barrel-clonk', gain: 0.8 }],
+  cannonShot: [{ file: 'cannon-shot', gain: 0.75, jitter: 0.05 }],
+  // Jack-Knife
+  boneRattle: [{ file: 'bone-rattle', gain: 0.6, jitter: 0.05 }],
+  giggle: [{ file: 'giggle', gain: 0.7 }],
+  pumpkinThonk: [{ file: 'pumpkin-thonk', gain: 0.85, jitter: 0.08 }],
+  snikt: [{ file: 'snikt', gain: 0.7 }],
+  slideWhistle: [{ file: 'slide-whistle', gain: 0.6 }],
+  // Big Bad Wolfgang
+  sniff: [{ file: 'sniff', gain: 0.7 }],
+  pawThud: [{ file: 'paw-stamp', gain: 0.75, rate: 0.78, jitter: 0.05 }],
+  howl: [{ file: 'howl', gain: 0.65 }],
+  baa: [{ file: 'baa', gain: 0.65 }],
+  huffPuff: [{ file: 'huff-puff', gain: 0.85 }],
+  // Commander Payne (a crackling plasma sweep, never a beam-sword hum; no breathing)
+  halberdHum: [{ file: 'plasma-sweep', gain: 0.6, jitter: 0.04 }],
+  gravityVwoom: [{ file: 'gravity-vwoom', gain: 0.7 }],
+  shieldZap: [{ file: 'shield-zap', gain: 0.65 }],
+  orbitalStrike: [{ file: 'orbital-strike', gain: 0.95 }],
+  servoStep: [{ file: 'servo-step', gain: 0.75, jitter: 0.04 }],
+  // the minions' specials
+  babyRoar: [{ file: 'rex-roar', gain: 0.5, rate: 1.7 }],
+  leafSwirl: [{ file: 'leaf-swirl', gain: 0.65 }],
+  toyTrumpet: [{ file: 'toy-trumpet', gain: 0.6 }],
+  ribbit: [{ file: 'ribbit', gain: 0.75 }],
+  impJig: [{ file: 'imp-jig', gain: 0.6 }],
+  nutStash: [{ file: 'nut-stash', gain: 0.65 }],
+  crabClack: [{ file: 'crab-clack', gain: 0.8 }],
+};
+
+// Which move sounds each fighter can make (heroes and minions). Loaded when that fighter appears.
+export const FIGHTER_SOUNDS = {
+  rex: ['rexRoar', 'rexCannon'],
+  tree: ['hauntedForest'],
+  rockfish: ['tidalRage', 'splash', 'splashSmall'],
+  arthur: ['stoneRumble', 'swordDraw'],
+  witch: ['potionStorm', 'glassPop'],
+  nightwing: ['midnightStorm'],
+  roo: ['powerPaws', 'pawStamp'],
+  bass: ['freshBatteries', 'plaqueSwing'],
+  crookhook: ['hookShing', 'squawk', 'barrelClonk', 'cannonShot', 'splash'],
+  jackknife: ['boneRattle', 'giggle', 'pumpkinThonk', 'snikt', 'slideWhistle'],
+  wolfgang: ['sniff', 'pawThud', 'howl', 'baa', 'huffPuff'],
+  payne: ['halberdHum', 'gravityVwoom', 'shieldZap', 'orbitalStrike', 'servoStep'],
+  rexlet: ['babyRoar'], sprout: ['leafSwirl'], minnow: ['splash'], squire: ['toyTrumpet'], frog: ['ribbit'],
+  imp: ['impJig'], bones: ['boneRattle'], squirrel: ['nutStash'], crab: ['crabClack'],
+};
+
+const filesOf = (layers) => (layers || []).flatMap((l) => l.files || [l.file]);
+// The layers for any sound name (core or move).
+export const layersFor = (name) => SAMPLES[name] || MOVE_SAMPLES[name];
+// The files that load after the first tap (core sounds only).
+export const sampleFiles = () => new Set(Object.values(SAMPLES).flatMap(filesOf));
+// The files one sound needs, and the files a set of fighters need.
+export const filesForSound = (name) => filesOf(layersFor(name));
+export const fighterFiles = (ids) => new Set(ids.flatMap((id) => (FIGHTER_SOUNDS[id] || []).flatMap(filesForSound)));
+// Every sound-effect file (for the sound-check page and offline precaching).
+export const allSampleFiles = () => new Set([...sampleFiles(), ...Object.values(MOVE_SAMPLES).flatMap(filesOf)]);

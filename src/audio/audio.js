@@ -4,7 +4,7 @@
 // the original synthesized sound plays instead, so the game is never silent and works offline.
 // Add ?synth to the address to hear the old synthesized audio. Sounds are triggered by game events.
 import { TRACKS } from './music.js';
-import { MUSIC, SAMPLES, loopSeconds, sampleFiles } from './recorded.js';
+import { MUSIC, loopSeconds, sampleFiles, layersFor, filesForSound, fighterFiles, MOVE_SAMPLES } from './recorded.js';
 import { INST, drumModern, riser, setupMusicFx } from './synth.js';
 export { TRACKS, setupMusicFx };
 
@@ -25,17 +25,32 @@ export class Audio {
   loadSamples() {
     if (!this.ctx || !this.recorded || this.samplesLoading) return;
     this.samplesLoading = true;
-    for (const f of sampleFiles()) {
-      fetch(`sfx/${f}.mp3`)
-        .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-        .then((ab) => new Promise((ok, bad) => { const q = this.ctx.decodeAudioData(ab, ok, bad); if (q && q.then) q.then(ok, bad); }))
-        .then((buf) => this.samples.set(f, buf))
-        .catch(() => { /* that sound keeps its synthesized version */ });
-    }
+    for (const f of sampleFiles()) this.loadFile(f);
+    if (this.pendingFighters) { this.loadFor(this.pendingFighters); this.pendingFighters = null; }
     // the tracks heard first, fetched one after another in the background so they start on time
     const first = ['title', 'board', 'battle', 'victory', 'nap'];
     const next = () => { const n = first.shift(); if (n) this.prefetch(n).finally(next); };
     setTimeout(next, 1500);
+  }
+
+  // Fetch and decode one sound-effect file, once. A file that fails keeps its synthesized version.
+  loadFile(f) {
+    this.sampleLoads ||= new Set();
+    if (!this.ctx || !this.recorded || this.sampleLoads.has(f)) return;
+    this.sampleLoads.add(f);
+    fetch(`sfx/${f}.mp3`)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((ab) => new Promise((ok, bad) => { const q = this.ctx.decodeAudioData(ab, ok, bad); if (q && q.then) q.then(ok, bad); }))
+      .then((buf) => this.samples.set(f, buf))
+      .catch(() => { /* that sound keeps its synthesized version */ });
+  }
+
+  // The move sounds for these fighters (character ids), loaded when a battle or the gallery shows them,
+  // so only the toys on screen are decoded (recorded.js FIGHTER_SOUNDS). Before the first tap the ids wait.
+  loadFor(ids) {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+    if (!this.ctx || !this.samplesLoading) { this.pendingFighters = [...new Set([...(this.pendingFighters || []), ...list])]; return; }
+    for (const f of fighterFiles(list)) this.loadFile(f);
   }
 
   prefetch(name) {
@@ -53,14 +68,18 @@ export class Audio {
 
   // One recorded sound: all its layers, or false if any layer isn't loaded yet.
   playSample(name, arg) {
-    const layers = this.recorded && SAMPLES[name];
+    const layers = this.recorded && layersFor(name);
     if (!layers) return false;
     // a layer is ready when its file, or at least one of its round-robin takes, has loaded
     const pick = layers.map((l) => {
       const ready = (l.files || [l.file]).filter((f) => this.samples.has(f));
       return ready.length ? ready[Math.floor(Math.random() * ready.length)] : null;
     });
-    if (pick.includes(null)) return false;
+    if (pick.includes(null)) {
+      // a move sound nobody asked for ahead of time: fetch it now so it's ready next time
+      if (MOVE_SAMPLES[name] && this.samplesLoading) for (const f of filesForSound(name)) this.loadFile(f);
+      return false;
+    }
     const c = this.ctx, t = c.currentTime + 0.005;
     for (const [i, l] of layers.entries()) {
       const src = c.createBufferSource();
@@ -205,7 +224,7 @@ export class Audio {
   sfx(name, arg) {
     if (!this.ready || this.sfxVol <= 0) return;
     try { if (this.playSample(name, arg)) return; } catch { /* fall back to the synth */ }
-    const fn = SFX[name];
+    const fn = SFX[name] || SFX[SYNTH_STANDIN[name]];
     if (fn) {
       try {
         fn(this, arg);
@@ -382,6 +401,14 @@ export function midiFreq(n) {
   const midi = 12 * (Number(m[3]) + 1) + semi;
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
+
+// Recorded move sounds with no synth version of their own: what plays until the file has loaded
+// (the sound the game made there before). Names missing here stay silent until loaded.
+const SYNTH_STANDIN = {
+  rexRoar: 'charge', rexCannon: 'boom', hauntedForest: 'warn', tidalRage: 'boom', stoneRumble: 'boom',
+  swordDraw: 'perfect', midnightStorm: 'jump', freshBatteries: 'powerUp', cannonShot: 'boom', splash: 'land',
+  babyRoar: 'charge', leafSwirl: 'whoosh', toyTrumpet: 'squeezebox', crabClack: 'pop', nutStash: 'pop', impJig: 'giggle',
+};
 
 export const SFX = {
   tap: (a) => {
