@@ -4,6 +4,10 @@
 // cavity (0 deep crevice .. 1 exposed). UV.x = material id (+ pattern / 10 for
 // fabric), UV.y = a material parameter, UV2 = local surface coordinates.
 // 0 bark, 1 cut wood end, 2 moss, 3 quilt fabric, 4 fern frond, 5 plain, 6 stone.
+// Round 4: 7 cottage plaster, 8 timber (UV2 = across, along in metres), 9 the
+// gill ring under a toadstool (UV2 = round 0..1, out-to-in 0..1). The cottage
+// pieces (6 to 8) only take part of the stage falloff, so the focal point
+// stays warm cream instead of sinking into the blue shade.
 // Patterns fade out by screen-space derivative so nothing shimmers on a phone.
 shader_type spatial;
 render_mode cull_disabled;
@@ -124,12 +128,40 @@ void fragment() {
 		back = 0.9;
 	} else if (id < 5.5) {
 		alb *= mix(0.5, 1.0, cav);
-	} else {
+	} else if (id < 6.5) {
 		// fieldstone: broad mottling and a few pits, calm at a distance
 		alb *= 0.82 + 0.3 * m;
 		alb *= 1.0 - 0.25 * smoothstep(0.62, 0.7, gw_n(wpos * 11.0)) * gw_aa(wpos.x * 11.0);
 		alb *= mix(0.55, 1.0, cav);
 		rough = 0.92;
+	} else if (id < 7.5) {
+		// lime plaster: soft trowelled patches, faint rain streaks, a few
+		// hairline cracks, warmer than the shade it stands in
+		float pt = gw_n(wpos * 1.3) * 0.6 + gw_n(wpos * 4.1) * 0.4;
+		alb *= 0.9 + 0.16 * pt;
+		float streak = gw_n(vec3(wpos.x * 9.0, wpos.y * 0.7, wpos.z * 9.0));
+		alb *= 1.0 - 0.1 * smoothstep(0.55, 0.85, streak) * gw_aa(wpos.x * 9.0 + wpos.z * 9.0);
+		float ck = abs(gw_n(wpos * 2.6 + 3.0) - 0.5);
+		alb *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.012, ck)) * smoothstep(0.6, 0.75, gw_n(wpos * 0.9)) * gw_aa(wpos.x * 30.0);
+		alb *= mix(0.6, 1.0, cav);
+		rough = 0.95;
+		spec = 0.25;
+	} else if (id < 8.5) {
+		// timber: fibres along the beam, darker knots, pale worn arrises
+		float g = gw_n(vec3(q.x * 26.0, q.y * 1.6, wpos.y * 0.3));
+		alb *= 0.78 + 0.36 * mix(0.5, g, gw_aa(q.x * 26.0));
+		alb *= 1.0 - 0.3 * smoothstep(0.72, 0.8, gw_n(vec3(q.x * 4.0, q.y * 3.0, 1.7)));
+		alb *= 0.9 + 0.2 * m;
+		alb *= mix(0.55, 1.0, cav);
+		rough = 0.82;
+	} else {
+		// gills: fine radial blades, shadowed deeper in toward the stem
+		float gl = abs(fract(q.x * 54.0) - 0.5) * 2.0;
+		alb *= 1.0 - 0.35 * (1.0 - smoothstep(0.2, 0.6, gl)) * gw_aa(q.x * 54.0);
+		alb *= mix(1.0, 0.55, q.y);
+		rough = 0.9;
+		spec = 0.15;
+		back = 0.3;
 	}
 	// wear from the theme: dirt soaked up from the soil, darkest at the foot
 	float foot = 1.0 - smoothstep(-0.05, 0.38, wpos.y);
@@ -137,7 +169,10 @@ void fragment() {
 	float dirt = clamp(foot * 0.85 + blot * 0.25 * (1.0 - cav) + (1.0 - cav) * 0.25, 0.0, 1.0) * grime * (id > 2.5 && id < 3.5 ? 0.25 : 1.0);
 	alb = mix(alb, alb * grime_col * 2.0, dirt * 0.8);
 	rough = clamp(rough + dirt * 0.1, 0.05, 1.0);
-	ALBEDO = stage_light(alb, wpos);
+	float focal = id > 5.5 && id < 8.5 ? 0.6 : 0.0;
+	ALBEDO = mix(stage_light(alb, wpos), alb, focal);
+	// sunlit meadow bouncing warm light back onto the plaster in the shade
+	if (id > 6.5 && id < 7.5) EMISSION = alb * vec3(0.34, 0.27, 0.15);
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	BACKLIGHT = alb * back;

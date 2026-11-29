@@ -125,6 +125,13 @@ func _vc(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, uv := Vector2
 		st.set_normal((nb * n[i]).normalized())
 		st.add_vertex(xf * v[i])
 
+## A plain 12-triangle box for thin trim strips, where a rounded box's 192
+## triangles buy nothing at this size (merged into the static mesh).
+func _bx(pos: Vector3, size: Vector3, m: Material, rot := Vector3.ZERO, shadow := false) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return _place(bm, m, pos, rot, Vector3.ONE, shadow)
+
 func _xf(pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE) -> Transform3D:
 	return Transform3D(Basis.from_euler(rot).scaled(scl), pos)
 
@@ -181,9 +188,22 @@ func _deck() -> void:
 		var ry := atan2(-d.z, d.x)
 		var mid := (p0 + p1) * 0.5
 		box(mid, Vector3(d.length() + 0.06, 0.4, 0.42), metal, Vector3(0, ry, 0), 0.08)
-		box(mid + Vector3(0, 0.07, 0), Vector3(d.length() + 0.06, 0.05, 0.46), gold, Vector3(0, ry, 0), 0.02, false)
-		box(mid + Vector3(0, -0.12, 0), Vector3(d.length() + 0.06, 0.04, 0.47), cyan, Vector3(0, ry, 0), 0.01, false)
-		box(mid + Vector3(0, -0.4, 0) - Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5)) * 0.15, Vector3(d.length(), 0.04, 0.12), under, Vector3(0, ry, 0), 0.02, false)
+		_bx(mid + Vector3(0, 0.07, 0), Vector3(d.length() + 0.06, 0.05, 0.46), gold, Vector3(0, ry, 0))
+		_bx(mid + Vector3(0, -0.12, 0), Vector3(d.length() + 0.06, 0.04, 0.47), cyan, Vector3(0, ry, 0))
+		_bx(mid + Vector3(0, -0.4, 0) - Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5)) * 0.15, Vector3(d.length(), 0.04, 0.12), under, Vector3(0, ry, 0))
+	# Round 4: the front of the rim is panelled: a dark clamp plate with two
+	# gold rivets at every joint, so the long glossy band reads as built metal
+	var clamp_m := mat(Color("#1A1A30"), Color("#3E4068"), -0.4, 0.1, 0.4)
+	for i in 48:
+		var a0 := TAU * i / 48.0
+		if sin(a0) < 0.05:
+			continue
+		var p0 := Vector3(cos(a0) * 10.45, -0.16, sin(a0) * 4.5 + cz)
+		var nrm := Vector3(cos(a0) / 10.45, 0, sin(a0) / 4.5).normalized()
+		var ry := atan2(nrm.x, nrm.z)
+		_bx(p0 + nrm * 0.22, Vector3(0.16, 0.36, 0.05), clamp_m, Vector3(0, ry, 0))
+		for yy in [-0.1, 0.1]:
+			ball(p0 + nrm * 0.25 + Vector3(0, yy - 0.02, 0), 0.03, gold, Vector3.ONE, 6, Vector3.ZERO, false)
 	# hull under the deck with gold ribs and a glowing core
 	ball(Vector3(0, -1.2, -1.0), 1.0, metal, Vector3(8.8, 1.0, 3.3), 24)
 	for k in 7:
@@ -230,9 +250,9 @@ func _bridge() -> void:
 	for i in 22:
 		var z := -5.6 - i * 1.5
 		box(Vector3(0, -0.1, z), Vector3(3.2, 0.25, 1.4), metal, Vector3.ZERO, 0.06)
-		box(Vector3(0, 0.04, z), Vector3(0.1, 0.04, 1.3), cyan, Vector3.ZERO, 0.01, false)
+		_bx(Vector3(0, 0.04, z), Vector3(0.1, 0.04, 1.3), cyan)
 		for sx in [-1.0, 1.0]:
-			box(Vector3(sx * 1.62, 0.0, z), Vector3(0.06, 0.06, 1.42), gold, Vector3.ZERO, 0.01, false)
+			_bx(Vector3(sx * 1.62, 0.0, z), Vector3(0.06, 0.06, 1.42), gold)
 			if i % 2 == 0:
 				cyl(Vector3(sx * 1.6, 0.5, z), 0.05, 0.07, 1.0, metal, 8, Vector3.ZERO, false)
 				ball(Vector3(sx * 1.6, 1.08, z), 0.1, glowmat(Color(1.0, 0.78, 0.38), 4.0), Vector3(1, 1.3, 1), 8, Vector3.ZERO, false)
@@ -241,27 +261,93 @@ func _bridge() -> void:
 func _st(mesh: Mesh, xf: Transform3D, col: Color, blocks := true) -> void:
 	_vc(stone, mesh, xf, Color(col.r, col.g, col.b, 1.0 if blocks else 0.0))
 
+func _box_mesh(size: Vector3) -> BoxMesh:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return bm
+
+## A stone tower shaft as a lathe of real courses: every 0.7 m course is a
+## drum with chamfered top and bottom edges, so the light catches a groove
+## between courses and the shaft stops reading as a smooth blue cylinder.
+## A slight batter (wider at the foot) and a little per-course wobble.
+func _course_lathe(c: Vector3, rb: float, rt: float, h: float, col: Color, sides := 20) -> void:
+	# courses line up with the shader's 0.7 m mortar rows (the castle sits at y 0)
+	var n := ceili(h / 0.7 - 0.05)
+	var ch := 0.06
+	var prof: Array = []     # [radius, y]
+	for i in n:
+		var y0 := 0.7 * i
+		var y1 := minf(h, 0.7 * (i + 1))
+		var r := lerpf(rb, rt, (y0 + y1) * 0.5 / h) * (1.0 + 0.012 * sin(i * 2.7 + c.x))
+		prof.append([r - ch * 0.8, y0])
+		prof.append([r, y0 + ch])
+		prof.append([r, y1 - ch])
+		prof.append([r - ch * 0.8, y1])
+	var cc := Color(col.r, col.g, col.b, 1.0)
+	for k in sides:
+		var a0 := TAU * k / sides
+		var a1 := TAU * (k + 1) / sides
+		var d0 := Vector3(cos(a0), 0, sin(a0))
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var dm := Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5))
+		for j in prof.size() - 1:
+			var p0: Array = prof[j]
+			var p1: Array = prof[j + 1]
+			var dr: float = p1[0] - p0[0]
+			var dy: float = p1[1] - p0[1]
+			if absf(dy) < 0.0001:
+				continue
+			var nn := (dm * dy - Vector3(0, dr, 0)).normalized()
+			var v00: Vector3 = c + d0 * p0[0] + Vector3(0, p0[1], 0)
+			var v10: Vector3 = c + d1 * p0[0] + Vector3(0, p0[1], 0)
+			var v01: Vector3 = c + d0 * p1[0] + Vector3(0, p1[1], 0)
+			var v11: Vector3 = c + d1 * p1[0] + Vector3(0, p1[1], 0)
+			for v in [v00, v01, v10, v10, v01, v11]:
+				stone.set_color(cc)
+				stone.set_uv(Vector2.ZERO)
+				stone.set_uv2(Vector2.ZERO)
+				stone.set_normal(nn)
+				stone.add_vertex(v)
+
 func _fortress(at: Vector3) -> void:
 	var rockm := mat(Color("#1E1838"), Color("#4A3E70"), at.y - 9, at.y, 0.9)
 	_place(lumpy(_cy(10.0, 2.0, 9.0, 16), 0.9, 0.35, 3), rockm, at + Vector3(0, -4.5, 0), Vector3(0, 0.3, 0), Vector3.ONE, false)
 	for k in 5:
 		rock(at + Vector3(rng.randf_range(-9, 9), -1.2, rng.randf_range(-3, 4)), rng.randf_range(1.0, 2.2), Color("#2A2248"), Color("#5A4C88"))
 	var body := Color("#34428C")
+	var trimc := Color("#46559E")   # paler dressed stone for plinths, corbels and quoins
 	var roofc := Color("#6A3AC8")
 	var win := glowmat(Color(1.0, 0.82, 0.45), 3.2)
 	var dark := mat(Color("#14122A"))
 	# keep with battlements
 	_st(rbox_mesh(Vector3(13, 5, 6), 0.2), _xf(at + Vector3(0, 2.5, 0)), body)
 	for k in 13:
-		_st(rbox_mesh(Vector3(0.6, 0.6, 0.6), 0.06), _xf(at + Vector3(-6.0 + k * 1.0, 5.3, 2.75)), body)
-	box(at + Vector3(0, 5.02, 3.02), Vector3(13.1, 0.14, 0.08), gold, Vector3.ZERO, 0.02, false)
-	box(at + Vector3(0, 0.15, 3.05), Vector3(13.2, 0.3, 0.1), gold, Vector3.ZERO, 0.02, false)
+		_st(_box_mesh(Vector3(0.6, 0.6, 0.6)), _xf(at + Vector3(-6.0 + k * 1.0, 5.3, 2.75)), body)
+	# Round 4: the keep's flat wall gets structure: a battered plinth, a corbel
+	# table under the battlements, a string course, and buttresses between bays
+	_st(_box_mesh(Vector3(13.4, 0.7, 6.4)), _xf(at + Vector3(0, 0.35, 0)), trimc)
+	_st(_box_mesh(Vector3(13.25, 0.12, 0.2)), _xf(at + Vector3(0, 3.65, 3.05)), trimc)
+	for k in 26:
+		_st(_box_mesh(Vector3(0.22, 0.26, 0.3)), _xf(at + Vector3(-6.25 + k * 0.5, 4.78, 3.08)), trimc)
+	_st(_box_mesh(Vector3(13.3, 0.14, 0.4)), _xf(at + Vector3(0, 4.97, 3.0)), trimc)
+	for x in [-6.0, -4.0, 4.0, 6.0]:
+		_st(_box_mesh(Vector3(0.55, 4.0, 0.5)), _xf(at + Vector3(x, 2.0, 3.15)), body)
+		_st(_box_mesh(Vector3(0.55, 0.7, 0.5)), _xf(at + Vector3(x, 4.15, 2.98), Vector3(-0.55, 0, 0)), trimc)
+	box(at + Vector3(0, 5.02, 3.22), Vector3(13.1, 0.14, 0.08), gold, Vector3.ZERO, 0.02, false)
+	_bx(at + Vector3(0, 0.75, 3.25), Vector3(13.4, 0.12, 0.1), gold)
 	for k in 6:
 		if k == 2 or k == 3:
 			continue
 		_arch(at + Vector3(-5.0 + k * 2.0, 2.6, 3.02), 0.42, 0.75, win)
-	# the great door: arched, cyan, in a gold frame
+	# the great door: arched, cyan, in a gold frame, flanked by two round turrets
 	_arch(at + Vector3(0, 1.3, 3.03), 1.15, 1.3, glowmat(Color(0.35, 0.85, 1.0), 2.4))
+	for sx in [-1.0, 1.0]:
+		var tc := at + Vector3(sx * 1.95, 0, 3.45)
+		_course_lathe(tc, 0.6, 0.52, 5.6, body, 14)
+		_st(_cy(0.68, 0.56, 0.35, 14), _xf(tc + Vector3(0, 5.75, 0)), trimc)
+		_st(_cy(0.0, 0.76, 1.5, 14), _xf(tc + Vector3(0, 6.65, 0)), roofc, false)
+		torus(tc + Vector3(0, 5.92, 0), 0.66, 0.74, gold, Vector3.ZERO, 14)
+		_bx(tc + Vector3(0, 3.6, 0.6), Vector3(0.1, 0.55, 0.06), dark)
 	# towers: [x, height, radius, z]
 	var towers := [[-6.2, 9.0, 1.45, 0.6], [6.2, 9.0, 1.45, 0.6], [-2.6, 11.0, 1.25, -1.2], [2.6, 11.0, 1.25, -1.2], [0.0, 12.5, 1.5, -2.2]]
 	for ti in towers.size():
@@ -271,15 +357,28 @@ func _fortress(at: Vector3) -> void:
 		var r: float = t[2]
 		var z: float = t[3]
 		var c := at + Vector3(x, 0, z)
-		_st(_cy(r, r * 1.1, h, 20), _xf(c + Vector3(0, h * 0.5, 0)), body)
+		_course_lathe(c, r * 1.1, r, h, body)
+		# a battered plinth at the foot
+		_st(_cy(r * 1.14, r * 1.32, 1.1, 20), _xf(c + Vector3(0, 0.55, 0)), trimc)
+		# corbels carrying the parapet, then the parapet itself
+		var nc := 16
+		for k in nc:
+			var a := TAU * (k + 0.5) / nc
+			var dirv := Vector3(cos(a), 0, sin(a))
+			_st(_box_mesh(Vector3(0.22, 0.42, 0.22)), Transform3D(Basis(Vector3.UP, -a), c + dirv * (r * 1.08) + Vector3(0, h - 0.3, 0)), trimc)
 		_st(_cy(r * 1.22, r * 1.12, 0.7, 20), _xf(c + Vector3(0, h + 0.1, 0)), body)
 		_st(_cy(0.0, r * 1.35, 3.0, 20), _xf(c + Vector3(0, h + 1.95, 0)), roofc, false)
 		# gold rings on the tower and at the roof edge
-		for yy in [h * 0.33, h * 0.66, h - 0.25]:
-			torus(c + Vector3(0, yy, 0), r * 1.02, r * 1.1, gold, Vector3.ZERO, 22)
+		for yy in [h * 0.33, h * 0.66]:
+			torus(c + Vector3(0, yy, 0), r * 1.04, r * 1.12, gold, Vector3.ZERO, 22)
 		torus(c + Vector3(0, h + 0.47, 0), r * 1.22, r * 1.36, gold, Vector3.ZERO, 22)
 		for k in 3:
 			_arch(c + Vector3(0, h * (0.42 + k * 0.17), r * 1.02 + 0.02), 0.22, 0.42, win)
+		# arrow slits round the sides
+		for sx in [-1.0, 1.0]:
+			var a: float = PI * 0.5 + sx * 0.75
+			var sp := c + Vector3(cos(a) * r * 1.03, h * 0.5, sin(a) * r * 1.03)
+			_bx(sp, Vector3(0.09, 0.6, 0.06), dark, Vector3(0, -a + PI * 0.5, 0))
 		var tip := c + Vector3(0, h + 3.45, 0)
 		cyl(tip + Vector3(0, 0.25, 0), 0.04, 0.06, 0.6, gold, 6, Vector3.ZERO, false)
 		if ti == 4:
@@ -294,12 +393,14 @@ func _fortress(at: Vector3) -> void:
 
 ## An arched window: a glowing pane with a round head in a gold frame.
 func _arch(at: Vector3, w: float, h: float, glow: ShaderMaterial) -> void:
-	box(at + Vector3(0, 0, 0.01), Vector3(w * 2.0, h * 2.0, 0.05), glow, Vector3.ZERO, 0.01, false)
+	_bx(at + Vector3(0, 0, 0.01), Vector3(w * 2.0, h * 2.0, 0.05), glow)
 	cyl(at + Vector3(0, h, 0.01), w, w, 0.05, glow, 14, Vector3(PI * 0.5, 0, 0), false)
-	box(at + Vector3(0, -0.04, -0.01), Vector3(w * 2.0 + 0.16, h * 2.0 + 0.08, 0.05), gold, Vector3.ZERO, 0.01, false)
+	_bx(at + Vector3(0, -0.04, -0.01), Vector3(w * 2.0 + 0.16, h * 2.0 + 0.08, 0.05), gold)
 	cyl(at + Vector3(0, h, -0.01), w + 0.08, w + 0.08, 0.05, gold, 14, Vector3(PI * 0.5, 0, 0), false)
-	box(at + Vector3(0, 0.1, 0.04), Vector3(0.04, h * 2.0 + w * 0.6, 0.03), gold, Vector3.ZERO, 0.005, false)
-	box(at + Vector3(0, -h + 0.03, 0.05), Vector3(w * 2.0 + 0.24, 0.07, 0.12), gold, Vector3.ZERO, 0.01, false)
+	_bx(at + Vector3(0, 0.1, 0.04), Vector3(0.04, h * 2.0 + w * 0.6, 0.03), gold)
+	_bx(at + Vector3(0, -h + 0.03, 0.05), Vector3(w * 2.0 + 0.24, 0.07, 0.12), gold)
+	# a deep stone reveal round the opening, so the window sits in a thick wall
+	_st(_box_mesh(Vector3(w * 2.0 + 0.4, 0.16, 0.22)), _xf(at + Vector3(0, -h - 0.06, 0.02)), Color("#3E4C96"))
 
 ## A five-point star finial facing the bridge.
 func _star(at: Vector3, s: float) -> void:

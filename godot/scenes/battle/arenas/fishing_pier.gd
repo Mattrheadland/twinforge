@@ -14,6 +14,7 @@ const SUN := Vector3(0.52, 0.035, -0.86)
 
 func theme() -> Dictionary:
 	return {
+		"contact": 0.0,  # deck props sit on planks over water; keeps the pier on its 33-draw budget
 		"exposure": 0.95,
 		"fog_amt": 0.6, "fog_begin": 18.0, "fog_end": 95.0, "fog_sky": 0.08,
 		"grime_col": Color(0.24, 0.25, 0.18),
@@ -144,7 +145,7 @@ func _xf(pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE) -> Transform3D:
 ## joist axis for the nails from it).
 func _plank(st: SurfaceTool, xf: Transform3D, ln: float, w: float, tint: Color, id: float, yo: float, twist: float, bow: float, kind := 0.0) -> void:
 	var t := 0.08
-	var ch := 0.02
+	var ch := 0.006   # the bevel and the seam are drawn by the shader (anti-aliased)
 	var prof := [Vector2(-w * 0.5, -t), Vector2(-w * 0.5, -ch), Vector2(-w * 0.5 + ch, 0.0), Vector2(w * 0.5 - ch, 0.0), Vector2(w * 0.5, -ch), Vector2(w * 0.5, -t)]
 	var pu := [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
 	var fnrm := [Vector3(0, 0, -1), Vector3(0, 0.7, -0.7), Vector3.UP, Vector3(0, 0.7, 0.7), Vector3(0, 0, 1)]
@@ -196,7 +197,7 @@ func _board_tint() -> Color:
 	return c * rng.randf_range(0.94, 1.05)
 
 const PLANK_W := 0.3
-const PLANK_GAP := 0.03
+const PLANK_GAP := 0.012
 
 ## Boards along x across a rectangle (x0..x1, z0..z1), staggered joints.
 func _boards(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, lmin := 1.8, lmax := 4.2) -> void:
@@ -214,28 +215,14 @@ func _boards(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, lmin :
 			x += ln
 		z += w + PLANK_GAP
 
-## Boards running toward the camera (along z) across a rectangle. Long boards
-## and few joints: seen down their length they stay calm at phone resolution.
-func _boards_z(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, lmin := 3.0, lmax := 5.5) -> void:
-	var w := PLANK_W
-	var x := x0 + w * 0.5
-	var rot := Basis(Vector3.UP, PI * 0.5)     # local +x (along) -> world -z
-	while x < x1:
-		var z := z1 + rng.randf() * lmin
-		while z > z0:
-			var ln := rng.randf_range(lmin, lmax)
-			var a := minf(z, z1)
-			var b := maxf(z - ln, z0)
-			if a - b > 0.4:
-				var xf := Transform3D(rot, Vector3(x, 0, a - PLANK_GAP * 0.5))
-				_plank(st, xf, a - b - PLANK_GAP, w, _board_tint(), rng.randf(), rng.randf_range(0.002, 0.006), deg_to_rad(rng.randf_range(-0.6, 0.6)), rng.randf_range(-0.004, 0.008), 0.3)
-			z -= ln
-		x += w + PLANK_GAP
-
 func _deck() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_boards_z(st, -13.0, 13.0, -5.75, 3.36)
+	# Round 4: every board runs across the screen (along x), on the main deck,
+	# the narrow pier and the landing alike, so the deck reads as one surface
+	# with no change of direction behind the fighters, and the nearest boards
+	# show their grain broadside instead of stretched down their length.
+	_boards(st, -13.0, 13.0, -5.75, 3.36, 3.6, 6.4)
 	# the narrow pier out to the shack, and the shack's landing
 	_boards(st, -2.8, 0.8, -14.0, -5.75, 3.6, 3.6)
 	_boards(st, -4.4, 2.4, -17.6, -14.0, 3.4, 3.4)
@@ -419,7 +406,15 @@ func _hut(at: Vector3) -> void:
 	var w := 4.4
 	var d := 3.2
 	var h := 2.7
-	var boards := [mat(Color("#5A94B0"), Color("#86BCD2"), at.y, at.y + h, 0.8), mat(Color("#6AA4BE"), Color("#96C8DA"), at.y, at.y + h, 0.8)]
+	# Round 4: the shack was "a plain dark blue box". It is now bleached
+	# sea-green clapboard (darker and damp at the foot, paler where the sun
+	# has had it), with a few silvered and rust-red replacement boards, open
+	# red shutters, a striped awning over the hatch, a life ring and a gull.
+	# The shack faces the camera with the sun behind it and sits out where the
+	# stage light falls off, so the paint carries a faint warm bounce (low glow)
+	# to keep it reading as pale painted wood instead of a navy silhouette.
+	var boards := [mat(Color("#4A7E74"), Color("#A2D6C6"), at.y, at.y + h, 0.8, Color("#7AB8A4"), 0.3), mat(Color("#52887C"), Color("#AEDCCE"), at.y, at.y + h, 0.8, Color("#80BEAA"), 0.3)]
+	var odd := [mat(Color("#7A7A72"), Color("#C8C6BA"), at.y, at.y + h, 0.85, Color("#B0ACA0"), 0.26), mat(Color("#8A4232"), Color("#C8684E"), at.y, at.y + h, 0.8, Color("#C86A50"), 0.22)]
 	# shiplap: overlapping boards, each tipped out at the bottom
 	var rows := 12
 	for i in rows:
@@ -427,11 +422,17 @@ func _hut(at: Vector3) -> void:
 		var bm: ShaderMaterial = boards[i % 2] if rng.randf() > 0.15 else boards[(i + 1) % 2]
 		box(at + Vector3(0, y, d * 0.5), Vector3(w, h / rows + 0.03, 0.06), bm, Vector3(-0.06, 0, 0), 0.015)
 		for sx in [-1.0, 1.0]:
-			box(at + Vector3(sx * w * 0.5, y, 0), Vector3(0.06, h / rows + 0.03, d), bm, Vector3(0, 0, sx * 0.06), 0.015)
-	box(at + Vector3(0, h * 0.5, -d * 0.5), Vector3(w, h, 0.08), boards[0], Vector3.ZERO, 0.02)
-	var trim := mat(Color("#E8E2D4"), Color("#FFFFFF"), at.y, at.y + h, 0.7)
+			_hbx(at + Vector3(sx * w * 0.5, y, 0), Vector3(0.06, h / rows + 0.03, d), bm, Vector3(0, 0, sx * 0.06))
+	# odd boards patched in over the old paint (short lengths, proud of the wall)
+	for pb in [[-0.4, 3, 1.3, 0], [1.5, 8, 0.9, 1], [-1.7, 10, 0.8, 0], [0.6, 1, 1.1, 1]]:
+		box(at + Vector3(pb[0], 0.12 + pb[1] * (h / rows), d * 0.5 + 0.035), Vector3(pb[2], h / rows - 0.02, 0.04), odd[pb[3]], Vector3(-0.06, 0, rng.randf_range(-0.03, 0.03)), 0.012)
+	_hbx(at + Vector3(0, h * 0.5, -d * 0.5), Vector3(w, h, 0.08), boards[0])
+	var trim := mat(Color("#D8D0C0"), Color("#FFFAF0"), at.y, at.y + h, 0.7, Color("#FFE8D0"), 0.34)
 	for sx in [-1.0, 1.0]:
 		box(at + Vector3(sx * w * 0.5, h * 0.5, d * 0.5), Vector3(0.14, h + 0.05, 0.14), trim, Vector3.ZERO, 0.02)
+	# a pale fascia board under the eaves and a sill board along the foot
+	box(at + Vector3(0, h - 0.02, d * 0.5 + 0.06), Vector3(w + 0.1, 0.14, 0.05), trim, Vector3.ZERO, 0.015)
+	box(at + Vector3(0, 0.08, d * 0.5 + 0.05), Vector3(w + 0.06, 0.12, 0.06), mat(Color("#2A3A30"), Color("#3E5246"), at.y, at.y + 0.2, 0.9), Vector3.ZERO, 0.015)
 	# gable front
 	var gable := MeshInstance3D.new()
 	var gp := PrismMesh.new()
@@ -455,7 +456,7 @@ func _hut(at: Vector3) -> void:
 			cyl(c + Vector3(0, 0.03, z), 0.03, 0.03, slen, rm, 5, Vector3(0, 0, PI * 0.5 - sx * sl))
 	box(at + Vector3(0, h + 1.13, 0), Vector3(0.18, 0.1, d + 0.55), tin, Vector3.ZERO, 0.02)
 	# door with planks and a window with a cross frame and warm light inside
-	var door := mat(Color("#2E4A3A"), Color("#4A6A52"), at.y, at.y + 2.0, 0.75)
+	var door := mat(Color("#7A2E26"), Color("#A84A3A"), at.y, at.y + 2.0, 0.75, Color("#A84A3A"), 0.16)
 	for k in 4:
 		box(at + Vector3(-1.3 + k * 0.2, 1.0, d * 0.5 + 0.05), Vector3(0.19, 2.0, 0.05), door, Vector3.ZERO, 0.01)
 	box(at + Vector3(-0.83, 1.0, d * 0.5 + 0.09), Vector3(0.06, 0.06, 0.04), mat(Color("#C8A040")), Vector3.ZERO, 0.01)
@@ -467,20 +468,51 @@ func _hut(at: Vector3) -> void:
 		box(wc + Vector3(x, 0, 0.05), Vector3(0.08, 0.96, 0.08), trim, Vector3.ZERO, 0.01)
 	box(wc + Vector3(0, 0, 0.05), Vector3(1.2, 0.07, 0.07), trim, Vector3.ZERO, 0.01)
 	box(wc + Vector3(0, -0.56, 0.12), Vector3(1.4, 0.07, 0.24), trim, Vector3.ZERO, 0.01)
+	# open shutters, red with a white diamond cut-out
+	var shut := mat(Color("#9A3026"), Color("#D85440"), at.y + 1.0, at.y + 1.9, 0.7, Color("#D85440"), 0.22)
+	for sx in [-1.0, 1.0]:
+		var sp := wc + Vector3(sx * 0.98, 0, 0.18)
+		box(sp, Vector3(0.6, 0.94, 0.05), shut, Vector3(0, sx * 1.15, 0), 0.015)
+		box(sp + Vector3(sx * 0.12, 0.18, 0.18), Vector3(0.1, 0.1, 0.02), trim, Vector3(0, sx * 1.15, PI * 0.25), 0.005, false)
+	# striped canvas awning over the hatch, with a scalloped valance
+	var red := mat(Color("#C8362E"), Color("#F05A48"), at.y + 1.8, at.y + 2.3, 0.85, Color(1.0, 0.5, 0.35), 0.2)
+	var cream := mat(Color("#E0D8C4"), Color("#FFF6E2"), at.y + 1.8, at.y + 2.3, 0.85, Color(1.0, 0.85, 0.65), 0.22)
+	var aw := 1.7
+	var ns := 7
+	for k in ns:
+		var x := -aw * 0.5 + (k + 0.5) * aw / ns
+		var sm: ShaderMaterial = red if k % 2 == 0 else cream
+		_hbx(wc + Vector3(x, 0.76, 0.42), Vector3(aw / ns + 0.005, 0.03, 0.82), sm, Vector3(0.5, 0, 0), true)
+		var vc := CylinderMesh.new()
+		vc.top_radius = aw / ns * 0.5; vc.bottom_radius = aw / ns * 0.5; vc.height = 0.02; vc.radial_segments = 10; vc.rings = 1
+		_place(vc, sm, wc + Vector3(x, 0.52, 0.8), Vector3(PI * 0.5 - 0.15, 0, 0), Vector3(1, 1, 0.75))
+	_hbx(wc + Vector3(0, 0.95, 0.06), Vector3(aw + 0.1, 0.06, 0.08), trim)
+	for sx in [-1.0, 1.0]:
+		cyl(wc + Vector3(sx * aw * 0.5, 0.75, 0.42), 0.015, 0.015, 0.95, mat(Color("#3A3A3A")), 4, Vector3(-0.98, 0, 0), false)
+	# a counter under the hatch with a bait tub and a tin of worms
+	box(wc + Vector3(0, -0.62, 0.32), Vector3(1.5, 0.06, 0.42), mat(Color("#6A5440"), Color("#9A7E60"), 0, 3, 0.85), Vector3.ZERO, 0.015)
+	cyl(wc + Vector3(-0.35, -0.47, 0.34), 0.14, 0.12, 0.24, mat(Color("#2A6AA8"), Color("#4A8ACC"), 0, 3, 0.4), 12)
+	cyl(wc + Vector3(0.3, -0.53, 0.36), 0.09, 0.09, 0.12, mat(Color("#A8A8A0"), Color("#D8D8D0"), 0, 3, 0.3), 10)
 	# hand-painted BAIT sign over the door
 	var sc := at + Vector3(0, h + 0.38, d * 0.5 + 0.22)
-	box(sc, Vector3(2.1, 0.62, 0.06), mat(Color("#E8DCC0"), Color("#F8F0DC"), sc.y - 0.3, sc.y + 0.3, 0.85), Vector3(0, 0, 0.02), 0.03)
-	box(sc + Vector3(0, 0, -0.03), Vector3(2.22, 0.74, 0.04), mat(Color("#7A2A22")), Vector3(0, 0, 0.02), 0.02)
-	_letters(sc + Vector3(-0.72, 0, 0.04), mat(Color("#C8302A"), Color("#E04A3A"), 0, 1, 0.6))
+	box(sc, Vector3(2.1, 0.62, 0.06), mat(Color("#E8DCC0"), Color("#F8F0DC"), sc.y - 0.3, sc.y + 0.3, 0.85, Color("#F0E2C4"), 0.34), Vector3(0, 0, 0.02), 0.03)
+	box(sc + Vector3(0, 0, -0.03), Vector3(2.22, 0.74, 0.04), mat(Color("#7A2A22"), Color("#9A3A2E"), 0, 9, 0.7, Color("#9A3A2E"), 0.15), Vector3(0, 0, 0.02), 0.02)
+	_letters(sc + Vector3(-0.72, 0, 0.04), mat(Color("#C8302A"), Color("#E04A3A"), 0, 1, 0.6, Color("#E04A3A"), 0.2))
 	# buoys hung on the wall, a net draped on the side
-	var cols := [Color("#E8443A"), Color("#F4E040"), Color("#F07A2A")]
-	for k in 3:
-		var p := at + Vector3(1.85, 0.5 + k * 0.62, d * 0.5 + 0.2)
-		if k == 2:
-			p = at + Vector3(-1.75, 1.6, d * 0.5 + 0.2)
+	var cols := [Color("#E8443A"), Color("#F4E040")]
+	for k in 2:
+		var p := at + Vector3(2.0, 0.55 + k * 0.62, d * 0.5 + 0.2)
 		var bc: Color = cols[k]
 		ball(p, 0.2, mat(bc.darkened(0.2), bc.lightened(0.15), p.y - 0.2, p.y + 0.2, 0.4), Vector3(1, 1.25, 1), 10)
 		box(p, Vector3(0.42, 0.06, 0.42), mat(Color("#F0ECE0")), Vector3.ZERO, 0.03)
+	# a red-and-white life ring hung beside the door
+	var lr := at + Vector3(-1.8, 1.45, d * 0.5 + 0.1)
+	torus(lr, 0.17, 0.3, mat(Color("#D8D2C4"), Color("#FFFFFF"), lr.y - 0.3, lr.y + 0.3, 0.5), Vector3(PI * 0.5, 0, 0), 20)
+	for k in 4:
+		var a := TAU * k / 4.0 + PI * 0.25
+		box(lr + Vector3(cos(a) * 0.235, sin(a) * 0.235, 0.0), Vector3(0.15, 0.15, 0.15), mat(Color("#C8302A"), Color("#E8483A"), lr.y - 0.3, lr.y + 0.3, 0.5), Vector3(0, 0, a), 0.04)
+	cyl(lr + Vector3(0, 0.33, -0.04), 0.02, 0.02, 0.1, mat(Color("#3A3A3A")), 4, Vector3(PI * 0.5, 0, 0), false)
+	_gull(at + Vector3(0.6, h + 1.13, 0.1), 2.6)
 	_place(lumpy(_sphere(0.9, 12), 0.2, 2.4, 4), mat(Color("#2E3A2A"), Color("#5E6A48"), at.y, at.y + 2.0, 0.95), at + Vector3(-w * 0.5 - 0.05, 1.4, 0.3), Vector3.ZERO, Vector3(0.18, 1.3, 1.5))
 	for k in 5:
 		ball(at + Vector3(-w * 0.5 - 0.18, 0.6 + k * 0.4, -0.6 + k * 0.3), 0.08, mat(Color("#E8582E"), Color("#FF8A4A"), 0, 1, 0.4), Vector3.ONE, 6)
@@ -491,6 +523,13 @@ func _hut(at: Vector3) -> void:
 	crate(at + Vector3(2.7, 0, 1.0), 0.7, Color("#8E6A46"), 0.2)
 	crate(at + Vector3(2.75, 0.7, 1.0), 0.55, Color("#9A7650"), -0.3)
 	barrel(at + Vector3(-2.8, 0, 1.0), 0.95, Color("#5A7A8A"))
+
+## A plain box (12 triangles) for faces that are side-on or far away; it still
+## merges into the static mesh and casts a shadow unless told not to.
+func _hbx(pos: Vector3, size: Vector3, m: Material, rot := Vector3.ZERO, shadow := true) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return _place(bm, m, pos, rot, Vector3.ONE, shadow)
 
 func _letters(at: Vector3, m: ShaderMaterial) -> void:
 	# B A I T in painted strokes, 0.36 tall

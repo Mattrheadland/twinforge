@@ -10,6 +10,7 @@ extends ArenaKit
 
 const LEAF := preload("res://shaders/arenas/grandmas_woods_leaf.gdshader")
 const PROP := preload("res://shaders/arenas/grandmas_woods_prop.gdshader")
+const MEADOW := preload("res://shaders/arenas/grandmas_woods_meadow.gdshader")
 static var _leaf_tex: ImageTexture
 
 var _cards: Array = []    # [Transform3D, Color]
@@ -33,8 +34,8 @@ func theme() -> Dictionary:
 		"fill": Color(0.6, 0.85, 0.88), "fill_e": 0.38, "fill_rot": Vector3(-25, -30, 0),
 		"rim": Color(1.0, 0.86, 0.62), "rim_e": 2.0,
 		"fog": Color("#E8DCB8"),
-		"ground": {"dust": Color("#9A8A60"), "wear": 0.35, "pattern": 0, "hill": 1.6, "c1": Color("#3A6E26"), "c2": Color("#5A8E30"), "c3": Color("#9A7E50"), "c4": Color("#F4F0D8"),
-			"lane_col": Color("#8E7E58"), "lane_amt": 0.45, "dapple": 0.75, "breakup": 0.6, "glow_col": Color(1.0, 0.8, 0.5)},
+		"ground": {"hill": 1.6, "sun_g": Color("#A2C452"), "shade_g": Color("#30582A"), "olive": Color("#6E7834"),
+			"path_col": Color("#B8A274"), "clover_col": Color("#3E7A2E"), "dapple": 0.35, "glow_col": Color(1.0, 0.8, 0.5)},
 		"motes": [
 			{"amount": 14, "col": Color(1.0, 0.55, 0.8), "energy": 1.0, "add": false, "size": 0.16, "box": Vector3(10, 1.5, 5), "pos": Vector3(0, 1.6, -2), "turb": 2.0, "turb_max": 0.4, "twinkle": 1.0, "spin": true},
 			{"amount": 22, "col": Color(0.95, 0.75, 0.3), "energy": 1.0, "add": false, "size": 0.14, "box": Vector3(12, 0.5, 6), "pos": Vector3(0, 6.0, -3), "gravity": Vector3(0.2, -0.4, 0), "life": 9.0, "turb_max": 0.2, "twinkle": 1.0, "spin": true},
@@ -42,11 +43,29 @@ func theme() -> Dictionary:
 		],
 	}
 
+## The kit floor, with the meadow surface swapped in (same lift, so ground_y
+## still matches). The floor casts no shadow: its gentle hills never shade
+## anything, and the shadow passes were drawing all 22k of its triangles twice.
+func _ground() -> void:
+	super._ground()
+	ground_mat.shader = MEADOW
+	ground_mat.set_shader_parameter("noise_tex", noise_tex)
+	for k in T.ground:
+		ground_mat.set_shader_parameter(k, T.ground[k])
+	_stage(ground_mat)
+	for c in get_children():
+		if c is MeshInstance3D and c.material_override == ground_mat:
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func dress() -> void:
 	_prop_begin()
-	var cot := Vector3(-5.6, 0, -14.4)
-	cot.y = ground_y(cot.x, cot.z) - 0.15
-	_cottage(cot, 0.72, 0.92)
+	# grandma's cottage: the focal point, brought down and right so the whole
+	# roof sits below the health bars
+	var cot := Vector3(-3.3, 0, -16.4)
+	cot.y = ground_y(cot.x, cot.z) - 0.42
+	var cyaw := 0.42
+	var ck := 0.82
+	_cottage(cot, cyaw, ck)
 	# leafy trees: card crowns, ridged trunks, roots
 	_tree(Vector3(-11.5, 0, -4.6), 5.2, 1.35)
 	_tree(Vector3(10.8, 0, -5.6), 5.6, 1.45)
@@ -56,14 +75,14 @@ func dress() -> void:
 	_ns = true
 	_tree(Vector3(7.0, 0, -22.0), 5.8, 1.4)
 	_tree(Vector3(9.5, 0, -18.5), 6.0, 1.4)
-	_tree(Vector3(-1.5, 0, -19.5), 6.4, 1.5)
+	_tree(Vector3(2.6, 0, -21.0), 6.4, 1.5)
 	_tree(Vector3(-10.5, 0, -19.0), 6.0, 1.5)
-	_ns = false
 	for i in 10:
 		var x := -38.0 + i * 8.0 + rng.randf_range(-2, 2)
-		if absf(x + 5.0) < 5.0:
+		if absf(x + 3.3) < 5.5:
 			continue
 		_far_tree(Vector3(x, 0, -27.0 - rng.randf() * 5.0), rng.randf_range(5.0, 7.0), 1.8)
+	_ns = false
 	skyline(-40.0, 0.5, 9.0, Color("#4E7A4E"), "trees", 11)
 	skyline(-58.0, 0.5, 13.0, Color("#86A48A"), "trees", 12)
 	_leaf_cards()
@@ -75,16 +94,19 @@ func dress() -> void:
 	for gx in [-5.0, -2.6]:
 		box(Vector3(gx, ground_y(gx, -9.0) + 0.55, -9.0), Vector3(0.18, 1.1, 0.18), white, Vector3.ZERO, 0.03)
 		ball(Vector3(gx, ground_y(gx, -9.0) + 1.16, -9.0), 0.1, white, Vector3.ONE, 8)
-	# laundry line between the cottage and the tree, three patchwork quilts
-	_laundry(Vector3(-1.9, 0, -11.2), Vector3(3.7, 0, -10.6))
+	# laundry line to the right of the cottage, three patchwork quilts
+	_laundry(Vector3(0.9, 0, -11.4), Vector3(6.3, 0, -10.6))
 	# stepping stones from the lane edge to grandma's door
-	var door := cot + Basis(Vector3.UP, 0.72) * Vector3(0, 0, 4.1)
-	var path := [Vector3(-3.0, 0, -2.2), Vector3(-3.3, 0, -3.4), Vector3(-3.4, 0, -4.7), Vector3(-3.7, 0, -6.0), Vector3(-3.8, 0, -7.4), Vector3(-3.8, 0, -8.8), Vector3(-4.2, 0, -10.2), door.lerp(Vector3(-4.2, 0, -10.2), 0.5), door]
+	var door := cot + Basis(Vector3.UP, cyaw) * (Vector3(0.6, 0, 3.7) * ck)
+	var path := [Vector3(-3.0, 0, -2.2), Vector3(-3.3, 0, -3.4), Vector3(-3.4, 0, -4.7), Vector3(-3.7, 0, -6.0), Vector3(-3.8, 0, -7.4), Vector3(-3.8, 0, -8.8), Vector3(-4.0, 0, -10.2), door.lerp(Vector3(-4.0, 0, -10.2), 0.5), door]
 	var sm := mat(Color("#A8A090"), Color("#D8D0C0"), 0, 4, 0.85)
 	for i in path.size():
 		var p: Vector3 = path[i]
 		p.y = ground_y(p.x, p.z) + 0.01
 		_place(lumpy(_sphere(0.5, 10), 0.07, 3.0, i % 6), sm, p + Vector3(0, 0.03, 0), Vector3(0, rng.randf() * TAU, 0), Vector3(1.0 + rng.randf() * 0.25, 0.2, 0.85))
+	# her window throws a warm pool of light on the grass in front of the door
+	var wp := cot + Basis(Vector3.UP, cyaw) * (Vector3(-0.2, 0, 5.4) * ck)
+	ground_mat.set_shader_parameter("win_pool", Vector4(wp.x, wp.z, 3.0, 0.9))
 	# red spotted mushrooms, picnic, rocks
 	for p in [Vector3(-6.3, 0, -2.4), Vector3(6.0, 0, -3.2), Vector3(7.4, 0, 0.9), Vector3(-8.2, 0, 0.6), Vector3(3.6, 0, -6.6), Vector3(-9.8, 0, -3.6)]:
 		_shroom(Vector3(p.x, ground_y(p.x, p.z), p.z), rng.randf_range(0.6, 1.0))
@@ -98,7 +120,7 @@ func dress() -> void:
 	# meadow grass, shorter and darker at the front so it never shouts over the fighters
 	grass({"count": 2200, "rect": Rect2(-16, -14, 32, 15.5), "root": Color("#2A5418"), "tip": Color("#8ABE50"), "smin": 0.7, "smax": 1.3,
 		"tints": [Color(1, 1, 1), Color(0.85, 1.0, 0.8), Color(1.1, 1.05, 0.8)],
-		"skip": func(x, z): return pow(x / 6.5, 2) + pow((z + 0.2) / 2.6, 2) < 1.0 or (absf(x + 3.6) < 0.9 and z < -1.5 and z > -11.0)})
+		"skip": func(x, z): return pow(x / 6.5, 2) + pow((z + 0.2) / 2.6, 2) < 1.0 or (absf(x + 3.6) < 0.9 and z < -1.5 and z > -11.0) or not _grassy(x, z)})
 	grass({"count": 1300, "rect": Rect2(-8, 1.6, 16, 3.4), "root": Color("#1E3E12"), "tip": Color("#4E7E2E"), "smin": 0.35, "smax": 0.6,
 		"tints": [Color(1, 1, 1), Color(0.8, 0.95, 0.75)],
 		"skip": func(x, z): return pow(x / 6.0, 2) + pow((z + 0.2) / 2.4, 2) < 1.0})
@@ -112,6 +134,17 @@ func dress() -> void:
 	_fern(Vector3(9.2, 0, -1.8), 0.9)
 	_ns = false
 	_prop_commit()
+
+## Grass on the hills only along their crests, so the slopes read as smooth
+## gradients; the flat meadow keeps its tufts.
+func _grassy(x: float, z: float) -> bool:
+	var d := Vector2(x * 0.55, z * 0.42 if z > 0.0 else z).length()
+	var ring := smoothstep(4.5, 9.0, d)
+	if ring < 0.3:
+		return true
+	var y := ground_y(x, z)
+	var lap := y - 0.25 * (ground_y(x + 1.2, z) + ground_y(x - 1.2, z) + ground_y(x, z + 1.2) + ground_y(x, z - 1.2))
+	return lap > 0.035 or rng.randf() < 0.08
 
 # ---- bark: lofted rings into the prop mesh -------------------------------------
 ## rings: Array[PackedVector3Array] (open, wrapped round), cavs: Array[PackedFloat32Array]
@@ -163,39 +196,43 @@ func _tree(at: Vector3, h: float, s: float) -> void:
 	var rings := []
 	var cavs := []
 	var spine := PackedVector3Array()
-	for i in 12:
-		var t := float(i) / 11.0
+	for i in 14:
+		var t := float(i) / 13.0
 		var y := t * h
 		var c := at + Vector3(sin(t * 2.0 + at.x) * 0.25 * t, y, sin(t * 1.6 + at.z) * 0.2 * t)
 		spine.append(c)
 		var R: float = lerpf(0.4, 0.22, t) * s + 0.35 * s * exp(-y * 2.2)
 		var ring := PackedVector3Array()
 		var cv := PackedFloat32Array()
-		for j in 14:
-			var a := TAU * j / 14.0
-			var rd := sin(a * 7.0 + y * 1.5 + at.x)
-			var rr := R * (1.0 + 0.12 * rd) + 0.3 * s * pow(maxf(0.0, cos(a * 4.0 + at.z)), 3.0) * exp(-y * 1.8)
+		for j in 20:
+			var a := TAU * j / 20.0
+			# broad bark plates split by narrow deep fissures that wander up the trunk
+			var rd0 := sin(a * 9.0 + y * 0.9 + sin(y * 2.3 + a * 3.0) * 0.6 + at.x)
+			var rd := 2.0 * pow(0.5 + 0.5 * rd0, 0.55) - 1.0
+			var rr := R * (1.0 + 0.14 * rd) + 0.34 * s * pow(maxf(0.0, cos(a * 5.0 + at.z)), 3.0) * exp(-y * 1.6)
 			ring.append(c + Vector3(cos(a), 0, sin(a)) * rr)
 			cv.append(0.5 + 0.5 * rd)
 		rings.append(ring)
 		cavs.append(cv)
 	_bark_rings(rings, cavs, spine)
-	# exposed roots
-	for k in 4:
-		var a := TAU * k / 4.0 + at.x
+	# exposed roots snaking out from the buttresses, diving back into the soil
+	for k in 5:
+		var a := TAU * k / 5.0 + at.z + rng.randf_range(-0.2, 0.2)
 		var d := Vector3(cos(a), 0, sin(a))
+		var sd := Vector3(-d.z, 0, d.x)
+		var ln := rng.randf_range(1.3, 2.0)
 		var pts := PackedVector3Array()
-		for q in 5:
-			var t := q / 4.0
-			var p := at + d * (0.3 + t * 1.4) * s
-			p.y = ground_y(p.x, p.z) + 0.22 * s * (1.0 - t) - 0.02
+		for q in 6:
+			var t := q / 5.0
+			var p := at + d * (0.25 + t * ln) * s + sd * sin(t * 4.0 + k) * 0.15 * s
+			p.y = ground_y(p.x, p.z) + 0.26 * s * pow(1.0 - t, 1.5) + 0.04 * s * sin(t * PI) - 0.03
 			pts.append(p)
-		_limb(pts, 0.17 * s, 0.03, 6)
+		_limb(pts, 0.2 * s, 0.025, 7)
 	# limbs into the crown
-	var crown := spine[11] + Vector3(0, 1.0 * s, 0)
+	var crown := spine[13] + Vector3(0, 1.0 * s, 0)
 	for k in 4:
 		var a := TAU * k / 4.0 + rng.randf()
-		var p0 := spine[rng.randi_range(6, 9)]
+		var p0 := spine[rng.randi_range(7, 11)]
 		var pts := PackedVector3Array([p0, p0.lerp(crown, 0.4) + Vector3(cos(a), 0.2, sin(a)) * 0.9 * s, crown + Vector3(cos(a), 0.3, sin(a)) * 1.4 * s])
 		_limb(pts, 0.13 * s, 0.04, 6)
 	# dark core puffs so the card crown never reads see-through
@@ -219,7 +256,21 @@ func _tree(at: Vector3, h: float, s: float) -> void:
 
 func _far_tree(at: Vector3, h: float, s: float) -> void:
 	at.y = ground_y(at.x, at.z)
-	cyl(at + Vector3(0, h * 0.5, 0), 0.18 * s, 0.3 * s, h, mat(Color("#4A3A2E"), Color("#6A5440"), at.y, at.y + h, 0.9), 8, Vector3.ZERO, false)
+	var tp := PackedVector3Array()
+	for q in 5:
+		var t := q / 4.0
+		tp.append(at + Vector3(sin(t * 2.0 + at.x) * 0.15, t * h, 0))
+	_limb(tp, 0.34 * s, 0.17 * s, 9)
+	for q in 3:
+		var a := TAU * q / 3.0 + at.x
+		var d := Vector3(cos(a), 0, sin(a))
+		var rp := PackedVector3Array()
+		for k in 4:
+			var t := k / 3.0
+			var p := at + d * (0.2 + t * 0.9) * s
+			p.y = ground_y(p.x, p.z) + 0.2 * s * (1.0 - t)
+			rp.append(p)
+		_limb(rp, 0.16 * s, 0.03, 6)
 	var crown := at + Vector3(0, h + 0.6 * s, 0)
 	_place(lumpy(_sphere(1.05 * s, 10), 0.25 * s, 1.4 / s, int(absf(at.x)) % 6), mat(Color("#2E5A2E"), Color("#4E7A3E"), crown.y - 1.5 * s, crown.y + 1.5 * s, 0.9), crown, Vector3.ZERO, Vector3(1.1, 0.85, 1.0), false)
 	var greens := [Color("#5E9A44"), Color("#6EAA4E"), Color("#86B85A")]
@@ -285,97 +336,221 @@ func _leaf_cards() -> void:
 	add_child(mi)
 
 # ---- cottage ----------------------------------------------------------------------
+## Grandma's cottage (round 4): cream plaster walls in a dark timber frame
+## (beveled beams, diagonal braces) on a grey fieldstone plinth, fish-scale
+## clay roof, stone chimney with a smoke plume, glowing windows with shutters
+## and flower boxes, a little canopy over the green door, a climbing-rose
+## trellis beside it and a porch deck with grandma's rocking chair. Walls,
+## frame, plinth, roof deck, door and trellis are baked into the prop mesh.
 func _cottage(at: Vector3, yaw: float, k: float) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	var P := func(v: Vector3) -> Vector3: return at + b * (v * k)
 	var R := Vector3(0, yaw, 0)
-	var wall := hero_mat(Color("#DCCFB4"), Color("#FFF4DE"), at.y, at.y + 3.6 * k, 0.9, {"crack": 0.25, "crack_scale": 1.6, "wet_y": at.y + 0.25, "grain": 0.25})
-	var beam := mat(Color("#5A3E2A"), Color("#7A5A3E"), 0, 9, 0.8)
-	var body := box(P.call(Vector3(0, 1.7, 0)), Vector3(6.0, 3.4, 4.0) * k, wall, R, 0.08)
-	body.set_meta("keep", true)
-	# fieldstone footing with moss
-	# only the two sides the camera sees (front and left) get a footing
+	var WT := 3.05     # wall top
+	var RH := 1.95     # roof rise
+	var timber := Color("#4A3426")
+	# grey stone plinth, with fieldstones set into the two sides the camera sees
+	_pbeam(P.call(Vector3(0, -0.2, 0)), P.call(Vector3(0, 0.62, 0)), 6.25 * k, 4.25 * k, b.z, Color("#7E7A74"), 6.0, 0.05 * k)
 	for side in [0, 3]:
-		var ln := 6.2 if side % 2 == 0 else 4.2
-		var n := int(ln / 0.55)
-		for q in n:
-			var u := -ln * 0.5 + (q + 0.5) * ln / n
-			var lp := Vector3(u, 0.25, 2.08) if side == 0 else (Vector3(u, 0.25, -2.08) if side == 2 else Vector3(3.08 if side == 1 else -3.08, 0.25, u))
-			var sb := Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(1.0, 0.8, 0.8) * rng.randf_range(0.9, 1.15))
-			_pstone(lumpy(_sphere(0.3 * k, 8), 0.07 * k, 3.0 / k, q % 6), Transform3D(sb, P.call(lp)), Color("#8A8276").lerp(Color("#A8988A"), rng.randf()))
-	for x in [-2.9, -1.0, 1.0, 2.9]:
-		box(P.call(Vector3(x, 1.7, 2.02)), Vector3(0.2, 3.4, 0.08) * k, beam, R, 0.03)
-	box(P.call(Vector3(0, 3.35, 2.03)), Vector3(6.0, 0.2, 0.08) * k, beam, R, 0.03)
-	box(P.call(Vector3(0, 1.6, 2.03)), Vector3(6.0, 0.16, 0.08) * k, beam, R, 0.03)
-	# roof: dark underlay, then fish-scale clay shingles, mossy in the lower rows
-	var roof := MeshInstance3D.new()
-	var pr := PrismMesh.new()
-	pr.size = Vector3(7.0, 2.5, 4.8) * k
-	roof.mesh = pr
-	roof.material_override = mat(Color("#4A1E1A"), Color("#6A2E26"), at.y + 3.4 * k, at.y + 6.2 * k, 0.9)
-	roof.position = P.call(Vector3(0, 4.65, 0))
-	roof.rotation = R
-	add_child(roof)
-	var slope := atan2(2.5, 2.4)
-	var tiles := [mat(Color("#A8342A"), Color("#D85A44"), at.y + 3.4 * k, at.y + 6.2 * k, 0.6), mat(Color("#983026"), Color("#C24E3C"), at.y + 3.4 * k, at.y + 6.2 * k, 0.65), mat(Color("#B8462E"), Color("#E0704E"), at.y + 3.4 * k, at.y + 6.2 * k, 0.55)]
+		var ln := 6.2 if side == 0 else 4.2
+		var n := int(ln / 0.5)
+		for row in 2:
+			for q in n:
+				var u := -ln * 0.5 + (q + 0.5 + row * 0.5) * ln / n
+				if absf(u) > ln * 0.5 - 0.1:
+					continue
+				var y := 0.18 + row * 0.3
+				var lp := Vector3(u, y, 2.13) if side == 0 else Vector3(-3.13, y, u)
+				var sb := Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(1.0, 0.62, 0.75) * rng.randf_range(0.85, 1.1))
+				_pstone(lumpy(_sphere(0.26 * k, 8), 0.06 * k, 3.0 / k, (q + row) % 6), Transform3D(sb, P.call(lp)), Color("#8A8680").lerp(Color("#B2ACA2"), rng.randf()))
+	# cream plaster walls
+	_pbeam(P.call(Vector3(0, 0.55, 0)), P.call(Vector3(0, WT, 0)), 6.0 * k, 4.0 * k, b.z, Color("#F6E4BC"), 7.0, 0.03 * k)
+	# timber frame on the front (z = +2) and the left side (x = -3)
+	var fz := 2.04
+	var beam := func(p0: Vector3, p1: Vector3, w := 0.15) -> void:
+		var front := absf(p0.z - p1.z) < 0.01 and absf(p0.z) > 1.9
+		var c := timber.lerp(Color("#6A4A34"), rng.randf() * 0.5)
+		_pbeam(P.call(p0), P.call(p1), w * k, 0.09 * k, b.z if front else b.x, c, 8.0, 0.025 * k)
+	var DX := 0.6     # door
+	var WL := -1.6    # left window
+	var WR := 2.2     # right window
+	beam.call(Vector3(-3.0, 0.62, fz), Vector3(3.0, 0.62, fz), 0.18)
+	beam.call(Vector3(-3.0, WT - 0.06, fz), Vector3(3.0, WT - 0.06, fz), 0.18)
+	for x in [-2.92, 2.92, WL + 0.72, WL - 0.72, DX - 0.66, DX + 0.66, WR - 0.72, WR + 0.72]:
+		beam.call(Vector3(x, 0.62, fz), Vector3(x, WT - 0.06, fz))
+	for seg in [[-2.92, WL - 0.72], [WR + 0.72, 2.92]]:
+		beam.call(Vector3(seg[0], 1.5, fz), Vector3(seg[1], 1.5, fz), 0.12)
+	beam.call(Vector3(-2.92, 0.7, fz), Vector3(WL - 0.72, 1.45, fz), 0.12)
+	beam.call(Vector3(2.92, 0.7, fz), Vector3(WR + 0.72, 1.45, fz), 0.12)
+	beam.call(Vector3(DX - 0.66, 2.66, fz), Vector3(DX + 0.66, 2.66, fz), 0.16)
+	var sx := -3.04
+	beam.call(Vector3(sx, 0.62, -2.0), Vector3(sx, 0.62, 2.0), 0.18)
+	beam.call(Vector3(sx, WT - 0.06, -2.0), Vector3(sx, WT - 0.06, 2.0), 0.18)
+	for z in [-1.92, 0.0, 1.92]:
+		beam.call(Vector3(sx, 0.62, z), Vector3(sx, WT - 0.06, z))
+	beam.call(Vector3(sx, 1.95, -1.92), Vector3(sx, 1.95, 1.92), 0.12)
+	beam.call(Vector3(sx, 0.7, -1.85), Vector3(sx, 1.9, -0.08), 0.12)
+	beam.call(Vector3(sx, 0.7, 1.85), Vector3(sx, 1.9, 0.08), 0.12)
+	beam.call(Vector3(sx, 2.0, -1.85), Vector3(sx, WT - 0.12, -0.6), 0.12)
+	beam.call(Vector3(sx, 2.0, 1.85), Vector3(sx, WT - 0.12, 0.6), 0.12)
+	# roof deck (ridge along x), gables in plaster with a king post, fascia boards
+	var deck := Color("#5A2A20")
+	for sd in [-1.0, 1.0]:
+		var Pq := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+		for row in 2:
+			for col in 2:
+				var x := -3.55 + col * 7.1
+				var zz: float = sd * (2.5 if row == 0 else 0.0)
+				var yy: float = WT - 0.05 if row == 0 else WT + RH
+				Pq.append(P.call(Vector3(x, yy, zz)))
+				C.append(_lin(deck, 0.6 if row == 0 else 1.0))
+				U.append(Vector2(5.0, 0))
+				U2.append(Vector2(x, zz))
+		_pgrid(Pq, C, U, U2, 2, 2, false, b * Vector3(0, 1, sd))
+	for gx in [-3.0, 3.0]:
+		var Pq := PackedVector3Array([P.call(Vector3(gx, WT - 0.02, -2.0)), P.call(Vector3(gx, WT - 0.02, 2.0)), P.call(Vector3(gx, WT + RH * 0.92, 0.0))])
+		var C := PackedColorArray([_lin(Color("#E6DABE"), 0.8), _lin(Color("#E6DABE"), 0.8), _lin(Color("#D8CCB0"), 0.5)])
+		_pmesh(Pq, C, PackedVector2Array([Vector2(7, 0), Vector2(7, 0), Vector2(7, 0)]), PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]), PackedInt32Array([0, 1, 2]), b * Vector3(signf(gx), 0, 0))
+		var gxx: float = gx + signf(gx) * 0.05
+		beam.call(Vector3(gxx, WT, 0.0), Vector3(gxx, WT + RH * 0.9, 0.0), 0.12)
+		beam.call(Vector3(gxx, WT + 0.05, -1.95), Vector3(gxx, WT + 0.05, 1.95), 0.14)
+		for sd in [-1.0, 1.0]:
+			var e0 := Vector3(gx + signf(gx) * 0.55, WT - 0.1, sd * 2.55)
+			var e1 := Vector3(gx + signf(gx) * 0.55, WT + RH + 0.08, 0.0)
+			_pbeam(P.call(e0), P.call(e1), 0.22 * k, 0.06 * k, b.x, Color("#6A3A2A"), 8.0, 0.02 * k)
+	# fish-scale clay shingles, mossy in the lower rows
+	var slope := atan2(RH, 2.45)
+	var tiles := [mat(Color("#A8342A"), Color("#D85A44"), at.y + WT * k, at.y + (WT + RH) * k, 0.6), mat(Color("#983026"), Color("#C24E3C"), at.y + WT * k, at.y + (WT + RH) * k, 0.65), mat(Color("#B8462E"), Color("#E0704E"), at.y + WT * k, at.y + (WT + RH) * k, 0.55)]
 	var mossy := [mat(Color("#5A6A34"), Color("#86984A"), 0, 9, 0.95), mat(Color("#6E5A34"), Color("#8E8048"), 0, 9, 0.95)]
-	var rows := 11
+	var rows := 10
 	for sd in [-1.0, 1.0]:
 		for row in rows:
 			var t := (row + 0.5) / rows
 			var z: float = sd * 2.45 * (1.0 - t) + sd * 0.06
-			var y := 3.42 + 2.5 * t + 0.08
+			var y := WT + RH * t + 0.08
 			var off := 0.24 if row % 2 == 1 else 0.0
 			for q in 15:
-				var x := -3.5 + off + q * 0.48
-				if x > 3.55:
+				var x := -3.4 + off + q * 0.48
+				if x > 3.5:
 					continue
 				var m: Material = tiles[rng.randi() % 3]
 				if row < 3 and rng.randf() < 0.45 - row * 0.12:
 					m = mossy[rng.randi() % 2]
 				ball(P.call(Vector3(x, y, z)), 0.3 * k, m, Vector3(1.0, 0.18, 0.95), 8, Vector3(-sd * slope + rng.randf_range(-0.05, 0.05), yaw + rng.randf_range(-0.04, 0.04), 0), false)
-	box(P.call(Vector3(0, 6.06, 0)), Vector3(7.3, 0.24, 0.36) * k, tiles[1], R, 0.1)
-	for x in [-3.6, 3.6]:
-		box(P.call(Vector3(x, 4.7, 0)), Vector3(0.14, 0.2, 5.0) * k, beam, R, 0.03)
-	# stone chimney on the right gable, smoke curling up
-	for row in 22:
-		var y := 0.3 + row * 0.3
-		var o := 0.12 if row % 2 == 0 else -0.12
-		for lp in [Vector3(3.4, y, -0.22 + o), Vector3(3.4, y, 0.22 + o), Vector3(3.2 + o, y, 0.36), Vector3(3.2 - o, y, -0.36)]:
+	box(P.call(Vector3(0, WT + RH + 0.08, 0)), Vector3(7.3, 0.22, 0.34) * k, tiles[1], R, 0.1)
+	# stone chimney rising through the back slope, a soft smoke plume curling away
+	var cx := -1.9
+	var cz := -0.75
+	_pbeam(P.call(Vector3(cx, WT, cz)), P.call(Vector3(cx, WT + 0.1 + 9 * 0.28, cz)), 0.66 * k, 0.56 * k, b.z, Color("#8A847A"), 6.0, 0.03 * k)
+	for row in 9:
+		var y := WT + 0.1 + row * 0.28
+		var o := 0.1 if row % 2 == 0 else -0.1
+		for lp in [Vector3(cx - 0.17 + o, y, cz + 0.27), Vector3(cx + 0.17 + o, y, cz + 0.27), Vector3(cx - 0.33, y, cz + o)]:
 			var cb := Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(1.0, 0.62, 0.9) * rng.randf_range(0.9, 1.1))
-			_pstone(lumpy(_sphere(0.26 * k, 6), 0.05 * k, 3.5 / k, (row + int(lp.z * 10.0)) % 6), Transform3D(cb, P.call(lp)), Color("#8A8276").lerp(Color("#B0A496"), rng.randf()))
-	box(P.call(Vector3(3.3, 6.95, 0)), Vector3(0.95, 0.16, 0.95) * k, mat(Color("#5A524C"), Color("#7A7068"), 0, 9, 0.9), R, 0.04)
-	cyl(P.call(Vector3(3.3, 7.15, 0)), 0.16 * k, 0.18 * k, 0.3 * k, mat(Color("#8A4A34"), Color("#A85E44"), 0, 9, 0.85), 10)
-	motes({"amount": 16, "col": Color(0.94, 0.94, 0.96), "energy": 1.0, "add": false, "size": 0.9, "box": Vector3(0.15, 0.1, 0.15), "pos": P.call(Vector3(3.3, 7.4, 0)), "dir": Vector3(-0.4, 1, 0), "spread": 14.0, "vel": 0.6, "life": 5.5, "twinkle": 0.7, "tex": soft_dot(64)})
-	# door with a little arched top
-	var green := mat(Color("#3E7A5A"), Color("#5E9A7A"), 0, 9, 0.7)
-	box(P.call(Vector3(0, 1.05, 2.05)), Vector3(1.1, 2.1, 0.1) * k, green, R, 0.05)
-	cyl(P.call(Vector3(0, 2.1, 2.05)), 0.55 * k, 0.55 * k, 0.1 * k, green, 16, Vector3(PI * 0.5, yaw, 0))
-	ball(P.call(Vector3(0.35, 1.05, 2.14)), 0.06 * k, mat(Color("#E8C24E")), Vector3.ONE, 6)
-	# windows: warm glow, frames, shutters, flower boxes with red and yellow blooms
+			_pstone(lumpy(_sphere(0.24 * k, 6), 0.05 * k, 3.5 / k, (row + int(lp.x * 10.0)) % 6), Transform3D(cb, P.call(lp)), Color("#8A8276").lerp(Color("#B0A496"), rng.randf()))
+	var ctop := WT + 0.1 + 9 * 0.28
+	box(P.call(Vector3(cx, ctop, cz)), Vector3(0.9, 0.14, 0.82) * k, mat(Color("#5A524C"), Color("#7A7068"), 0, 9, 0.9), R, 0.04)
+	cyl(P.call(Vector3(cx, ctop + 0.2, cz)), 0.15 * k, 0.17 * k, 0.28 * k, mat(Color("#8A4A34"), Color("#A85E44"), 0, 9, 0.85), 10)
+	motes({"amount": 8, "col": Color(0.95, 0.95, 0.97), "energy": 1.0, "add": false, "size": 0.8, "box": Vector3(0.1, 0.06, 0.1), "pos": P.call(Vector3(cx, ctop + 0.45, cz)), "dir": Vector3(-0.8, 1, 0.2), "spread": 10.0, "vel": 0.3, "life": 4.0, "twinkle": 0.8, "tex": soft_dot(64)})
+	# green plank door with an arched top
+	var green := Color("#3E7A5A")
+	var gm := mat(Color("#3E7A5A"), Color("#5E9A7A"), 0, 9, 0.7)
+	_pbeam(P.call(Vector3(DX, 0.62, 2.05)), P.call(Vector3(DX, 2.6, 2.05)), 1.1 * k, 0.1 * k, b.z, green, 8.0, 0.02 * k)
+	for q in 3:
+		_pbeam(P.call(Vector3(DX - 0.36 + q * 0.36, 0.64, 2.1)), P.call(Vector3(DX - 0.36 + q * 0.36, 2.58, 2.1)), 0.04 * k, 0.03 * k, b.z, green.darkened(0.35), 8.0, 0.01 * k)
+	cyl(P.call(Vector3(DX, 2.6, 2.05)), 0.55 * k, 0.55 * k, 0.1 * k, gm, 16, Vector3(PI * 0.5, yaw, 0))
+	ball(P.call(Vector3(DX + 0.36, 1.6, 2.15)), 0.06 * k, mat(Color("#E8C24E"), Color("#FFE89A"), 0, 9, 0.3), Vector3.ONE, 6)
+	# a little tiled canopy over the door on two brackets
+	for sd in [-1.0, 1.0]:
+		box(P.call(Vector3(DX + sd * 0.4, 2.98, 2.45)), Vector3(0.9, 0.07, 0.95) * k, tiles[1], (Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), -sd * 0.5)).get_euler(), 0.02)
+		_pbeam(P.call(Vector3(DX + sd * 0.6, 2.7, 2.08)), P.call(Vector3(DX + sd * 0.6, 2.9, 2.75)), 0.07 * k, 0.07 * k, b.x, timber, 8.0, 0.015 * k)
+	# windows: warm glow, mullions, shutters, flower boxes with red and yellow blooms
 	var red := mat(Color("#D8282E"), Color("#FF5A4A"), 0, 9, 0.5)
 	var yel := mat(Color("#F0B020"), Color("#FFE04A"), 0, 9, 0.5)
 	var leafm := mat(Color("#2E6A26"), Color("#5A9A3A"), 0, 9, 0.75)
-	for x in [-1.9, 1.9]:
-		box(P.call(Vector3(x, 2.2, 2.05)), Vector3(1.0, 0.9, 0.06) * k, mat(Color(1.0, 0.85, 0.55), Color(1.0, 0.92, 0.7), 0, 9, 0.4, Color(1.0, 0.75, 0.4), 0.9), R, 0.02)
-		for fr in [[0.0, 2.68, 1.2, 0.1], [0.0, 1.73, 1.2, 0.1], [-0.55, 2.2, 0.1, 1.05], [0.55, 2.2, 0.1, 1.05], [0.0, 2.2, 0.06, 0.9], [0.0, 2.2, 1.0, 0.06]]:
-			box(P.call(Vector3(x + fr[0], fr[1], 2.1)), Vector3(fr[2], fr[3], 0.08) * k, beam, R, 0.01)
+	for x in [WL, WR]:
+		box(P.call(Vector3(x, 2.05, 2.05)), Vector3(1.0, 0.9, 0.06) * k, mat(Color(1.0, 0.85, 0.55), Color(1.0, 0.92, 0.7), 0, 9, 0.4, Color(1.0, 0.75, 0.4), 1.1), R, 0.02)
+		beam.call(Vector3(x, 1.6, fz + 0.03), Vector3(x, 2.5, fz + 0.03), 0.05)
+		beam.call(Vector3(x - 0.5, 2.05, fz + 0.03), Vector3(x + 0.5, 2.05, fz + 0.03), 0.05)
+		beam.call(Vector3(x - 0.58, 2.52, fz + 0.02), Vector3(x + 0.58, 2.52, fz + 0.02), 0.1)
 		for sh in [-1.0, 1.0]:
-			box(P.call(Vector3(x + sh * 0.85, 2.2, 2.08)), Vector3(0.45, 1.05, 0.06) * k, green, Vector3(0, yaw + sh * 0.12, 0), 0.02)
-		box(P.call(Vector3(x, 1.62, 2.28)), Vector3(1.25, 0.26, 0.34) * k, mat(Color("#7A4A2E"), Color("#9A6A44"), 0, 9, 0.85), R, 0.03)
+			var sc: Vector3 = P.call(Vector3(x + sh * 0.83, 2.05, 2.12))
+			_pbeam(sc - b.y * 0.5 * k, sc + b.y * 0.5 * k, 0.42 * k, 0.05 * k, b * Basis(Vector3.UP, sh * 0.12) * Vector3(0, 0, 1), green.lightened(0.05), 8.0, 0.015 * k)
+		box(P.call(Vector3(x, 1.5, 2.26)), Vector3(1.25, 0.24, 0.32) * k, mat(Color("#7A4A2E"), Color("#9A6A44"), 0, 9, 0.85), R, 0.03)
 		for q in 9:
 			var fx: float = x - 0.52 + q * 0.13
-			ball(P.call(Vector3(fx, 1.8 + rng.randf() * 0.06, 2.3 + rng.randf_range(-0.08, 0.08))), 0.09 * k, leafm, Vector3(1.2, 0.8, 1.0), 6, Vector3.ZERO, false)
-			ball(P.call(Vector3(fx + 0.03, 1.9 + rng.randf() * 0.08, 2.32 + rng.randf_range(-0.08, 0.1))), 0.075 * k, red if q % 2 == 0 else yel, Vector3(1, 0.7, 1), 6, Vector3.ZERO, false)
-	# front porch: plank deck, two posts, a little roof, a rocking chair
+			ball(P.call(Vector3(fx, 1.68 + rng.randf() * 0.06, 2.28 + rng.randf_range(-0.08, 0.08))), 0.09 * k, leafm, Vector3(1.2, 0.8, 1.0), 6, Vector3.ZERO, false)
+			ball(P.call(Vector3(fx + 0.03, 1.78 + rng.randf() * 0.08, 2.3 + rng.randf_range(-0.08, 0.1))), 0.075 * k, red if q % 2 == 0 else yel, Vector3(1, 0.7, 1), 6, Vector3.ZERO, false)
+	# climbing-rose trellis between the left window and the door
+	_trellis(P, b, k, Vector3(-0.32, 0.62, 2.12))
+	# porch deck at plinth height, a step down to the path, grandma's rocker
 	var wood := mat(Color("#8A6A48"), Color("#A88660"), 0, 9, 0.8)
-	for q in 6:
-		box(P.call(Vector3(0, 0.22, 2.35 + q * 0.27)), Vector3(3.0, 0.08, 0.25) * k, wood, Vector3(0, yaw, rng.randf_range(-0.01, 0.01)), 0.02)
-	box(P.call(Vector3(0, 0.08, 4.0)), Vector3(1.4, 0.16, 0.4) * k, wood, R, 0.03)
-	for x in [-1.4, 1.4]:
-		box(P.call(Vector3(x, 1.35, 3.85)), Vector3(0.14, 2.3, 0.14) * k, beam, R, 0.03)
-	box(P.call(Vector3(0, 2.55, 3.1)), Vector3(3.2, 0.1, 1.9) * k, mat(Color("#983026"), Color("#C24E3C"), 0, 9, 0.7), Vector3(0.22, yaw, 0), 0.03)
-	_rocker(P.call(Vector3(1.0, 0.26, 3.1)), yaw - 0.5, k)
+	for q in 5:
+		box(P.call(Vector3(-0.2, 0.6, 2.4 + q * 0.27)), Vector3(4.6, 0.08, 0.25) * k, wood, Vector3(0, yaw, rng.randf_range(-0.008, 0.008)), 0.02)
+	box(P.call(Vector3(DX, 0.3, 3.8)), Vector3(1.5, 0.12, 0.42) * k, wood, R, 0.03)
+	_rocker(P.call(Vector3(-1.75, 0.64, 2.95)), yaw - 0.45, k)
+
+## Lattice of white slats on the wall, a climbing rose of dark leaf clusters
+## and red blooms (each a ring of petals round a darker heart) scrambling up
+## it and onto the canopy, all in the prop mesh.
+func _trellis(P: Callable, b: Basis, k: float, base: Vector3) -> void:
+	var paint := Color("#EEE8DA")
+	for q in 3:
+		var x := base.x - 0.22 + q * 0.22
+		_pbeam(P.call(Vector3(x, base.y, base.z)), P.call(Vector3(x, 2.85, base.z)), 0.045 * k, 0.04 * k, b.z, paint, 8.0, 0.01 * k)
+	for q in 8:
+		var y := base.y + 0.18 + q * 0.28
+		_pbeam(P.call(Vector3(base.x - 0.3, y, base.z + 0.03)), P.call(Vector3(base.x + 0.3, y, base.z + 0.03)), 0.04 * k, 0.035 * k, b.z, paint, 8.0, 0.01 * k)
+	var leaf_a := Color("#1E4A1A")
+	var leaf_b := Color("#4E8A30")
+	var pts := []
+	for q in 34:
+		var t := float(q) / 33.0
+		var y := lerpf(base.y + 0.1, 3.05, t) + rng.randf_range(-0.1, 0.1)
+		var x := base.x + sin(t * 9.0) * 0.22 + rng.randf_range(-0.12, 0.12) + (0.55 * smoothstep(0.82, 1.0, t))
+		var z := base.z + 0.08 + rng.randf_range(0.0, 0.08) + 0.4 * smoothstep(0.85, 1.0, t)
+		pts.append(Vector3(x, y, z))
+	for p in pts:
+		var w := rng.randf_range(0.09, 0.14) * k
+		_pblob(P.call(p), Vector3(w * 1.3, w, w * 0.8), b * Basis.from_euler(Vector3(rng.randf(), rng.randf() * TAU, 0)), leaf_a, leaf_b, 2.0, 0.45, 8)
+	# a bushy foot where the rose comes out of the ground
+	for q in 5:
+		var w := rng.randf_range(0.16, 0.24) * k
+		_pblob(P.call(base + Vector3(rng.randf_range(-0.35, 0.35), 0.12, rng.randf_range(0.1, 0.35))), Vector3(w * 1.2, w, w), b, leaf_a, leaf_b, 2.0, 0.4, 8)
+	for q in 26:
+		var p: Vector3 = pts[rng.randi() % pts.size()] + Vector3(rng.randf_range(-0.1, 0.1), rng.randf_range(-0.08, 0.08), 0.1)
+		if q < 5:
+			p = base + Vector3(rng.randf_range(-0.4, 0.4), 0.3 + rng.randf() * 0.2, 0.35)
+		_rose(P.call(p), b * Vector3(0, 0, 1), rng.randf_range(0.055, 0.08) * k)
+
+func _rose(c: Vector3, n: Vector3, r: float) -> void:
+	var t := n.cross(Vector3.UP).normalized()
+	var u := t.cross(n).normalized()
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var ix := PackedInt32Array()
+	var deep := Color("#B01828")
+	var lite := Color("#FF4A58") if rng.randf() < 0.75 else Color("#FF8AA0")
+	P.append(c + n * r * 0.55)
+	C.append(_lin(deep, 0.5))
+	U.append(Vector2(5.0, 0))
+	U2.append(Vector2.ZERO)
+	var S := 10
+	for ring in 2:
+		var rr := r * (0.55 if ring == 0 else 1.0)
+		var hh := r * (0.45 if ring == 0 else 0.12)
+		for j in S:
+			var a := TAU * j / S + ring * 0.3
+			var wob := 1.0 + 0.18 * sin(a * 5.0 + ring)
+			P.append(c + (t * cos(a) + u * sin(a)) * rr * wob + n * hh)
+			C.append(_lin(deep.lerp(lite, 0.55 + ring * 0.45), 0.75 + ring * 0.25))
+			U.append(Vector2(5.0, 0))
+			U2.append(Vector2.ZERO)
+	for j in S:
+		ix.append_array(PackedInt32Array([0, 1 + j, 1 + (j + 1) % S]))
+		var a0 := 1 + j
+		var b0 := 1 + (j + 1) % S
+		ix.append_array(PackedInt32Array([a0, b0, a0 + S, b0, b0 + S, a0 + S]))
+	_pmesh(P, C, U, U2, ix, n)
 
 func _rocker(at: Vector3, yaw: float, k: float) -> void:
 	var b := Basis(Vector3.UP, yaw)
@@ -486,14 +661,133 @@ func _quilt(top: Vector3, bb: Basis, cols: Array, qi: int) -> void:
 					U2.append(Vector2(pu, pv))
 			_pgrid(P, C, U, U2, R, R, false, bb.z)
 
+## Red toadstool (round 4): a lathed stem with a bulbous foot and a drooping
+## skirt, a domed cap with a wavy rim, raised white spot domes, and a pale
+## gill ring underneath, all in the prop mesh instead of plastic spheres.
 func _shroom(at: Vector3, s: float) -> void:
-	cyl(at + Vector3(0, 0.3 * s, 0), 0.1 * s, 0.14 * s, 0.6 * s, mat(Color("#F4EEE0"), Color("#FFFFFF"), 0, 1, 0.7), 10)
-	ball(at + Vector3(0, 0.62 * s, 0), 0.42 * s, mat(Color("#D8322A"), Color("#FF5A4A"), at.y + 0.5 * s, at.y + 0.9 * s, 0.45), Vector3(1, 0.6, 1), 14)
-	cyl(at + Vector3(0, 0.55 * s, 0), 0.4 * s, 0.1 * s, 0.06 * s, mat(Color("#E8D8C0"), Color("#F4ECDC"), 0, 1, 0.8), 14, Vector3.ZERO, false)
-	for k in 6:
-		var a := TAU * k / 6.0 + rng.randf()
-		var e := rng.randf_range(0.3, 0.9)
-		ball(at + Vector3(cos(a) * 0.3 * s * e, 0.62 * s + 0.24 * s * (1.0 - e * 0.6), sin(a) * 0.3 * s * e), 0.07 * s, mat(Color("#FFFFFF")), Vector3(1, 0.5, 1), 6, Vector3.ZERO, false)
+	var lean := Vector3(rng.randf_range(-0.12, 0.12), 1.0, rng.randf_range(-0.12, 0.12)).normalized()
+	var ax := Vector3.UP.cross(lean)
+	var bb := Basis(ax.normalized(), Vector3.UP.angle_to(lean)) if ax.length() > 0.001 else Basis()
+	bb = bb * Basis(Vector3.UP, rng.randf() * TAU)
+	var S := 18 if s > 0.55 else 14
+	var cream := Color("#F2EADA")
+	var foot := Color("#B8A486")
+	# stem
+	var prof := [Vector2(0.02, -0.03), Vector2(0.13, -0.02), Vector2(0.17, 0.04), Vector2(0.15, 0.11), Vector2(0.11, 0.19), Vector2(0.092, 0.3), Vector2(0.083, 0.42), Vector2(0.077, 0.54), Vector2(0.074, 0.6)]
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	for r in prof.size():
+		var pr: Vector2 = prof[r]
+		for j in S:
+			var a := TAU * j / S
+			var wob := 1.0 + 0.04 * sin(a * 3.0 + r)
+			P.append(at + bb * (Vector3(cos(a) * pr.x * wob, pr.y, sin(a) * pr.x * wob) * s))
+			C.append(_lin(foot.lerp(cream, smoothstep(0.0, 0.2, pr.y)), lerpf(0.6, 1.0, smoothstep(0.0, 0.25, pr.y))))
+			U.append(Vector2(5.0, 0))
+			U2.append(Vector2.ZERO)
+	_pgrid(P, C, U, U2, prof.size(), S, true)
+	# skirt: a thin drooping frill round the stem
+	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+	for r in 3:
+		var rr: float = [0.08, 0.125, 0.15][r]
+		var yy: float = [0.47, 0.445, 0.395][r]
+		for j in S:
+			var a := TAU * j / S
+			var w := 1.0 + 0.1 * sin(a * 7.0) * r * 0.5
+			P.append(at + bb * (Vector3(cos(a) * rr * w, yy - 0.012 * sin(a * 7.0) * r, sin(a) * rr * w) * s))
+			C.append(_lin(cream.darkened(0.06 * r), 0.7 + 0.15 * r))
+			U.append(Vector2(5.0, 0))
+			U2.append(Vector2.ZERO)
+	_pgrid(P, C, U, U2, 3, S, true, bb * Vector3.UP)
+	# cap: dome with a wavy, slightly curled rim
+	var R := 0.42
+	var H := 0.3
+	var y0 := 0.52
+	var ph := rng.randf() * TAU
+	var NRc := 8
+	var cap := func(t: float, a: float) -> Vector3:
+		var an := t * 1.78
+		var wv := pow(t, 3.0)
+		var rr := R * sin(an) * (1.0 + 0.07 * sin(a * 6.0 + ph) * wv)
+		var yy := y0 + H * cos(an) + 0.035 * sin(a * 5.0 + ph * 1.3) * wv
+		return Vector3(cos(a) * rr, yy, sin(a) * rr)
+	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+	var red_a := Color("#B81E22")
+	var red_b := Color("#F2483A")
+	for r in NRc + 1:
+		var t := float(r) / NRc
+		for j in S:
+			var a := TAU * j / S
+			P.append(at + bb * (cap.call(t, a) * s))
+			var col := red_b.lerp(red_a, smoothstep(0.2, 1.0, t))
+			col = col.lerp(Color("#E8A070"), smoothstep(0.9, 1.0, t) * 0.5)
+			C.append(_lin(col, lerpf(1.0, 0.7, smoothstep(0.75, 1.0, t))))
+			U.append(Vector2(5.0, 0))
+			U2.append(Vector2.ZERO)
+	_pgrid(P, C, U, U2, NRc + 1, S, true)
+	# gill ring underneath, from just inside the rim to the stem
+	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+	for r in 3:
+		var f := float(r) / 2.0
+		for j in S:
+			var a := TAU * j / S
+			var rim: Vector3 = cap.call(0.985, a)
+			var inner := Vector3(cos(a) * 0.075, y0 + 0.02, sin(a) * 0.075)
+			var p: Vector3 = rim.lerp(inner, f) + Vector3(0, 0.03 * sin(f * PI), 0)
+			P.append(at + bb * (p * s))
+			C.append(_lin(Color("#EADCC0").lerp(Color("#C8B494"), f), lerpf(0.75, 0.4, f)))
+			U.append(Vector2(9.0, 0))
+			U2.append(Vector2(float(j) / S, f))
+	_pgrid(P, C, U, U2, 3, S, true, bb * Vector3.DOWN)
+	# raised white spot domes
+	for q in (8 if s > 0.55 else 5):
+		var t := rng.randf_range(0.1, 0.72)
+		var a := rng.randf() * TAU
+		var p0: Vector3 = cap.call(t, a)
+		var pn: Vector3 = (cap.call(t + 0.02, a) - p0).cross(cap.call(t, a + 0.05) - p0).normalized()
+		if pn.y < 0.0:
+			pn = -pn
+		var w := rng.randf_range(0.06, 0.095) * (1.0 - t * 0.35)
+		var nw := bb * pn
+		_pblob(at + bb * (p0 * s) - nw * 0.004 * s, Vector3(w, w * 0.4, w) * s, _nbasis(nw), Color("#E8E2D6"), Color("#FFFFFF"), 5.0, 0.18, 8)
+
+func _nbasis(n: Vector3) -> Basis:
+	var x := n.cross(Vector3.FORWARD if absf(n.z) < 0.9 else Vector3.RIGHT).normalized()
+	return Basis(x, n, x.cross(n).normalized())
+
+## A shelf fungus: a flattened half-disc out of the bark, domed on top with
+## pale growth bands toward its rim, a cream underside.
+func _bracket(c: Vector3, out: Vector3, w: float) -> void:
+	out = Vector3(out.x, 0.0, out.z).normalized()
+	var side := Vector3.UP.cross(out).normalized()
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var RW := 5
+	var AC := 11
+	var rows := []
+	for r in RW:
+		rows.append([lerpf(0.08, 1.0, float(r) / (RW - 1)), true])
+	for r in RW:
+		rows.append([lerpf(1.0, 0.08, float(r) / (RW - 1)), false])
+	for row in rows:
+		var rr: float = row[0]
+		var top: bool = row[1]
+		for j in AC:
+			var a := lerpf(-PI * 0.5, PI * 0.5, float(j) / (AC - 1))
+			var wob := 1.0 + 0.06 * sin(a * 5.0 + w * 40.0) * rr
+			var p := c + (out * cos(a) * 0.9 + side * sin(a)) * rr * w * wob
+			if top:
+				p += Vector3.UP * (0.28 * w * (1.0 - rr * rr) + 0.02 * w)
+			else:
+				p -= Vector3.UP * (0.06 * w * (1.0 - rr) + 0.02 * w)
+			P.append(p)
+			var col := Color("#5E4026").lerp(Color("#C89A5E"), rr)
+			col = col.lerp(Color("#3E2A1A"), (1.0 - smoothstep(0.08, 0.14, absf(rr - 0.62))) * 0.5)
+			col = col.lerp(Color("#F2E2B8"), smoothstep(0.86, 1.0, rr))
+			if not top:
+				col = Color("#EADCB8").lerp(Color("#B89A70"), 1.0 - rr)
+			C.append(_lin(col, 1.0 if top else 0.6))
+			U.append(Vector2(5.0, 0))
+			U2.append(Vector2.ZERO)
+	_pgrid(P, C, U, U2, rows.size(), AC, false, Vector3.ZERO)
 
 ## Front band: white and purple clover and wildflower heads as one MultiMesh.
 func _flower_band() -> void:
@@ -635,6 +929,19 @@ func _pmesh(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U
 			var lo := 1.0 - smoothstep(-0.6, 0.1, N[i].y)
 			col = col.darkened(0.3 * lo + 0.35 * (1.0 - smoothstep(gy, gy + 0.25, p.y)))
 			C[i] = _lin(col, lerpf(1.0, 0.5, lo))
+	if mode == 3:
+		# fallen log: moss settles in soft patches on the upward-facing bark
+		# only, the flanks stay bark, dark damp grime where it meets the grass
+		for i in P.size():
+			var p := P[i]
+			var cv := C[i].a
+			var gy := ground_y(p.x, p.z)
+			var mz := smoothstep(0.5, 0.92, N[i].y + (_nz(p * 2.4) - 0.5) * 0.6) * smoothstep(0.32, 0.62, _nz(p * 1.6 + Vector3(4, 0, 0)))
+			mz = maxf(mz, smoothstep(0.75, 1.0, N[i].y) * 0.6)
+			var col := Color(C[i].r, C[i].g, C[i].b).linear_to_srgb()
+			col = col.lerp(Color("#4A6A2A").lerp(Color("#8AA448"), _nz(p * 6.0)), clampf(mz, 0.0, 1.0) * (0.6 + 0.4 * (1.0 - cv)))
+			col = col.darkened(0.45 * (1.0 - smoothstep(gy - 0.02, gy + 0.18, p.y)))
+			C[i] = _lin(col, lerpf(cv, 1.0, mz * 0.4))
 	if mode == 1:
 		# moss on whatever faces up and round the damp foot, a little lichen
 		for i in P.size():
@@ -657,6 +964,71 @@ func _pmesh(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U
 	d.u2.append_array(U2)
 	for k in ix:
 		d.i.append(k + off)
+
+## Append ready-made geometry (own normals) to the current prop mesh.
+func _praw(P: PackedVector3Array, N: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U2: PackedVector2Array, ix: PackedInt32Array) -> void:
+	var d: Dictionary = _pb if _ns else _pa
+	var off: int = d.v.size()
+	d.v.append_array(P)
+	d.n.append_array(N)
+	d.c.append_array(C)
+	d.u.append_array(U)
+	d.u2.append_array(U2)
+	for k in ix:
+		d.i.append(k + off)
+
+## A beam from a to b: a w x d rectangle with chamfered edges, flat faces and
+## flat chamfer facets so every edge catches a crisp highlight. nrm = the
+## direction of the d side (the wall normal for framing). UV2 = (across, along)
+## in metres for the wood grain.
+func _pbeam(a: Vector3, b: Vector3, w: float, d: float, nrm: Vector3, col: Color, id: float, ch := 0.02, cav := 1.0) -> void:
+	var ax := (b - a).normalized()
+	var dn := (nrm - ax * nrm.dot(ax)).normalized()
+	var wd := ax.cross(dn).normalized()
+	ch = minf(ch, minf(w, d) * 0.3)
+	var hw := w * 0.5
+	var hd := d * 0.5
+	var sec := [Vector2(hw - ch, hd), Vector2(-hw + ch, hd), Vector2(-hw, hd - ch), Vector2(-hw, -hd + ch), Vector2(-hw + ch, -hd), Vector2(hw - ch, -hd), Vector2(hw, -hd + ch), Vector2(hw, hd - ch)]
+	var L := a.distance_to(b)
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var ix := PackedInt32Array()
+	var lc := _lin(col, cav)
+	var lce := _lin(col.lightened(0.06), cav)
+	var acc := 0.0
+	for f in 8:
+		var s0: Vector2 = sec[f]
+		var s1: Vector2 = sec[(f + 1) % 8]
+		var e := s1 - s0
+		var fn := Vector2(e.y, -e.x).normalized()
+		if fn.dot((s0 + s1) * 0.5) < 0.0:
+			fn = -fn
+		var n3 := (wd * fn.x + dn * fn.y).normalized()
+		var i0 := P.size()
+		var bevel := f % 2 == 1
+		for q in 4:
+			var sp: Vector2 = s0 if q == 0 or q == 3 else s1
+			var at := a if q < 2 else b
+			P.append(at + wd * sp.x + dn * sp.y)
+			N.append(n3)
+			C.append(lce if bevel else lc)
+			U.append(Vector2(id, 0))
+			U2.append(Vector2(acc + (0.0 if q == 0 or q == 3 else e.length()), 0.0 if q < 2 else L))
+		acc += e.length()
+		ix.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]))
+	for end in 2:
+		var at := a if end == 0 else b
+		var en := -ax if end == 0 else ax
+		var i0 := P.size()
+		for f in 8:
+			var sp: Vector2 = sec[f]
+			P.append(at + wd * sp.x + dn * sp.y)
+			N.append(en)
+			C.append(lc)
+			U.append(Vector2(id, 0))
+			U2.append(sp)
+		for f in range(1, 7):
+			ix.append_array(PackedInt32Array([i0, i0 + f, i0 + f + 1]))
+	_praw(P, N, C, U, U2, ix)
 
 ## A sculpted stone (any kit mesh) baked into the shadowed prop mesh.
 func _pstone(mesh: Mesh, xf: Transform3D, col: Color) -> void:
@@ -712,10 +1084,10 @@ func _log(at: Vector3) -> void:
 	# runs back-left to front-right so the sawn end turns toward the camera
 	var dir := Vector3(0.88, 0.0, 0.47).normalized()
 	var nx := dir.cross(Vector3.UP).normalized()
-	var NR := 22
-	var S := 24
-	var bark_a := Color("#5A4434")
-	var bark_b := Color("#B49878")
+	var NR := 34
+	var S := 30
+	var bark_a := Color("#6A5040")
+	var bark_b := Color("#C2A684")
 	var moss_a := Color("#3A5E22")
 	var moss_b := Color("#6E963A")
 	var lichen := Color("#B4BA92")
@@ -725,8 +1097,8 @@ func _log(at: Vector3) -> void:
 		var f := sin(a * 12.0 + 1.1 * sin(t * 7.0 + a * 2.0) + 0.5 * sin(t * 19.0))
 		var g := sin(t * 34.0 + a * 5.0 + sin(a * 12.0) * 2.0)
 		var brk := smoothstep(0.82, 1.0, g)
-		var r := 0.3 * (1.0 + 0.06 * t) * (1.0 + 0.04 * sin(t * 9.0 + a * 2.0))
-		r += 0.05 * smoothstep(-0.3, 0.9, f) * (1.0 - 0.75 * brk)
+		var r := 0.29 * (1.0 + 0.06 * t) * (1.0 + 0.04 * sin(t * 9.0 + a * 2.0))
+		r += 0.075 * pow(smoothstep(-0.5, 0.9, f), 0.7) * (1.0 - 0.8 * brk)
 		var cav := smoothstep(-0.6, 0.85, f) * (1.0 - 0.55 * brk)
 		return [r, cav]
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
@@ -742,19 +1114,17 @@ func _log(at: Vector3) -> void:
 			var p: Vector3 = c + dn * float(rc[0])
 			P.append(p)
 			var cav: float = rc[1]
+			# bark and lichen here; the moss comes from the real surface normal
+			# (mode 1 in _pmesh), so it settles on whatever faces up
 			var col := bark_a.lerp(bark_b, cav * (0.6 + 0.5 * _nz(p * 3.0)))
 			var top := sin(a)
-			var patch := smoothstep(0.45, 0.65, _nz(p * 1.8 + Vector3(2, 0, 0)))
-			var mz := smoothstep(0.5, 0.9, top + (_nz(p * 2.6) - 0.5) * 0.8) * patch * (0.5 + 0.5 * (1.0 - cav))
-			mz = maxf(mz, (1.0 - cav) * 0.85 * smoothstep(-0.3, 0.3, top) * smoothstep(0.42, 0.62, _nz(p * 4.0 + Vector3(3, 0, 0))))
-			col = col.lerp(moss_a.lerp(moss_b, _nz(p * 7.0) * 0.8 + top * 0.2), clampf(mz, 0.0, 1.0))
-			var lz := smoothstep(0.66, 0.74, _nz(p * 5.5 + Vector3(9, 9, 9))) * cav * (1.0 - mz) * smoothstep(-0.6, 0.3, top)
+			var lz := smoothstep(0.66, 0.74, _nz(p * 5.5 + Vector3(9, 9, 9))) * cav * smoothstep(-0.6, 0.3, top)
 			col = col.lerp(lichen, lz * 0.8)
-			col = col.darkened(0.45 * (1.0 - smoothstep(at.y, at.y + 0.22, p.y)))
-			C.append(_lin(col, lerpf(cav, 1.0, mz * 0.6)))
+			col = col.darkened(0.5 * (1.0 - smoothstep(at.y, at.y + 0.2, p.y)))
+			C.append(_lin(col, cav))
 			U.append(Vector2(0.0, t * 2.8))
 			U2.append(Vector2(cos(a), sin(a)) * 2.8)
-	_pgrid(P, C, U, U2, NR, cols, false)
+	_pgrid(P, C, U, U2, NR, cols, false, Vector3.ZERO, 3)
 	# sawn end (front-right, facing the camera): a bark lip, then the end grain recessed just inside
 	var c0: Vector3 = ctr_of.call(1.0)
 	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
@@ -821,24 +1191,22 @@ func _log(at: Vector3) -> void:
 		ix.append_array(PackedInt32Array([4 * S + j, 4 * S + (j + 1) % S, ci]))
 	_pmesh(P, C, U, U2, ix, -dir)
 	# moss cushions along the top, a couple slumping down the camera side
-	for k in 9:
+	for k in 5:
 		var t := rng.randf_range(0.06, 0.92)
-		var a := rng.randf_range(0.8, 2.3) if k < 7 else rng.randf_range(0.2, 0.6)
+		var a := rng.randf_range(1.0, 2.1) if k < 4 else rng.randf_range(0.3, 0.6)
 		var rc: Array = rad_of.call(t, a)
 		var dn := nx * cos(a) + Vector3.UP * sin(a)
 		var cpos: Vector3 = ctr_of.call(t) + dn * (float(rc[0]) - 0.01)
 		var w := rng.randf_range(0.08, 0.15)
 		var bx := (dir - dn * dir.dot(dn)).normalized()
 		_pblob(cpos, Vector3(w * 1.5, w * 0.3, w), Basis(bx, dn, bx.cross(dn)), moss_a.darkened(0.45), moss_b.darkened(0.35), 2.0, 0.4, 8)
-	# bracket fungi stepping up the camera side
-	for k in 3:
-		var t := 0.5 + k * 0.07
-		var a := 0.15 + k * 0.22
+	# shelf fungi stepping up the camera side
+	for k in 4:
+		var t := 0.42 + k * 0.075
+		var a := 0.05 + k * 0.2
 		var dn := nx * cos(a) + Vector3.UP * sin(a)
-		var cpos: Vector3 = ctr_of.call(t) + dn * 0.32
-		var w := 0.13 - k * 0.025
-		var side := dir
-		_pblob(cpos, Vector3(w, w * 0.32, w * 0.8), Basis(side, Vector3.UP, side.cross(Vector3.UP)), Color("#8A6A44"), Color("#F0DEB4"), 5.0, 0.12, 8)
+		var cpos: Vector3 = ctr_of.call(t) + dn * 0.33
+		_bracket(cpos, dn, 0.17 - k * 0.025)
 	_shroom(at - dir * 0.3 + nx * 0.48, 0.45)
 	_shroom(at + dir * 0.05 + nx * 0.42, 0.3)
 

@@ -48,7 +48,9 @@ func dress() -> void:
 	_moss_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_bark = hero_mat(Color("#3E3228"), Color("#6A5A48"), -0.3, 6.0, 0.9, {"crack": 0.45, "crack_scale": 1.6, "moss": 0.45, "moss_col": Color("#4E6A34"), "wet_y": 0.15, "grain": 0.3})
 	_pools()
-	_shack(Vector3(6.5, 0, -9.5))
+	# round 4: the shack sits lower, further back and a little left, so its
+	# roof and stovepipe stay under the HUD name in the top band
+	_shack(Vector3(6.0, -0.9, -10.8))
 	for p in [[-8.6, -6.6, 1.3], [-12.5, -3.0, 1.15], [11.6, -3.6, 1.05], [-4.0, -12.0, 1.2], [2.0, -16.0, 1.3], [-14.0, -12.0, 1.4], [14.0, -13.0, 1.2], [9.4, -7.4, 0.9]]:
 		_cypress(Vector3(p[0], -0.1, p[1]), p[2])
 	_log(Vector3(-7.4, 0, -5.4), 0.25)
@@ -106,6 +108,13 @@ func dress() -> void:
 	skyline(-40.0, -0.3, 8.0, Color("#4A5A58"), "spiky", 31)
 	_flush_moss()
 
+## Plain 12-triangle box for boards far from the camera, where a bevel
+## would never show (the kit box is 192 triangles).
+func _pb(pos: Vector3, size: Vector3, m: Material, rot := Vector3.ZERO, shadow := true) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return _place(bm, m, pos, rot, Vector3.ONE, shadow)
+
 func _in_pool(x: float, z: float, grow := 1.0) -> bool:
 	for pl in POOLS:
 		if pow((x - pl[0]) / (pl[2] * grow), 2) + pow((z - pl[1]) / (pl[3] * grow), 2) < 1.0:
@@ -145,9 +154,13 @@ func _pools() -> void:
 			var z: float = pl[1] + sin(a) * pl[3] * rr
 			_lily(Vector3(x, ground_y(x, z) + 0.03, z), rng.randf_range(0.12, 0.24), rng.randf() < 0.3)
 
+## Radial scale shared with bog_shack_pool.gdshader: COLOR.r = e / ES.
+const ES := 1.9
+
 func _pool_mesh(st: SurfaceTool, c: Vector2, rx: float, rz: float, seed: int) -> void:
 	var seg := 44
-	var es := [0.0, 0.4, 0.7, 0.88, 0.97, 1.03, 1.1, 1.18, 1.27, 1.38, 1.5]
+	# round 4: the rows run out to 1.9 so each pool gets a wide muddy bank
+	var es := [0.0, 0.4, 0.7, 0.88, 0.97, 1.03, 1.1, 1.18, 1.27, 1.38, 1.5, 1.62, 1.76, 1.9]
 	var ph := [seed * 1.7, seed * 2.9 + 1.0, seed * 0.6 + 2.0]
 	var rows := []
 	for e in es:
@@ -157,14 +170,14 @@ func _pool_mesh(st: SurfaceTool, c: Vector2, rx: float, rz: float, seed: int) ->
 			var r: float = 1.0 + 0.12 * sin(3.0 * a + ph[0]) + 0.07 * sin(5.0 * a + ph[1]) + 0.04 * sin(9.0 * a + ph[2])
 			var x: float = c.x + cos(a) * rx * r * e
 			var z: float = c.y + sin(a) * rz * r * e
-			row.append(Vector3(x, ground_y(x, z) + 0.018, z))
+			row.append([Vector3(x, ground_y(x, z) + 0.018, z), Color(float(e) / ES, 1.0, cos(a) * 0.5 + 0.5, sin(a) * 0.5 + 0.5)])
 		rows.append(row)
 	for i in es.size() - 1:
 		for k in seg:
 			var k2 := (k + 1) % seg
-			var q := [[rows[i][k], es[i]], [rows[i + 1][k], es[i + 1]], [rows[i][k2], es[i]], [rows[i][k2], es[i]], [rows[i + 1][k], es[i + 1]], [rows[i + 1][k2], es[i + 1]]]
+			var q := [rows[i][k], rows[i + 1][k], rows[i][k2], rows[i][k2], rows[i + 1][k], rows[i + 1][k2]]
 			for v in q:
-				st.set_color(Color(float(v[1]) / 1.5, 1.0, 0.0, 1.0))
+				st.set_color(v[1])
 				st.set_normal(Vector3.UP)
 				st.add_vertex(v[0])
 
@@ -183,13 +196,13 @@ func _mud_band(st: SurfaceTool, x0: float, x1: float, z: float, w: float) -> voi
 			var zz: float = z + wob + float(v) * ww
 			var endf := clampf((absf(x - xc) - (half - 1.6)) / 1.6, 0.0, 1.0)
 			var e := 1.04 + 0.31 * maxf(absf(float(v)), endf)
-			row.append([Vector3(x, ground_y(x, zz) + 0.014, zz), e])
+			row.append([Vector3(x, ground_y(x, zz) + 0.014, zz), e, float(v)])
 		grid.append(row)
 	for j in cols:
 		for i in vs.size() - 1:
 			var q := [grid[j][i], grid[j + 1][i], grid[j][i + 1], grid[j][i + 1], grid[j + 1][i], grid[j + 1][i + 1]]
 			for v in q:
-				st.set_color(Color(float(v[1]) / 1.5, 0.0, 0.0, 1.0))
+				st.set_color(Color(float(v[1]) / ES, 0.0, 0.5, float(v[2]) * 0.5 + 0.5))
 				st.set_normal(Vector3.UP)
 				st.add_vertex(v[0])
 
@@ -365,14 +378,14 @@ func _shack(at: Vector3) -> void:
 	# deck of loose boards, a porch out front
 	for k in 12:
 		var z := -1.5 + k * 0.38
-		box(at + Vector3(rng.randf_range(-0.06, 0.06), 1.75 + rng.randf_range(-0.02, 0.02), z), Vector3(4.2 + rng.randf_range(-0.2, 0.3), 0.12, 0.34), planks[k % 4], Vector3(rng.randf_range(-0.02, 0.02), rng.randf_range(-0.02, 0.02), 0), 0.03)
+		_pb(at + Vector3(rng.randf_range(-0.06, 0.06), 1.75 + rng.randf_range(-0.02, 0.02), z), Vector3(4.2 + rng.randf_range(-0.2, 0.3), 0.12, 0.34), planks[k % 4], Vector3(rng.randf_range(-0.02, 0.02), rng.randf_range(-0.02, 0.02), 0))
 	# walls: front boards with gaps, side boards, a frame behind
 	box(at + Vector3(0, 3.05, -0.05), Vector3(3.7, 2.4, 2.6), plank_b, Vector3.ZERO, 0.05)
 	for k in 9:
 		box(at + Vector3(-1.75 + k * 0.44, 3.05 + rng.randf_range(-0.05, 0.05), 1.3), Vector3(0.4, 2.45 + rng.randf_range(-0.1, 0.1), 0.12), planks[(k * 3) % 4], Vector3(0, 0, rng.randf_range(-0.03, 0.03)), 0.04, false)
 	for sx in [-1.0, 1.0]:
 		for k in 6:
-			box(at + Vector3(sx * 1.9, 3.05, -1.2 + k * 0.48), Vector3(0.12, 2.4, 0.44), planks[(k + 1) % 4], Vector3(rng.randf_range(-0.02, 0.02), 0, 0), 0.04, false)
+			_pb(at + Vector3(sx * 1.9, 3.05, -1.2 + k * 0.48), Vector3(0.12, 2.4, 0.44), planks[(k + 1) % 4], Vector3(rng.randf_range(-0.02, 0.02), 0, 0), false)
 	for y in [1.95, 4.2]:
 		box(at + Vector3(0, y, 1.4), Vector3(4.0, 0.16, 0.14), wood, Vector3(0, 0, rng.randf_range(-0.02, 0.02)), 0.03)
 	# corrugated tin roof: overlapping rusty panels and patches
@@ -385,7 +398,7 @@ func _shack(at: Vector3) -> void:
 			var tm: Material = tin[(k + int(side + 1)) % 3]
 			var prot := Vector3(ang, rng.randf_range(-0.03, 0.03), rng.randf_range(-0.03, 0.03))
 			var ppos := at + Vector3(x + rng.randf_range(-0.05, 0.05), 5.0 + rng.randf_range(-0.02, 0.03), pz * 0.95)
-			box(ppos, Vector3(0.8, 0.06, 2.25), tm, prot, 0.02)
+			_pb(ppos, Vector3(0.8, 0.06, 2.25), tm, prot)
 			# corrugation ribs
 			var pb := Basis.from_euler(prot)
 			for r in 3:
@@ -400,7 +413,7 @@ func _shack(at: Vector3) -> void:
 	for k in 5:
 		var x := -1.6 + k * 0.8
 		var hh := 1.5 - absf(x) * 0.65
-		box(at + Vector3(x, 4.3 + hh * 0.5, 1.25), Vector3(0.78, hh, 0.1), planks[k % 4], Vector3.ZERO, 0.03, false)
+		_pb(at + Vector3(x, 4.3 + hh * 0.5, 1.25), Vector3(0.78, hh, 0.1), planks[k % 4], Vector3.ZERO, false)
 	# window: warm glow behind a cross frame, crooked shutters
 	var win := mat(Color(1.0, 0.72, 0.36), Color(1.0, 0.85, 0.55), 0, 9, 0.4, Color(1.0, 0.62, 0.26), 2.8)
 	box(at + Vector3(-0.8, 3.2, 1.36), Vector3(0.9, 0.8, 0.04), win, Vector3.ZERO, 0.02, false)
@@ -423,11 +436,11 @@ func _shack(at: Vector3) -> void:
 	ball(at + Vector3(0.6, 2.85, 1.48), 0.05, mat(Color("#C8A040"), Color("#E8C870"), 0, 9, 0.3), Vector3.ONE, 6)
 	# crooked stovepipe with a cap, smoke rising
 	var pipe := mat(Color("#3A3836"), Color("#6A6460"), at.y + 4.5, at.y + 7.0, 0.5)
-	cyl(at + Vector3(1.3, 5.6, -0.5), 0.17, 0.17, 1.1, pipe, 10, Vector3(0, 0, 0.08))
-	cyl(at + Vector3(1.38, 6.25, -0.5), 0.16, 0.17, 0.5, pipe, 10, Vector3(0, 0, -0.25))
-	cyl(at + Vector3(1.48, 6.65, -0.5), 0.16, 0.16, 0.5, pipe, 10, Vector3(0, 0, 0.12))
-	cyl(at + Vector3(1.5, 6.95, -0.5), 0.3, 0.3, 0.06, pipe, 10)
-	torus(at + Vector3(1.32, 5.95, -0.5), 0.16, 0.21, mat(Color("#7A4A2E")), Vector3(0, 0, 0.08), 12)
+	cyl(at + Vector3(1.3, 5.45, -0.5), 0.17, 0.17, 0.8, pipe, 10, Vector3(0, 0, 0.08))
+	cyl(at + Vector3(1.37, 5.95, -0.5), 0.16, 0.17, 0.32, pipe, 10, Vector3(0, 0, -0.22))
+	cyl(at + Vector3(1.41, 6.13, -0.5), 0.27, 0.27, 0.05, pipe, 10)
+	cyl(at + Vector3(1.41, 6.08, -0.5), 0.03, 0.03, 0.12, pipe, 4, Vector3.ZERO, false)
+	torus(at + Vector3(1.32, 5.7, -0.5), 0.16, 0.21, mat(Color("#7A4A2E")), Vector3(0, 0, 0.08), 12)
 	lamp(at + Vector3(-0.8, 3.0, 2.0), Color(1.0, 0.7, 0.35), 2.5, 6.0)
 	# porch: railing, a rocking chair, a hanging lantern, a fishing pole
 	for k in 6:
@@ -462,10 +475,12 @@ func _shack(at: Vector3) -> void:
 ## Age on the shack: slime lines on the stilts, moss on the roof and ledges,
 ## patched boards, moss dripping off the porch, and porch clutter.
 func _shack_wear(at: Vector3, wood: Material, planks: Array, tin: Array) -> void:
-	var slime := mat(Color("#1E2814"), Color("#4A5A26"), at.y - 0.4, at.y + 0.35, 0.3)
+	# slime and weed on the stilts, centred on the bog's waterline
+	var wy: float = T.get("water", {}).get("y", -0.3)
+	var slime := mat(Color("#1E2814"), Color("#4A5A26"), wy - 0.4, wy + 0.35, 0.3)
 	for sx in [-1.7, 1.7]:
 		for sz in [-1.3, 1.3, 2.9]:
-			cyl(at + Vector3(sx, -0.08, sz), 0.2, 0.235, 0.62, slime, 8, Vector3.ZERO, false)
+			cyl(Vector3(at.x + sx, wy + 0.02, at.z + sz), 0.2, 0.235, 0.62, slime, 8, Vector3.ZERO, false)
 	# moss clumps creeping over the tin, the ridge and the beam ends
 	var moss := mat(Color("#3A5226"), Color("#7A8E3E"), at.y + 4.6, at.y + 5.7, 0.9)
 	for side in [-1.0, 1.0]:

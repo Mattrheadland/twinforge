@@ -24,14 +24,19 @@ func theme() -> Dictionary:
 		"contrast": 1.1, "sat": 1.1, "exposure": 1.0,
 		"fog_hd": 0.1,
 		"fog_h": 0.6,
-		"sky": {"halo": 1.0, "zenith": Color("#3C78D0"), "horizon": Color("#FFC58A"), "below": Color("#B8B8D8"), "sun_dir": Vector3(-0.88, 0.34, -0.45),
-			"sun_col": Color(1.0, 0.72, 0.45), "clouds": 0.5, "cloud_shade": Color("#E8C8B8")},
-		"amb": Color("#8A9ACB"), "amb_e": 0.44,
-		"sun": Color(1.0, 0.74, 0.48), "sun_e": 2.2, "sun_rot": Vector3(-24, -50, 0),
-		"fill": Color("#A8BCFF"), "fill_e": 0.34, "fill_rot": Vector3(-30, 140, 0),
+		# round 4: late afternoon. A deep blue zenith warming to apricot at the
+		# horizon with soft gold-lit clouds; the sun sits low on the right and
+		# rakes along the wall, so every block throws a small shadow and the right
+		# tower drops the right half of the wall into cool blue shade.
+		"sky": {"halo": 1.2, "zenith": Color("#2F6CC8"), "horizon": Color("#FFB878"), "below": Color("#C8A890"), "sun_dir": Vector3(0.86, 0.26, 0.44),
+			"sun_col": Color(1.0, 0.7, 0.42), "clouds": 0.62, "cloud_col": Color("#FFF2E0"), "cloud_shade": Color("#C89AA8")},
+		"fog_sky": 0.08,
+		"amb": Color("#7A90D0"), "amb_e": 0.42,
+		"sun": Color(1.0, 0.72, 0.44), "sun_e": 2.5, "sun_rot": Vector3(-17, 66, 0),
+		"fill": Color("#8EAAFF"), "fill_e": 0.4, "fill_rot": Vector3(-30, -35, 0),
 		"rim": Color(1.0, 0.78, 0.52), "rim_e": 2.6, "rim_rot": Vector3(-14, -150, 0),
 		"fog": Color("#E8B890"), "fog_d": 0.016,
-		"ground": {"pattern": 0, "hill": 0.0, "c1": Color("#2E2A22"), "c2": Color("#3C3428"), "c3": Color("#36421F"), "c4": Color("#5A5040"), "glow_col": WARM},
+		"ground": {"pattern": 0, "hill": 0.0, "c1": Color("#221C17"), "c2": Color("#29221B"), "c3": Color("#2C3420"), "c4": Color("#30291F"), "glow_col": WARM},
 		"motes": [{"amount": 26, "col": Color(1.0, 0.9, 0.7), "energy": 1.3, "size": 0.03, "box": Vector3(10, 2.5, 5), "pos": Vector3(0, 2.5, -3), "turb_max": 0.05}],
 	}
 
@@ -87,7 +92,7 @@ func dress() -> void:
 	hay_clump(Vector3(-6.1, 0.08, -3.0), 0.45)
 	hay_clump(Vector3(-4.6, 0.08, -2.9), 0.3)
 	# foreground framing: a tumble of fallen blocks bottom-left, a puddle bottom-right
-	_rubble(Vector3(-3.15, 0, 4.15))
+	_apple_barrel(Vector3(-3.35, 0, 4.0))
 	_puddle(Vector3(2.55, 0, 3.35), Vector2(1.05, 0.55))
 	_cobbles()
 	_finish_stone()
@@ -99,8 +104,8 @@ func dress() -> void:
 		ball(Vector3(-36.0 + i * 18.0, -4.0, -40.0), 12.0, mat(Color("#5E8A5A"), Color("#A8B878"), -2, 6, 0.95), Vector3(1.4, 0.5, 1), 16, Vector3.ZERO, false)
 	skyline(-52.0, 2.0, 7.0, Color("#8A9AB8"), "hills", 3)
 	# weeds in the cracks along the wall foot and the courtyard edges
-	grass({"count": 700, "rect": Rect2(-13, -9.8, 26, 14), "root": Color("#3A4A22"), "tip": Color("#9AAA50"), "smin": 0.5, "smax": 1.0,
-		"skip": func(x, z): return not (z < -8.9 or absf(x) > 6.5 + sin(z * 1.7) * 0.8) or (absf(z - 0.1) < 1.8 and absf(x) < 5.2)})
+	grass({"count": 640, "rect": Rect2(-13, -9.8, 26, 14.5), "root": Color("#3A4A22"), "tip": Color("#9AAA50"), "smin": 0.5, "smax": 1.0,
+		"skip": func(x, z): return _weed_skip(x, z)})
 
 # ---- mesh helpers --------------------------------------------------------------------
 ## A bevelled block: flat faces, chamfered edges and corners that catch the low
@@ -481,10 +486,20 @@ func _torch(at: Vector3) -> void:
 	torus(at + Vector3(0, 0.0, 0.32), 0.07, 0.11, iron, Vector3.ZERO, 12)
 	cyl(at + Vector3(0, 0.02, 0.33), 0.08, 0.05, 0.5, mat(Color("#4A3020"), Color("#6A4428"), 2.5, 3.2, 0.8), 8)
 	cyl(at + Vector3(0, 0.27, 0.33), 0.1, 0.085, 0.1, mat(Color("#2A1E16"), Color("#3A2A1E"), 0, 5, 0.9, Color(1.0, 0.4, 0.1), 0.6), 8)
-	var fl := ball(at + Vector3(0, 0.48, 0.34), 0.15, glowmat(Color(1.0, 0.55, 0.18), 5.5), Vector3(1, 1.7, 1), 10)
+	var fl := ball(at + Vector3(0, 0.48, 0.34), 0.15, glowmat(Color(1.0, 0.55, 0.18), 5.5), Vector3(1, 1.7, 1), 10, Vector3.ZERO, false)
 	sway(fl, 2, 0.12, 9.0)
-	lamp(at + Vector3(0, 0.4, 0.6), WARM, 2.2, 5.5)
-	_pools.append([Vector3(at.x, 0, at.z + 0.6), 3.0])
+	# a real warm light on every platform (only these two, no shadows), so the
+	# torch throws a flickering pool over the stones; the kit flickers `lamps`
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.28)
+	l.light_energy = 3.4
+	l.omni_range = 5.0
+	l.omni_attenuation = 1.0
+	l.shadow_enabled = false
+	l.light_specular = 0.35
+	l.position = at + Vector3(0, 0.45, 0.75)
+	add_child(l)
+	lamps.append([l, 3.4])
 
 # ---- banners: one cloth mesh for both, waving in the shader -------------------------------
 func _banners() -> void:
@@ -544,6 +559,11 @@ func _tower(at: Vector3, r: float, h: float, roof: Color) -> void:
 					slit = true
 			var bw := TAU * rr / n
 			var p := at + Vector3(cos(a) * rr, y, sin(a) * rr)
+			# blocks on the far side face away from every fight camera and hide
+			# behind the core: leave them out
+			var on := Vector3(cos(a), 0, sin(a))
+			if on.dot(Vector3(-5.0, 4.0, 13.0) - p) < -0.8 and on.dot(Vector3(5.0, 4.0, 13.0) - p) < -0.8:
+				continue
 			var c := _stone_col(0.02, p)
 			var lo := c.darkened(0.12)
 			if cI < 2:
@@ -595,6 +615,7 @@ func _tower(at: Vector3, r: float, h: float, roof: Color) -> void:
 	f.material_override = mat(roof.lightened(0.1))
 	f.position = at + Vector3(0.5, top + rh + 1.85, 0)
 	f.rotation = Vector3(0, 0, -PI * 0.5)
+	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(f)
 	sway(f, 1, 0.3, 2.5)
 
@@ -788,39 +809,215 @@ func _bale(T0: Transform3D) -> void:
 		_pm(T0, _cylm(0.006, 0.01, 0.24, 3), Vector3(rng.randf_range(-0.5, 0.5), 0.52, rng.randf_range(-0.26, 0.26)), straw, Vector3(rng.randf_range(-1.2, 1.2), rng.randf() * TAU, rng.randf_range(-1.2, 1.2)), Vector3.ONE, false)
 
 # ---- floor --------------------------------------------------------------------------------------
-func _rubble(at: Vector3) -> void:
-	var T0 := Transform3D(Basis(Vector3.UP, 0.3), at)
-	for k in 3:
-		var c := _stone_col()
-		var lo := c.lerp(Color("#4E6A30"), 0.22)
-		var p: Vector3 = [Vector3(0, 0.2, 0), Vector3(0.62, 0.17, 0.25), Vector3(0.25, 0.52, 0.1)][k]
-		var sz: Vector3 = [Vector3(0.75, 0.4, 0.5), Vector3(0.55, 0.34, 0.45), Vector3(0.5, 0.3, 0.42)][k]
-		var zr: float = [0.0, 0.08, 0.32][k]
-		_bb(T0, p, sz, _stone(lo.darkened(0.1), c.lerp(Color("#8E8C88"), 0.4)), Vector3(rng.randf_range(-0.1, 0.1), rng.randf_range(-0.4, 0.4), zr), 0.05, 0.06)
-	for q in 6:
-		_bb(T0, Vector3(rng.randf_range(-0.5, 1.0), 0.06, rng.randf_range(-0.3, 0.5)), Vector3(0.14, 0.1, 0.12), _stone(_stone_col(0.05), _stone_col()), Vector3(rng.randf(), rng.randf() * TAU, rng.randf()), 0.03, 0.02)
-	hay_clump(at + Vector3(0.9, 0.06, -0.35), 0.3)
+## The kit floor shows only in the joints between the cobbles: it receives
+## shadows but never casts them.
+func _ground() -> void:
+	super._ground()
+	for c in get_children():
+		if c is MeshInstance3D and c.material_override == ground_mat:
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Weeds: along the wall foot and the courtyard edges as before, and now also
+## tufts sprouting from the joints between the cobbles, never in the lane.
+func _weed_skip(x: float, z: float) -> bool:
+	if absf(z - 0.1) < 1.9 and absf(x) < 5.6:
+		return true
+	if z < -8.9 or absf(x) > 6.5 + sin(z * 1.7) * 0.8:
+		return false
+	if _pd(x, z) < 1.1:
+		return true
+	return _joint_d(x, z) > 0.012 or _patch.get_noise_2d(x * 2.0, z * 2.0) < 0.05
+
+## Front-left story prop: an iron-banded barrel tipped over against two fallen
+## wall stones, a spill of red apples rolling out of its open end.
+func _apple_barrel(at: Vector3) -> void:
+	var T0 := Transform3D(Basis(Vector3.UP, -0.42), at)
+	# two fallen wall stones, same bevelled stone as the towers
+	var c := _stone_col(0.02)
+	_bb(T0, Vector3(-0.74, 0.24, -0.44), Vector3(0.95, 0.48, 0.55), _stone(c.lerp(Color("#4E6A30"), 0.3).darkened(0.08), c.lightened(0.06)), Vector3(0.02, 0.15, 0.0), 0.06, 0.03)
+	var c2 := _stone_col(0.04)
+	_bb(T0, Vector3(-1.08, 0.2, 0.2), Vector3(0.72, 0.4, 0.48), _stone(c2.darkened(0.1), c2.lightened(0.04)), Vector3(0.0, 0.55, 0.2), 0.06, 0.03)
+	_bb(T0, Vector3(0.3, 0.07, -0.52), Vector3(0.22, 0.14, 0.18), _stone(_stone_col(0.06), _stone_col()), Vector3(0.3, 0.7, 0.2), 0.03, 0.02)
+	# the barrel lies on its side, axis along local +x, its far end against the stones
+	var Lb := 0.95
+	var Tb := T0 * Transform3D(Basis(Vector3.UP, 0.1) * Basis(Vector3.RIGHT, 0.3), Vector3(0.12, 0.33, 0.1))
+	var staves := 15
+	var rad := func(t: float) -> float: return 0.3 + 0.06 * sin(t * PI)
+	var cols := [Color("#8A5A34"), Color("#9A6A3E"), Color("#7C5030"), Color("#A47446"), Color("#8E6038")]
+	for k in staves:
+		var a0 := TAU * (k + 0.04) / staves
+		var a1 := TAU * (k + 0.96) / staves
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rows := 7
+		var cw := 3
+		var V: Array = []
+		for i in rows:
+			var t := float(i) / (rows - 1)
+			var x := (t - 0.5) * Lb
+			var row: Array = []
+			for j in cw:
+				var a := lerpf(a0, a1, float(j) / (cw - 1))
+				var r: float = rad.call(t) * (1.0 + 0.012 * sin(float(k) * 2.7))
+				row.append(Vector3(x, cos(a) * r, sin(a) * r))
+			V.append(row)
+		for i in rows - 1:
+			for j in cw - 1:
+				var p00: Vector3 = V[i][j]
+				var p01: Vector3 = V[i][j + 1]
+				var p10: Vector3 = V[i + 1][j]
+				var p11: Vector3 = V[i + 1][j + 1]
+				var o := ((p00 + p11) * 0.5 - Vector3((p00.x + p11.x) * 0.5, 0, 0)).normalized()
+				_stave_tri(st, p00, p01, p11, o)
+				_stave_tri(st, p00, p11, p10, o)
+		st.generate_normals()
+		var sc: Color = cols[k % cols.size()]
+		_pm(Tb, st.commit(), Vector3.ZERO, mat(sc.darkened(0.2), sc.lightened(0.08), at.y, at.y + 0.75, 0.82))
+	# dark inside, seen through the open end
+	var inner := SurfaceTool.new()
+	inner.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4:
+		var t0 := float(i) / 4.0 * 0.6 + 0.4
+		var t1 := float(i + 1) / 4.0 * 0.6 + 0.4
+		for k in staves:
+			var a0 := TAU * k / staves
+			var a1 := TAU * (k + 1) / staves
+			var r0: float = rad.call(t0) - 0.025
+			var r1: float = rad.call(t1) - 0.025
+			var q0 := Vector3((t0 - 0.5) * Lb, cos(a0) * r0, sin(a0) * r0)
+			var q1 := Vector3((t0 - 0.5) * Lb, cos(a1) * r0, sin(a1) * r0)
+			var q2 := Vector3((t1 - 0.5) * Lb, cos(a1) * r1, sin(a1) * r1)
+			var q3 := Vector3((t1 - 0.5) * Lb, cos(a0) * r1, sin(a0) * r1)
+			var inw := -Vector3(0, cos((a0 + a1) * 0.5), sin((a0 + a1) * 0.5))
+			_stave_tri(inner, q0, q1, q2, inw)
+			_stave_tri(inner, q0, q2, q3, inw)
+	inner.generate_normals()
+	_pm(Tb, inner.commit(), Vector3.ZERO, mat(Color("#1C120C"), Color("#3A2616"), at.y, at.y + 0.7, 0.9))
+	# closed head at the far end, a thick rim at the open end
+	_pm(Tb, _cylm(0.29, 0.29, 0.03, 18), Vector3(-Lb * 0.5 + 0.03, 0, 0), mat(Color("#6A4428"), Color("#8A5E38"), at.y, at.y + 0.7, 0.85), Vector3(0, 0, PI * 0.5))
+	_pm(Tb, _torm(0.27, 0.305, 20, 4), Vector3(Lb * 0.5, 0, 0), mat(Color("#5A3A20"), Color("#8A6040"), at.y, at.y + 0.7, 0.85), Vector3(0, 0, PI * 0.5))
+	# iron hoops, smooth tori sitting proud of the staves
+	var iron := mat(Color("#2A2A30"), Color("#5C5C66"), at.y, at.y + 0.75, 0.38)
+	for t in [0.06, 0.27, 0.73, 0.94]:
+		var r: float = rad.call(t)
+		_pm(Tb, _torm(r - 0.005, r + 0.022, 22, 5), Vector3((t - 0.5) * Lb, 0, 0), iron, Vector3(0, 0, PI * 0.5))
+	# apples: three in the mouth, a trail rolling out toward the lane
+	var mouth: Vector3 = Tb * Vector3(Lb * 0.5, 0, 0)
+	var red := [mat(Color("#9A1414"), Color("#E8402E"), at.y, at.y + 0.2, 0.32), mat(Color("#B01E18"), Color("#F0603A"), at.y, at.y + 0.2, 0.32)]
+	var green := mat(Color("#5A8A1E"), Color("#C8D84A"), at.y, at.y + 0.2, 0.35)
+	var stem := mat(Color("#3A2614"), Color("#5A3A1E"), 0, 1, 0.8)
+	var leaf := mat(Color("#2E6A1E"), Color("#5EA03A"), 0, 1, 0.6)
+	var spots := [Vector3(-0.14, 0.0, -0.08), Vector3(-0.06, 0.0, 0.1), Vector3(-0.1, 0.0, 0.01),
+		Vector3(0.25, 0, 0.05), Vector3(0.42, 0, 0.22), Vector3(0.36, 0, -0.12), Vector3(0.6, 0, 0.1), Vector3(0.75, 0, 0.36),
+		Vector3(0.92, 0, 0.05), Vector3(1.1, 0, 0.3), Vector3(1.32, 0, 0.18), Vector3(0.55, 0, 0.42)]
+	var bx: Vector3 = (Tb.basis * Vector3.RIGHT)
+	bx.y = 0.0
+	bx = bx.normalized()
+	var bz := bx.cross(Vector3.UP)
+	for i in spots.size():
+		var sp: Vector3 = spots[i]
+		var r := rng.randf_range(0.068, 0.082)
+		var p: Vector3
+		if i < 3:
+			# resting on the staves just inside the mouth, the third on top
+			p = mouth + bx * sp.x + bz * sp.z * 0.8
+			p.y = at.y + 0.075 + r + (0.12 if i == 2 else 0.0)
+		else:
+			p = mouth + bx * sp.x + bz * sp.z
+			p.y = at.y + r + 0.035
+		var am: Material = green if i == 5 or i == 9 else red[i % 2]
+		var rot := Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5))
+		var ab := Basis.from_euler(rot)
+		_place(_apple_mesh(), am, p, rot, Vector3(r, r * 0.92, r) / 0.08, false)
+		var top := p + ab * Vector3(0, r * 0.82, 0)
+		_place(_cylm(0.006, 0.009, 0.05, 5), stem, top + ab * Vector3(0.0, 0.02, 0.0), rot + Vector3(0.25, 0, 0.15))
+		if i % 3 == 0:
+			_place(_ballm(0.03, 6), leaf, top + ab * Vector3(0.028, 0.012, 0.0), rot, Vector3(1.0, 0.18, 0.5))
+
+func _stave_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out: Vector3) -> void:
+	if (b - a).cross(c - a).dot(out) > 0.0:
+		var t := b
+		b = c
+		c = t
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
+
+## An apple: a smooth sphere with a dimple at the stem and a softer one below.
+static var _apple: ArrayMesh
+func _apple_mesh() -> ArrayMesh:
+	if _apple:
+		return _apple
+	var sp := SphereMesh.new()
+	sp.radius = 0.08
+	sp.height = 0.16
+	sp.radial_segments = 12
+	sp.rings = 6
+	var arr := sp.get_mesh_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in v.size():
+		var p := v[i]
+		var rr := Vector2(p.x, p.z).length() / 0.08
+		var dimple := exp(-pow(rr / 0.35, 2.0))
+		if p.y > 0.0:
+			p.y -= dimple * 0.03 * (p.y / 0.08)
+		else:
+			p.y += dimple * 0.015 * (-p.y / 0.08)
+		p.x *= 1.0 + 0.04 * (p.y / 0.08)
+		p.z *= 1.0 + 0.04 * (p.y / 0.08)
+		v[i] = p
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = null
+	arr[Mesh.ARRAY_TANGENT] = null
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var st := SurfaceTool.new()
+	st.create_from(am, 0)
+	st.generate_normals()
+	_apple = st.commit()
+	return _apple
 
 var _puddle_c := Vector3.ZERO
 var _puddle_r := Vector2.ZERO
+const PUDDLE_Y := 0.035
+## The puddle: an irregular, noise-edged pool of still water sunk below the
+## cobble tops, so the stones round its rim poke through. Folded into the stone
+## mesh (UV2.x = 1 marks water, UV2.y = 0 middle .. 1 muddy rim).
 func _puddle(at: Vector3, r: Vector2) -> void:
 	_puddle_c = at
 	_puddle_r = r
-	# a flat glossy disc folded into the stone mesh (UV2.x = 1 marks it as water)
 	var b := Basis(Vector3.UP, 0.25)
-	var c := at + Vector3(0, 0.055, 0)
-	var n := 28
-	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		for v in [Vector3.ZERO, Vector3(cos(a0) * r.x, 0, sin(a0) * r.y), Vector3(cos(a1) * r.x, 0, sin(a1) * r.y)]:
-			_stone_st.set_color(Color(0, 0, 0, 0))
-			_stone_st.set_uv(Vector2.ZERO)
-			_stone_st.set_uv2(Vector2(1.0, 0.0))
-			_stone_st.set_normal(Vector3.UP)
-			_stone_st.add_vertex(c + b * v)
+	var c := at + Vector3(0, PUDDLE_Y, 0)
+	var n := 40
+	var rf := [0.0, 0.55, 0.85, 1.0]
+	var pts: Array = []
+	for k in rf.size():
+		var ring: Array = []
+		for i in n:
+			var a := TAU * i / n
+			var w := 1.0 + 0.16 * _patch.get_noise_2d(cos(a) * 3.0 + 40.0, sin(a) * 3.0) * 2.0 + 0.05 * sin(a * 7.0)
+			ring.append(c + b * Vector3(cos(a) * r.x * w * rf[k], 0, sin(a) * r.y * w * rf[k]))
+		pts.append(ring)
+	for k in rf.size() - 1:
+		for i in n:
+			var j := (i + 1) % n
+			var q := [[pts[k][i], rf[k]], [pts[k][j], rf[k]], [pts[k + 1][j], rf[k + 1]], [pts[k + 1][i], rf[k + 1]]]
+			for t in [[0, 2, 1], [0, 3, 2]]:
+				for kk in t:
+					_stone_st.set_color(Color(0, 0, 0, 0))
+					_stone_st.set_uv(Vector2.ZERO)
+					_stone_st.set_uv2(Vector2(1.0, q[kk][1]))
+					_stone_st.set_normal(Vector3.UP)
+					_stone_st.add_vertex(q[kk][0])
 
-## The one weathered stone mesh: every wall, gate, tower, well and rubble block.
+## How far a point is from the puddle, in units of its radius (1 = the rim).
+func _pd(x: float, z: float) -> float:
+	var d := Basis(Vector3.UP, -0.25) * Vector3(x - _puddle_c.x, 0, z - _puddle_c.z)
+	var a := atan2(d.z / _puddle_r.y, d.x / _puddle_r.x)
+	var w := 1.0 + 0.16 * _patch.get_noise_2d(cos(a) * 3.0 + 40.0, sin(a) * 3.0) * 2.0 + 0.05 * sin(a * 7.0)
+	return Vector2(d.x / _puddle_r.x, d.z / _puddle_r.y).length() / w
+
+## The one weathered stone mesh: every wall, gate, tower, well and fallen block.
 func _finish_stone() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _stone_st.commit()
@@ -831,65 +1028,77 @@ func _finish_stone() -> void:
 	for tx in torch_x:
 		tp.append(Vector4(float(tx), 2.8, -9.95, 1.15))
 	m.set_shader_parameter("torch_pts", tp)
+	var sk: Dictionary = T.get("sky", {})
+	m.set_shader_parameter("sky_hi", sk.get("zenith", Color("#3C78D0")))
+	m.set_shader_parameter("sky_lo", sk.get("horizon", Color("#FFC58A")))
 	mi.material_override = m
 	mi.set_meta("keep", true)
 	add_child(mi)
 
-## Raised cobbles in rough rows, as one instanced mesh with no shadows. Small
-## stones (round 3: about 40% smaller) in warm grey, tan and cool grey patches;
-## worn low, pale and smooth down the fight lane; taller, tilted and mossy at
-## the edges; the odd one missing so the dirt shows.
+# ---- cobbles: a Voronoi pavement ----------------------------------------------------------------
+## Round 4: the cobbles are re-laid on a Voronoi layout instead of rows. Sites
+## on a jittered grid; each stone is its cell, inset by a varying joint, with a
+## bevelled shoulder and a low domed top (one mesh, about 18 triangles a stone,
+## cached for the page). Worn low, flat, pale and polished down the fight lane;
+## taller, tilted, darker and mossier toward the walls; sunk where the puddle
+## lies so the rim stones poke through; wet and dark in a ring round it.
+const CX := 0.31
+const CZ := 0.27
+static var _cob_mesh: ArrayMesh
+var _sites := {}
+
+func _site(ix: int, iz: int) -> Vector2:
+	var k := Vector2i(ix, iz)
+	if _sites.has(k):
+		return _sites[k]
+	var h := hash(k)
+	var jx := float(h & 1023) / 1023.0 - 0.5
+	var jz := float((h >> 10) & 1023) / 1023.0 - 0.5
+	var p := Vector2((ix + 0.5 + jx * 0.82) * CX, (iz + 0.5 + jz * 0.82) * CZ)
+	_sites[k] = p
+	return p
+
+## Distance from a point to the nearest joint (cell edge), for weeds in the gaps.
+func _joint_d(x: float, z: float) -> float:
+	var ix := int(floor(x / CX))
+	var iz := int(floor(z / CZ))
+	var p := Vector2(x, z)
+	var d1 := INF
+	var s1 := Vector2.ZERO
+	var d2 := INF
+	var s2 := Vector2.ZERO
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var s := _site(ix + dx, iz + dz)
+			var d := p.distance_squared_to(s)
+			if d < d1:
+				d2 = d1
+				s2 = s1
+				d1 = d
+				s1 = s
+			elif d < d2:
+				d2 = d
+				s2 = s
+	var n := (s2 - s1).normalized()
+	return absf((p - (s1 + s2) * 0.5).dot(n))
+
+func _cobble_ok(xc: float, zc: float) -> bool:
+	var half := minf(14.5, (8.6 - zc) * 0.66 + 0.8)
+	if zc < -9.95:
+		half = GATE_R - 0.05 if zc > -12.6 else 4.3
+	if absf(xc) > half or zc > 5.8 or zc < -17.0:
+		return false
+	if zc > -9.95 and zc < -7.0 and Vector2(absf(xc) - 9.5, zc + 9.6).length() < 2.55:
+		return false
+	if Vector2(xc + 8.3, zc + 6.0).length() < 1.3:
+		return false
+	return true
+
 func _cobbles() -> void:
-	var mesh := _cobble_mesh()
-	var xs: Array = []
-	var cs: Array = []
-	var patch := FastNoiseLite.new()
-	patch.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	patch.frequency = 0.28
-	patch.seed = 5
-	var z := 5.8
-	while z > -17.0:
-		var dz := rng.randf_range(0.22, 0.29)
-		var zc := z - dz * 0.5
-		z -= dz
-		var half := minf(14.5, (8.6 - zc) * 0.66 + 0.8)
-		if zc < -9.95:
-			half = GATE_R - 0.05 if zc > -12.6 else 4.3
-		var x := -half - rng.randf() * 0.3
-		while x < half:
-			var w := rng.randf_range(0.23, 0.4)
-			var xc := x + w * 0.5
-			x += w
-			if zc > -9.95 and zc < -7.0:
-				if Vector2(absf(xc) - 9.5, zc + 9.6).length() < 2.55:
-					continue
-			if Vector2(xc + 8.3, zc + 6.0).length() < 1.3:
-				continue
-			var lane := (1.0 - smoothstep(1.4, 2.6, absf(zc - 0.1))) * (1.0 - smoothstep(5.0, 7.5, absf(xc)))
-			if lane < 0.3 and rng.randf() < 0.035:
-				continue
-			var h := lerpf(0.095, 0.055, lane) * rng.randf_range(0.85, 1.15)
-			var y := -0.025
-			var pd := Vector2((xc - _puddle_c.x) / (_puddle_r.x + 0.15), (zc - _puddle_c.z) / (_puddle_r.y + 0.15)).length()
-			if pd < 1.0:
-				y -= 0.07 * (1.0 - pd) + 0.02
-			var tilt := (1.0 - lane) * 0.08
-			var bs := Basis.from_euler(Vector3(rng.randf_range(-tilt, tilt), rng.randf_range(-0.18, 0.18) + (PI * 0.5 if rng.randf() < 0.15 else 0.0), rng.randf_range(-tilt, tilt)))
-			bs = bs * Basis.from_scale(Vector3(w - 0.04, h, dz - 0.04))
-			var t := Transform3D(bs, Vector3(xc + rng.randf_range(-0.015, 0.015), y, zc))
-			# colour family by patch: warm grey and tan, or cool grey, with strays
-			var cool := patch.get_noise_2d(xc, zc) + rng.randf_range(-0.45, 0.45) > 0.05
-			var pal: Array = COBBLES_COOL if cool else COBBLES_WARM
-			var c := Color(pal[rng.randi() % pal.size()]).darkened(rng.randf() * 0.12).lerp(Color("#B8B2A6"), lane * 0.3)
-			if zc < -9.95:
-				c = c.darkened(0.25)
-			var wet := pd < 1.35
-			if wet:
-				c = c.darkened(0.35)
-			var lc := c.srgb_to_linear()
-			lc.a = 1.0 if wet else clampf(lane, 0.0, 1.0)
-			xs.append(t)
-			cs.append(lc)
+	if _cob_mesh == null:
+		_cob_mesh = _build_cobbles()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _cob_mesh
 	var m := ShaderMaterial.new()
 	m.shader = COBBLE
 	_stage(m)
@@ -901,36 +1110,132 @@ func _cobbles() -> void:
 		pts.append(Vector4(0, -100, 0, 0.001))
 	m.set_shader_parameter("glow_pts", pts)
 	m.set_shader_parameter("glow_count", mini(_pools.size(), 8))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = xs.size()
-	for i in xs.size():
-		mm.set_instance_transform(i, xs[i])
-		mm.set_instance_color(i, cs[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = m
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
+	add_child(mi)
 
-## A unit cobble (1 wide, 1 tall, 1 deep, base at y=0): straight sides to half
-## height, then a sloped shoulder up to a small crown. 18 triangles; the shader
-## rounds its shading into a pillow, so it reads smooth without the polygons.
-func _cobble_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hs := 0.5
-	var ti := 0.27
-	var b := [Vector3(-hs, 0, -hs), Vector3(hs, 0, -hs), Vector3(hs, 0, hs), Vector3(-hs, 0, hs)]
-	var m := [Vector3(-hs, 0.5, -hs), Vector3(hs, 0.5, -hs), Vector3(hs, 0.5, hs), Vector3(-hs, 0.5, hs)]
-	var t := [Vector3(-ti, 1.0, -ti + 0.02), Vector3(ti - 0.03, 1.0, -ti), Vector3(ti, 0.97, ti), Vector3(-ti + 0.02, 1.0, ti)]
-	var q := func(a: Vector3, bb: Vector3, c: Vector3, d: Vector3) -> void:
-		_quad(st, a, bb, c, d, ((a + bb + c + d) * 0.25 - Vector3(0, 0.5, 0)).normalized())
-	for i in 4:
-		var j := (i + 1) % 4
-		q.call(b[i], b[j], m[j], m[i])
-		q.call(m[i], m[j], t[j], t[i])
-	q.call(t[0], t[1], t[2], t[3])
-	return st.commit()
+func _build_cobbles() -> ArrayMesh:
+	var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray()
+	var U := PackedVector2Array(); var U2 := PackedVector2Array(); var I := PackedInt32Array()
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242
+	var patch := FastNoiseLite.new()
+	patch.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	patch.frequency = 0.28
+	patch.seed = 5
+	for iz in range(int(floor(-17.2 / CZ)), int(ceil(6.0 / CZ))):
+		for ix in range(int(floor(-15.0 / CX)), int(ceil(15.0 / CX))):
+			var s := _site(ix, iz)
+			if not _cobble_ok(s.x, s.y):
+				continue
+			var lane := (1.0 - smoothstep(1.4, 2.6, absf(s.y - 0.1))) * (1.0 - smoothstep(5.0, 7.5, absf(s.x)))
+			if lane < 0.3 and r.randf() < 0.03:
+				continue          # a lost stone: the packed dirt shows
+			# the cell: a square clipped by the half-planes to the 8 neighbours,
+			# each joint pulled back by its own half-width
+			var poly: Array = [s + Vector2(-CX, -CZ) * 1.6, s + Vector2(CX, -CZ) * 1.6, s + Vector2(CX, CZ) * 1.6, s + Vector2(-CX, CZ) * 1.6]
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					if dx == 0 and dz == 0:
+						continue
+					var o := _site(ix + dx, iz + dz)
+					var nd := (o - s).normalized()
+					var g := 0.011 + 0.012 * float(hash(Vector2i(mini(ix, ix + dx) * 7 + maxi(ix, ix + dx), mini(iz, iz + dz) * 7 + maxi(iz, iz + dz))) % 100) / 100.0
+					g += (1.0 - lane) * 0.006
+					poly = _clip(poly, (s + o) * 0.5 - nd * g, nd)
+					if poly.size() < 3:
+						break
+			if poly.size() < 3:
+				continue
+			var ctr := Vector2.ZERO
+			for p: Vector2 in poly:
+				ctr += p
+			ctr /= poly.size()
+			var pd := _pd(ctr.x, ctr.y)
+			var h := lerpf(0.09, 0.052, lane) * r.randf_range(0.85, 1.15)
+			var y0 := -0.012
+			if pd < 1.08:
+				y0 -= 0.075 * clampf(1.0 - pd, 0.0, 1.0) + 0.015
+			var tilt := Vector2(r.randf_range(-1, 1), r.randf_range(-1, 1)) * (1.0 - lane) * 0.09
+			var k := lerpf(0.74, 0.85, lane) * r.randf_range(0.96, 1.03)
+			# colour family by patch: warm grey and tan, or cool grey, with strays
+			var cool := patch.get_noise_2d(s.x, s.y) + r.randf_range(-0.45, 0.45) > 0.05
+			var pal: Array = COBBLES_COOL if cool else COBBLES_WARM
+			var col := Color(pal[r.randi() % pal.size()]).darkened(r.randf() * 0.12).lerp(Color("#C2BCB0"), lane * 0.32)
+			var wall := clampf(maxf(smoothstep(-6.0, -9.8, s.y), smoothstep(5.5, 9.5, absf(s.x) - s.y * 0.3)), 0.0, 1.0)
+			col = col.darkened(wall * 0.18)
+			if s.y < -9.95:
+				col = col.darkened(0.25)
+			var wet := 1.0 - smoothstep(0.85, 1.65, pd)
+			var lc := col.srgb_to_linear()
+			lc.a = clampf(lane, 0.0, 1.0)
+			var cid := r.randf()
+			var base := V.size()
+			var n := poly.size()
+			var far := s.y < -6.0
+			for p: Vector2 in poly:
+				var off: Vector2 = p - ctr
+				var dy := off.dot(tilt)
+				V.append(Vector3(p.x, y0 + dy, p.y))
+				var od := Vector3(off.x, 0, off.y).normalized()
+				N.append((od * 0.85 + Vector3(tilt.x, 0, tilt.y) * -1.5 + Vector3.UP * 0.55).normalized())
+				C.append(lc)
+				U.append(Vector2(0.0, wet))
+				U2.append(Vector2(cid, wall))
+			for p: Vector2 in poly:
+				var off: Vector2 = (p - ctr) * k
+				var q: Vector2 = ctr + off
+				var dy := off.dot(tilt)
+				V.append(Vector3(q.x, y0 + h * (0.45 if far else 0.86) + dy, q.y))
+				var od := Vector3(off.x, 0, off.y).normalized()
+				N.append((od * lerpf(0.32, 0.16, lane) + Vector3(-tilt.x, 0, -tilt.y) * 1.5 + Vector3.UP).normalized())
+				C.append(lc)
+				U.append(Vector2(0.86, wet))
+				U2.append(Vector2(cid, wall))
+			V.append(Vector3(ctr.x, y0 + h, ctr.y))
+			N.append((Vector3.UP + Vector3(-tilt.x, 0, -tilt.y) * 1.5).normalized())
+			C.append(lc)
+			U.append(Vector2(1.0, wet))
+			U2.append(Vector2(cid, wall))
+			var ci := base + 2 * n
+			for i in n:
+				var j := (i + 1) % n
+				if far:
+					# far yard: shoulder fan only, the joint ring hides under the floor
+					_ctri(V, I, base + n + i, base + n + j, ci)
+					continue
+				_ctri(V, I, base + i, base + j, base + n + j)
+				_ctri(V, I, base + i, base + n + j, base + n + i)
+				_ctri(V, I, base + n + i, base + n + j, ci)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N; a[Mesh.ARRAY_COLOR] = C
+	a[Mesh.ARRAY_TEX_UV] = U; a[Mesh.ARRAY_TEX_UV2] = U2; a[Mesh.ARRAY_INDEX] = I
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return out
+
+## Upward-facing triangle, wound to face up (Godot fronts are clockwise).
+func _ctri(V: PackedVector3Array, I: PackedInt32Array, a: int, b: int, c: int) -> void:
+	if (V[b] - V[a]).cross(V[c] - V[a]).y > 0.0:
+		I.append_array(PackedInt32Array([a, c, b]))
+	else:
+		I.append_array(PackedInt32Array([a, b, c]))
+
+## Keep the part of a convex polygon on the near side of the line through p0
+## with normal nd (Sutherland-Hodgman, one edge).
+func _clip(poly: Array, p0: Vector2, nd: Vector2) -> Array:
+	var out: Array = []
+	var n := poly.size()
+	for i in n:
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % n]
+		var da := (a - p0).dot(nd)
+		var db := (b - p0).dot(nd)
+		if da <= 0.0:
+			out.append(a)
+		if (da <= 0.0) != (db <= 0.0):
+			out.append(a + (b - a) * (da / (da - db)))
+	return out
