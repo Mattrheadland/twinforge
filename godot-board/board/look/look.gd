@@ -62,6 +62,12 @@ static var _cache := {}
 ## drifting motes). Pick B with the user arg --look=b or the web URL ?look=b.
 static var variant := ""
 
+## Locked look (Matt, Nov 29): look A's bright light and colour, plus B's surface
+## detail (worn path edges, litter, moss, puddles, light moonbeams and mist in the
+## forest and bog). The full B light rig stays reachable with --look=b for reference.
+static func detail() -> bool:
+	return true
+
 static func is_b() -> bool:
 	if variant == "":
 		variant = "a"
@@ -105,7 +111,7 @@ static func ground(wi: int) -> ShaderMaterial:
 		if d[k] is Color or d[k] is float:
 			m.set_shader_parameter(k, d[k])
 	m.set_shader_parameter("water_y", Terrain.WATER)
-	if is_b():
+	if detail():
 		m.set_shader_parameter("detail_b", 1.0)
 		var b: Dictionary = WORLDS_B[wi]
 		for k in b:
@@ -215,7 +221,7 @@ static func _scatter_list(p: String) -> Array:
 ## Adds the baked ground cover of world wi under parent.
 static func add_scatter(wi: int, parent: Node3D) -> void:
 	var list: Array = _scatter_list("res://board/look/baked/scatter_%d.res" % wi)
-	if is_b():
+	if detail():
 		list = list + _scatter_list("res://board/look/baked/scatter_b_%d.res" % wi)
 	for item in list:
 		var buf: PackedFloat32Array = item[1]

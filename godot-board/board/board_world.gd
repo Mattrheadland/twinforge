@@ -524,8 +524,8 @@ func _particles() -> void:
 		p.position = o + spec[2]
 		p.visibility_aabb = AABB(-spec[3] - Vector3.ONE * 2, spec[3] * 2 + Vector3.ONE * 4)
 		add_child(p)
-	# option B: dust motes and pollen drifting through the sunlight, a few more fireflies
-	if Look.is_b():
+	# surface detail: dust motes and pollen drifting through the sunlight
+	if Look.detail():
 		for wi in BoardData.WORLD_DEFS.size():
 			var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
 			var ext := Vector3(17, 1.6, 11)
@@ -578,7 +578,7 @@ func _shafts_and_mist() -> void:
 	var shaft_sh: Shader = load("res://board/look/shaft.gdshader")
 	# world, colour, strength, spots (x, z offsets from the world centre)
 	var specs := [
-		[4, Color("#C8D0FF"), 0.20, [Vector2(-8, -4), Vector2(1, -7), Vector2(9, -5)]],
+		[4, Color("#C8D0FF"), 0.15, [Vector2(-8, -4), Vector2(1, -7), Vector2(9, -5)]],
 	]
 	for sp in specs:
 		var o: Vector3 = BoardData.WORLD_DEFS[sp[0]].origin
@@ -611,7 +611,7 @@ func _shafts_and_mist() -> void:
 	gt.fill_to = Vector2(1.0, 0.5)
 	gt.width = 64
 	gt.height = 64
-	for mw in [[3, Color(0.92, 0.97, 0.9, 0.14)], [4, Color(0.82, 0.8, 1.0, 0.2)]]:
+	for mw in [[3, Color(0.92, 0.97, 0.9, 0.14)], [4, Color(0.82, 0.8, 1.0, 0.15)]]:
 		var o: Vector3 = BoardData.WORLD_DEFS[mw[0]].origin
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
