@@ -58,7 +58,7 @@
    "winSfx": "squeezebox",
    "art": {
     "kind": "procedural",
-    "draw": "crookhook",
+    "draw": "crookhook", "model": "capn-crookhook",
     "portrait": {
      "x": 10,
      "y": -6,
@@ -126,7 +126,7 @@
    "winSfx": "giggle",
    "art": {
     "kind": "procedural",
-    "draw": "jackknife",
+    "draw": "jackknife", "model": "jack-knife",
     "portrait": {
      "y": 2,
      "r": 34
@@ -194,7 +194,7 @@
    "winSfx": "howl",
    "art": {
     "kind": "procedural",
-    "draw": "wolfgang"
+    "draw": "wolfgang", "model": "big-bad-wolfgang"
    }
   },
   "payne": {
@@ -256,7 +256,7 @@
    "winSfx": "servoStep",
    "art": {
     "kind": "procedural",
-    "draw": "payne",
+    "draw": "payne", "model": "galactic-hunter",
     "portrait": {
      "x": 4,
      "y": -3,
