@@ -1,897 +1,692 @@
-"""Designs the character move sounds, second pass (Matt, Nov 29: "sooo much better but I want another
-improvement pass. This time aim higher, need a big leap").
+"""Designs the character move sounds: every toy's special move, the toy move sounds that were still
+synthesized beeps, and the minions' specials. Built the same way as tools/sfx_design.py (and with its
+building blocks): a transient so it reads at once, a body that carries on a phone speaker, a sub or
+sparkle layer, a short room and a limiter. Creature voices (roar, howl, bark, squawk, baa, croak,
+giggle) come from a voice model made here: a buzzing source shaped by vowel formants, with breath,
+vibrato and growl. No outside recordings are used, so the game owns every one of these outright.
+No real song or film sound is copied: the fish's toy tune is an original melody, and Commander
+Payne has no breathing and no beam-sword hum (docs/lore/commander-payne.md).
 
-How these are built (tools/sfx_kit.py has the building blocks):
-- Every special is layered the way console-game moves are: a wind-up (whoosh, riser or breath), the
-  impact (crack, body, sub drop) and a tail (debris, room, a musical sweetener), timed to the
-  animation in src/game/director.js.
-- Every toy has its own sound signature: a key, a small band of real orchestral instruments and a
-  space. Rex is brass and taiko in a hall, Arthur trumpets and bells in a castle, Rockfish harp and
-  horns by the sea, Wanda celesta and clarinet, Czernobog low brass and choir under a storm sky,
-  Remy xylophone and a boxing bell, Bassford his own tune on a toy synth, Crookhook accordion and
-  tuba, Jack-Knife music box and bassoon, Wolfgang tuba and horn in the woods, Commander Payne
-  synth brass on a starship. Each toy also gets a finishing hit (`<toy>-finish`) that lands with
-  the KA-BOOM word instead of the shared boom.
-- The instruments come from the GeneralUser GS SoundFont (the same bank the game's music uses,
-  docs/ASSET_RIGHTS.md), played by tools/sf2synth.py. Only its musical instruments and drums are
-  used, never its sound-effect presets. Everything else is synthesized here. Every tune and figure
-  is original.
-- Sounds that repeat inside one move (fish splashes, potion pops, paw stamps, cannon shots, pumpkin
-  bombs) get three takes each (`-b`, `-c`), and the game picks a different one each time.
-- Each file is mastered to a loudness target by measurement and true-peak limited at -1 dBTP.
+  python tools/sfx_moves.py public/sfx [name ...]
 
-  python tools/sfx_moves.py <GeneralUser.sf2> <out dir> [name ...]
-
-Kids 3 to 10: exciting, never harsh or scary. Commander Payne has no breathing and no beam-sword
-hum (docs/lore/commander-payne.md). Bassford's tune is the original melody from the first pass.
+Writes one mp3 per sound. Which game event plays which file: src/audio/recorded.js (MOVE_SAMPLES).
+Sources and licences: docs/ASSET_RIGHTS.md (SFX-moves).
 """
-import os, re, sys, json
+import os, subprocess, sys
 import numpy as np
-from scipy.signal import lfilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import sfx_kit as K
-from sfx_kit import (SR, N, T, env, glide, dec, sine, saw, square, noise, norm, fit, over, stereo, mono,
-                     bq, vf, exciter, bass_harm, mixdown, sub_drop, kick, crack, body_hit, whoosh, riser, debris,
-                     modal, METAL_BAR, BLADE, GLASS, WOOD, STONE, PUMPKIN, scrape, grit, bubbles, sparkle, water_body,
-                     splash, voice, vowels)
-from sf2synth import Bank
+import sfx_design as D
+from sfx_design import (SR, T, dec, sweep, osc, noise, filt, svf, sat, fit, over, norm, st, wide, mix,
+                        master, bell, mallet, tailfade, click, thump, harmonics, sparkle, unison, whoosh_core,
+                        write)
 
-BANK = None
-GM = dict(celesta=8, glock=9, musicbox=10, vibes=11, marimba=12, xylo=13, tubular=14, accordion=21,
-          trem=44, pizz=45, harp=46, timpani=47, strings=48, choir=52, oohs=53,
-          trumpet=56, trombone=57, tuba=58, horn=60, brass=61, synbrass=62,
-          bassoon=70, clarinet=71, flute=73, choirpad=91, crystal=98, kalimba=108, steel=114, revcym=119)
-KIT_STD, KIT_ORCH, KIT_POWER = 0, 48, 16
-NOTE = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
+rng = np.random.default_rng(20261129)
+D.rng = rng  # the shared building blocks draw from this run's seed too
 
+# ---------------------------------------------------------------- helpers for this set
 
-def nm(s):
-    if isinstance(s, (int, np.integer)):
-        return int(s)
-    m = re.fullmatch(r'([A-G])(#|b)?(-?\d)', s)
-    return 12 * (int(m.group(3)) + 1) + NOTE[m.group(1)] + {'#': 1, 'b': -1, None: 0}[m.group(2)]
+def N(d):
+    return int(d * SR)
 
-
-def play(inst, seq, rel=0.3, drums=False, pan=0.0, spread=0.0, tune=0.0, bend=None, hp=None, lp=None):
-    """seq: [(time, note, dur[, vel]), ...] on one instrument (GM name or program, or a drum kit)."""
-    prog = inst if drums else GM.get(inst, inst)
-    parts = []
-    for i, ev in enumerate(seq):
-        t, note, d = ev[:3]; v = int(np.clip(ev[3] if len(ev) > 3 else 100, 1, 127))
-        x = BANK.note(prog, nm(note), d, vel=v, drums=drums, release=rel, tune=tune, bend=bend)
-        if spread:
-            x = stereo(mono(x), spread * (((i * 0.618) % 1) * 2 - 1))
-        parts.append((x, t))
-    n = max(N(t) + len(x) for x, t in parts)
-    out = np.zeros((n, 2))
-    for x, t in parts:
-        i = N(t); out[i:i + len(x)] += x
-    if hp:
-        out = bq(out, 'high', hp)
-    if lp:
-        out = bq(out, 'low', lp)
-    return stereo(out, pan) if pan else out
-
-
-def drum(kit, key, vel=110, rel=0.6, tune=0.0):
-    return play(kit, [(0, key, 0.05, vel)], rel=rel, drums=True, tune=tune)
-
-
-def chord(inst, notes, at, d, vel=100, rel=0.4, spread=0.5, **kw):
-    return play(inst, [(at, n, d, vel) for n in notes], rel=rel, spread=spread, **kw)
-
-
-def shape(x, pts):
-    """Level curve over a whole sound; the last level holds to the end, so nothing gets cut off."""
+def env_pts(d, pts):
+    """Breakpoint envelope: pts = [(time, level), ...]."""
+    t = T(d)
     xs, ys = zip(*pts)
-    e = np.interp(np.arange(len(x)) / SR, xs, ys)
-    return x * (e[:, None] if x.ndim == 2 else e)
+    return np.interp(t, xs, ys)
 
+def curve(d, pts):
+    """Breakpoint curve for a pitch or a filter cutoff, glided in log space so it bends like a voice."""
+    t = T(d)
+    xs, ys = zip(*pts)
+    return np.exp(np.interp(t, xs, np.log(ys)))
 
-def L(x, at=0.0, g=1.0, pan=0.0, send=0.2):
-    return (x, at, g, pan, send)
+def smooth_noise(d, rate=8.0, amt=1.0):
+    n = N(d)
+    k = max(2, int(d * rate) + 2)
+    return np.interp(np.arange(n), np.linspace(0, n, k), rng.uniform(-1, 1, k)) * amt
 
+def vowel(name):
+    """Formant centres for a few vowels (cartoon-voice values, a little brighter than speech)."""
+    return {
+        'aa': (780, 1180, 2600), 'ah': (700, 1220, 2600), 'oo': (360, 820, 2300), 'oh': (520, 900, 2450),
+        'ee': (330, 2250, 3000), 'ih': (430, 1950, 2700), 'eh': (600, 1800, 2650), 'uh': (620, 1180, 2500),
+    }[name]
 
-def shift(layers, dt):
-    return [(x, at + dt, g, p, s) for x, at, g, p, s in layers]
+def morph(d, a, b, at0=0.0, at1=1.0):
+    """Formant tracks gliding from vowel a to vowel b between fractions at0 and at1 of the sound."""
+    va, vb = vowel(a), vowel(b)
+    t = np.clip((T(d) / d - at0) / max(1e-6, at1 - at0), 0, 1)
+    t = t * t * (3 - 2 * t)
+    return [fa * (fb / fa) ** t for fa, fb in zip(va, vb)]
 
+def voice(f0, d, F, Q=(5, 7, 9), G=(1.0, 0.7, 0.35), breath=0.12, growl=0.0, growl_hz=38, sub=0.0,
+          vib=(5.5, 0.012), jitter=0.006, rough=0.0):
+    """A creature or cartoon voice: buzzing source (band-limited saw at f0) plus breath, through formants."""
+    d = float(d)
+    n = N(d)
+    f0 = np.broadcast_to(np.asarray(f0, float), (n,)).copy()
+    t = T(d)
+    f = f0 * (1 + vib[1] * np.sin(2 * np.pi * vib[0] * t + rng.uniform(0, 6)) + smooth_noise(d, 14, jitter))
+    src = osc(f, 'saw')
+    if sub:
+        src = src + sub * osc(f / 2, 'saw')
+    if rough:  # irregular vocal-fold buzz for squawks and growls
+        src = src * (1 + rough * smooth_noise(d, 90, 1.0))
+    if growl:
+        src = src * (1 + growl * np.sin(2 * np.pi * np.cumsum(growl_hz + 9 * smooth_noise(d, 6)) / SR))
+    x = src + noise(d) * breath
+    if not isinstance(F, (list, tuple)):
+        F = [F]
+    out = np.zeros(n)
+    for fc, q, g in zip(F, Q, G):
+        out += g * norm(svf(x, fc, q=q, mode='bp'))
+    return norm(out)
 
-def impact_core(size=1.0, low=1.0, bright=1.0, debris_amt=1.0, sub=(85, 32)):
-    """The shared heart of a big hit: crack, body, sub drop, a burst of air and settling debris."""
-    return [
-        L(crack(0.07, 2400, tau=0.01) * bright, 0, 0.55, 0, 0.1),
-        L(kick(150 * size, 44 * size, 0.6, 0.11, 0.5, 2.6), 0, 0.9 * low, 0, 0.05),
-        L(sub_drop(sub[0], sub[1], 1.2, 0.38), 0, 0.8 * low, 0, 0),
-        L(bq(noise(0.5, 'pink'), 'low', 2500) * dec(0.5, 0.09, 0.001), 0, 0.55, 0, 0.35),
-        L(debris(1.6, 35 * debris_amt, 1600, 7000, 0.35, start=0.04), 0.03, 0.35 * debris_amt, 0, 0.4),
-    ]
-
-
-def wind(d, lo=300, hi=1100, q=2.5, rate=1.2, gust=0.5):
-    """Wind with gusts: pink noise through a wandering band, its level breathing."""
-    k = max(3, int(d * rate * 2))
-    wob = np.interp(np.arange(N(d)), np.linspace(0, N(d), k), K.rng.uniform(0, 1, k))
-    fc = lo + (hi - lo) * wob
-    n = noise(d, 'pink')
-    x = vf(n, fc, q=q, mode='bp') + vf(n, fc * 1.9, q=q * 1.3, mode='bp') * 0.5
-    return norm(x * (1 - gust + gust * wob))
-
-
-def creak(d, rate_pts, res=(480, 1100, 1900), q=(12, 10, 8)):
-    """Wood creak: stick-slip pulses at a wandering rate, rung through wooden body resonances."""
+def creak(d, rate_pts, res=(520, 1150), q=(14, 11)):
+    """Wood creak: stick-slip pulses at a wandering rate, rung through two wooden body resonances."""
     n = N(d)
     rate = np.interp(np.arange(n), np.linspace(0, n, len(rate_pts)), rate_pts)
     ph = np.cumsum(rate) / SR
     pulses = np.zeros(n)
     idx = np.nonzero(np.diff(np.floor(ph)) > 0)[0]
-    pulses[idx] = K.rng.uniform(0.5, 1.0, len(idx))
-    out = np.zeros(n)
-    for i, (f, qq) in enumerate(zip(res, q)):
-        sec = K._rbj('bp', f, qq, 0)
-        out += lfilter(sec[:3], sec[3:], pulses) / (i + 1)
-    return norm(out)
+    pulses[idx] = rng.uniform(0.5, 1.0, len(idx))
+    pulses = pulses + noise(d) * 0.02
+    body = sum(norm(svf(pulses, f, q=qq, mode='bp')) * (1 / (i + 1)) for i, (f, qq) in enumerate(zip(res, q)))
+    return norm(body)
 
+def grains(d, density, lo, hi, gd=0.004, decay=None, start=0.0):
+    """Scattered tiny clicks (gravel, straw, crackle). decay: seconds for the density to fall away."""
+    out = np.zeros(N(d))
+    for _ in range(int(density * d)):
+        at = rng.uniform(start, d)
+        if decay and rng.random() > np.exp(-(at - start) / decay):
+            continue
+        g = filt(noise(gd), 'band', (lo, hi)) * dec(gd, gd / 4) * rng.uniform(0.2, 1)
+        i = N(at); e = min(len(out), i + len(g)); out[i:e] += g[: e - i]
+    return out
 
-def servo(d, f0, f1, buzz=0.4):
-    """A toy motor or servo: a whine with gear buzz."""
-    f = glide(d, [(0, f0), (d, f1)])
-    teeth = 1 + buzz * np.sign(np.sin(2 * np.pi * np.cumsum(f * 6) / SR))
-    return bq(saw(f, top=6000) * teeth, 'band', (300, 4000))
+def bubbles(d, count, lo=250, hi=900, ratio=2.6, blen=(0.025, 0.06), start=0.0):
+    """Bubble blips: short sine chirps that rise fast, like gas popping up through liquid."""
+    out = np.zeros(N(d))
+    for _ in range(count):
+        at = rng.uniform(start, d - 0.07)
+        bl = rng.uniform(*blen)
+        f0 = rng.uniform(lo, hi)
+        b = osc(sweep(f0, f0 * ratio, bl, curve=2.5), d=bl) * dec(bl, bl * 0.45, 0.002) * rng.uniform(0.3, 1)
+        i = N(at); e = min(len(out), i + len(b)); out[i:e] += b[: e - i]
+    return out
 
+def metal(f, d, parts=((1, 0.7, 1.0), (2.76, 0.45, 0.6), (5.4, 0.25, 0.4), (8.93, 0.12, 0.25)), tau=1.0):
+    """Ringing metal bar or blade: inharmonic partials, the high ones dying first."""
+    return tailfade(sum(np.sin(2 * np.pi * f * r * T(d) + rng.uniform(0, 6)) * dec(d, tt * tau) * a for r, tt, a in parts))
 
-def clunk(f=220, d=0.35, metal=0.5):
-    """A heavy mechanism locking into place: a wood-and-metal body with a click on top."""
-    m = modal(f, d, *METAL_BAR) * metal + modal(f * 0.6, d, *WOOD) * (1 - metal)
-    return m * 0.7 + body_hit(f * 0.5, d, 0.05) * 0.6 + fit(crack(0.02, 3000, tau=0.003), N(d)) * 0.4
+def scrape(d, f0, f1, q=8):
+    """Metal scrape: noise through a narrow band that slides."""
+    return svf(noise(d), sweep(f0, f1, d), q=q, mode='bp')
 
+def gust_wind(d, lo=400, hi=1200, q=4, rate=1.5):
+    fc = lo + (hi - lo) * (0.5 + 0.5 * smooth_noise(d, rate))
+    return svf(noise(d, 'pink'), fc, q=q, mode='bp')
 
-# ================================================================ Battle Rex (D major, brass and taiko, hall)
+def squeak(d, pts, q=9):
+    """Squeaky rubber toy: a breathy whistle through a narrow resonance that bends with the squeeze."""
+    f = curve(d, pts)
+    tone = osc(f, d=d) + 0.25 * osc(f * 2, d=d)
+    air = svf(noise(d), f, q=q, mode='bp')
+    return norm(tone * 0.7 + norm(air) * 0.5) * env_pts(d, [(0, 0), (0.01, 1), (d * 0.7, 0.8), (d, 0)])
+
+def toy_note(f, d, bright=1.0):
+    """A note from a cheap toy speaker: buzzy square-ish wave, thin low end, a little rattle."""
+    x = osc(f, 'saw', d=d) * 0.6 + np.sign(osc(f, d=d)) * 0.35
+    x = filt(filt(x, 'high', 450), 'low', 3200 * bright)
+    return x * env_pts(d, [(0, 0), (0.006, 1), (d * 0.5, 0.7), (d, 0)])
+
+def splash_body(d, big=1.0):
+    burst = svf(noise(d), sweep(6000, 900, d, curve=1.6), q=0.7, mode='lp') * dec(d, 0.07 * big, 0.002)
+    plop = osc(sweep(260, 900, 0.07, curve=3), d=0.07) * dec(0.07, 0.03, 0.002)
+    drops = bubbles(d, int(10 * big), lo=1200, hi=2800, ratio=1.8, blen=(0.012, 0.03), start=0.03)
+    return burst, plop, drops
+
+# ---------------------------------------------------------------- the toys' specials
 
 def snd_rex_roar():
-    """The roar: a big friendly dino roar with real low brass under it, the cannon whirring up and
-    clunking into place at 0.36 s, then charge energy building to the shot at 0.84 s."""
-    d = 1.5
-    f0 = glide(d, [(0, 95), (0.12, 150), (0.45, 165), (0.9, 120), (1.3, 85)])
-    form = vowels(d, [(0, 'or'), (0.15, 'aa'), (0.6, 'ah'), (1.1, 'aw'), (1.4, 'or')], scale=0.62)
-    roar = voice(f0, d, form, q=(5, 6, 8), g=(1, 0.8, 0.4), breath=0.25, growl=0.5, growl_hz=31, sub=0.6, rough=0.25)
-    roar = roar * env(d, [(0, 0), (0.06, 1), (0.6, 0.95), (1.2, 0.6), (d, 0)])
-    roar = exciter(bass_harm(roar, amt=0.4), 2500, 0.25)
-    # trombones and tuba falling under the roar make it huge but musical
-    fall = np.concatenate([np.zeros(60), np.linspace(0, -3, 40)])
-    brass = play('trombone', [(0.05, 'D3', 0.7, 118), (0.05, 'A2', 0.7, 110)], rel=0.35, bend=fall)
-    tuba = play('tuba', [(0.05, 'D2', 0.75, 115)], rel=0.3, bend=fall * 1.3)
-    whirr = servo(0.32, 90, 420, 0.5) * env(0.32, [(0, 0), (0.05, 0.8), (0.32, 1)])
-    return mixdown(d + 0.2, [
-        L(roar, 0.0, 1.0, 0, 0.3), L(brass, 0, 0.55, -0.2, 0.3), L(tuba, 0, 0.45, 0.2, 0.25),
-        L(whirr, 0.04, 0.35, 0.3, 0.1), L(clunk(180, 0.4, 0.7), 0.36, 0.7, 0.25, 0.15), L(drum(KIT_ORCH, 36, vel=100), 0.36, 0.4, 0, 0.2),
-        L(riser(0.5, 300, 2200, 0.5, 0.6, 1.5), 0.34, 0.35, 0, 0.2), L(sparkle(0.5, 30, 3000, 8000, grow=2), 0.34, 0.25, 0, 0.3),
-    ], 'hall')
-
+    """Battle Rex: a big toy-dinosaur roar as the back cannon clunks into place."""
+    d = 1.15
+    f0 = curve(d, [(0, 80), (0.12, 128), (0.55, 118), (0.85, 104), (1.15, 66)])
+    F = [f * 0.82 for f in morph(d, 'aa', 'ah')]
+    v = voice(f0, d, F, Q=(4, 5, 7), breath=0.5, growl=0.55, growl_hz=34, sub=0.6, rough=0.35, vib=(4.5, 0.02))
+    v = sat(v * env_pts(d, [(0, 0), (0.06, 1), (0.8, 0.85), (1.15, 0)]) * 2.2, 2.5)
+    roarair = svf(noise(d, 'pink'), curve(d, [(0, 900), (0.2, 1600), (1.15, 700)]), q=1.2) * env_pts(d, [(0, 0), (0.08, 1), (0.9, 0.6), (1.15, 0)])
+    chest = thump(95, 45, 0.5, 0.12, drive=3)
+    clank = metal(310, 0.5, tau=0.35) * dec(0.5, 0.2, 0.001)
+    whirr = osc(sweep(170, 430, 0.32), 'saw', d=0.32) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 60 * T(0.32))))
+    whirr = filt(whirr, 'band', (600, 2400)) * env_pts(0.32, [(0, 0), (0.05, 1), (0.28, 1), (0.32, 0)])
+    x = mix(d + 0.3, (v, 0, 0.9), (roarair, 0, 0.35), (chest, 0, 0.7), (harmonics(chest), 0, 0.6),
+            (whirr, 0.04, 0.22, 0.3), (click(0.004, 2500), 0.36, 0.5, 0.3), (clank, 0.36, 0.35, 0.3))
+    return master(x, tail=0.2, verb=dict(decay=1.1, mix=0.2, damp=4000))
 
 def snd_rex_cannon():
-    """REX CANNON: a muzzle blast with a brass stab (D major), taiko and a sub drop, then the
-    beam crackles for 0.76 s while the two hits land."""
-    stab = chord('brass', ['D3', 'A3', 'D4', 'F#4', 'A4'], 0, 0.22, 122, rel=0.5)
-    stab2 = chord('trumpet', ['D5', 'F#5', 'A5'], 0, 0.18, 115, rel=0.4)
-    beam = (saw(glide(0.8, [(0, 180), (0.8, 140)]), top=7000) * 0.4
-            + bq(noise(0.8), 'band', (1500, 6000)) * 0.6 * (1 + 0.5 * np.sin(2 * np.pi * 31 * T(0.8))))
-    beam = beam * env(0.8, [(0, 0), (0.02, 1), (0.6, 0.8), (0.8, 0)])
-    return mixdown(1.8, impact_core(1.0, 1.0, 1.0, 0.8) + [
-        L(stab, 0, 0.75, 0, 0.35), L(stab2, 0.0, 0.4, 0, 0.35), L(drum(KIT_ORCH, 36, vel=127), 0, 0.7, 0, 0.3),
-        L(drum(KIT_ORCH, 57, vel=110), 0.0, 0.35, 0.3, 0.3),
-        L(beam, 0.03, 0.4, 0, 0.2), L(sparkle(0.8, 30, 2500, 7000), 0.05, 0.25, 0, 0.3),
-        L(body_hit(200, 0.3, 0.06), 0.16, 0.45, -0.2, 0.15), L(body_hit(220, 0.3, 0.06), 0.31, 0.45, 0.2, 0.15),
-    ], 'hall')
-
-
-def snd_rex_finish():
-    """KA-BOOM for Rex: the resolve of his brass, D major, with a taiko and cymbal."""
-    return mixdown(2.0, impact_core(1.0) + [
-        L(chord('brass', ['D3', 'A3', 'D4', 'F#4', 'A4', 'D5'], 0, 0.5, 120, rel=0.6), 0, 0.6, 0, 0.4),
-        L(chord('horn', ['D4', 'F#4', 'A4'], 0, 0.6, 110, rel=0.6), 0, 0.35, 0, 0.45),
-        L(drum(KIT_ORCH, 36, vel=127), 0, 0.6, 0, 0.3), L(drum(KIT_ORCH, 59, vel=115), 0, 0.4, 0.2, 0.3),
-        L(play(KIT_ORCH, [(0, 45, 0.1, 120), (0.09, 50, 0.1, 127)], drums=True, rel=1.2), 0, 0.5, 0, 0.3),
-    ], 'hall')
-
-
-# ================================================================ Spooky Tree (E minor, celesta, pizzicato, bassoon, forest)
+    """Rex Cannon firing: a crack, a deep THOOM, a beam zapping out and electric crackle."""
+    d = 1.7
+    crack = over(filt(noise(0.04), 'high', 2200) * dec(0.04, 0.008), click(0.004, 1800))
+    thoom = thump(150, 38, d, 0.28, drive=4.5, glide=0.14)
+    zap = unison(sweep(2600, 260, 0.45, curve=1.6), 0.45, voices=5, cents=22)
+    zap = svf(zap, sweep(8000, 900, 0.45), q=1.4, mode='lp') * dec(0.45, 0.16, 0.002)
+    beam = unison(np.full(N(0.9), 220.0), 0.9, voices=7, cents=30) * env_pts(0.9, [(0, 0), (0.05, 1), (0.6, 0.6), (0.9, 0)])
+    beam = filt(beam, 'band', (300, 3000)) * (0.75 + 0.25 * np.sin(2 * np.pi * 31 * T(0.9)))
+    crackle = grains(1.0, 160, 2000, 8000, decay=0.4)
+    blast = sat(svf(noise(1.0, 'pink'), sweep(7000, 300, 1.0, curve=2), q=0.6, mode='lp') * dec(1.0, 0.3, 0.003) * 1.6, 2)
+    x = mix(d + 0.3, (crack, 0, 0.6), (thoom, 0, 0.85), (harmonics(thoom, 110, 800), 0, 0.9), (zap, 0.005, 0.55),
+            (wide(beam, 0.01, 0.5), 0.02, 0.28), (wide(crackle, 0.007, 0.8), 0.02, 0.5), (wide(blast, 0.012, 0.5), 0, 0.6))
+    return master(x, tail=0.3, verb=dict(decay=1.4, mix=0.2, damp=4000), drive=5)
 
 def snd_haunted_forest():
-    """HAUNTED FOREST: a breeze through the branches, trees groaning up out of the ground, a
-    spooky-silly celesta and pizzicato figure, and a branch swat at each tree (0.6, 0.92, 1.24, 1.57 s)."""
-    d = 2.4
-    breeze = wind(d, 250, 900, 2.0, 1.0, 0.6) * env(d, [(0, 0), (0.3, 0.8), (1.8, 1), (d, 0)])
-    cel = play('celesta', [(0.0, 'E5', 0.14, 95), (0.16, 'G5', 0.14, 92), (0.32, 'B5', 0.14, 95), (0.48, 'A#5', 0.3, 100),
-                            (1.0, 'E6', 0.12, 90), (1.12, 'D#6', 0.12, 88), (1.24, 'E6', 0.4, 95)], rel=0.6, spread=0.4)
-    pizz = play('pizz', [(0.0, 'E3', 0.2, 110), (0.32, 'B2', 0.2, 105), (0.64, 'E3', 0.2, 110), (0.96, 'G3', 0.2, 105), (1.28, 'F#3', 0.2, 108)], rel=0.3)
-    bsn = play('bassoon', [(0.6, 'E3', 0.25, 100), (0.92, 'G3', 0.25, 98), (1.24, 'B3', 0.25, 100), (1.56, 'A#3', 0.5, 104)], rel=0.3)
-    oohs = chord('oohs', ['E4', 'G4', 'B4'], 0.2, 1.6, 70, rel=0.8, spread=0.7)
-    layers = [L(breeze, 0, 0.45, 0, 0.3), L(oohs, 0, 0.22, 0, 0.5), L(cel, 0, 0.35, 0, 0.45), L(pizz, 0, 0.4, -0.2, 0.3), L(bsn, 0, 0.35, 0.2, 0.3)]
-    for i, h in enumerate([0.6, 0.92, 1.24, 1.57]):
-        side = (-1) ** i
-        groan = creak(0.7, [8, 22, 14, 30, 10], (300 + 60 * i, 700 + 90 * i, 1400)) * env(0.7, [(0, 0), (0.1, 1), (0.6, 0.7), (0.7, 0)])
-        layers += [L(groan, max(0, h - 0.45), 0.4, side * 0.6, 0.35),
-                   L(whoosh(0.32, 400, 2200, 900, 0.7, 1.6, (0.8 * side, -0.8 * side), 0.2), h - 0.22, 0.6, 0, 0.25),
-                   L(modal(260 + 30 * i, 0.3, *WOOD), h, 0.55, side * 0.4, 0.2),
-                   L(grit(0.25, 900, 2500, 8000, 0.08), h, 0.25, side * 0.5, 0.3)]
-    return mixdown(d, layers, 'forest')
-
-
-def snd_tree_finish():
-    """BOO-OOM for the Spooky Tree: a wooden crash, a low pizzicato and celesta on E minor resolving up."""
-    trunk = over(modal(110, 0.8, *WOOD) * 0.6, body_hit(120, 0.5, 0.1))
-    return mixdown(2.0, impact_core(0.9, 0.9, 0.8) + [
-        L(trunk, 0, 0.6, 0, 0.2), L(grit(0.6, 1500, 2000, 7000, 0.2), 0.02, 0.35, 0, 0.35),
-        L(chord('pizz', ['E2', 'B2', 'E3'], 0, 0.3, 120, rel=0.4), 0, 0.5, 0, 0.3),
-        L(play('celesta', [(0.0, 'B5', 0.1, 95), (0.08, 'E6', 0.1, 95), (0.16, 'G6', 0.4, 100)], rel=0.7), 0.04, 0.4, 0, 0.5),
-        L(chord('oohs', ['E4', 'B4', 'G5'], 0, 0.6, 80, rel=0.8), 0, 0.2, 0, 0.6),
-    ], 'forest')
-
-
-# ================================================================ Rockfish (A major, harp, horns, sea)
+    """Spooky Tree: old trees creak awake, a cold wind rises and a ghostly 'oooo' drifts through."""
+    d = 2.0
+    c1 = creak(0.75, [18, 40, 70, 34, 16], res=(480, 1050))
+    c2 = creak(0.6, [22, 55, 30, 12], res=(620, 1320))
+    wind = gust_wind(d, 380, 1000, q=5, rate=2.2) * env_pts(d, [(0, 0), (0.5, 0.8), (1.4, 1), (2.0, 0)])
+    gf = curve(1.5, [(0, 470), (0.4, 690), (0.9, 600), (1.5, 430)])
+    ghost = osc(gf * (1 + 0.035 * np.sin(2 * np.pi * 6 * T(1.5))), d=1.5) + 0.2 * osc(gf * 2, d=1.5)
+    ghost = filt(ghost, 'low', 1800) * env_pts(1.5, [(0, 0), (0.35, 1), (1.1, 0.8), (1.5, 0)])
+    drone = osc(65.4, 'tri', d=d) * env_pts(d, [(0, 0), (0.6, 1), (1.6, 0.7), (2.0, 0)])
+    snap = over(filt(noise(0.05), 'band', (1800, 5000)) * dec(0.05, 0.008), thump(220, 140, 0.15, 0.03, 2) * 0.6)
+    x = mix(d + 0.3, (c1, 0, 0.6, -0.5), (c2, 0.62, 0.55, 0.5), (wide(wind, 0.013, 0.7), 0, 0.5),
+            (ghost, 0.3, 0.45, 0.15), (drone, 0, 0.35), (harmonics(drone, 120, 500), 0, 0.25), (snap, 0.66, 0.5, -0.2))
+    return master(x, tail=0.4, verb=dict(decay=1.8, mix=0.3, damp=3500))
 
 def snd_tidal_rage():
-    """TIDAL RAGE: the sea draws back, the wave rises with a harp glissando and horns swelling,
-    and crashes at 0.62 s with a timpani hit, then foam and spray wash out."""
-    draw = water_body(0.7, 0.9, 200, 1400) * env(0.7, [(0, 0), (0.6, 1), (0.7, 0.9)])
-    gliss = play('harp', [(0.05 + i * 0.045, n, 0.3, 95 + i) for i, n in enumerate(['A3', 'C#4', 'E4', 'A4', 'C#5', 'E5', 'A5', 'C#6', 'E6', 'A6', 'C#7'])], rel=0.8, spread=0.6)
-    horns = shape(chord('horn', ['A3', 'E4', 'A4', 'C#5'], 0.05, 0.6, 105, rel=0.6), [(0, 0.2), (0.55, 1)])
-    roll = play(KIT_ORCH, [(i * 0.045, 45 + (i % 2) * 7, 0.05, 60 + i * 5) for i in range(12)], drums=True, rel=0.5)
-    return mixdown(2.8, [
-        L(draw, 0, 0.55, 0, 0.25), L(roll, 0.05, 0.35, 0, 0.3), L(gliss, 0, 0.5, 0, 0.45), L(horns, 0, 0.5, 0, 0.45),
-        L(water_body(2.0, 0.08, 400, 4500), 0.6, 0.85, 0, 0.35), L(sub_drop(80, 30, 1.2, 0.4), 0.62, 0.7, 0, 0),
-        L(play(KIT_ORCH, [(0, 45, 0.1, 127), (0.0, 52, 0.1, 115)], drums=True, rel=1.4), 0.62, 0.7, 0, 0.35),
-        L(chord('horn', ['A3', 'E4', 'A4', 'C#5', 'E5'], 0, 0.5, 120, rel=0.8), 0.62, 0.5, 0, 0.45),
-        L(splash(1.2, 1.4), 0.66, 0.6, 0, 0.3), L(bubbles(1.8, 30, 250, 900, start=0.2), 0.9, 0.35, 0, 0.3),
-        L(drum(KIT_ORCH, 59, vel=100), 0.62, 0.3, -0.3, 0.4),
-    ], 'sea')
-
+    """Rockfish: a wave swells up behind him, crashes down and fizzes away in foam."""
+    d = 2.5
+    sw = 0.62
+    swell = svf(noise(sw, 'pink'), curve(sw, [(0, 220), (sw, 2600)]), q=0.7, mode='lp') * (T(sw) / sw) ** 2
+    rumble = filt(noise(d, 'brown'), 'low', 200) * env_pts(d, [(0, 0), (0.6, 1), (1.4, 0.4), (2.5, 0)])
+    crash = svf(noise(1.0), sweep(10000, 1200, 1.0, curve=1.8), q=0.6, mode='lp') * dec(1.0, 0.32, 0.003)
+    body = thump(95, 40, 0.8, 0.2, drive=3.5, glide=0.1)
+    foam_d = 1.7
+    foam = filt(noise(foam_d), 'high', 2500) * dec(foam_d, 0.6, 0.05) * (0.6 + 0.4 * np.abs(smooth_noise(foam_d, 40)))
+    fizz = bubbles(foam_d, 45, lo=500, hi=1600, ratio=2.2, blen=(0.015, 0.04))
+    x = mix(d + 0.3, (wide(swell, 0.012, 0.6), 0, 0.7), (rumble, 0, 0.45), (wide(crash, 0.014, 0.7), sw, 1.0),
+            (body, sw, 0.7), (harmonics(body), sw, 0.7), (wide(foam, 0.01, 0.8), sw + 0.1, 0.35),
+            (wide(fizz, 0.008, 0.8), sw + 0.15, 0.25))
+    return master(x, tail=0.4, verb=dict(decay=1.5, mix=0.22, damp=4500))
 
 def snd_splash():
-    """The big splash at the end of Tidal Rage, and Rock Minnow's Splashdown."""
-    return mixdown(1.6, [
-        L(splash(1.3, 1.6), 0, 0.9, 0, 0.3), L(kick(120, 40, 0.5, 0.12, 0.3, 2.0), 0, 0.5, 0, 0.1),
-        L(sub_drop(70, 30, 0.8, 0.25), 0, 0.4, 0, 0),
-        L(play('harp', [(0.02, 'A5', 0.2, 90), (0.06, 'E6', 0.2, 88), (0.1, 'A6', 0.3, 92)], rel=0.6), 0, 0.25, 0, 0.5),
-    ], 'sea')
-
-
-def snd_splash_small(take=0):
-    """One fish landing: a quick, bright plop with spray. Three takes."""
-    K.seed(500 + take)
-    p = [0.0, 0.08, -0.06][take]
-    plop = sine(glide(0.08, [(0, 900 * (1 + p)), (0.08, 350)])) * dec(0.08, 0.02)
-    return mixdown(0.8, [L(splash(0.6, 0.6), 0, 0.8, 0, 0.25), L(plop, 0, 0.5, 0, 0.1),
-                         L(play('harp', [(0, ['C#6', 'E6', 'A6'][take], 0.15, 80)], rel=0.4), 0.01, 0.12, 0, 0.5)], 'sea')
-
-
-def snd_rockfish_finish():
-    """SPLASH! for Rockfish: a crash of water, timpani and the horns landing on A major."""
-    return mixdown(2.0, impact_core(1.0, 0.9, 0.7, 0.5) + [
-        L(water_body(1.4, 0.05, 600, 5000), 0, 0.6, 0, 0.35), L(bubbles(1.4, 18, 300, 1000, start=0.1), 0, 0.3, 0, 0.3),
-        L(chord('horn', ['A3', 'E4', 'A4', 'C#5'], 0, 0.5, 118, rel=0.7), 0, 0.5, 0, 0.45),
-        L(play(KIT_ORCH, [(0, 45, 0.1, 127), (0.0, 52, 0.1, 110)], drums=True, rel=1.2), 0, 0.55, 0, 0.35),
-        L(play('harp', [(0.03 + i * 0.03, n, 0.2, 95) for i, n in enumerate(['E5', 'A5', 'C#6', 'E6'])], rel=0.7), 0, 0.3, 0, 0.5),
-    ], 'sea')
-
-
-# ================================================================ Young Arthur (C major, trumpets, bells, choir, castle)
+    """A splash: a burst of water, a plop and droplets (fish landing, cannonballs in the sea)."""
+    burst, plop, drops = splash_body(0.7, 1.0)
+    x = mix(0.9, (wide(burst, 0.01, 0.6), 0, 0.9), (plop, 0, 0.5), (wide(drops, 0.008, 0.8), 0.02, 0.4),
+            (thump(140, 70, 0.2, 0.04, 2), 0, 0.35))
+    return master(x, tail=0.15, verb=dict(decay=0.6, mix=0.15, damp=6000), drive=7)
 
 def snd_stone_rumble():
-    """The stone rises: deep grinding stone, gravel trickling off, a low choir hum, building."""
-    d = 2.2
-    grind = scrape(d, 90, 140, 4, 0.8) * env(d, [(0, 0), (0.15, 0.8), (1.6, 1), (d, 0)])
-    rumble = bq(noise(d, 'brown'), 'low', 160) * env(d, [(0, 0), (0.2, 1), (1.8, 0.8), (d, 0)])
-    gravel = grit(d, 260, 900, 5000) * env(d, [(0, 0), (0.3, 0.6), (1.2, 1), (d, 0)])
-    hum = shape(chord('choir', ['C3', 'G3', 'C4'], 0.1, 1.8, 70, rel=0.6, spread=0.6), [(0, 0), (1.0, 0.6), (2.0, 1)])
-    timp = play(KIT_ORCH, [(i * 0.09, 41 + (i % 2) * 7, 0.05, 45 + i * 4) for i in range(16)], drums=True, rel=0.6)
-    return mixdown(d + 0.3, [
-        L(grind, 0, 0.35, 0, 0.3), L(bass_harm(rumble, amt=0.8), 0, 0.6, 0, 0.1), L(gravel, 0, 0.35, 0, 0.35),
-        L(modal(90, 0.4, *STONE), 0.0, 0.5, -0.3, 0.3), L(modal(110, 0.4, *STONE), 0.45, 0.4, 0.3, 0.3), L(modal(130, 0.4, *STONE), 0.9, 0.35, 0, 0.3),
-        L(hum, 0, 0.35, 0, 0.5), L(timp, 0.3, 0.35, 0, 0.35),
-    ], 'castle')
-
+    """The stone rises: a deep grinding rumble, gravel and a glimmer of magic waking up."""
+    d = 1.3
+    rumble = filt(noise(d, 'brown'), 'low', 180) * env_pts(d, [(0, 0), (0.08, 1), (0.9, 0.7), (1.3, 0)])
+    grind = sat(filt(noise(d), 'band', (250, 1400)) * (0.5 + 0.5 * np.abs(smooth_noise(d, 25))), 2) * env_pts(d, [(0, 0), (0.05, 1), (0.8, 0.5), (1.3, 0)])
+    gravel = grains(d, 260, 900, 4000, gd=0.005, decay=0.7)
+    set_down = thump(110, 42, 0.6, 0.15, drive=4)
+    glimmer = sparkle(0.9, density=50, lo=3000, hi=7000, grow=2.0)
+    x = mix(d + 0.3, (rumble, 0, 0.6), (wide(grind, 0.012, 0.6), 0, 0.35), (wide(gravel, 0.008, 0.8), 0, 0.4),
+            (set_down, 0, 0.8), (harmonics(set_down), 0, 0.7), (wide(glimmer, 0.008, 0.9), 0.4, 0.18))
+    return master(x, tail=0.3, verb=dict(decay=1.2, mix=0.2, damp=3500))
 
 def snd_sword_draw():
-    """Pulling the sword free: steel scraping out of stone as he pulls (0 to 0.47 s), then on the
-    golden flash the blade rings, the choir sings out, trumpets play a fanfare and a cymbal blooms."""
+    """Young Arthur pulls the sword free: a scrape of steel, a ring, and a bright heroic chord.
+    Starts as he grips the hilt; the ring lands at 0.47 s, on the game's golden flash."""
+    d = 2.15
     o = 0.47
-    pull = scrape(o + 0.05, 1800, 3600, 12, 0.6) * env(o + 0.05, [(0, 0), (0.05, 0.6), (o, 1), (o + 0.05, 0)])
-    ring = over(modal(1046, 2.0, *BLADE), modal(1568, 1.6, *BLADE) * 0.5)
-    fan = play('trumpet', [(0, 'G4', 0.12, 115), (0.13, 'C5', 0.12, 118), (0.26, 'E5', 0.12, 120), (0.39, 'G5', 0.55, 124)], rel=0.5)
-    fan2 = play('trumpet', [(0, 'E4', 0.12, 105), (0.13, 'G4', 0.12, 108), (0.26, 'C5', 0.12, 110), (0.39, 'E5', 0.55, 114)], rel=0.5)
-    return mixdown(2.6, [
-        L(pull, 0, 0.45, 0.2, 0.25), L(grit(o, 500, 1200, 6000) * env(o, [(0, 1), (o, 0.6)]), 0, 0.25, 0.2, 0.3),
-        L(whoosh(0.25, 2000, 7000, 4000, 0.4, 2.0, (0, 0.3), 0.6), o - 0.05, 0.4, 0, 0.3), L(ring, o, 0.35, 0, 0.45),
-        L(chord('choir', ['C4', 'E4', 'G4', 'C5', 'E5'], 0, 1.2, 105, rel=1.0, spread=0.6), o, 0.45, 0, 0.55),
-        L(play('tubular', [(0, 'C5', 0.8, 110)], rel=1.5), o, 0.35, 0, 0.5),
-        L(drum(KIT_ORCH, 59, vel=115), o, 0.45, 0, 0.45),
-        L(play('glock', [(0.05 + i * 0.05, n, 0.2, 100) for i, n in enumerate(['C6', 'E6', 'G6', 'C7'])], rel=0.8), o, 0.3, 0, 0.5),
-        L(fan, o + 0.1, 0.45, -0.25, 0.4), L(fan2, o + 0.1, 0.35, 0.25, 0.4),
-        L(chord('horn', ['C4', 'E4', 'G4', 'C5'], 0.39, 0.6, 108, rel=0.7), o + 0.1, 0.35, 0, 0.45),
-        L(play(KIT_ORCH, [(0, 48, 0.1, 110), (0.13, 48, 0.1, 100), (0.26, 48, 0.1, 105), (0.39, 41, 0.1, 125)], drums=True, rel=1.0), o + 0.1, 0.45, 0, 0.35),
-    ], 'castle')
-
-
-def snd_arthur_finish():
-    """EXCALI-BAM: a sword slash and impact with a C major chord from trumpets, horns and choir."""
-    return mixdown(2.2, [L(whoosh(0.22, 1500, 6000, 3000, 0.5, 1.8, (-0.6, 0.6), 0.6), 0, 0.5, 0, 0.2)] + shift(impact_core(1.0, 0.9), 0.12) + [
-        L(modal(1318, 1.2, *BLADE), 0.12, 0.25, 0.3, 0.4),
-        L(chord('trumpet', ['C5', 'E5', 'G5'], 0, 0.5, 122, rel=0.6), 0.12, 0.45, 0, 0.45),
-        L(chord('horn', ['C4', 'G4', 'C5', 'E5'], 0, 0.6, 115, rel=0.7), 0.12, 0.4, 0, 0.45),
-        L(chord('choir', ['C4', 'G4', 'C5', 'E5'], 0, 0.7, 100, rel=0.9), 0.12, 0.3, 0, 0.6),
-        L(drum(KIT_ORCH, 59, vel=120), 0.12, 0.4, 0, 0.4), L(play(KIT_ORCH, [(0, 41, 0.1, 127)], drums=True, rel=1.2), 0.12, 0.5, 0, 0.35),
-    ], 'castle')
-
-
-# ================================================================ Wicked Wanda (G minor, celesta, clarinet, glock, magic)
+    scr = scrape(o, 1300, 6500, q=7) * env_pts(o, [(0, 0), (0.1, 0.4), (o - 0.04, 1), (o, 0)])
+    ring = metal(1240, 1.6, tau=1.0) * dec(1.6, 0.7, 0.001)
+    chord = [523.25, 659.25, 783.99, 1046.5]
+    bells = [(bell(f, 1.5, ratio=2.0, index=2.2, tau=0.5, itau=0.06), o + i * 0.03, 0.32, (i - 1.5) * 0.3) for i, f in enumerate(chord)]
+    choir = sum(voice(f, 1.5, vowel('ah'), Q=(6, 8, 10), breath=0.05, vib=(5.0, 0.008)) for f in (261.6, 329.6, 392.0))
+    choir = norm(choir) * env_pts(1.5, [(0, 0), (0.25, 1), (0.8, 0.8), (1.5, 0)])
+    sp = sparkle(1.2, density=90, lo=5000, hi=12000)
+    x = mix(d + 0.3, (scr, 0, 0.6, 0.2), (click(0.004, 3000), o, 0.4), (ring, o, 0.35, 0.2), *bells,
+            (wide(choir, 0.012, 0.6), o + 0.02, 0.4), (wide(sp, 0.008, 0.9), o + 0.05, 0.28))
+    return master(x, tail=0.4, verb=dict(decay=1.8, mix=0.3, damp=7000))
 
 def snd_potion_storm():
-    """POTION STORM: the cauldron bubbles up, a magic swirl spins (a whirl of celesta and harp
-    climbing), with a sly clarinet. Room is left for the four potions popping at 0.48 to 1.02 s."""
-    cel = play('celesta', [(i * 0.07, n, 0.12, 90 + i) for i, n in enumerate(['G4', 'Bb4', 'D5', 'F#5', 'G5', 'Bb5', 'D6', 'F#6', 'G6', 'Bb6'])], rel=0.5, spread=0.8)
-    clar = play('clarinet', [(0.0, 'G4', 0.15, 100), (0.17, 'Bb4', 0.15, 98), (0.34, 'A4', 0.15, 100), (0.51, 'F#4', 0.3, 104)], rel=0.3)
-    harp = play('harp', [(0.6 + i * 0.04, n, 0.2, 92) for i, n in enumerate(['D5', 'G5', 'Bb5', 'D6', 'G6', 'Bb6'])], rel=0.7, spread=0.6)
-    return mixdown(2.0, [
-        L(bubbles(1.6, 60, 180, 700, 2.0, (0.03, 0.09)), 0, 0.45, 0, 0.25),
-        L(whoosh(1.4, 400, 2200, 900, 0.6, 1.2, (-0.9, 0.9), 0.5, tone=0.3), 0, 0.45, 0, 0.3),
-        L(whoosh(1.2, 600, 3200, 1200, 0.5, 1.2, (0.9, -0.9), 0.5), 0.3, 0.3, 0, 0.3),
-        L(cel, 0.0, 0.35, 0, 0.45), L(clar, 0.0, 0.35, -0.2, 0.3), L(harp, 0, 0.3, 0.2, 0.45),
-        L(sparkle(1.8, 50, 3500, 9000, grow=0.5), 0, 0.3, 0, 0.45),
-    ], 'playroom')
+    """Wicked Wanda: a cauldron bubbles over and the magic swirls up around the foe."""
+    d = 1.8
+    bub = bubbles(1.4, 55, lo=180, hi=520, ratio=2.8, blen=(0.03, 0.07))
+    glug = filt(noise(1.4, 'brown'), 'low', 300) * (0.5 + 0.5 * np.abs(smooth_noise(1.4, 9)))
+    swirl = whoosh_core(1.4, 300, 2600, 1800, 0.75, q_tone=4)
+    shimmer = unison(curve(1.4, [(0, 659), (1.4, 988)]), 1.4, voices=5, cents=25, kind='tri') * env_pts(1.4, [(0, 0), (0.5, 0.6), (1.2, 1), (1.4, 0)])
+    sp = sparkle(1.4, density=80, lo=4500, hi=11000, grow=1.5)
+    x = mix(d + 0.3, (wide(bub, 0.008, 0.7), 0, 0.6), (glug, 0, 0.3), (swirl, 0.25, 0.5), (filt(shimmer, 'low', 5000), 0.2, 0.18),
+            (wide(sp, 0.008, 0.9), 0.3, 0.25))
+    return master(x, tail=0.3, verb=dict(decay=1.3, mix=0.25, damp=6000))
 
-
-def snd_glass_pop(take=0):
-    """A potion bottle bursting: a glass tink and shatter, a fizzy poof and a magic glint. Three takes."""
-    K.seed(700 + take)
-    f = [1900, 2150, 1750][take]
-    tink = modal(f, 0.6, *GLASS) + modal(f * 1.33, 0.6, *GLASS) * 0.5
-    poof = bq(noise(0.35, 'pink'), 'band', (400, 3000)) * dec(0.35, 0.07, 0.003)
-    return mixdown(0.9, [L(tink, 0, 0.45, 0, 0.25), L(debris(0.6, 70, 3000, 9000, 0.12, (0.002, 0.008)), 0.005, 0.5, 0, 0.3),
-                         L(poof, 0.01, 0.6, 0, 0.25), L(crack(0.03, 4000, tau=0.004), 0, 0.3, 0, 0.1),
-                         L(play('glock', [(0.02, ['D6', 'G6', 'Bb6'][take], 0.2, 95)], rel=0.5), 0.0, 0.3, 0, 0.5),
-                         L(body_hit(240, 0.15, 0.03), 0, 0.3, 0, 0.1)], 'playroom')
-
-
-def snd_witch_finish():
-    """KA-POOF for Wanda: a magic burst, a celesta sweep and a G minor chord that turns bright."""
-    poof = bq(noise(0.8, 'pink'), 'band', (300, 4000)) * dec(0.8, 0.14, 0.004)
-    return mixdown(2.0, impact_core(0.9, 0.8, 0.7, 0.4) + [
-        L(poof, 0, 0.6, 0, 0.35), L(sparkle(1.2, 70, 3500, 9500), 0, 0.35, 0, 0.5),
-        L(play('celesta', [(i * 0.03, n, 0.15, 100) for i, n in enumerate(['G5', 'Bb5', 'D6', 'G6', 'B6'])], rel=0.7), 0, 0.35, 0, 0.5),
-        L(chord('clarinet', ['G3', 'D4', 'B4'], 0, 0.5, 105, rel=0.5), 0, 0.35, 0, 0.4),
-        L(chord('harp', ['G3', 'D4', 'G4', 'B4', 'D5'], 0, 0.4, 110, rel=0.8), 0, 0.35, 0, 0.45),
-    ], 'playroom')
-
-
-# ================================================================ Czernobog (C minor, low brass, choir, storm sky)
+def snd_glass_pop():
+    """A potion bottle breaks: a crack, a spray of glassy pings and a magic fizz."""
+    d = 0.75
+    crack = filt(noise(0.03), 'high', 3000) * dec(0.03, 0.006)
+    pings = np.zeros(N(d))
+    for _ in range(9):
+        at = rng.uniform(0, 0.12)
+        g = bell(rng.uniform(2600, 6200), 0.35, ratio=1.41, index=1.4, tau=0.07, itau=0.02) * rng.uniform(0.3, 1)
+        i = N(at); pings[i:i + len(g)] += g[: len(pings) - i]
+    fizz = filt(noise(d), 'high', 4000) * dec(d, 0.18, 0.01) * (0.6 + 0.4 * np.abs(smooth_noise(d, 30)))
+    puff = filt(noise(0.25), 'low', 1200) * dec(0.25, 0.06, 0.004)
+    x = mix(d + 0.2, (crack, 0, 0.5), (wide(pings, 0.008, 0.8), 0.003, 0.5), (wide(fizz, 0.008, 0.9), 0.01, 0.35), (puff, 0, 0.5))
+    return master(x, tail=0.15, verb=dict(decay=0.7, mix=0.18, damp=7000))
 
 def snd_midnight_storm():
-    """MIDNIGHT STORM: he rises on a gust, the sky rumbles, low brass and a choir build under a
-    swirling wind for two seconds, landing as his finishing hit arrives (about 2.1 s)."""
-    d = 2.6
-    storm = wind(d, 200, 1000, 2.2, 1.5, 0.7) * env(d, [(0, 0.2), (0.6, 0.7), (2.0, 1), (d, 0.3)])
-    rumble = bq(noise(d, 'brown'), 'low', 120) * env(d, [(0, 0), (0.4, 1), (0.9, 0.5), (1.4, 0.9), (2.2, 1), (d, 0)])
-    brass = play('trombone', [(0.3, 'C3', 0.5, 100), (0.8, 'Eb3', 0.5, 105), (1.3, 'G3', 0.7, 112)], rel=0.4)
-    tuba = play('tuba', [(0.3, 'C2', 1.7, 108)], rel=0.4)
-    choir = shape(play('choir', [(0.3, 'C4', 1.7, 85), (0.3, 'G4', 1.7, 80), (0.8, 'Eb4', 1.2, 85), (1.3, 'Bb4', 0.7, 90)], rel=0.8, spread=0.6), [(0, 0.3), (2.0, 1)])
-    trem = shape(chord('trem', ['C3', 'G3', 'C4', 'Eb4'], 0.4, 1.6, 90, rel=0.5), [(0, 0.2), (1.8, 1)])
-    timp = play(KIT_ORCH, [(0.9 + i * 0.06, 41 + (i % 2) * 7, 0.05, 50 + i * 5) for i in range(18)], drums=True, rel=0.6)
-    layers = [L(whoosh(0.5, 300, 1800, 600, 0.6, 1.4, (0, 0), 0.4), 0, 0.5, 0, 0.3), L(storm, 0, 0.4, 0, 0.35),
-              L(bass_harm(rumble, amt=0.7), 0, 0.55, 0, 0.2),
-              L(brass, 0, 0.4, -0.2, 0.4), L(tuba, 0, 0.4, 0.2, 0.35), L(choir, 0, 0.35, 0, 0.55), L(trem, 0, 0.3, 0, 0.45),
-              L(timp, 0, 0.35, 0, 0.35), L(play('revcym', [(0, 'C4', 1.0, 100)], rel=0.1), 1.1, 0.3, 0, 0.3)]
-    for i, p in enumerate((-0.8, 0.6, -0.4, 0.9, -0.7, 0.3)):
-        layers.append(L(whoosh(0.18, 800, 2600, 1200, 0.5, 2.5, (p, -p), 0.3), 0.5 + i * 0.22, 0.25, 0, 0.3))
-    return mixdown(d, layers, 'sky')
+    """Czernobog: great wings beat, a dark choir rises and ghosts wail as they circle in."""
+    d = 2.4
+    def flap():
+        f = svf(noise(0.24, 'pink'), sweep(1500, 280, 0.24), q=0.8, mode='lp') * dec(0.24, 0.07, 0.01)
+        return over(f, thump(90, 50, 0.24, 0.05, 2) * 0.5)
+    drone = sum(voice(f, 2.0, vowel('oo'), Q=(5, 7, 9), breath=0.08, vib=(4.0, 0.01)) for f in (110.0, 130.8, 164.8))
+    drone = filt(norm(drone), 'low', 1600) * env_pts(2.0, [(0, 0), (0.6, 0.7), (1.6, 1), (2.0, 0)]) * (0.8 + 0.2 * np.sin(2 * np.pi * 3 * T(2.0)))
+    def wail(pts, dd):
+        f = curve(dd, pts)
+        w = osc(f * (1 + 0.03 * np.sin(2 * np.pi * 6.5 * T(dd))), d=dd) + 0.15 * osc(f * 2, d=dd)
+        return filt(w, 'low', 2400) * env_pts(dd, [(0, 0), (dd * 0.3, 1), (dd * 0.75, 0.7), (dd, 0)])
+    rise = whoosh_core(1.3, 200, 1600, 1200, 0.85, q_tone=3)
+    x = mix(d + 0.3, (flap(), 0, 0.7, -0.2), (flap(), 0.3, 0.7, 0.2), (wide(drone, 0.013, 0.6), 0.1, 0.45),
+            (harmonics(drone, 150, 600), 0.1, 0.2), (wail([(0, 650), (0.35, 1050), (0.9, 600)], 0.9), 0.5, 0.3, -0.6),
+            (wail([(0, 900), (0.4, 620), (0.8, 820)], 0.8), 0.8, 0.26, 0.6), (wail([(0, 760), (0.45, 1240), (1.0, 700)], 1.0), 1.1, 0.26, 0.0),
+            (rise, 0.9, 0.35))
+    return master(x, tail=0.4, verb=dict(decay=2.0, mix=0.32, damp=3500))
 
-
-def snd_nightwing_finish():
-    """BOO-YAH for Czernobog: thunder-weight impact, a big low brass and choir chord on C minor that
-    lifts to a major chord, so it lands dramatic but never scary."""
-    thunder = bq(noise(1.6, 'brown'), 'low', 300) * env(1.6, [(0, 0), (0.01, 1), (0.3, 0.5), (0.6, 0.7), (1.6, 0)], 'exp')
-    return mixdown(2.6, impact_core(1.1, 1.1, 0.8) + [
-        L(bass_harm(thunder, amt=0.6), 0, 0.6, 0, 0.3),
-        L(chord('brass', ['C3', 'G3', 'C4', 'E4', 'G4'], 0, 0.7, 120, rel=0.8), 0, 0.5, 0, 0.45),
-        L(chord('tuba', ['C2'], 0, 0.8, 120, rel=0.6), 0, 0.4, 0, 0.3),
-        L(chord('choir', ['C4', 'G4', 'C5', 'E5'], 0, 0.9, 105, rel=1.0), 0, 0.35, 0, 0.6),
-        L(play(KIT_ORCH, [(0, 41, 0.1, 127), (0.0, 48, 0.1, 120)], drums=True, rel=1.4), 0, 0.55, 0, 0.35),
-        L(drum(KIT_ORCH, 59, vel=120), 0, 0.4, 0, 0.45),
-    ], 'sky')
-
-
-# ================================================================ Remy Roo (F major, xylophone, brass stabs, boxing bell)
+def bark(f0=520, d=0.16, drop=0.72):
+    f = curve(d, [(0, f0), (0.03, f0 * 1.08), (d, f0 * drop)])
+    v = voice(f, d, vowel('ah'), Q=(4, 5, 7), breath=0.45, rough=0.4, vib=(0, 0))
+    v = sat(v * env_pts(d, [(0, 0), (0.004, 1), (0.05, 0.75), (d, 0)]) * 2.5, 3)
+    return v + filt(noise(d), 'band', (1200, 4000)) * dec(d, 0.02, 0.001) * 0.3
 
 def snd_power_paws():
-    """POWER PAWS: the boxing bell rings, his paws power up with a zap and a bouncy xylophone run,
-    then a punchy brass hit. The stamps (0.46 to 1.02 s) bring their own thumps."""
-    boing = sine(glide(0.3, [(0, 200), (0.05, 700), (0.3, 350)])) * dec(0.3, 0.1) * (1 + 0.5 * np.sin(2 * np.pi * 28 * T(0.3)))
-    return mixdown(1.6, [
-        L(play('tubular', [(0, 'F5', 0.25, 120), (0.13, 'F5', 0.25, 115)], rel=1.0), 0, 0.45, 0, 0.35),
-        L(drum(KIT_STD, 81, vel=110), 0, 0.3, 0.3, 0.3), L(riser(0.35, 400, 3000, 0.6, 0.6, 1.3), 0.05, 0.3, 0, 0.2),
-        L(play('xylo', [(0.05 + i * 0.045, n, 0.1, 100 + i) for i, n in enumerate(['F5', 'A5', 'C6', 'F6', 'A6', 'C7'])], rel=0.3, spread=0.5), 0.05, 0.4, 0, 0.35),
-        L(boing, 0.36, 0.35, -0.2, 0.2), L(chord('brass', ['F3', 'C4', 'F4', 'A4'], 0, 0.14, 120, rel=0.3), 0.36, 0.45, 0, 0.35),
-        L(drum(KIT_POWER, 38, vel=120), 0.36, 0.35, 0, 0.3), L(sparkle(1.0, 30, 3000, 8000), 0.4, 0.2, 0, 0.4),
-    ], 'barn')
+    """Remy Roo: two excited barks, then his paws power up with a sparkly rising zing."""
+    d = 1.3
+    rise = unison(sweep(330, 990, 0.6), 0.6, voices=5, cents=14)
+    rise = svf(rise, sweep(600, 6000, 0.6), q=1.2, mode='lp') * (T(0.6) / 0.6) ** 1.5
+    sp = sparkle(0.8, density=80, lo=4500, hi=11000, grow=1.0)
+    x = mix(d + 0.3, (bark(560), 0, 0.85, -0.1), (bark(500, 0.2, 0.68), 0.22, 0.85, 0.1), (rise, 0.45, 0.35),
+            (bell(1318.5, 0.6, ratio=2.0, index=2.0, tau=0.2), 1.0, 0.3), (wide(sp, 0.008, 0.9), 0.55, 0.28))
+    return master(x, tail=0.25, verb=dict(decay=0.9, mix=0.18, damp=6000))
 
-
-def snd_paw_stamp(take=0):
-    """One glowing paw print landing: a padded punch with a little sparkle. Three takes."""
-    K.seed(900 + take)
-    f = [170, 190, 155][take]
-    return mixdown(0.6, [
-        L(body_hit(f, 0.3, 0.06, noise_amt=0.7), 0, 0.8, 0, 0.12), L(kick(130, 50, 0.25, 0.06, 0.3, 2.2), 0, 0.5, 0, 0.05),
-        L(bq(noise(0.12, 'pink'), 'band', (500, 3000)) * dec(0.12, 0.025), 0, 0.5, 0, 0.15),
-        L(play('xylo', [(0, ['F6', 'A6', 'C7'][take], 0.1, 100)], rel=0.3), 0.005, 0.25, 0, 0.35),
-        L(sparkle(0.3, 25, 4000, 9000), 0, 0.15, 0, 0.4),
-    ], 'barn')
-
-
-def snd_roo_finish():
-    """POUNCE for Remy Roo: a big boxing punch, a bell ding and an F major brass stab."""
-    return mixdown(1.8, impact_core(1.0, 0.9, 0.9, 0.5) + [
-        L(body_hit(160, 0.4, 0.08), 0, 0.6, 0, 0.15),
-        L(chord('brass', ['F3', 'C4', 'F4', 'A4', 'C5'], 0, 0.3, 122, rel=0.4), 0, 0.5, 0, 0.35),
-        L(play('tubular', [(0.02, 'F5', 0.3, 115)], rel=1.0), 0, 0.35, 0, 0.4),
-        L(play('xylo', [(0.03 + i * 0.035, n, 0.1, 105) for i, n in enumerate(['C6', 'F6', 'A6', 'C7'])], rel=0.3), 0, 0.3, 0, 0.35),
-        L(drum(KIT_POWER, 49, vel=110), 0, 0.3, 0.2, 0.35),
-    ], 'barn')
-
-
-# ================================================================ William Bassford (C major, his own tune, toy box)
-
-def toy_lead(midi, d, vel=1.0):
-    """His toy-speaker voice: a square wave through a small speaker resonance."""
-    f = 440 * 2 ** ((midi - 69) / 12)
-    x = square(f * (1 + 0.004 * np.sin(2 * np.pi * 6 * T(d))), d) * 0.6 + saw(f * 2, d) * 0.15
-    x = bq(bq(x, 'band', (350, 5000)), 'peak', 1800, 2.0, 5)
-    return x * env(d, [(0, 0), (0.005, 1), (d * 0.7, 0.8), (d, 0)]) * vel
-
+def snd_paw_stamp():
+    """A glowing paw lands: a soft rubbery thump, a squeak and a glint."""
+    d = 0.4
+    body = thump(170, 85, 0.25, 0.05, drive=2.5)
+    pad = filt(noise(0.06), 'band', (300, 1200)) * dec(0.06, 0.015, 0.001)
+    sq = squeak(0.13, [(0, 1250), (0.05, 1700), (0.13, 1300)])
+    x = mix(d + 0.1, (body, 0, 0.7), (harmonics(body), 0, 0.5), (pad, 0, 0.6), (sq, 0.02, 0.3),
+            (bell(2637, 0.25, ratio=1.0, index=0.6, tau=0.06), 0.03, 0.15))
+    return master(x, tail=0.08, verb=dict(decay=0.4, mix=0.12, damp=6000))
 
 def snd_fresh_batteries():
-    """William Bassford: new batteries click in, his motor whirs up and he plays his own toy tune
-    (the original melody), now with a kalimba and music-box band and a bouncy bass under it."""
-    d = 2.5
-    snap = lambda: over(modal(1900, 0.1, *METAL_BAR) * 0.5, crack(0.03, 3000, tau=0.004) * 0.6)
-    motor = servo(0.42, 70, 240, 0.5) * env(0.42, [(0, 0), (0.05, 0.7), (0.42, 1)])
-    tune = [('C5', 0.12), ('E5', 0.12), ('G5', 0.12), ('A5', 0.18), ('G5', 0.12), ('E5', 0.12), ('F5', 0.12), ('D5', 0.12), ('C6', 0.38)]
-    t0 = 0.62
-    lead = np.zeros(N(d) + N(0.5)); t = t0; seq = []
-    for n, nd in tune:
-        x = toy_lead(nm(n), nd * 0.92)
-        i = N(t); lead[i:i + len(x)] += x
-        seq.append((t, n, nd * 0.9, 95)); t += nd
-    bass = play('pizz', [(t0, 'C3', 0.2, 110), (t0 + 0.36, 'G2', 0.2, 105), (t0 + 0.66, 'F2', 0.2, 108), (t0 + 0.9, 'G2', 0.2, 105), (t0 + 1.14, 'C3', 0.4, 112)], rel=0.3)
-    return mixdown(d, [
-        L(snap(), 0.0, 0.5, -0.3, 0.1), L(snap(), 0.13, 0.5, 0.3, 0.1), L(motor, 0.2, 0.35, 0, 0.1),
-        L(play('glock', [(0.56, 'G6', 0.3, 100)], rel=0.6), 0, 0.3, 0, 0.4), L(lead, 0, 0.35, -0.1, 0.25),
-        L(play('kalimba', seq, rel=0.4), 0, 0.35, 0.2, 0.3),
-        L(play('musicbox', [(a, nm(n) + 12, dd, 80) for a, n, dd, _v in seq], rel=0.5), 0, 0.22, 0.3, 0.4),
-        L(bass, 0, 0.4, 0, 0.2),
-        L(play(KIT_STD, [(t0 + k * 0.24, 76 if k % 2 else 77, 0.05, 80) for k in range(7)], drums=True, rel=0.2), 0, 0.3, 0, 0.25),
-        L(play('celesta', [(t0 + 1.14 + i * 0.04, n, 0.12, 95) for i, n in enumerate(['C6', 'E6', 'G6', 'C7'])], rel=0.6), 0, 0.3, 0, 0.45),
-    ], 'toybox')
+    """William Bassford: new batteries click in, his motor whirs up and he plays his own little toy tune."""
+    d = 2.3
+    def snap():
+        r = norm(svf(fit(click(0.003, 1500) * 6, N(0.08)), 1900, q=10, mode='bp')) * dec(0.08, 0.015)
+        return over(r, filt(noise(0.02), 'band', (2000, 6000)) * dec(0.02, 0.004) * 0.6)
+    md = 0.45
+    motor_f = curve(md, [(0, 70), (md, 210)])
+    motor = osc(motor_f, 'saw', d=md) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * np.cumsum(motor_f * 7) / SR)))
+    motor = filt(motor, 'band', (400, 2400)) * env_pts(md, [(0, 0), (0.05, 0.7), (md, 1)])
+    # an original eight-note tune with a bounce on the end (not any existing song)
+    G4, C5, D5, E5, F5, G5, A5, C6 = 392.0, 523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 1046.5
+    tune = [(C5, 0.12), (E5, 0.12), (G5, 0.12), (A5, 0.18), (G5, 0.12), (E5, 0.12), (F5, 0.12), (D5, 0.12), (C6, 0.38)]
+    lay, t = [], 0.62
+    for f, nd in tune:
+        lay.append((toy_note(f, nd * 0.95), t, 0.42, 0.1))
+        lay.append((toy_note(f / 2, nd * 0.95, 0.6), t, 0.18, -0.1))
+        t += nd
+    ticks = [(norm(svf(fit(click(0.003, 1200) * 4, N(0.05)), 1400, q=8, mode='bp')) * dec(0.05, 0.01), 0.62 + k * 0.24, 0.18, 0.3 * (-1) ** k) for k in range(7)]
+    hum = filt(osc(120, 'saw', d=1.5), 'band', (300, 1200)) * env_pts(1.5, [(0, 0), (0.1, 1), (1.4, 1), (1.5, 0)])
+    ding = bell(1568, 0.6, ratio=2.0, index=1.6, tau=0.18)
+    x = mix(d + 0.3, (snap(), 0, 0.6, -0.2), (snap(), 0.13, 0.6, 0.2), (motor, 0.2, 0.35), (ding, 0.56, 0.25),
+            *lay, *ticks, (hum, 0.62, 0.05))
+    return master(x, tail=0.3, verb=dict(decay=1.0, mix=0.18, damp=5000))
 
-
-def snd_plaque_swing():
-    """Wall Mount: the wooden plaque swings up with a creak and blocks with a solid wooden knock."""
-    knock = over(modal(210, 0.4, *WOOD), modal(340, 0.3, *WOOD) * 0.5)
-    return mixdown(0.9, [L(whoosh(0.28, 300, 1600, 700, 0.6, 1.3, (-0.4, 0.2), 0.2), 0, 0.5, 0, 0.2),
-                         L(creak(0.3, [30, 60, 25], (500, 1200, 2100)), 0.02, 0.3, 0, 0.2), L(knock, 0.26, 0.8, 0, 0.2),
-                         L(body_hit(180, 0.25, 0.05), 0.26, 0.5, 0, 0.1), L(drum(KIT_STD, 76), 0.26, 0.3, 0, 0.2)], 'toybox')
-
-
-def snd_bass_finish():
-    """TA-DAAA for Bassford: a toy-speaker fanfare on his tune's last notes, with a big wooden thump."""
-    fan = np.zeros(N(1.0))
-    for a, n, dd in [(0, 72, 0.1), (0.1, 76, 0.1), (0.2, 79, 0.1), (0.3, 84, 0.45)]:
-        x = toy_lead(n, dd); fan[N(a):N(a) + len(x)] += x
-    return mixdown(1.8, impact_core(0.9, 0.8, 0.8, 0.4) + [
-        L(modal(200, 0.5, *WOOD), 0, 0.5, 0, 0.2), L(fan, 0.02, 0.4, 0, 0.3),
-        L(play('kalimba', [(0.02, 'C5', 0.3, 110), (0.32, 'C6', 0.4, 110)], rel=0.5), 0, 0.3, 0.2, 0.3),
-        L(play('glock', [(0.34, 'C7', 0.3, 100), (0.34, 'G6', 0.3, 95)], rel=0.6), 0, 0.3, 0, 0.45),
-    ], 'toybox')
-
-
-# ================================================================ Capt'n Crookhook (D minor, accordion, tuba, sea)
-
-def snd_cannon_shot(take=0):
-    """One ship's cannon: a sharp crack, a deep boom with timpani under it, smoke rolling out, the
-    wooden deck shuddering. Three takes so a broadside never repeats."""
-    K.seed(1100 + take)
-    tune = [0, -1.5, 1.2][take]
-    smoke = bq(noise(1.2, 'pink'), 'low', 1800) * env(1.2, [(0, 0), (0.005, 1), (0.15, 0.5), (1.2, 0)], 'exp')
-    deck = creak(0.5, [40, 18, 9], (220, 520, 900)) * env(0.5, [(0, 1), (0.5, 0)])
-    return mixdown(1.5, [
-        L(crack(0.06, 1800, tau=0.009), 0, 0.6, 0, 0.1), L(kick(110 * 2 ** (tune / 12), 38, 0.7, 0.14, 0.6, 3.0), 0, 0.85, 0, 0.1),
-        L(sub_drop(70, 28, 1.0, 0.3), 0, 0.55, 0, 0), L(smoke, 0, 0.6, 0, 0.35),
-        L(play(KIT_ORCH, [(0, 43 + take, 0.1, 125)], drums=True, rel=1.0), 0, 0.5, 0, 0.3),
-        L(deck, 0.05, 0.3, -0.3, 0.2), L(debris(1.2, 20, 1000, 5000, 0.3, start=0.05), 0.02, 0.2, 0, 0.3),
-    ], 'sea')
-
-
-def snd_hook_shing():
-    """Hook Swipe: a bright steel shing as the hook flashes past."""
-    return mixdown(1.2, [L(whoosh(0.25, 900, 5000, 2500, 0.55, 1.6, (-0.6, 0.6), 0.5), 0, 0.5, 0, 0.2),
-                         L(scrape(0.12, 3000, 6000, 14, 0.3), 0.12, 0.3, 0.3, 0.2),
-                         L(modal(2093, 1.0, *BLADE), 0.15, 0.3, 0.3, 0.45), L(play('glock', [(0, 'D7', 0.2, 90)], rel=0.6), 0.15, 0.2, 0, 0.5)], 'sea')
-
-
-def snd_squawk():
-    """Squawks the parrot: a cheeky two-part squawk and a flurry of wings."""
-    d1, d2 = 0.22, 0.32
-    s1 = voice(glide(d1, [(0, 900), (0.05, 1500), (d1, 1100)]), d1, vowels(d1, [(0, 'eh'), (d1, 'aa')], 1.6), q=(8, 10, 12), breath=0.15, rough=0.6, growl=0.3, growl_hz=80)
-    s2 = voice(glide(d2, [(0, 1300), (0.08, 1700), (d2, 900)]), d2, vowels(d2, [(0, 'aa'), (d2, 'aw')], 1.6), q=(8, 10, 12), breath=0.15, rough=0.6, growl=0.3, growl_hz=80)
-    layers = [L(s1 * env(d1, [(0, 0), (0.02, 1), (d1, 0)]), 0, 0.8, -0.2, 0.25), L(s2 * env(d2, [(0, 0), (0.02, 1), (d2, 0)]), 0.26, 0.9, 0.2, 0.25)]
-    layers += [L(whoosh(0.08, 700, 2500, 900, 0.5, 2.0, (0.4, -0.4), 0.2), 0.05 + k * 0.09, 0.3, 0, 0.2) for k in range(5)]
-    layers.append(L(play('accordion', [(0.6, 'D5', 0.1, 95), (0.7, 'F5', 0.15, 95)], rel=0.2), 0, 0.25, 0, 0.3))
-    return mixdown(1.2, layers, 'sea')
-
-
-def snd_barrel_clonk():
-    """Barrel Roll: a wooden barrel tipping over with a clonk and rolling away, hoops rattling."""
-    d = 1.0
-    clonk = over(modal(150, 0.5, *WOOD), modal(240, 0.4, *WOOD) * 0.6)
-    roll = bq(noise(d, 'brown'), 'band', (80, 600)) * (0.6 + 0.4 * np.sin(2 * np.pi * np.cumsum(glide(d, [(0, 9), (d, 4)])) / SR)) * env(d, [(0, 0), (0.1, 1), (d, 0)])
-    return mixdown(d + 0.3, [L(clonk, 0, 0.9, 0, 0.2), L(body_hit(130, 0.3, 0.06), 0, 0.5, 0, 0.1), L(bass_harm(roll, amt=0.6), 0.05, 0.6, 0, 0.2),
-                             L(debris(d, 30, 2000, 5000, 0.4), 0.05, 0.25, 0, 0.3),
-                             L(play('tuba', [(0.0, 'D2', 0.2, 100), (0.25, 'A1', 0.25, 95)], rel=0.2), 0.05, 0.3, 0, 0.2)], 'sea')
-
-
-def snd_crookhook_finish():
-    """KA-BOOM for Crookhook: a cannonball strike with timpani, then an accordion and tuba sting in D minor."""
-    return mixdown(2.0, impact_core(1.0) + [
-        L(chord('accordion', ['D4', 'F4', 'A4', 'D5'], 0, 0.15, 115, rel=0.2), 0.0, 0.35, 0, 0.3),
-        L(play('accordion', [(0.18, 'A4', 0.1, 110), (0.3, 'D5', 0.4, 118)], rel=0.3), 0, 0.35, 0, 0.3),
-        L(play('tuba', [(0.0, 'D2', 0.15, 118), (0.3, 'D2', 0.4, 120)], rel=0.3), 0, 0.45, 0, 0.25),
-        L(play(KIT_ORCH, [(0, 43, 0.1, 127), (0.3, 50, 0.1, 120)], drums=True, rel=1.0), 0, 0.5, 0, 0.3),
-        L(splash(1.0, 1.0), 0.05, 0.3, 0, 0.3),
-    ], 'sea')
-
-
-# ================================================================ Jack-Knife (A minor, music box, bassoon, pizzicato)
+def snd_cannon_shot():
+    """One ship's cannon: a sharp crack, a deep boom, smoke rolling out and a long rumble."""
+    d = 1.4
+    crack = over(filt(noise(0.035), 'high', 1600) * dec(0.035, 0.007), click(0.004, 1200))
+    boom = thump(115, 36, d, 0.24, drive=4.5, glide=0.12)
+    blast = sat(svf(noise(0.9, 'pink'), sweep(5500, 280, 0.9, curve=2), q=0.6, mode='lp') * dec(0.9, 0.24, 0.003) * 1.7, 2.2)
+    rumble = filt(noise(d, 'brown'), 'low', 200) * dec(d, 0.6, 0.03)
+    x = mix(d + 0.3, (crack, 0, 0.6), (boom, 0, 0.85), (harmonics(boom, 100, 700), 0, 0.9), (wide(blast, 0.012, 0.6), 0, 0.8),
+            (rumble, 0.02, 0.4))
+    return master(x, tail=0.3, verb=dict(decay=1.6, mix=0.24, damp=3500), drive=5)
 
 def snd_giggle():
-    """Jack-Knife's giggle: a cheeky, high little 'hee-hee-hee' with a music-box twinkle."""
-    parts = []
-    for k, (f, dd) in enumerate([(620, 0.09), (680, 0.09), (740, 0.09), (820, 0.16)]):
-        v = voice(glide(dd, [(0, f), (dd, f * 1.15)]), dd, vowels(dd, [(0, 'ee'), (dd, 'ih')], 1.25), breath=0.25, jitter=0.02)
-        parts.append(L(v * env(dd, [(0, 0), (0.01, 1), (dd, 0)]), 0.02 + k * 0.11, 0.8, (-1) ** k * 0.2, 0.25))
-    parts.append(L(play('musicbox', [(0, 'A6', 0.1, 90), (0.11, 'C7', 0.1, 90), (0.22, 'E7', 0.1, 90), (0.33, 'A7', 0.2, 95)], rel=0.4), 0.02, 0.25, 0, 0.4))
-    return mixdown(0.9, parts, 'playroom')
-
+    """Jack-Knife: a quick, squeaky, mischievous 'hee-hee-hee-hee'."""
+    d = 0.75
+    sy = 0.1
+    pitches = [700, 660, 620, 590, 640]
+    out = np.zeros(N(d))
+    for i, p in enumerate(pitches):
+        f = curve(sy, [(0, p * 1.12), (sy, p * 0.95)])
+        v = voice(f, sy, morph(sy, 'ih', 'ee'), Q=(5, 7, 9), breath=0.35, vib=(0, 0), jitter=0.01)
+        v = v * env_pts(sy, [(0, 0), (0.012, 1), (0.06, 0.8), (sy, 0)])
+        h = filt(noise(0.02), 'band', (1800, 5000)) * dec(0.02, 0.006) * 0.4
+        at = i * 0.115
+        seg = over(h, np.concatenate([np.zeros(N(0.012)), v]))
+        k = N(at); e = min(len(out), k + len(seg)); out[k:e] += seg[: e - k]
+    x = mix(d + 0.2, (out, 0, 0.9))
+    return master(x, tail=0.1, verb=dict(decay=0.6, mix=0.16, damp=6000))
 
 def snd_snikt():
-    """Fold Up / spring open: a pocket-knife clack and a coiled spring boing."""
-    clack = over(modal(1600, 0.2, *METAL_BAR) * 0.6, crack(0.02, 3500, tau=0.003))
-    spring = sine(glide(0.45, [(0, 180), (0.03, 520), (0.45, 300)])) * dec(0.45, 0.15) * (1 + 0.6 * np.sin(2 * np.pi * 24 * T(0.45)))
-    return mixdown(0.8, [L(clack, 0, 0.7, 0, 0.15), L(drum(KIT_STD, 76, vel=115), 0, 0.3, 0, 0.2),
-                         L(spring, 0.03, 0.5, 0, 0.2), L(play('bassoon', [(0.04, 'A2', 0.15, 105), (0.18, 'E3', 0.2, 100)], rel=0.2), 0, 0.3, 0, 0.25)], 'playroom')
-
+    """Jack-Knife folding: a latch click, a quick steel shing and a short ring."""
+    d = 0.5
+    sh = scrape(0.08, 3000, 7500, q=9) * env_pts(0.08, [(0, 0), (0.01, 1), (0.08, 0)])
+    ring = metal(2600, 0.45, parts=((1, 0.5, 1.0), (2.31, 0.3, 0.6), (3.93, 0.15, 0.4)), tau=0.5)
+    x = mix(d + 0.1, (click(0.004, 3000), 0, 0.5), (click(0.004, 3500), 0.032, 0.6), (sh, 0.035, 0.7), (ring, 0.05, 0.3))
+    return master(x, tail=0.08, verb=dict(decay=0.4, mix=0.14, damp=7000), comp=False)
 
 def snd_slide_whistle():
-    """The lob for Pumpkin Bomb Barrage: a slide whistle swooping up and over, with a playful
-    bassoon and pizzicato figure as the bombs fly."""
-    d = 1.1
-    f = glide(d, [(0, 600), (0.35, 1800), (0.5, 1700), (d, 700)])
-    wh = (sine(f) * 0.8 + bq(noise(d), 'band', (1000, 4000)) * 0.1) * env(d, [(0, 0), (0.04, 1), (d - 0.1, 0.9), (d, 0)])
-    bsn = play('bassoon', [(0.0, 'A2', 0.12, 105), (0.17, 'E3', 0.12, 100), (0.34, 'A3', 0.12, 105), (0.51, 'G3', 0.12, 100), (0.68, 'E3', 0.25, 104)], rel=0.2)
-    pz = play('pizz', [(i * 0.17, n, 0.15, 105) for i, n in enumerate(['A3', 'C4', 'E4', 'D4', 'C4'])], rel=0.25)
-    return mixdown(d + 0.3, [L(wh, 0, 0.45, 0, 0.3), L(bsn, 0, 0.4, -0.2, 0.25), L(pz, 0, 0.35, 0.2, 0.3)], 'playroom')
+    """A spooky slide whistle, up and back down, as the pumpkin bombs fly."""
+    d = 1.25
+    f = curve(d, [(0, 520), (0.45, 1750), (0.52, 1700), (1.1, 480), (1.25, 470)])
+    f = f * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * T(d)))
+    tone = osc(f, d=d) + 0.12 * osc(f * 2, d=d) + 0.05 * osc(f * 3, d=d)
+    air = svf(noise(d), f, q=6, mode='bp')
+    x = (norm(tone) * 0.8 + norm(air) * 0.3) * env_pts(d, [(0, 0), (0.04, 1), (1.15, 0.9), (1.25, 0)]) * (0.85 + 0.15 * np.sin(2 * np.pi * 7 * T(d)))
+    x = mix(d + 0.2, (x, 0, 0.8))
+    return master(x, tail=0.15, verb=dict(decay=1.0, mix=0.22, damp=6000), comp=False)
 
-
-def snd_pumpkin_thonk(take=0):
-    """A pumpkin bomb landing: a hollow gourd thonk, a squishy splat and a pop of magic. Three takes."""
-    K.seed(1300 + take)
-    f = [210, 235, 190][take]
-    th = over(modal(f, 0.45, *PUMPKIN), body_hit(f * 0.6, 0.3, 0.06))
-    splat = bq(noise(0.3, 'pink'), 'band', (300, 2500)) * dec(0.3, 0.05, 0.002)
-    squish = vf(noise(0.25), glide(0.25, [(0, 1800), (0.25, 400)]), q=3, mode='bp') * dec(0.25, 0.08)
-    return mixdown(0.9, [L(th, 0, 0.8, 0, 0.2), L(kick(140, 55, 0.3, 0.07, 0.3, 2.4), 0, 0.5, 0, 0.05), L(splat, 0.005, 0.5, 0, 0.2),
-                         L(squish, 0.02, 0.35, 0, 0.2), L(play('celesta', [(0.02, ['A5', 'C6', 'E6'][take], 0.15, 95)], rel=0.4), 0, 0.25, 0, 0.45),
-                         L(debris(0.6, 30, 1200, 4000, 0.15), 0.02, 0.25, 0, 0.3)], 'playroom')
-
-
-def snd_bone_rattle():
-    """Rattle Kick / Bone Dance: a clattery xylophone skeleton dance with woodblock clacks."""
-    seq = [(0, 'A5', 0.06), (0.05, 'C6', 0.06), (0.1, 'B5', 0.06), (0.16, 'E6', 0.06), (0.21, 'D6', 0.06), (0.27, 'A6', 0.12)]
-    xy = play('xylo', [(a, n, dd, 110) for a, n, dd in seq], rel=0.2, spread=0.5)
-    clacks = play(KIT_STD, [(a, 76 if k % 2 else 77, 0.04, 100) for k, (a, n, dd) in enumerate(seq)], drums=True, rel=0.2, tune=3)
-    return mixdown(0.8, [L(xy, 0, 0.6, 0, 0.3), L(clacks, 0.005, 0.4, 0, 0.25), L(debris(0.5, 40, 2000, 6000, 0.12), 0, 0.2, 0, 0.3)], 'playroom')
-
-
-def snd_jackknife_finish():
-    """SPLAT-BOOM for Jack-Knife: a big pumpkin burst, then a music-box and bassoon sting in A minor turning to A major."""
-    return mixdown(2.0, impact_core(1.0, 0.9, 0.8, 0.6) + [
-        L(modal(170, 0.5, *PUMPKIN), 0, 0.5, 0, 0.2), L(bq(noise(0.5, 'pink'), 'band', (300, 3000)) * dec(0.5, 0.08), 0, 0.5, 0, 0.3),
-        L(play('musicbox', [(0.02 + i * 0.05, n, 0.15, 100) for i, n in enumerate(['A5', 'C#6', 'E6', 'A6'])], rel=0.6), 0, 0.35, 0, 0.45),
-        L(play('bassoon', [(0.0, 'A2', 0.12, 110), (0.2, 'E3', 0.12, 105), (0.32, 'A3', 0.35, 112)], rel=0.3), 0, 0.4, 0, 0.25),
-        L(chord('pizz', ['A2', 'E3', 'C#4'], 0.32, 0.2, 115, rel=0.3), 0, 0.35, 0, 0.3),
-    ], 'playroom')
-
-
-# ================================================================ Big Bad Wolfgang (Bb, tuba, bassoon, horn, woods)
+def snd_pumpkin_thonk():
+    """A pumpkin bomb lands: a hollow gourd thonk with a juicy splat."""
+    d = 0.55
+    body = thump(260, 150, 0.3, 0.05, drive=3)
+    hollow = over(norm(svf(fit(noise(0.01) * dec(0.01, 0.003), N(0.4)), 330, q=12, mode='bp')) * dec(0.4, 0.09),
+                  0.6 * norm(svf(fit(noise(0.01) * dec(0.01, 0.003), N(0.3)), 690, q=9, mode='bp')) * dec(0.3, 0.05))
+    splat = filt(noise(0.2), 'band', (500, 3000)) * dec(0.2, 0.045, 0.002) * (0.6 + 0.4 * np.abs(smooth_noise(0.2, 60)))
+    x = mix(d + 0.1, (click(0.004, 1500), 0, 0.5), (body, 0, 0.35), (harmonics(body), 0, 0.6), (fit(hollow, N(0.4)), 0, 1.0),
+            (wide(splat, 0.008, 0.6), 0.01, 0.9))
+    return master(x, tail=0.1, verb=dict(decay=0.5, mix=0.14, damp=5000), drive=9)
 
 def snd_huff_puff():
-    """HUFF AND PUFF: a huge inhale for 1.05 s (air rushing in, rising), a cheeky tuba and bassoon
-    creeping up, then the gale blasts out with straw and sticks flying."""
-    ind = 1.05
-    inhale = vf(noise(ind, 'pink'), glide(ind, [(0, 400), (ind, 2400)]), q=1.5, mode='bp') * env(ind, [(0, 0), (0.2, 0.4), (ind, 1)]) ** 1.2
-    chest = voice(glide(ind, [(0, 90), (ind, 120)]), ind, vowels(ind, [(0, 'oo'), (ind, 'oh')], 0.7), breath=0.9) * env(ind, [(0, 0), (ind, 0.5)])
-    creep = play('tuba', [(0.0, 'Bb1', 0.2, 100), (0.26, 'C2', 0.2, 102), (0.52, 'D2', 0.2, 104), (0.78, 'Eb2', 0.22, 108)], rel=0.2)
-    bsn = play('bassoon', [(0.0, 'Bb2', 0.2, 95), (0.26, 'C3', 0.2, 97), (0.52, 'D3', 0.2, 100), (0.78, 'Eb3', 0.22, 104)], rel=0.2)
-    gale2 = wind(1.4, 300, 1400, 1.6, 2.5, 0.4) * env(1.4, [(0, 1), (1.4, 0)])
-    return mixdown(2.6, [
-        L(inhale, 0, 0.55, 0, 0.2), L(chest, 0, 0.3, 0, 0.15), L(creep, 0, 0.35, -0.2, 0.25), L(bsn, 0, 0.3, 0.2, 0.25),
-        L(whoosh(1.4, 300, 1500, 500, 0.15, 0.9, (-0.5, 0.8), 0.6), ind, 0.8, 0, 0.3), L(gale2, ind, 0.5, 0, 0.3),
-        L(grit(1.2, 600, 2500, 8000, 0.5), ind + 0.05, 0.3, 0.3, 0.3), L(debris(1.2, 25, 600, 2500, 0.5, (0.01, 0.03)), ind + 0.05, 0.3, 0.3, 0.3),
-        L(chord('horn', ['Bb3', 'F4', 'Bb4', 'D5'], 0, 0.4, 118, rel=0.5), ind, 0.4, 0, 0.4),
-        L(drum(KIT_ORCH, 59, vel=100), ind, 0.25, 0, 0.4), L(kick(110, 40, 0.5, 0.12), ind, 0.5, 0, 0.1),
-    ], 'forest')
-
-
-def snd_howl():
-    """Howl: a big storybook-wolf 'awooo' with a French horn swelling under it."""
-    d = 1.9
-    f0 = glide(d, [(0, 300), (0.25, 520), (1.2, 560), (1.7, 420), (d, 360)])
-    form = vowels(d, [(0, 'oo'), (0.3, 'oo'), (0.9, 'oh'), (1.6, 'oo'), (d, 'oo')], 1.0)
-    h = voice(f0, d, form, q=(7, 8, 10), breath=0.12, vib=(5.0, 0.02), jitter=0.004) * env(d, [(0, 0), (0.15, 0.8), (1.2, 1), (d, 0)])
-    horn = shape(play('horn', [(0.2, 'Bb3', 1.4, 100), (0.2, 'F4', 1.4, 95)], rel=0.6), [(0, 0), (0.8, 1), (2.4, 0.7)])
-    return mixdown(d + 0.4, [L(h, 0, 0.8, 0, 0.45), L(horn, 0, 0.35, 0, 0.5), L(wind(d, 250, 800, 2, 1, 0.5), 0, 0.15, 0, 0.3)], 'forest')
-
-
-def snd_sniff():
-    """Paw Swat wind-up: two quick, curious sniffs."""
-    out = []
-    for k in range(2):
-        s = vf(noise(0.11), glide(0.11, [(0, 1200), (0.11, 2600)]), q=1.4, mode='bp') * env(0.11, [(0, 0), (0.03, 1), (0.11, 0)])
-        out.append(L(s, k * 0.14, 0.9, 0, 0.15))
-    return mixdown(0.5, out, 'forest')
-
-
-def snd_paw_thud():
-    """Paw Swat hit: a heavy, furry swat."""
-    return mixdown(0.7, [L(whoosh(0.15, 400, 1500, 600, 0.7, 1.4, (0.3, -0.3), 0.2), 0, 0.4, 0, 0.15),
-                         L(body_hit(120, 0.35, 0.08, noise_amt=0.8), 0.12, 0.9, 0, 0.12), L(kick(110, 42, 0.35, 0.09), 0.12, 0.6, 0, 0.05),
-                         L(play('tuba', [(0, 'Bb1', 0.12, 105)], rel=0.15), 0.12, 0.3, 0, 0.15)], 'forest')
-
-
-def snd_baa():
-    """Sheep's Disguise: a wobbly, unconvincing 'baa' from a wolf in a fleece, with a bassoon."""
-    d = 0.55
-    b = voice(glide(d, [(0, 380), (0.1, 420), (d, 340)]), d, vowels(d, [(0, 'eh'), (0.1, 'aa'), (d, 'ah')], 1.1), breath=0.1, vib=(9, 0.05), jitter=0.01)
-    return mixdown(0.9, [L(b * env(d, [(0, 0), (0.03, 1), (d, 0)]), 0, 0.9, 0, 0.3),
-                         L(play('bassoon', [(0.0, 'Bb3', 0.12, 95), (0.14, 'F3', 0.3, 95)], rel=0.2), 0, 0.3, 0, 0.3)], 'barn')
-
-
-def snd_wolfgang_finish():
-    """WHOOOSH for Wolfgang: the gale slams in with a horn and tuba chord in Bb."""
-    return mixdown(2.0, impact_core(1.0, 0.9, 0.7, 1.0) + [
-        L(whoosh(0.8, 400, 1600, 400, 0.1, 1.0, (-0.6, 0.6), 0.6), 0, 0.5, 0, 0.3),
-        L(chord('horn', ['Bb3', 'F4', 'Bb4', 'D5'], 0, 0.5, 120, rel=0.6), 0, 0.45, 0, 0.45),
-        L(chord('tuba', ['Bb1'], 0, 0.5, 120, rel=0.5), 0, 0.4, 0, 0.3),
-        L(grit(0.8, 500, 2500, 8000, 0.3), 0.02, 0.25, 0, 0.35), L(drum(KIT_ORCH, 59, vel=110), 0, 0.3, 0, 0.4),
-    ], 'forest')
-
-
-# ================================================================ Commander Payne (F# minor, synth brass, starship)
-
-def beep(f, d=0.12):
-    return (sine(f, d) * 0.7 + square(f, d) * 0.15) * env(d, [(0, 0), (0.004, 1), (d * 0.7, 0.8), (d, 0)])
-
+    """Big Bad Wolfgang: a long, swelling inhale, then a howling gale full of straw and sticks."""
+    d = 2.7
+    inh = 1.1
+    breath = svf(noise(inh), curve(inh, [(0, 500), (inh, 2300)]), q=1.4, mode='bp') * (T(inh) / inh) ** 1.6
+    swell = osc(curve(inh, [(0, 160), (inh, 320)]), 'tri', d=inh) * (T(inh) / inh) ** 2 * 0.15
+    gd = 1.6
+    gale = svf(noise(gd, 'pink'), curve(gd, [(0, 3000), (0.3, 1800), (gd, 600)]), q=0.7, mode='lp')
+    gale = gale * env_pts(gd, [(0, 0), (0.04, 1), (0.9, 0.75), (gd, 0)]) * (0.7 + 0.3 * smooth_noise(gd, 6))
+    howl = gust_wind(gd, 500, 1300, q=6, rate=3) * env_pts(gd, [(0, 0), (0.1, 1), (gd, 0)])
+    straw = grains(gd, 900, 2500, 8000, gd=0.003, decay=0.9)
+    sticks = [(mallet(rng.uniform(600, 1200), 0.2, tau=0.05, hard=1.0), inh + rng.uniform(0.2, 0.9), 0.25, rng.uniform(-0.7, 0.7)) for _ in range(6)]
+    x = mix(d + 0.3, (wide(breath, 0.01, 0.4), 0, 0.6), (swell, 0, 1.0), (wide(gale, 0.014, 0.7), inh, 1.0),
+            (wide(howl, 0.012, 0.7), inh, 0.35), (wide(straw, 0.008, 0.9), inh + 0.05, 0.4), *sticks,
+            (thump(100, 50, 0.3, 0.08, 2), inh, 0.5))
+    return master(x, tail=0.4, verb=dict(decay=1.2, mix=0.2, damp=5000))
 
 def snd_orbital_strike():
-    """ORBITAL STRIKE: a reticle locks on with three rising beeps (0, 0.25, 0.5 s) over a building
-    charge, a held breath, then the beam drops from orbit at 0.95 s with a synth-brass hit."""
-    beam = saw(glide(1.0, [(0, 110), (1.0, 92)]), top=9000) * 0.3 + bq(noise(1.0), 'band', (800, 5000)) * 0.5 * (1 + 0.6 * np.sin(2 * np.pi * 47 * T(1.0)))
-    beam = beam * env(1.0, [(0, 0), (0.02, 1), (0.7, 0.8), (1.0, 0)])
-    return mixdown(2.6, [L(beep(f), at, 0.35, 0, 0.3) for f, at in ((1480, 0), (1661, 0.25), (1976, 0.5))] + [
-        L(beep(2960, 0.25), 0.72, 0.25, 0, 0.3), L(riser(0.9, 120, 1800, 0.6, 0.6, 2.2), 0.05, 0.4, 0, 0.25),
-        L(whoosh(0.4, 3000, 8000, 300, 0.7, 2.0, (0, 0), 0.3), 0.65, 0.35, 0, 0.3), L(beam, 0.95, 0.45, 0, 0.3),
-        L(chord('synbrass', ['F#2', 'C#3', 'F#3', 'A3', 'C#4'], 0, 0.4, 122, rel=0.6), 0.95, 0.45, 0, 0.4),
-        L(chord('choirpad', ['F#3', 'C#4', 'F#4', 'A4'], 0, 1.0, 90, rel=1.0), 0.95, 0.25, 0, 0.5),
-    ] + shift(impact_core(1.0, 1.0, 1.0, 0.6, (70, 28)), 0.95), 'starship')
+    """Commander Payne: three lock-on beeps, a lock tone, then the beam drops from orbit and slams down."""
+    d = 2.2
+    def beep(f):
+        return tailfade(bell(f, 0.16, ratio=1.5, index=0.6, tau=0.06, itau=0.02) + 0.4 * osc(f * 2, d=0.16) * dec(0.16, 0.04))
+    lock = over(beep(2349) * 0.8, np.concatenate([np.zeros(N(0.08)), beep(3136)]))
+    whine = osc(sweep(500, 3200, 0.2, curve=0.7), 'saw', d=0.2) * (T(0.2) / 0.2)
+    whine = filt(whine, 'band', (500, 5000))
+    beam = unison(sweep(1400, 180, 0.5, curve=1.4), 0.5, voices=7, cents=24)
+    beam = svf(beam, sweep(9000, 700, 0.5), q=1.3, mode='lp') * env_pts(0.5, [(0, 0), (0.02, 1), (0.5, 0.3)])
+    crackle = grains(0.9, 220, 2500, 9000, decay=0.4)
+    slam = thump(140, 36, 1.0, 0.26, drive=4.5, glide=0.1)
+    blast = sat(svf(noise(0.9, 'pink'), sweep(8000, 300, 0.9, curve=2), q=0.6, mode='lp') * dec(0.9, 0.25, 0.003) * 1.6, 2)
+    x = mix(d + 0.3, (beep(1568), 0, 0.45, -0.2), (beep(1760), 0.25, 0.45, 0.0), (beep(2093), 0.5, 0.45, 0.2), (lock, 0.72, 0.4),
+            (filt(whine, 'high', 400), 0.75, 0.25), (wide(beam, 0.01, 0.5), 0.95, 0.6), (wide(crackle, 0.007, 0.8), 0.97, 0.45),
+            (slam, 1.05, 0.85), (harmonics(slam, 110, 800), 1.05, 0.9), (wide(blast, 0.012, 0.6), 1.05, 0.6))
+    return master(x, tail=0.3, verb=dict(decay=1.4, mix=0.2, damp=5000))
 
-
-def snd_plasma_sweep():
-    """Halberd Sweep: a crackling plasma swish (never a beam-sword hum)."""
-    d = 0.6
-    zap = bq(noise(d), 'band', (1200, 6000)) * (np.abs(np.sin(2 * np.pi * 61 * T(d))) ** 4) * env(d, [(0, 0), (0.25, 1), (d, 0)])
-    return mixdown(d + 0.4, [L(whoosh(d, 600, 3500, 1200, 0.5, 1.4, (-0.7, 0.7), 0.6), 0, 0.7, 0, 0.25),
-                             L(debris(d, 120, 2500, 9000, 0.3, (0.002, 0.006)), 0.1, 0.4, 0, 0.3), L(zap, 0, 0.3, 0, 0.25),
-                             L(chord('synbrass', ['F#3', 'C#4'], 0.28, 0.12, 110, rel=0.3), 0, 0.25, 0, 0.35)], 'starship')
-
-
-def snd_gravity_vwoom():
-    """Gravity Grip: space bends downward, then yanks up hard."""
-    d = 1.0
-    f = glide(d, [(0, 400), (0.45, 60), (0.55, 60), (d, 900)])
-    body = sine(f, ph=0) * 0.6 + saw(f * 0.5, top=5000) * 0.3
-    body = vf(body, glide(d, [(0, 2000), (0.5, 300), (d, 4000)]), q=2.0, mode='lp') * env(d, [(0, 0), (0.05, 1), (0.5, 0.8), (0.9, 1), (d, 0)])
-    wob = 1 + 0.4 * np.sin(2 * np.pi * glide(d, [(0, 6), (0.5, 14), (d, 22)]).cumsum() / SR)
-    return mixdown(d + 0.4, [L(body * wob, 0, 0.8, 0, 0.3), L(sub_drop(60, 30, 0.6, 0.25), 0.0, 0.4, 0, 0),
-                             L(riser(0.45, 300, 3000, 0.6, 0.3, 1.5), 0.55, 0.35, 0, 0.3), L(crack(0.04, 3000), 0.98, 0.3, 0, 0.2)], 'starship')
-
-
-def snd_shield_zap():
-    """Deflector Shield: an energy dome snapping up with a crystal shimmer and an electric zap."""
-    d = 0.9
-    zap = bq(noise(0.2), 'band', (2000, 8000)) * (np.abs(np.sin(2 * np.pi * 90 * T(0.2))) ** 3) * dec(0.2, 0.06)
-    hum = (sine(185, d) + sine(277, d) * 0.5) * env(d, [(0, 0), (0.1, 0.6), (d, 0)])
-    return mixdown(d + 0.4, [L(riser(0.15, 600, 4000, 0.6, 0.6, 1.0), 0, 0.4, 0, 0.2),
-                             L(chord('crystal', ['F#5', 'C#6', 'F#6'], 0, 0.3, 100, rel=0.6), 0.12, 0.45, 0, 0.45),
-                             L(zap, 0.14, 0.5, 0, 0.2), L(hum, 0.12, 0.15, 0, 0.3), L(crack(0.03, 4000, tau=0.004), 0.14, 0.3, 0, 0.1)], 'starship')
-
+# ---------------------------------------------------------------- the toys' other move sounds
 
 def snd_servo_step():
-    """Commander Payne's armoured step: a servo whine and a heavy metal footfall."""
-    return mixdown(0.7, [L(servo(0.12, 300, 700, 0.4), 0, 0.3, 0, 0.1), L(clunk(140, 0.4, 0.8), 0.1, 0.8, 0, 0.15),
-                         L(kick(120, 45, 0.3, 0.07), 0.1, 0.5, 0, 0.05)], 'starship')
+    """A heavy armoured step: a short servo whine, then a metal thunk."""
+    d = 0.5
+    wh = filt(osc(sweep(300, 520, 0.11), 'saw', d=0.11), 'band', (800, 2600)) * env_pts(0.11, [(0, 0), (0.02, 1), (0.11, 0.6)])
+    thk = thump(95, 45, 0.35, 0.07, drive=3.5)
+    clank = metal(180, 0.35, parts=((1, 0.4, 1.0), (2.4, 0.25, 0.6), (4.1, 0.12, 0.5), (6.3, 0.06, 0.3)), tau=0.35)
+    x = mix(d + 0.1, (wh, 0, 0.5), (thk, 0.1, 0.6), (harmonics(thk), 0.1, 0.8), (clank, 0.1, 0.7), (click(0.004, 1500), 0.1, 0.5))
+    return master(x, tail=0.08, verb=dict(decay=0.5, mix=0.14, damp=4000), drive=5.5)
 
+def snd_hook_shing():
+    """Capt'n Crookhook's hook: a bright steel shing."""
+    d = 0.7
+    sh = scrape(0.14, 2200, 7000, q=8) * env_pts(0.14, [(0, 0), (0.02, 1), (0.14, 0)])
+    ring = metal(1900, 0.6, tau=0.6)
+    x = mix(d + 0.1, (sh, 0, 0.7, 0.2), (ring, 0.06, 0.35, 0.2), (whoosh_core(0.25, 600, 3000, 2000, 0.6), 0, 0.25))
+    return master(x, tail=0.12, verb=dict(decay=0.6, mix=0.18, damp=7000), comp=False)
 
-def snd_payne_finish():
-    """KRA-KOOM for Commander Payne: a heavy sci-fi impact and a synth-brass chord in F# minor
-    lifting to its major."""
-    return mixdown(2.2, impact_core(1.1, 1.0, 1.0, 0.6, (70, 28)) + [
-        L(chord('synbrass', ['F#2', 'C#3', 'F#3', 'A#3', 'C#4'], 0, 0.6, 122, rel=0.7), 0, 0.45, 0, 0.45),
-        L(chord('choirpad', ['F#3', 'C#4', 'F#4', 'A#4'], 0, 0.8, 95, rel=1.0), 0, 0.3, 0, 0.55),
-        L(sparkle(1.0, 40, 3000, 8000), 0, 0.25, 0, 0.45), L(drum(KIT_POWER, 49, vel=115), 0, 0.3, 0, 0.4),
-    ], 'starship')
+def snd_squawk():
+    """Squawks the parrot: a raspy two-note squawk and a flurry of wings."""
+    d = 0.8
+    def sq(pts, dd):
+        f = curve(dd, pts)
+        v = voice(f, dd, (1300, 2500, 3600), Q=(3, 4, 5), breath=0.5, rough=0.8, vib=(0, 0))
+        return sat(v * env_pts(dd, [(0, 0), (0.008, 1), (dd * 0.7, 0.8), (dd, 0)]) * 2.5, 3)
+    fl = noise(0.4) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 13 * T(0.4))))
+    fl = filt(fl, 'band', (500, 3000)) * env_pts(0.4, [(0, 0), (0.05, 1), (0.4, 0)])
+    x = mix(d + 0.1, (sq([(0, 900), (0.05, 1450), (0.14, 1250)], 0.14), 0, 0.7, -0.1),
+            (sq([(0, 1150), (0.06, 1500), (0.2, 820)], 0.2), 0.17, 0.7, 0.1), (wide(fl, 0.008, 0.8), 0.25, 0.4))
+    return master(x, tail=0.1, verb=dict(decay=0.5, mix=0.14, damp=6000))
 
+def snd_barrel_clonk():
+    """Barrel roll: a wooden clonk and a rolling rumble."""
+    d = 0.95
+    clonk = norm(svf(fit(noise(0.01) * dec(0.01, 0.003), N(0.3)), 410, q=12, mode='bp')) * dec(0.3, 0.06) \
+        + 0.7 * norm(svf(fit(noise(0.01) * dec(0.01, 0.003), N(0.3)), 930, q=10, mode='bp')) * dec(0.3, 0.04)
+    body = thump(200, 120, 0.25, 0.05, drive=2.5)
+    roll = filt(noise(0.75, 'brown'), 'band', (140, 700)) * (0.55 + 0.45 * np.sin(2 * np.pi * 9 * T(0.75))) * env_pts(0.75, [(0, 0), (0.1, 1), (0.75, 0)])
+    x = mix(d + 0.1, (click(0.004, 1500), 0, 0.5), (clonk, 0, 1.0), (body, 0, 0.3), (harmonics(body), 0, 0.6), (roll, 0.12, 0.6))
+    return master(x, tail=0.12, verb=dict(decay=0.6, mix=0.14, damp=4000), drive=6)
 
-# ================================================================ shared by every toy
+def snd_bone_rattle():
+    """Bone clatter: a quick run of dry wooden knocks, like a xylophone falling over."""
+    d = 0.55
+    notes = [1760, 2093, 1568, 2349, 1976, 1760]
+    lay = [(mallet(f, 0.25, tau=0.06, hard=1.2), i * 0.052 + rng.uniform(0, 0.01), 0.45, rng.uniform(-0.5, 0.5)) for i, f in enumerate(notes)]
+    knocks = [(filt(noise(0.012), 'band', (900, 3000)) * dec(0.012, 0.003), i * 0.052, 0.3) for i in range(6)]
+    x = mix(d + 0.1, *lay, *knocks)
+    return master(x, tail=0.08, verb=dict(decay=0.5, mix=0.16, damp=6000), comp=False)
+
+def snd_sniff():
+    """Wolfgang sniffs the air: sniff-sniff."""
+    def one():
+        return svf(noise(0.1), sweep(1300, 2700, 0.1), q=1.4, mode='bp') * env_pts(0.1, [(0, 0), (0.02, 1), (0.1, 0)])
+    x = mix(0.45, (one(), 0, 0.7, -0.1), (one(), 0.15, 0.8, 0.1))
+    return master(x, tail=0.05, verb=dict(decay=0.3, mix=0.1, damp=6000), comp=False)
+
+def snd_howl():
+    """A cartoon wolf howl, 'ah-woooo', with the moonlit echo."""
+    d = 1.6
+    f0 = curve(d, [(0, 300), (0.32, 540), (1.05, 520), (1.45, 380), (1.6, 360)])
+    v = voice(f0, d, morph(d, 'ah', 'oo', 0.1, 0.4), Q=(5, 7, 9), breath=0.18, vib=(5.0, 0.018))
+    v = v * env_pts(d, [(0, 0), (0.08, 0.8), (0.35, 1), (1.2, 0.85), (1.6, 0)])
+    x = mix(d + 0.3, (v, 0, 0.85), (harmonics(v, 200, 800, 2), 0, 0.1))
+    return master(x, tail=0.4, verb=dict(decay=2.0, mix=0.32, damp=4500))
+
+def snd_baa():
+    """A soft sheep 'baa' for the disguise."""
+    d = 0.65
+    f0 = curve(d, [(0, 250), (0.1, 290), (0.65, 240)])
+    v = voice(f0, d, morph(d, 'eh', 'ah'), Q=(5, 7, 9), breath=0.2, vib=(7.0, 0.05), rough=0.1)
+    v = v * env_pts(d, [(0, 0), (0.04, 1), (0.45, 0.8), (0.65, 0)]) * (0.75 + 0.25 * np.sin(2 * np.pi * 7 * T(d)))
+    x = mix(d + 0.2, (filt(v, 'low', 4500), 0, 0.85))
+    return master(x, tail=0.12, verb=dict(decay=0.6, mix=0.14, damp=5000))
+
+def snd_plasma_sweep():
+    """Commander Payne's halberd sweep: a crackling plasma arc tearing through the air (not a hum)."""
+    d = 0.7
+    sw = whoosh_core(0.5, 500, 3400, 1400, 0.5, q_tone=4)
+    arc = grains(0.5, 500, 2500, 9000, gd=0.003)
+    zap = svf(noise(0.5), sweep(1800, 6000, 0.5), q=6, mode='bp') * env_pts(0.5, [(0, 0), (0.25, 1), (0.5, 0)])
+    buzz = filt(osc(55, 'saw', d=0.5), 'band', (400, 2500)) * env_pts(0.5, [(0, 0), (0.25, 1), (0.5, 0)]) * 0.5
+    x = mix(d + 0.1, (sw, 0, 0.7), (wide(arc, 0.007, 0.9), 0.02, 0.5), (wide(zap, 0.01, 0.6), 0.02, 0.35), (buzz, 0.02, 0.3))
+    return master(x, tail=0.12, verb=dict(decay=0.6, mix=0.16, damp=7000))
+
+def snd_gravity_vwoom():
+    """Gravity Grip: everything sinks heavy, then gets yanked up hard. Vwoom-VWOOP."""
+    d = 1.0
+    f = curve(0.8, [(0, 380), (0.35, 70), (0.42, 70), (0.8, 640)])
+    tone = unison(f, 0.8, voices=5, cents=20)
+    tone = svf(tone, f * 3, q=1.5, mode='lp') * env_pts(0.8, [(0, 0), (0.05, 1), (0.4, 0.9), (0.7, 1), (0.8, 0)])
+    sub = osc(f / 2, d=0.8) * env_pts(0.8, [(0, 0), (0.1, 1), (0.6, 0.6), (0.8, 0)])
+    wh = whoosh_core(0.45, 300, 2600, 2000, 0.8, q_tone=3)
+    x = mix(d + 0.2, (wide(tone, 0.012, 0.6), 0, 0.6), (sub, 0, 0.5), (harmonics(sub, 120, 600), 0, 0.4), (wh, 0.38, 0.35))
+    return master(x, tail=0.15, verb=dict(decay=0.9, mix=0.2, damp=6000))
+
+def snd_shield_zap():
+    """Deflector Shield: a bright shield chime with an electric zap across it."""
+    d = 0.8
+    chime = over(bell(1318.5, 0.7, ratio=2.0, index=2.0, tau=0.22), bell(1975.5, 0.6, ratio=2.0, index=1.6, tau=0.18) * 0.6)
+    zap = svf(noise(0.2), sweep(5000, 1500, 0.2), q=5, mode='bp') * dec(0.2, 0.06, 0.002)
+    buzz = filt(osc(110, 'saw', d=0.15), 'band', (500, 3000)) * dec(0.15, 0.05)
+    crack = grains(0.25, 300, 3000, 9000, gd=0.003)
+    x = mix(d + 0.1, (chime, 0, 0.45), (zap, 0.01, 0.5), (buzz, 0.01, 0.35), (wide(crack, 0.007, 0.9), 0.01, 0.4))
+    return master(x, tail=0.15, verb=dict(decay=0.7, mix=0.2, damp=7000))
+
+def snd_plaque_swing():
+    """Wall Mount: the wooden plaque swings round on its hook and knocks into place."""
+    d = 0.7
+    cr = creak(0.3, [30, 60, 25], res=(700, 1500))
+    knock = norm(svf(fit(noise(0.01) * dec(0.01, 0.003), N(0.25)), 520, q=10, mode='bp')) * dec(0.25, 0.05)
+    body = thump(180, 110, 0.2, 0.04, drive=2)
+    x = mix(d + 0.1, (cr, 0, 0.6), (whoosh_core(0.3, 400, 1800, 900, 0.6), 0.02, 0.4), (knock, 0.3, 1.0), (body, 0.3, 0.4), (click(0.004, 1500), 0.3, 0.4))
+    return master(x, tail=0.1, verb=dict(decay=0.5, mix=0.14, damp=4500), drive=6)
 
 def snd_shield_up():
-    """Raising a guard: a quick whoosh into a solid, bright shield clang with a small chord."""
-    return mixdown(1.0, [L(whoosh(0.2, 500, 2500, 1200, 0.7, 1.4, (0, 0), 0.3), 0, 0.4, 0, 0.2),
-                         L(modal(620, 0.6, *METAL_BAR), 0.17, 0.4, 0, 0.3), L(body_hit(200, 0.2, 0.04), 0.17, 0.5, 0, 0.1),
-                         L(chord('vibes', ['C5', 'G5', 'C6'], 0.17, 0.3, 100, rel=0.5), 0, 0.3, 0, 0.45)], 'playroom')
-
+    """A toy raises its guard: a quick rising shimmer that settles into a soft chime."""
+    d = 0.6
+    up = unison(sweep(392, 784, 0.18), 0.18, voices=5, cents=14)
+    up = svf(up, sweep(800, 5000, 0.18), q=1.2, mode='lp') * (T(0.18) / 0.18)
+    x = mix(d + 0.1, (up, 0, 0.35), (bell(1046.5, 0.45, ratio=2.0, index=1.5, tau=0.14), 0.16, 0.4), (wide(sparkle(0.3, 50), 0.008, 0.9), 0.15, 0.18))
+    return master(x, tail=0.12, verb=dict(decay=0.6, mix=0.18, damp=7000), comp=False)
 
 def snd_dizzy():
-    """Dizzy stars: little bells circling the head (panning round) with a slide-whistle droop."""
-    layers = []
-    for i, n in enumerate(['E6', 'G6', 'C7', 'G6', 'E6', 'G6', 'C7', 'G6']):
-        x = play('glock', [(0, n, 0.12, 95)], rel=0.4)
-        layers.append(L(stereo(mono(x), np.sin(i * 0.9) * 0.8), i * 0.12, 0.4, 0, 0.45))
-    droop = sine(glide(0.6, [(0, 1400), (0.6, 600)])) * env(0.6, [(0, 0), (0.05, 1), (0.6, 0)])
-    layers += [L(droop, 0.0, 0.3, 0, 0.3), L(play('celesta', [(0.1 + i * 0.24, n, 0.2, 85) for i, n in enumerate(['C6', 'E6', 'G6', 'E6'])], rel=0.5), 0, 0.2, 0, 0.45)]
-    return mixdown(1.4, layers, 'playroom')
+    """Seeing stars: little bird chirps and twinkles circling the head."""
+    d = 1.1
+    lay = []
+    for i in range(6):
+        at = i * 0.16
+        f = [2200, 2600, 2400, 2800, 2300, 2700][i]
+        chirp = osc(curve(0.07, [(0, f * 0.8), (0.07, f * 1.2)]), d=0.07) * env_pts(0.07, [(0, 0), (0.01, 1), (0.07, 0)])
+        pan = np.sin(i * 1.3)
+        lay.append((chirp, at, 0.3, pan))
+        lay.append((bell(f * 0.6, 0.3, ratio=2.0, index=1.0, tau=0.08), at + 0.05, 0.15, -pan))
+    x = mix(d + 0.2, *lay)
+    return master(x, tail=0.12, verb=dict(decay=0.7, mix=0.2, damp=8000), comp=False)
 
-
-# ================================================================ the minions
-
-def snd_baby_roar():
-    """Rexlet's Baby Roar: a small, proud 'rawr' with a little trombone."""
-    d = 0.7
-    v = voice(glide(d, [(0, 220), (0.1, 330), (d, 240)]), d, vowels(d, [(0, 'aa'), (0.2, 'ah'), (d, 'or')], 1.0), breath=0.2, growl=0.35, growl_hz=45, rough=0.2)
-    return mixdown(d + 0.3, [L(v * env(d, [(0, 0), (0.04, 1), (d, 0)]), 0, 0.9, 0, 0.3),
-                             L(play('trombone', [(0.03, 'D3', 0.35, 105)], rel=0.2, bend=np.concatenate([np.zeros(50), np.linspace(0, -2, 50)])), 0, 0.3, 0, 0.3),
-                             L(play('xylo', [(0.5, 'D6', 0.1, 95), (0.58, 'A6', 0.15, 95)], rel=0.3), 0, 0.2, 0, 0.4)], 'playroom')
-
+# ---------------------------------------------------------------- the minions' specials
 
 def snd_leaf_swirl():
-    """Spooky Sprout's Leaf Storm: a gust whirling leaves round, with a celesta twirl."""
+    """Spooky Sprout's Leaf Storm: a gust full of rustling leaves."""
     d = 1.2
-    return mixdown(d + 0.3, [L(whoosh(d, 300, 1600, 600, 0.5, 1.2, (-0.8, 0.8), 0.4), 0, 0.6, 0, 0.3),
-                             L(grit(d, 500, 2500, 8000), 0, 0.3, 0, 0.3), L(whoosh(0.8, 500, 2000, 800, 0.4, 1.4, (0.8, -0.8), 0.4), 0.3, 0.35, 0, 0.3),
-                             L(play('celesta', [(i * 0.08, n, 0.1, 90) for i, n in enumerate(['E5', 'G5', 'B5', 'E6', 'B5', 'G5'])], rel=0.5, spread=0.7), 0.1, 0.35, 0, 0.45)], 'forest')
-
+    wh = whoosh_core(1.0, 300, 2000, 900, 0.5, q_tone=3)
+    rustle = grains(1.0, 1100, 1500, 7000, gd=0.004)
+    rustle = rustle * env_pts(1.0, [(0, 0), (0.4, 1), (1.0, 0)])
+    x = mix(d + 0.1, (wh, 0, 0.6), (wide(rustle, 0.008, 0.9), 0, 0.6))
+    return master(x, tail=0.15, verb=dict(decay=0.8, mix=0.18, damp=6000))
 
 def snd_toy_trumpet():
-    """Tin Squire's Toy Trumpet: a proud little fanfare on a real trumpet, a tin rattle under it."""
-    fan = play('trumpet', [(0, 'G4', 0.1, 110), (0.11, 'C5', 0.1, 112), (0.22, 'E5', 0.1, 114), (0.33, 'G5', 0.35, 118)], rel=0.3, hp=400)
-    return mixdown(1.1, [L(fan, 0, 0.7, 0, 0.35), L(debris(0.8, 40, 2500, 6000, 0.3), 0, 0.2, 0, 0.3), L(drum(KIT_STD, 81, vel=100), 0.33, 0.2, 0, 0.4)], 'castle')
-
+    """Tin Squire's Toy Trumpet: a brave, slightly squeaky four-note toot."""
+    d = 1.3
+    notes = [(392.0, 0.12), (523.25, 0.12), (659.25, 0.12), (783.99, 0.55)]
+    lay, t = [], 0
+    for f, nd in notes:
+        v = voice(f, nd, (900, 1600, 2800), Q=(3, 4, 5), breath=0.1, vib=(5.5, 0.01 if nd > 0.3 else 0.0))
+        v = sat(v * env_pts(nd, [(0, 0), (0.015, 1), (nd * 0.8, 0.9), (nd, 0)]) * 1.8, 2)
+        lay.append((v, t, 0.6)); t += nd + 0.015
+    x = mix(d + 0.2, *lay)
+    return master(x, tail=0.2, verb=dict(decay=0.9, mix=0.2, damp=5000))
 
 def snd_ribbit():
-    """Bog Frog's Big Ribbit: a deep, bouncy croak with a bassoon burp."""
-    out = []
-    for k, (f, dd) in enumerate([(110, 0.18), (95, 0.28)]):
-        c = voice(glide(dd, [(0, f), (dd, f * 0.8)]), dd, vowels(dd, [(0, 'ih'), (dd, 'uh')], 0.8), breath=0.05, rough=0.8, growl=0.6, growl_hz=28)
-        out.append(L(c * env(dd, [(0, 0), (0.01, 1), (dd, 0)]), k * 0.22, 0.8, 0, 0.25))
-    out += [L(play('bassoon', [(0.22, 'F2', 0.25, 105)], rel=0.2), 0, 0.35, 0, 0.25), L(bubbles(0.6, 6, 200, 500), 0.2, 0.25, 0, 0.3)]
-    return mixdown(0.9, out, 'forest')
-
+    """Bog Frog's Big Ribbit: a deep, bubbly 'rib-bit'."""
+    d = 0.6
+    def croak(f, dd, pulse=28):
+        v = voice(f, dd, (450, 1100, 2400), Q=(5, 6, 7), breath=0.1, vib=(0, 0))
+        am = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * pulse * T(dd)))
+        return v * am * env_pts(dd, [(0, 0), (0.01, 1), (dd * 0.8, 0.9), (dd, 0)])
+    x = mix(d + 0.2, (croak(170, 0.16), 0, 0.8), (croak(210, 0.2, 34), 0.21, 0.8), (thump(120, 70, 0.2, 0.05, 2), 0.21, 0.3))
+    return master(x, tail=0.12, verb=dict(decay=0.6, mix=0.18, damp=4500))
 
 def snd_imp_jig():
-    """Shadow Imp's Imp Jig: a quick, mischievous original jig on clarinet and pizzicato."""
-    notes = ['E5', 'G5', 'B5', 'A5', 'G5', 'F#5', 'G5', 'E5']
-    return mixdown(1.1, [L(play('clarinet', [(i * 0.09, n, 0.08, 105) for i, n in enumerate(notes)], rel=0.15), 0, 0.6, -0.1, 0.3),
-                         L(play('pizz', [(i * 0.18, n, 0.12, 105) for i, n in enumerate(['E3', 'B3', 'E3', 'B3'])], rel=0.2), 0, 0.45, 0.2, 0.3),
-                         L(play(KIT_STD, [(i * 0.18, 54, 0.05, 80) for i in range(4)], drums=True), 0, 0.2, 0, 0.3)], 'playroom')
-
+    """Shadow Imp's jig: a quick plucked run and a jingle."""
+    d = 1.2
+    run = [523.25, 659.25, 587.33, 698.46, 659.25, 783.99, 698.46, 880.0, 1046.5]
+    lay = [(mallet(f, 0.25, tau=0.08, hard=0.6), i * 0.09, 0.45, (i % 3 - 1) * 0.3) for i, f in enumerate(run)]
+    jings = [(filt(noise(0.12), 'band', (5000, 11000)) * dec(0.12, 0.035), k * 0.18, 0.25) for k in range(5)]
+    x = mix(d + 0.1, *lay, *jings)
+    return master(x, tail=0.15, verb=dict(decay=0.7, mix=0.18, damp=7000), comp=False)
 
 def snd_nut_stash():
-    """Sneaky Squirrel's Nut Stash: a chittering squirrel and acorns clicking into a hollow."""
-    out = []
-    for k in range(5):
-        dd = 0.05
-        c = voice(glide(dd, [(0, 1600), (dd, 2100)]), dd, vowels(dd, [(0, 'ee'), (dd, 'ih')], 1.6), breath=0.3, rough=0.4)
-        out.append(L(c * env(dd, [(0, 0), (0.005, 1), (dd, 0)]), k * 0.06, 0.6, 0.2, 0.2))
-    for k in range(4):
-        out.append(L(modal(1200 + 150 * k, 0.15, *WOOD), 0.35 + k * 0.08, 0.5, -0.2 + 0.15 * k, 0.25))
-    out.append(L(play('marimba', [(0.35 + k * 0.08, n, 0.1, 100) for k, n in enumerate(['C5', 'E5', 'G5', 'C6'])], rel=0.3), 0, 0.3, 0, 0.35))
-    return mixdown(1.0, out, 'forest')
-
+    """Sneaky Squirrel's Nut Stash: a quick chitter and a clatter of acorns."""
+    d = 1.0
+    chit = []
+    for i in range(6):
+        f = rng.uniform(2600, 3400)
+        c = osc(curve(0.035, [(0, f), (0.035, f * 1.3)]), d=0.035) * env_pts(0.035, [(0, 0), (0.004, 1), (0.035, 0)])
+        chit.append((c, i * 0.05, 0.35, 0.2))
+    nuts = [(mallet(rng.uniform(900, 1500), 0.12, tau=0.03, hard=1.5), 0.35 + rng.uniform(0, 0.45), 0.35, rng.uniform(-0.6, 0.6)) for _ in range(10)]
+    x = mix(d + 0.1, *chit, *nuts)
+    return master(x, tail=0.1, verb=dict(decay=0.5, mix=0.14, damp=6000), comp=False)
 
 def snd_crab_clack():
-    """Bubble Crab's Crab Dance: snappy claw clacks in a dance rhythm, with bubbles."""
-    out = []
-    for k, a in enumerate([0, 0.12, 0.24, 0.42, 0.54]):
-        out.append(L(drum(KIT_STD, 75 if k % 2 else 85, vel=115, rel=0.2), a, 0.6, (-1) ** k * 0.4, 0.2))
-        out.append(L(modal(1800, 0.08, *WOOD), a, 0.3, (-1) ** k * 0.4, 0.15))
-    out += [L(bubbles(0.8, 16, 300, 1100), 0.05, 0.35, 0, 0.3), L(play('steel', [(0.54, 'C6', 0.15, 95), (0.62, 'G6', 0.2, 95)], rel=0.4), 0, 0.3, 0, 0.35)]
-    return mixdown(1.0, out, 'sea')
-
-
-# ================================================================ table and output
-
-# Loudness targets (integrated LUFS): specials and finishers loudest, hits next, voices and small cues under them.
-BIG, FIN, HIT, MOVE, VOX, SMALL = -11.0, -10.5, -12.5, -12.0, -13.0, -13.5
-
-
-def takes(name, fn, target, kbps):
-    return {name: (lambda: fn(0), target, kbps), name + '-b': (lambda: fn(1), target, kbps), name + '-c': (lambda: fn(2), target, kbps)}
-
+    """Bubble Crab's dance: claws clacking a castanet rhythm, with a bubble pop."""
+    d = 1.0
+    def clack():
+        return norm(svf(fit(click(0.003, 1000) * 6, N(0.06)), rng.uniform(2200, 2800), q=9, mode='bp')) * dec(0.06, 0.02)
+    pattern = [0, 0.12, 0.18, 0.36, 0.48, 0.54, 0.72]
+    lay = [(clack(), t, 0.6, 0.4 * (-1) ** i) for i, t in enumerate(pattern)]
+    pop = osc(sweep(420, 1400, 0.09, curve=4), d=0.09) * dec(0.09, 0.025, 0.002)
+    x = mix(d + 0.1, *lay, (pop, 0.82, 0.5))
+    return master(x, tail=0.1, verb=dict(decay=0.45, mix=0.14, damp=6000), comp=False, drive=7)
 
 SOUNDS = {
-    'rex-roar': (snd_rex_roar, BIG, '128k'), 'rex-cannon': (snd_rex_cannon, BIG, '128k'), 'rex-finish': (snd_rex_finish, FIN, '128k'),
-    'haunted-forest': (snd_haunted_forest, BIG, '128k'), 'tree-finish': (snd_tree_finish, FIN, '128k'),
-    'tidal-rage': (snd_tidal_rage, BIG, '128k'), 'splash': (snd_splash, HIT, '112k'), 'rockfish-finish': (snd_rockfish_finish, FIN, '128k'),
-    **takes('splash-small', snd_splash_small, HIT, '96k'),
-    'stone-rumble': (snd_stone_rumble, BIG, '128k'), 'sword-draw': (snd_sword_draw, BIG, '128k'), 'arthur-finish': (snd_arthur_finish, FIN, '128k'),
-    'potion-storm': (snd_potion_storm, BIG, '128k'), 'witch-finish': (snd_witch_finish, FIN, '128k'),
-    **takes('glass-pop', snd_glass_pop, HIT, '96k'),
-    'midnight-storm': (snd_midnight_storm, BIG, '128k'), 'nightwing-finish': (snd_nightwing_finish, FIN, '128k'),
-    'power-paws': (snd_power_paws, BIG, '128k'), 'roo-finish': (snd_roo_finish, FIN, '128k'),
-    **takes('paw-stamp', snd_paw_stamp, HIT, '96k'),
-    'fresh-batteries': (snd_fresh_batteries, BIG, '128k'), 'plaque-swing': (snd_plaque_swing, MOVE, '112k'), 'bass-finish': (snd_bass_finish, FIN, '128k'),
-    **takes('cannon-shot', snd_cannon_shot, HIT, '112k'),
-    'hook-shing': (snd_hook_shing, MOVE, '112k'), 'squawk': (snd_squawk, VOX, '112k'), 'barrel-clonk': (snd_barrel_clonk, MOVE, '112k'),
-    'crookhook-finish': (snd_crookhook_finish, FIN, '128k'),
-    'giggle': (snd_giggle, VOX, '96k'), 'snikt': (snd_snikt, MOVE, '96k'), 'slide-whistle': (snd_slide_whistle, MOVE, '112k'),
-    **takes('pumpkin-thonk', snd_pumpkin_thonk, HIT, '96k'),
-    'bone-rattle': (snd_bone_rattle, MOVE, '96k'), 'jackknife-finish': (snd_jackknife_finish, FIN, '128k'),
-    'huff-puff': (snd_huff_puff, BIG, '128k'), 'howl': (snd_howl, VOX, '112k'), 'sniff': (snd_sniff, SMALL, '96k'), 'paw-thud': (snd_paw_thud, HIT, '96k'),
-    'baa': (snd_baa, VOX, '96k'), 'wolfgang-finish': (snd_wolfgang_finish, FIN, '128k'),
-    'orbital-strike': (snd_orbital_strike, BIG, '128k'), 'plasma-sweep': (snd_plasma_sweep, MOVE, '112k'), 'gravity-vwoom': (snd_gravity_vwoom, MOVE, '112k'),
-    'shield-zap': (snd_shield_zap, MOVE, '112k'), 'servo-step': (snd_servo_step, HIT, '96k'), 'payne-finish': (snd_payne_finish, FIN, '128k'),
-    'shield-up': (snd_shield_up, SMALL, '96k'), 'dizzy': (snd_dizzy, SMALL, '96k'),
-    'baby-roar': (snd_baby_roar, VOX, '96k'), 'leaf-swirl': (snd_leaf_swirl, MOVE, '96k'), 'toy-trumpet': (snd_toy_trumpet, MOVE, '96k'),
-    'ribbit': (snd_ribbit, VOX, '96k'), 'imp-jig': (snd_imp_jig, MOVE, '96k'), 'nut-stash': (snd_nut_stash, MOVE, '96k'),
-    'crab-clack': (snd_crab_clack, MOVE, '96k'),
+    # specials
+    'rex-roar': snd_rex_roar, 'rex-cannon': snd_rex_cannon, 'haunted-forest': snd_haunted_forest,
+    'tidal-rage': snd_tidal_rage, 'splash': snd_splash, 'stone-rumble': snd_stone_rumble, 'sword-draw': snd_sword_draw,
+    'potion-storm': snd_potion_storm, 'glass-pop': snd_glass_pop, 'midnight-storm': snd_midnight_storm,
+    'power-paws': snd_power_paws, 'paw-stamp': snd_paw_stamp, 'fresh-batteries': snd_fresh_batteries,
+    'cannon-shot': snd_cannon_shot, 'giggle': snd_giggle, 'snikt': snd_snikt, 'slide-whistle': snd_slide_whistle,
+    'pumpkin-thonk': snd_pumpkin_thonk, 'huff-puff': snd_huff_puff, 'orbital-strike': snd_orbital_strike,
+    # other move sounds
+    'servo-step': snd_servo_step, 'hook-shing': snd_hook_shing, 'squawk': snd_squawk, 'barrel-clonk': snd_barrel_clonk,
+    'bone-rattle': snd_bone_rattle, 'sniff': snd_sniff, 'howl': snd_howl, 'baa': snd_baa, 'plasma-sweep': snd_plasma_sweep,
+    'gravity-vwoom': snd_gravity_vwoom, 'shield-zap': snd_shield_zap, 'plaque-swing': snd_plaque_swing,
+    'shield-up': snd_shield_up, 'dizzy': snd_dizzy,
+    # minions
+    'leaf-swirl': snd_leaf_swirl, 'toy-trumpet': snd_toy_trumpet, 'ribbit': snd_ribbit, 'imp-jig': snd_imp_jig,
+    'nut-stash': snd_nut_stash, 'crab-clack': snd_crab_clack,
 }
 
+# Loudness ceilings (LUFS). Pure tones read far louder than noisy hits at the same peak, so each file is
+# measured after rendering and turned down to its ceiling if it's over. The PR 27 set sits between -8 and -18.
+CAP = {'slide-whistle': -12, 'howl': -11, 'toy-trumpet': -11, 'dizzy': -12, 'giggle': -12, 'squawk': -10.5,
+       'gravity-vwoom': -11, 'baa': -12, 'sniff': -13}
+CAP_DEFAULT = -9.5
+
+def lufs(path):
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr
+    for line in r.splitlines()[::-1]:
+        if line.strip().startswith('I:'):
+            return float(line.split()[1])
+    return -70.0
+
+SMALL = {'snikt', 'sniff', 'paw-stamp', 'pumpkin-thonk', 'glass-pop', 'bone-rattle', 'servo-step', 'shield-up', 'baa', 'ribbit', 'crab-clack', 'nut-stash'}
 
 def main():
-    global BANK
-    sf2, out = sys.argv[1:3]
-    only = set(sys.argv[3:])
-    BANK = Bank(sf2, SR)
+    out = sys.argv[1]
+    only = set(sys.argv[2:])
     os.makedirs(out, exist_ok=True)
-    rep_path = os.path.join(out, '_moves-report.json')
-    report = json.load(open(rep_path)) if os.path.exists(rep_path) and only else {}
-    for name, (fn, target, kbps) in SOUNDS.items():
+    for name, fn in SOUNDS.items():
         if only and name not in only:
             continue
-        K.seed(sum(map(ord, name)) * 7919)
-        y = K.master(fn(), target=target)
+        x = fn()
         path = os.path.join(out, name + '.mp3')
-        K.write_mp3(path, y, kbps)
-        li, tp = K.lufs(path)
-        for _ in range(5):  # MP3 encoding can push peaks up a little: pull back until the file itself is under -1 dBTP
-            if tp is None or tp <= -1.0:
-                break
-            y = y * 10 ** (-(tp + 1.15) / 20)
-            K.write_mp3(path, y, kbps)
-            li, tp = K.lufs(path)
-        report[name] = dict(seconds=round(len(y) / SR, 2), lufs=li, true_peak=tp, kb=os.path.getsize(path) // 1024)
-        print(f'{name:<18} {len(y) / SR:4.2f}s {li:6.1f} LUFS tp {tp:5.1f}  {os.path.getsize(path) // 1024} KB', flush=True)
-    with open(rep_path, 'w') as f:
-        json.dump(report, f, indent=1)
-
+        kbps = '80k' if name in SMALL else '96k'
+        write(path, x, kbps)
+        loud, cap = lufs(path), CAP.get(name, CAP_DEFAULT)
+        if loud > cap:
+            write(path, x * 10 ** ((cap - loud) / 20), kbps)
+        print(f'{name:<16} {len(x) / SR:4.2f}s {os.path.getsize(path) // 1024} KB', flush=True)
 
 if __name__ == '__main__':
     main()

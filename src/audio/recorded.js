@@ -58,118 +58,86 @@ export const SAMPLES = {
   cheer: [{ file: 'cheer', gain: 0.75 }],
   ooh: [{ file: 'ooh', gain: 0.6 }],
   // any toy raising its guard, and the dizzy stars (every fighter can use these, so they load with the rest)
-  shieldUp: [{ file: 'shield-up', gain: 0.7 }],
-  dizzy: [{ file: 'dizzy', gain: 0.7 }],
+  shieldUp: [{ file: 'shield-up', gain: 0.5 }],
+  dizzy: [{ file: 'dizzy', gain: 0.55 }],
 };
 
-// Character move sounds, second pass (Nov 29): each toy's special move, its finishing hit and its own move
-// sounds, designed in layers by tools/sfx_moves.py with each toy's own instruments from the GeneralUser GS
-// SoundFont (docs/ASSET_RIGHTS.md 3h). These load per fighter when a battle or the gallery shows that toy
-// (FIGHTER_SOUNDS), so a phone only decodes the two fighters it needs, all before the first move.
-// Every file is mastered to a loudness target, so the gains below are set by kind, not by ear per file:
-// specials 0.75, finishing hits 0.67, hits 0.56, other moves 0.67, voices 0.75, small cues 0.7.
-// files lists takes: a different one plays each time (never the same twice in a row). jitter is a small
-// random pitch change, kept tiny on the specials so their instruments stay in tune with the music.
-// duck dips the music for that many seconds so the special cuts through. Every move sound also varies
-// its level by up to 1 dB (audio.js), so nothing sounds copied.
-const SP = { gain: 0.75, jitter: 0.012 };
-const FIN = { gain: 0.67, jitter: 0.01, duck: 1.6 };
-const HIT = { gain: 0.56, jitter: 0.04 };
-const MOVE = { gain: 0.67, jitter: 0.03 };
-const VOX = { gain: 0.75, jitter: 0.03 };
-const takes = (name) => [name, `${name}-b`, `${name}-c`];
+// Character move sounds: each toy's special move and its own move sounds, designed by
+// tools/sfx_moves.py (own work, docs/ASSET_RIGHTS.md 3h). These load per fighter when a battle or the
+// gallery shows that toy (FIGHTER_SOUNDS), so a phone only decodes the two fighters it needs.
+// Several reuse the name of the synth sound they replace (giggle, howl, orbitalStrike...), so the
+// recording wins and the synth stays as the fallback.
 export const MOVE_SAMPLES = {
-  // Battle Rex: brass and taiko in a big hall
-  rexRoar: [{ file: 'rex-roar', ...SP, duck: 1.6 }],
-  rexCannon: [{ file: 'rex-cannon', ...SP, duck: 1.4 }],
-  rexFinish: [{ file: 'rex-finish', ...FIN }],
-  // Spooky Tree: celesta, pizzicato and bassoon in the woods
-  hauntedForest: [{ file: 'haunted-forest', ...SP, duck: 2.2 }],
-  treeFinish: [{ file: 'tree-finish', ...FIN }],
-  // Rockfish: harp and horns by the sea
-  tidalRage: [{ file: 'tidal-rage', ...SP, duck: 2.6 }],
-  splash: [{ file: 'splash', ...HIT }],
-  splashSmall: [{ files: takes('splash-small'), ...HIT, gain: 0.45 }],
-  rockfishFinish: [{ file: 'rockfish-finish', ...FIN }],
-  // Young Arthur: trumpets, choir and bells in a castle
-  stoneRumble: [{ file: 'stone-rumble', ...SP, duck: 2.0 }],
-  swordDraw: [{ file: 'sword-draw', ...SP, duck: 2.2 }],
-  arthurFinish: [{ file: 'arthur-finish', ...FIN }],
-  // Wicked Wanda: celesta, clarinet and harp magic
-  potionStorm: [{ file: 'potion-storm', ...SP, duck: 1.8 }],
-  glassPop: [{ files: takes('glass-pop'), ...HIT }],
-  witchFinish: [{ file: 'witch-finish', ...FIN }],
-  // Czernobog: low brass, choir and a storm sky (dramatic, never scary)
-  midnightStorm: [{ file: 'midnight-storm', ...SP, duck: 2.6 }],
-  nightwingFinish: [{ file: 'nightwing-finish', ...FIN, duck: 2.0 }],
-  // Remy Roo: boxing bell, xylophone and brass stabs
-  powerPaws: [{ file: 'power-paws', ...SP, duck: 1.4 }],
-  pawStamp: [{ files: takes('paw-stamp'), ...HIT }],
-  rooFinish: [{ file: 'roo-finish', ...FIN }],
-  // William Bassford: his own tune on a toy speaker, kalimba and music box
-  freshBatteries: [{ file: 'fresh-batteries', ...SP, duck: 2.0 }],
-  plaqueSwing: [{ file: 'plaque-swing', ...MOVE }],
-  bassFinish: [{ file: 'bass-finish', ...FIN }],
-  // Capt'n Crookhook: accordion, tuba and timpani cannons at sea
-  hookShing: [{ file: 'hook-shing', ...MOVE }],
-  squawk: [{ file: 'squawk', ...VOX }],
-  barrelClonk: [{ file: 'barrel-clonk', ...MOVE }],
-  cannonShot: [{ files: takes('cannon-shot'), ...HIT, duck: 1.0 }],
-  crookhookFinish: [{ file: 'crookhook-finish', ...FIN }],
-  // Jack-Knife: music box, bassoon and pizzicato
-  boneRattle: [{ file: 'bone-rattle', ...MOVE }],
-  giggle: [{ file: 'giggle', ...VOX }],
-  pumpkinThonk: [{ files: takes('pumpkin-thonk'), ...HIT }],
-  snikt: [{ file: 'snikt', ...MOVE }],
-  slideWhistle: [{ file: 'slide-whistle', ...MOVE, duck: 1.2 }],
-  jackknifeFinish: [{ file: 'jackknife-finish', ...FIN }],
-  // Big Bad Wolfgang: tuba, bassoon and French horn in the woods
-  sniff: [{ file: 'sniff', ...VOX, gain: 0.7 }],
-  pawThud: [{ file: 'paw-thud', ...HIT }],
-  howl: [{ file: 'howl', ...VOX }],
-  baa: [{ file: 'baa', ...VOX }],
-  huffPuff: [{ file: 'huff-puff', ...SP, duck: 2.4 }],
-  wolfgangFinish: [{ file: 'wolfgang-finish', ...FIN }],
-  // Commander Payne: synth brass on a starship (a crackling plasma sweep, never a beam-sword hum; no breathing)
-  halberdHum: [{ file: 'plasma-sweep', ...MOVE }],
-  gravityVwoom: [{ file: 'gravity-vwoom', ...MOVE }],
-  shieldZap: [{ file: 'shield-zap', ...MOVE }],
-  orbitalStrike: [{ file: 'orbital-strike', ...SP, duck: 2.2 }],
-  servoStep: [{ file: 'servo-step', ...HIT }],
-  payneFinish: [{ file: 'payne-finish', ...FIN }],
-  // the minions' specials, each drawn from its leader's sound
-  babyRoar: [{ file: 'baby-roar', ...VOX }],
-  leafSwirl: [{ file: 'leaf-swirl', ...MOVE }],
-  toyTrumpet: [{ file: 'toy-trumpet', ...MOVE }],
-  ribbit: [{ file: 'ribbit', ...VOX }],
-  impJig: [{ file: 'imp-jig', ...MOVE }],
-  nutStash: [{ file: 'nut-stash', ...MOVE }],
-  crabClack: [{ file: 'crab-clack', ...MOVE }],
+  // Battle Rex
+  rexRoar: [{ file: 'rex-roar', gain: 0.8 }],
+  rexCannon: [{ file: 'rex-cannon', gain: 0.95 }],
+  // Spooky Tree
+  hauntedForest: [{ file: 'haunted-forest', gain: 0.8 }],
+  // Rockfish
+  tidalRage: [{ file: 'tidal-rage', gain: 0.95 }],
+  splash: [{ file: 'splash', gain: 0.75, jitter: 0.05 }],
+  splashSmall: [{ file: 'splash', gain: 0.32, rate: 1.4, jitter: 0.1 }],
+  // Young Arthur
+  stoneRumble: [{ file: 'stone-rumble', gain: 0.8 }],
+  swordDraw: [{ file: 'sword-draw', gain: 0.75 }],
+  // Wicked Wanda
+  potionStorm: [{ file: 'potion-storm', gain: 0.7 }],
+  glassPop: [{ file: 'glass-pop', gain: 0.55, jitter: 0.08 }],
+  // Czernobog
+  midnightStorm: [{ file: 'midnight-storm', gain: 0.8 }],
+  // Remy Roo
+  powerPaws: [{ file: 'power-paws', gain: 0.75 }],
+  pawStamp: [{ file: 'paw-stamp', gain: 0.55, jitter: 0.08 }],
+  // William Bassford
+  freshBatteries: [{ file: 'fresh-batteries', gain: 0.75 }],
+  plaqueSwing: [{ file: 'plaque-swing', gain: 0.75 }],
+  // Capt'n Crookhook
+  hookShing: [{ file: 'hook-shing', gain: 0.65, jitter: 0.04 }],
+  squawk: [{ file: 'squawk', gain: 0.6, jitter: 0.04 }],
+  barrelClonk: [{ file: 'barrel-clonk', gain: 0.8 }],
+  cannonShot: [{ file: 'cannon-shot', gain: 0.75, jitter: 0.05 }],
+  // Jack-Knife
+  boneRattle: [{ file: 'bone-rattle', gain: 0.6, jitter: 0.05 }],
+  giggle: [{ file: 'giggle', gain: 0.7 }],
+  pumpkinThonk: [{ file: 'pumpkin-thonk', gain: 0.85, jitter: 0.08 }],
+  snikt: [{ file: 'snikt', gain: 0.7 }],
+  slideWhistle: [{ file: 'slide-whistle', gain: 0.6 }],
+  // Big Bad Wolfgang
+  sniff: [{ file: 'sniff', gain: 0.7 }],
+  pawThud: [{ file: 'paw-stamp', gain: 0.75, rate: 0.78, jitter: 0.05 }],
+  howl: [{ file: 'howl', gain: 0.65 }],
+  baa: [{ file: 'baa', gain: 0.65 }],
+  huffPuff: [{ file: 'huff-puff', gain: 0.85 }],
+  // Commander Payne (a crackling plasma sweep, never a beam-sword hum; no breathing)
+  halberdHum: [{ file: 'plasma-sweep', gain: 0.6, jitter: 0.04 }],
+  gravityVwoom: [{ file: 'gravity-vwoom', gain: 0.7 }],
+  shieldZap: [{ file: 'shield-zap', gain: 0.65 }],
+  orbitalStrike: [{ file: 'orbital-strike', gain: 0.95 }],
+  servoStep: [{ file: 'servo-step', gain: 0.75, jitter: 0.04 }],
+  // the minions' specials
+  babyRoar: [{ file: 'rex-roar', gain: 0.5, rate: 1.7 }],
+  leafSwirl: [{ file: 'leaf-swirl', gain: 0.65 }],
+  toyTrumpet: [{ file: 'toy-trumpet', gain: 0.6 }],
+  ribbit: [{ file: 'ribbit', gain: 0.75 }],
+  impJig: [{ file: 'imp-jig', gain: 0.6 }],
+  nutStash: [{ file: 'nut-stash', gain: 0.65 }],
+  crabClack: [{ file: 'crab-clack', gain: 0.8 }],
 };
-
-// Each toy's finishing hit, played with the KA-BOOM word at the end of its special (game/director.js
-// finishSpecial). Until the file has loaded the shared boom plays instead (FALLBACK_SAMPLE).
-export const SPECIAL_FINISH = {
-  rexCannon: 'rexFinish', hauntedForest: 'treeFinish', tidalRage: 'rockfishFinish', swordInStone: 'arthurFinish',
-  potionStorm: 'witchFinish', midnightStorm: 'nightwingFinish', powerPaws: 'rooFinish', encore: 'bassFinish',
-  cannonBroadside: 'crookhookFinish', pumpkinBarrage: 'jackknifeFinish', huffAndPuff: 'wolfgangFinish', orbitalStrike: 'payneFinish',
-};
-export const FALLBACK_SAMPLE = Object.fromEntries(Object.values(SPECIAL_FINISH).map((n) => [n, 'boom']));
 
 // Which move sounds each fighter can make (heroes and minions). Loaded when that fighter appears.
 export const FIGHTER_SOUNDS = {
-  rex: ['rexRoar', 'rexCannon', 'rexFinish'],
-  tree: ['hauntedForest', 'treeFinish'],
-  rockfish: ['tidalRage', 'splash', 'splashSmall', 'rockfishFinish'],
-  arthur: ['stoneRumble', 'swordDraw', 'arthurFinish'],
-  witch: ['potionStorm', 'glassPop', 'witchFinish'],
-  nightwing: ['midnightStorm', 'nightwingFinish'],
-  roo: ['powerPaws', 'pawStamp', 'rooFinish'],
-  bass: ['freshBatteries', 'plaqueSwing', 'bassFinish'],
-  crookhook: ['hookShing', 'squawk', 'barrelClonk', 'cannonShot', 'splash', 'crookhookFinish'],
-  jackknife: ['boneRattle', 'giggle', 'pumpkinThonk', 'snikt', 'slideWhistle', 'jackknifeFinish'],
-  wolfgang: ['sniff', 'pawThud', 'howl', 'baa', 'huffPuff', 'wolfgangFinish'],
-  payne: ['halberdHum', 'gravityVwoom', 'shieldZap', 'orbitalStrike', 'servoStep', 'payneFinish'],
+  rex: ['rexRoar', 'rexCannon'],
+  tree: ['hauntedForest'],
+  rockfish: ['tidalRage', 'splash', 'splashSmall'],
+  arthur: ['stoneRumble', 'swordDraw'],
+  witch: ['potionStorm', 'glassPop'],
+  nightwing: ['midnightStorm'],
+  roo: ['powerPaws', 'pawStamp'],
+  bass: ['freshBatteries', 'plaqueSwing'],
+  crookhook: ['hookShing', 'squawk', 'barrelClonk', 'cannonShot', 'splash'],
+  jackknife: ['boneRattle', 'giggle', 'pumpkinThonk', 'snikt', 'slideWhistle'],
+  wolfgang: ['sniff', 'pawThud', 'howl', 'baa', 'huffPuff'],
+  payne: ['halberdHum', 'gravityVwoom', 'shieldZap', 'orbitalStrike', 'servoStep'],
   rexlet: ['babyRoar'], sprout: ['leafSwirl'], minnow: ['splash'], squire: ['toyTrumpet'], frog: ['ribbit'],
   imp: ['impJig'], bones: ['boneRattle'], squirrel: ['nutStash'], crab: ['crabClack'],
 };

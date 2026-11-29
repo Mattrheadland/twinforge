@@ -67,7 +67,7 @@ async function open(q = '') {
   await sleep(2500);
   const pair = await page.evaluate(() => { const a = window.__tbb.app.audio; return ['rexRoar', 'rexCannon', 'orbitalStrike', 'halberdHum'].filter((n) => a.playSample(n)).length; });
   const fetched = reqs.filter((r) => r.includes('/sfx/')).length - reqBefore;
-  check('a battle loads just its two fighters\' move sounds', pair === 4 && fetched >= 8 && fetched <= 10, `ready ${pair}/4, files fetched ${fetched}`);
+  check('a battle loads just its two fighters\' move sounds', pair === 4 && fetched >= 6 && fetched <= 8, `ready ${pair}/4, files fetched ${fetched}`);
   await page.evaluate((ids) => window.__tbb.app.audio.loadFor(ids), Object.keys(FIGHTER_SOUNDS));
   await sleep(4000);
   const moves = Object.keys(MOVE_SAMPLES);
@@ -75,21 +75,6 @@ async function open(q = '') {
   check(`every one of the ${moves.length} character move sounds plays its recorded version`, silentMoves.length === 0, silentMoves.join(', '));
   const orphan = moves.filter((n) => !Object.values(FIGHTER_SOUNDS).flat().includes(n));
   check('every move sound belongs to a fighter', orphan.length === 0, orphan.join(', '));
-  // repeated hits take turns between three takes and never play the same one twice in a row
-  const seq = await page.evaluate(() => { const a = window.__tbb.app.audio, out = []; for (let i = 0; i < 12; i++) { a.playSample('glassPop'); out.push(a.lastTake.get('glassPop:0')); } return out; });
-  const repeats = seq.filter((f, i) => i && f === seq[i - 1]).length;
-  check('repeated hits rotate takes with no back-to-back repeat', new Set(seq).size === 3 && repeats === 0, seq.join(' '));
-  // a big special dips the music, then lets it back up
-  await sleep(3000); // let the dips from the sounds above finish
-  await page.evaluate(() => window.__tbb.app.audio.playSample('rexRoar'));
-  await sleep(250);
-  const dip = await page.evaluate(() => window.__tbb.app.audio.moveDuck.gain.value);
-  await sleep(2600);
-  const back = await page.evaluate(() => window.__tbb.app.audio.moveDuck.gain.value);
-  check('a special move dips the music and lets it back up', dip < 0.7 && back > 0.9, `during ${dip.toFixed(2)}, after ${back.toFixed(2)}`);
-  // each toy's finishing hit falls back to the shared boom until its file is there
-  const fb = await page.evaluate(() => { const a = window.__tbb.app.audio; a.samples.delete('payne-finish'); a.sampleLoads.add('payne-finish'); const before = a.lastTake.get('boom:0'); a.lastTake.delete('boom:0'); a.sfx('payneFinish'); return a.lastTake.get('boom:0') || null; });
-  check('a finishing hit that has not loaded plays the shared boom', fb === 'boom', String(fb));
   await sleep(300);
   await page.evaluate(() => window.__tbb.app.audio.sfx('hit'));
   await page.evaluate(() => window.__tbb.app.audio.play('title'));
