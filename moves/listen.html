@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Toy Move Sounds</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700&display=swap">
+<style>
+:root{--bg:#f3f1fb;--card:#fff;--fg:#1d1838;--muted:#5d5880;--line:#dcd7f0;--btn:#efeafd;--a:#7b4dff;--b:#ff7a3d;--c:#3d8bff;
+--display:"Baloo 2","Trebuchet MS",system-ui,sans-serif;--body:"Nunito",system-ui,-apple-system,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#14112a;--card:#1f1a3d;--fg:#f2efff;--muted:#aaa3d6;--line:#342d63;--btn:#2a2452;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.45}
+.wrap{max-width:620px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-left)) 48px;display:grid;gap:18px}
+h1{font-family:var(--display);font-weight:800;font-size:2rem;line-height:1.1;margin:0}
+h2{font-family:var(--display);font-weight:800;font-size:1.35rem;margin:0}
+p{margin:0}.muted{color:var(--muted)}
+section{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:10px;border-top:8px solid var(--k)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:var(--btn);border-radius:12px;padding:11px 10px;font-weight:700;text-align:left;min-height:48px}
+button.on{outline:3px solid var(--k);outline-offset:2px}
+.line{grid-column:1/-1}
+a.play{display:block;text-align:center;background:var(--a);color:#fff;font-family:var(--display);font-weight:800;font-size:1.15rem;border-radius:14px;padding:14px;text-decoration:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row a{flex:1;min-width:140px}
+a.alt{background:var(--btn);color:var(--fg)}
+.pair{display:flex;gap:6px}.pair button:first-child{flex:1}
+button.old{flex:0 0 auto;font-weight:400;font-size:.85rem;color:var(--muted);padding:11px 9px}
+</style></head><body>
+<div class="wrap">
+  <h1>Toy move sounds</h1>
+  <p class="muted">Turn your ringer on. Tap a sound to hear it, tap again to stop. "Before" plays what that moment sounded like in the live game.</p>
+  <div id="out"></div>
+  <p class="muted">Every sound here was made for TwinForge from scratch (no outside recordings), so the game owns them outright. Bassford's tune is an original melody, and Commander Payne has no breathing and no beam-sword hum.</p>
+</div>
+<script>
+const DATA = [{"name": "Battle Rex", "color": "#E0453A", "items": [{"label": "Rex Cannon: the roar as the cannon clunks up", "layers": [{"file": "rex-roar", "gain": 0.8}], "old": [{"file": "charge", "gain": 0.45}]}, {"label": "Rex Cannon: firing", "layers": [{"file": "rex-cannon", "gain": 0.95}], "old": [{"file": "boom", "gain": 1}, {"file": "impact", "gain": 0.45, "rate": 0.85}]}]}, {"name": "Spooky Tree", "color": "#FF8A1F", "items": [{"label": "Haunted Forest", "layers": [{"file": "haunted-forest", "gain": 0.8}], "old": [{"file": "warning", "gain": 0.56}]}]}, {"name": "Rockfish", "color": "#4E7BE0", "items": [{"label": "Tidal Rage: the wave", "layers": [{"file": "tidal-rage", "gain": 0.95}], "old": [{"file": "boom", "gain": 1}, {"file": "impact", "gain": 0.45, "rate": 0.85}]}, {"label": "Fish landing (small splash)", "layers": [{"file": "splash", "gain": 0.32, "rate": 1.4}], "old": null}, {"label": "Big splash", "layers": [{"file": "splash", "gain": 0.75}], "old": null}]}, {"name": "Young Arthur", "color": "#FFC914", "items": [{"label": "Sword in the Stone: the stone rises", "layers": [{"file": "stone-rumble", "gain": 0.8}], "old": [{"file": "boom", "gain": 1}, {"file": "impact", "gain": 0.45, "rate": 0.85}]}, {"label": "Pulling the sword free", "layers": [{"file": "sword-draw", "gain": 0.75}], "old": [{"file": "streak", "gain": 0.66}]}]}, {"name": "Wicked Wanda", "color": "#5CE07A", "items": [{"label": "Potion Storm", "layers": [{"file": "potion-storm", "gain": 0.7}], "old": null}, {"label": "A potion breaks", "layers": [{"file": "glass-pop", "gain": 0.55}], "old": null}]}, {"name": "Czernobog", "color": "#8B5CF6", "items": [{"label": "Midnight Storm", "layers": [{"file": "midnight-storm", "gain": 0.8}], "old": [{"file": "jump", "gain": 0.55}]}]}, {"name": "Remy Roo", "color": "#C9822E", "items": [{"label": "Power Paws", "layers": [{"file": "power-paws", "gain": 0.75}], "old": null}, {"label": "A glowing paw lands", "layers": [{"file": "paw-stamp", "gain": 0.55}], "old": null}]}, {"name": "William Bassford", "color": "#C8E63C", "items": [{"label": "Fresh Batteries (his own new tune)", "layers": [{"file": "fresh-batteries", "gain": 0.75}], "old": [{"file": "level-up", "gain": 0.65}]}, {"label": "Wall Mount (guard)", "layers": [{"file": "plaque-swing", "gain": 0.75}], "old": null}]}, {"name": "Capt'n Crookhook", "color": "#2E9E8F", "items": [{"label": "Broadside: one cannon (plays per shot)", "layers": [{"file": "cannon-shot", "gain": 0.75}], "old": null}, {"label": "Hook Swipe", "layers": [{"file": "hook-shing", "gain": 0.65}], "old": null}, {"label": "Squawks Attack", "layers": [{"file": "squawk", "gain": 0.6}], "old": null}, {"label": "Barrel Roll", "layers": [{"file": "barrel-clonk", "gain": 0.8}], "old": null}]}, {"name": "Jack-Knife", "color": "#FFB21A", "items": [{"label": "Pumpkin Bomb Barrage: the lob", "layers": [{"file": "slide-whistle", "gain": 0.6}], "old": null}, {"label": "A pumpkin bomb lands", "layers": [{"file": "pumpkin-thonk", "gain": 0.85}], "old": null}, {"label": "Giggle", "layers": [{"file": "giggle", "gain": 0.7}], "old": null}, {"label": "Fold Up", "layers": [{"file": "snikt", "gain": 0.7}], "old": null}, {"label": "Rattle Kick", "layers": [{"file": "bone-rattle", "gain": 0.6}], "old": null}]}, {"name": "Big Bad Wolfgang", "color": "#C9C9C9", "items": [{"label": "Huff & Puff", "layers": [{"file": "huff-puff", "gain": 0.85}], "old": null}, {"label": "Howl", "layers": [{"file": "howl", "gain": 0.65}], "old": null}, {"label": "Paw Swat: sniff, then the thud", "layers": [{"file": "sniff", "gain": 0.7}], "old": null}, {"label": "Paw Swat hit", "layers": [{"file": "paw-stamp", "gain": 0.75, "rate": 0.78}], "old": null}, {"label": "Sheep's Disguise", "layers": [{"file": "baa", "gain": 0.65}], "old": null}]}, {"name": "Commander Payne", "color": "#4EE8FF", "items": [{"label": "Orbital Strike", "layers": [{"file": "orbital-strike", "gain": 0.95}], "old": null}, {"label": "Halberd Sweep (plasma crackle, no hum)", "layers": [{"file": "plasma-sweep", "gain": 0.6}], "old": null}, {"label": "Gravity Grip", "layers": [{"file": "gravity-vwoom", "gain": 0.7}], "old": null}, {"label": "Deflector Shield", "layers": [{"file": "shield-zap", "gain": 0.65}], "old": null}, {"label": "Armoured step", "layers": [{"file": "servo-step", "gain": 0.75}], "old": null}]}, {"name": "Every toy", "color": "#7b4dff", "items": [{"label": "Raising a guard", "layers": [{"file": "shield-up", "gain": 0.5}], "old": null}, {"label": "Dizzy stars", "layers": [{"file": "dizzy", "gain": 0.55}], "old": null}]}, {"name": "Minions", "color": "#FF5A8A", "items": [{"label": "Rexlet: Baby Roar", "layers": [{"file": "rex-roar", "gain": 0.5, "rate": 1.7}], "old": null}, {"label": "Spooky Sprout: Leaf Storm", "layers": [{"file": "leaf-swirl", "gain": 0.65}], "old": null}, {"label": "Rock Minnow: Splashdown", "layers": [{"file": "splash", "gain": 0.75}], "old": null}, {"label": "Tin Squire: Toy Trumpet", "layers": [{"file": "toy-trumpet", "gain": 0.6}], "old": null}, {"label": "Bog Frog: Big Ribbit", "layers": [{"file": "ribbit", "gain": 0.75}], "old": null}, {"label": "Shadow Imp: Imp Jig", "layers": [{"file": "imp-jig", "gain": 0.6}], "old": null}, {"label": "Bones: Bone Dance", "layers": [{"file": "bone-rattle", "gain": 0.6}], "old": null}, {"label": "Sneaky Squirrel: Nut Stash", "layers": [{"file": "nut-stash", "gain": 0.65}], "old": null}, {"label": "Bubble Crab: Crab Dance", "layers": [{"file": "crab-clack", "gain": 0.8}], "old": null}]}];
+const AC = window.AudioContext || window.webkitAudioContext; let ctx, now = [], onBtn = null; const cache = {};
+const load = (u) => cache[u] ||= fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, bad) => { const q = ctx.decodeAudioData(b, ok, bad); if (q && q.then) q.then(ok, bad); }));
+function stop() { now.forEach(s => { try { s.onended = null; s.stop(); } catch {} }); now = []; if (onBtn) onBtn.classList.remove('on'); onBtn = null; }
+async function play(btn, items, loop) {
+  if (!ctx) { ctx = new AC(); try { navigator.audioSession.type = 'playback'; } catch {} }
+  if (ctx.state !== 'running') await ctx.resume();
+  const again = onBtn === btn; stop(); if (again) return;
+  onBtn = btn; btn.classList.add('on');
+  const bufs = await Promise.all(items.map(i => load(i.url)));
+  if (onBtn !== btn) return;
+  let t = ctx.currentTime + 0.03; const srcs = [];
+  items.forEach((it, i) => { t += it.gap || 0; const s = ctx.createBufferSource(); s.buffer = bufs[i]; s.playbackRate.value = it.rate || 1;
+    const g = ctx.createGain(); g.gain.value = it.gain ?? 1; s.connect(g); g.connect(ctx.destination); s.loop = !!loop; s.start(it.together ? ctx.currentTime + 0.03 : t);
+    if (!it.together) t += bufs[i].duration / (it.rate || 1); srcs.push(s); });
+  now = srcs; const last = srcs[srcs.length - 1]; if (!loop && last) last.onended = () => { if (onBtn === btn) stop(); };
+}
+const out = document.getElementById('out');
+const sec = (title, k) => { const s = document.createElement('section'); s.style.setProperty('--k', k); s.innerHTML = `<h2>${title}</h2><div class="grid"></div>`; out.appendChild(s); return s.querySelector('.grid'); };
+const btn = (grid, label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = () => fn(b); grid.appendChild(b); };
+const layersOf = (ls, dir) => ls.map(l => ({ url: `${dir}/${l.file}.mp3`, gain: l.gain, rate: l.rate, together: true }));
+DATA.forEach(g => { const grid = sec(g.name, g.color);
+  g.items.forEach(x => { const d = document.createElement('div'); d.className = 'pair line'; grid.appendChild(d);
+    btn(d, x.label, b => play(b, layersOf(x.layers, 'sfx')));
+    if (x.old) btn(d, 'before', b => play(b, layersOf(x.old, '../sfx')), 'old'); }); });
+</script></body></html>
