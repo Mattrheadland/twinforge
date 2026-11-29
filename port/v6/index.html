@@ -93,7 +93,39 @@ body {
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <link rel="manifest" href="index.manifest.json">
-
+<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'>
+<style>html, body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }</style>
+<script>
+/* iPhone: sound and turning the phone (Matt's phone test, Nov 29). */
+(function () {
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ctxs = [];
+  if (AC) {
+    var Wrapped = function (o) { var c = o === undefined ? new AC() : new AC(o); ctxs.push(c); return c; };
+    Wrapped.prototype = AC.prototype;
+    window.AudioContext = Wrapped;
+    if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+  }
+  function session() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} }
+  session();
+  function unlock() {
+    session();
+    for (var i = 0; i < ctxs.length; i++) {
+      var c = ctxs[i];
+      if (c.state !== 'running' && c.state !== 'closed') { try { c.resume(); } catch (e) {} }
+      try { var b = c.createBufferSource(); b.buffer = c.createBuffer(1, 1, 22050); b.connect(c.destination); b.start(0); } catch (e) {}
+    }
+  }
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, unlock, true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) unlock(); });
+  window.tfAudioState = function () { return ctxs.map(function (c) { return c.state; }).join(','); };
+  function settle() { window.scrollTo(0, 0); }
+  function turned() { settle(); setTimeout(settle, 100); setTimeout(settle, 400); setTimeout(settle, 900); }
+  window.addEventListener('orientationchange', turned);
+  window.addEventListener('resize', turned);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', turned);
+})();
+</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -112,7 +144,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":50633460,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":50722372,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
