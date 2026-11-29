@@ -6,6 +6,11 @@
 # the left of the floor, a lit patchwork bed and bear, a nightlight on the
 # right; crayon scribbles, scuffs and dust on the boards, a fringed fibrous
 # rug, and a toy race car and a spilled crayon box framing the front.
+# Round 5: the saturated block wall behind both fighters is gone: dimmed,
+# desaturated stepped stacks sit to the sides of the lane, one block castle
+# (keep, pyramid roof, flag, round turret) stands off to the right as the
+# focal build, and the floorboards get real gaps, nail heads, scratches,
+# heel scuffs and worn patches.
 extends ArenaKit
 
 const PAINT_SHADER := preload("res://shaders/arenas/bedroom_paint.gdshader")
@@ -39,6 +44,7 @@ var _paint: SurfaceTool
 var _marks: SurfaceTool
 var _glow: SurfaceTool
 var _wood: ShaderMaterial
+var _wood_dim: ShaderMaterial
 var _li := 0
 
 func theme() -> Dictionary:
@@ -67,6 +73,7 @@ func dress() -> void:
 	_glow = SurfaceTool.new()
 	_glow.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_wood = mat(Color("#C89A62"), Color("#E6C08A"), 0, 4, 0.55)
+	_wood_dim = mat(Color("#7E6248"), Color("#9A7C5E"), 0, 4, 0.6)
 	var wall := mat(Color("#8FB7D9"), Color("#B9D6EE"), 0, 9, 0.9)
 	var trim := mat(Color("#F2EEE6"), Color("#FFFFFF"), 0, 1, 0.6)
 	# walls and baseboards
@@ -230,7 +237,7 @@ func _flush_blocks() -> void:
 		var col: Color = q[2]
 		var b: Basis = q[4]
 		var calm: float = q[5]
-		box(cen, Vector3(s, s, s), _wood, q[3], s * 0.1)
+		box(cen, Vector3(s, s, s), _wood_dim if calm > 0.3 else _wood, q[3], s * 0.1)
 		var ci := PAL.find(col)
 		for k in 6:
 			var fn: Vector3 = (b * faces[k]).normalized()
@@ -241,7 +248,9 @@ func _flush_blocks() -> void:
 				continue
 			var pc: Color = PAL[(ci + k * 2 + 6) % PAL.size()] if k != 0 else col
 			if calm > 0.0:
-				pc = pc.lerp(wood, calm).darkened(calm * 0.35)
+				# round 5: background blocks lose saturation and value, so the
+				# toys in the lane stay the brightest, most colourful things
+				pc = Color.from_hsv(pc.h, pc.s * (1.0 - calm * 0.75), pc.v * (1.0 - calm * 0.5)).lerp(wood.darkened(0.3), calm * 0.25)
 			# letters upright on the sides, top letters read from the camera
 			var want := Vector3.UP if fn.y < 0.7 else Vector3(0, 0, -1)
 			var fv := _edge_toward(b, fn, want)
@@ -251,51 +260,55 @@ func _flush_blocks() -> void:
 			if fn.z < -0.3:
 				continue
 			var lc := Color("#C8301E") if pc.get_luminance() > 0.6 else Color("#FFF4DC")
+			if calm > 0.0:
+				lc = lc.lerp(pc, calm * 0.75)
 			_letter(ORDER[_li % ORDER.length()], fc + fn * s * 0.012, fu, fv, fn, s * 0.56, lc)
 			_li += 1
 	_bq.clear()
 
+## Round 5: the wall of saturated blocks right behind both fighters is gone.
+## Behind the lane sit low stepped stacks in dimmed, desaturated paint that
+## step down toward the middle (open wall between the fighters), and one focal
+## build stands off to the right under the window: a block castle keep with a
+## red pyramid roof and flag, and a round turret with a cone roof.
 func _fortress() -> void:
 	var s := 0.9
-	# two towers
-	for tx in [-5.2, 5.2]:
-		for lvl in 4:
-			for dx in [-0.5, 0.5]:
-				for dz in [-0.5, 0.5]:
-					if lvl == 3 and (dx + dz) != 0.0:
-						continue
-					var ci: int = (lvl * 2 + int(dx * 2 + 1) + int(dz * 2 + 1) + int(tx)) % PAL.size()
-					_ablock(Vector3(tx + dx * s, lvl * s, -8.0 + dz * s), s * 0.98, PAL[ci], Vector3(0, rng.randf_range(-0.07, 0.07), 0), 0.22)
-		_flag(Vector3(tx, 4 * s + 0.1, -8.0), PAL[int(tx + 5) % PAL.size()])
-	# back wall between with crenellations
-	for i in range(-4, 5):
-		for lvl in 2:
-			_ablock(Vector3(i * s, lvl * s, -8.6), s * 0.98, PAL[(i + lvl + 7) % PAL.size()], Vector3(0, rng.randf_range(-0.06, 0.06), 0), 0.32)
-		if i % 2 == 0:
-			_ablock(Vector3(i * s, 2 * s, -8.6), s * 0.98, PAL[(i + 9) % PAL.size()], Vector3(0, rng.randf_range(-0.1, 0.1), 0), 0.32)
-	# a long cylinder block and a roof prism on top of the gate
-	var cylm := mat(Color("#2F7DE1"), Color("#5FA3F0"), 1.8, 2.6, 0.45)
-	cyl(Vector3(0, 2 * s + 0.35, -8.3), 0.35, 0.35, 2.6, cylm, 20, Vector3(0, 0, PI * 0.5))
-	for e in [-1.0, 1.0]:
-		cyl(Vector3(e * 1.31, 2 * s + 0.35, -8.3), 0.36, 0.36, 0.04, _wood, 20, Vector3(0, 0, PI * 0.5))
-	var roof := MeshInstance3D.new()
-	var pr := PrismMesh.new()
-	pr.size = Vector3(1.6, 0.9, 0.85)
-	roof.mesh = pr
-	roof.material_override = mat(Color("#E8443A"), Color("#FF7A6E"), 2.2, 3.4, 0.45)
-	roof.position = Vector3(0, 2 * s + 1.15, -8.3)
-	add_child(roof)
-	# stepped stacks in front of the wall, and a few that toppled
+	var c := Vector3(7.1, 0, -7.7)
+	var ry := -0.28
+	var b := Basis(Vector3.UP, ry)
+	# keep: two 3 x 2 courses, then a 2 x 2 tower two blocks taller
+	for lvl in 4:
+		for ix in [-1, 0, 1]:
+			if lvl >= 2 and ix == -1:
+				continue
+			for iz in [0, -1]:
+				var ci: int = (lvl * 3 + ix * 2 + iz + 7) % PAL.size()
+				_ablock(c + b * Vector3(ix * s, lvl * s, iz * s), s * 0.98, PAL[ci], Vector3(0, ry + rng.randf_range(-0.05, 0.05), 0), 0.2)
+	# pyramid roof and flag on the tower
+	var roofm := mat(Color("#B83A32"), Color("#E8645A"), 3.6, 4.8, 0.45)
+	var tc := c + b * Vector3(0.5 * s, 4.0 * s, -0.5 * s)
+	cyl(tc + Vector3(0, 0.55, 0), 0.0, s * 1.42, 1.1, roofm, 4, Vector3(0, ry + PI * 0.25, 0))
+	_flag(tc + Vector3(0, 1.0, 0), PAL[2])
+	# round turret: the long cylinder block stood on end, a cone roof on top
+	var cylm := mat(Color("#2A5E9E"), Color("#4A84C2"), 1.8, 3.4, 0.45)
+	var tp := c + b * Vector3(-1.0 * s, 2.0 * s, -0.5 * s)
+	cyl(tp + Vector3(0, 0.7, 0), 0.36, 0.36, 1.4, cylm, 20)
+	cyl(tp + Vector3(0, 1.42, 0), 0.4, 0.4, 0.04, _wood, 20)
+	cyl(tp + Vector3(0, 1.8, 0), 0.0, 0.48, 0.75, roofm, 16)
+	# stepped stacks behind the lane, dimmed and kept out from behind the
+	# fighters: 3-2-1 down toward the middle on the left, one step up to the
+	# castle on the right (castle: 2 high, turret, then the 4-high tower)
 	var bs := 0.8
-	for st in [[-3.5, -6.8, 3], [-2.6, -6.5, 2], [-1.75, -6.9, 1], [2.1, -6.9, 1], [2.95, -6.55, 2], [3.75, -6.95, 3]]:
+	for st in [[-6.3, -7.8, 3], [-5.45, -7.6, 2], [-4.6, -7.85, 1], [-6.35, -8.7, 2], [5.55, -7.5, 1]]:
 		var sx: float = st[0]
 		var sz: float = st[1]
 		var n: int = st[2]
 		for lvl in n:
-			_ablock(Vector3(sx + rng.randf_range(-0.05, 0.05), lvl * bs, sz), bs * 0.98, PAL[rng.randi() % PAL.size()], Vector3(0, rng.randf_range(-0.25, 0.25), 0))
-	_ablock(Vector3(-4.35, 0, -6.4), bs, PAL[4], Vector3(0, 0.25, 0.55))
-	_ablock(Vector3(1.0, 0, -7.2), bs, PAL[1], Vector3(PI * 0.5, 0.7, 0))
-	_ablock(Vector3(4.45, 0, -5.9), bs, PAL[5], Vector3(0.0, -0.4, -0.62))
+			_ablock(Vector3(sx + rng.randf_range(-0.05, 0.05), lvl * bs, sz), bs * 0.98, PAL[rng.randi() % PAL.size()], Vector3(0, rng.randf_range(-0.22, 0.22), 0), 0.62)
+	# a couple that toppled, low in the middle
+	_ablock(Vector3(-0.4, 0, -7.6), bs, PAL[1], Vector3(PI * 0.5, 0.6, 0), 0.6)
+	_ablock(Vector3(1.5, 0, -8.1), bs * 0.9, PAL[4], Vector3(0, 0.5, 0), 0.6)
+	_ablock(Vector3(0.7, 0, -6.5), bs, PAL[5], Vector3(0.0, -0.4, -0.62), 0.45)
 
 func _flag(at: Vector3, col: Color) -> Node3D:
 	cyl(at + Vector3(0, 0.9, 0), 0.04, 0.05, 1.8, mat(Color("#E7E1D6")), 8)
@@ -518,6 +531,10 @@ func _stroke(pts: Array, w: float, col: Color) -> void:
 		_quad(_marks, q, Vector3.UP, col, [Vector2(0, -1), Vector2(1, -1), Vector2(1, 1), Vector2(0, 1)], Vector2(0, 0))
 
 func _floor_marks() -> void:
+	# round 5: one floor-wide overlay (drawn first, under the other marks) for
+	# plank gaps, nail heads, scratches, heel scuffs and worn patches
+	var fq := [Vector3(-15.5, 0.004, 6.5), Vector3(15.5, 0.004, 6.5), Vector3(15.5, 0.004, -9.9), Vector3(-15.5, 0.004, -9.9)]
+	_quad(_marks, fq, Vector3.UP, Color(1, 1, 1, 1), [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2(4, 0))
 	# a kid's drawings in crayon: a sun, a zigzag, a spiral, a star
 	var sun := Vector2(-5.6, 1.9)
 	var ring := []

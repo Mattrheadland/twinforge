@@ -10,6 +10,10 @@
 # calmer, lighter, warmer zone under and behind the fighters; the castle is
 # darker, cooler and hazier, and aged (worn edges, cracks, soot, stardust);
 # a strong gold rim light so dark fighters like Spooky Tree separate.
+# Round 5: the rim lights swing to the sides so each fighter gets a visible
+# gold edge; seam light is cut to under half and a darker band runs behind the
+# lane (dimmer haze curtain); every crystal is a flat-shaded cut gem with a
+# glowing core, the rim clusters rebuilt as sharp faceted shards.
 extends ArenaKit
 
 const FLOOR_SH := preload("res://shaders/arenas/star_bridge_floor.gdshader")
@@ -31,7 +35,9 @@ func theme() -> Dictionary:
 		"amb": Color("#8A88D8"), "amb_e": 0.34,
 		"sun": Color(0.9, 0.92, 1.0), "sun_e": 1.3, "sun_rot": Vector3(-40, -35, 0),
 		"fill": Color("#E09AD8"), "fill_e": 0.5, "fill_rot": Vector3(-15, 160, 0),
-		"rim": Color(1.0, 0.8, 0.42), "rim_e": 6.5, "rim_rot": Vector3(-22, 152, 0),
+		# round 5: the rim lights swing round to the sides (128 deg, not 152) so
+		# they graze each fighter's silhouette edge in gold instead of its back
+		"rim": Color(1.0, 0.74, 0.28), "rim_e": 6.5, "rim_mul": 1.9, "rim_rot": Vector3(-10, 128, 0), "lift_e": 0.55,
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.6, "sat": 1.12,
 		"fog": Color("#1E1650"),
 		"ground": {"pattern": 4, "hill": 0.0, "island": Vector2(0.5, 0.5), "island_c": Vector2(0.0, 0.0), "island_sink": 60.0},
@@ -87,6 +93,9 @@ func _haze() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = HAZE_SH
 	m.set_shader_parameter("noise_tex", noise_tex)
+	# round 5: a dimmer, cooler curtain, so the band behind the lane is darker
+	m.set_shader_parameter("strength", 0.42)
+	m.set_shader_parameter("col", Color(0.3, 0.3, 0.6))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("keep", true)
@@ -453,22 +462,73 @@ func _planet(at: Vector3, r: float, col: Color, ring: bool) -> void:
 		var b := Basis(Quaternion(Vector3.UP, n))
 		_vc(planets, d, Transform3D(b, at), Color(col.lightened(0.25).r, col.lightened(0.25).g, col.lightened(0.25).b, 1.0), Vector2(at.x, at.y), Vector2(at.z, r))
 
+## Round 5: every crystal is a cut gem: a slightly irregular prism with a
+## pointed, off-centre tip, flat-shaded so each facet catches its own light.
+## Floating ones are bipyramids that spin and bob; the fx shader gives them a
+## glowing core seen through the facing facets and a bright fresnel edge.
 func _crystal(at: Vector3, s: float, col: Color, spin_speed: float) -> void:
 	var ph := rng.randf()
 	var c := Color(col.r, col.g, col.b, spin_speed * 0.5 * rng.randf_range(0.7, 1.3))
-	for k in 2:
-		var m := _cy(0.0 if k == 0 else 0.35 * s, 0.35 * s if k == 0 else 0.0, (0.9 if k == 0 else 0.55) * s, 6)
-		_vc(fx, m, Transform3D(Basis.IDENTITY, at + Vector3(0, 0.45 * s if k == 0 else -0.275 * s, 0)), c, Vector2(at.x, at.z), Vector2(at.y, ph))
+	_shard(at + Vector3(0, -0.1 * s, 0), Basis.IDENTITY, 0.33 * s, 0.25 * s, 0.75 * s, c, Vector2(at.x, at.z), Vector2(at.y, ph), 6, 0.55 * s)
 
-## A cluster of big dark crystals with glowing cores on the deck rim.
+## One faceted shard into the fx mesh. base = foot of the prism, b = its tilt,
+## r = radius, h = prism height, tip = point height above the prism; bottom > 0
+## adds a lower point (floating bipyramid). For static shards (uv2.y < 0) the
+## colour's alpha carries the height fraction, 0 at the foot to 1 at the tip.
+func _shard(base: Vector3, b: Basis, r: float, h: float, tip: float, col: Color, uv: Vector2, uv2: Vector2, sides := 6, bottom := 0.0) -> void:
+	var stat := uv2.y < 0.0
+	var tot := h + tip
+	var r0: Array = []
+	var r1: Array = []
+	var a0 := rng.randf() * TAU
+	for k in sides:
+		var a := a0 + TAU * (k + rng.randf_range(-0.12, 0.12)) / sides
+		var j := rng.randf_range(0.82, 1.15)
+		r0.append(Vector3(cos(a) * r * j, 0.0, sin(a) * r * j))
+		r1.append(Vector3(cos(a) * r * j * 0.9, h, sin(a) * r * j * 0.9))
+	var apex := Vector3(rng.randf_range(-0.25, 0.25) * r, tot, rng.randf_range(-0.25, 0.25) * r)
+	var low := Vector3(-apex.x * 0.6, -bottom, -apex.z * 0.6)
+	for k in sides:
+		var k2 := (k + 1) % sides
+		var a: Vector3 = r0[k]
+		var bb: Vector3 = r0[k2]
+		var cc: Vector3 = r1[k2]
+		var dd: Vector3 = r1[k]
+		_ftri(base, b, a, bb, cc, col, uv, uv2, tot, stat)
+		_ftri(base, b, a, cc, dd, col, uv, uv2, tot, stat)
+		# the tip is two facets per side, broken at a mid ridge for a sharper cut
+		_ftri(base, b, dd, cc, apex, col, uv, uv2, tot, stat)
+		if bottom > 0.0:
+			_ftri(base, b, bb, a, low, col, uv, uv2, tot, stat)
+
+func _ftri(base: Vector3, b: Basis, p0: Vector3, p1: Vector3, p2: Vector3, col: Color, uv: Vector2, uv2: Vector2, tot: float, stat: bool) -> void:
+	var n := (p2 - p0).cross(p1 - p0)
+	var mid := (p0 + p1 + p2) / 3.0
+	if n.dot(Vector3(mid.x, 0.0, mid.z)) < 0.0:
+		var t := p1
+		p1 = p2
+		p2 = t
+		n = -n
+	var wn := (b * n).normalized()
+	for p in [p0, p1, p2]:
+		var cc := col
+		if stat:
+			cc.a = clampf(p.y / tot, 0.0, 1.0)
+		fx.set_color(cc)
+		fx.set_uv(uv)
+		fx.set_uv2(uv2)
+		fx.set_normal(wn)
+		fx.add_vertex(base + b * p)
+
+## A cluster of big crystals on the deck rim (round 5: cut, faceted shards
+## with a glowing core instead of smooth dark cylinders).
 func _cluster(at: Vector3, sx: float) -> void:
-	var dark := mat(Color("#20184A"), Color("#8A6AE0"), at.y, at.y + 1.2, 0.2, Color(0.55, 0.35, 1.0), 0.5)
-	for k in 6:
-		var h := rng.randf_range(0.45, 1.15)
-		var r := rng.randf_range(0.1, 0.18)
-		var tilt := Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.6, 0.6) + sx * 0.25)
-		var o := Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.35, 0.35))
-		var b := Basis.from_euler(tilt)
-		cyl(at + o + b * Vector3(0, h * 0.4, 0), r, r * 1.1, h * 0.8, dark, 6, tilt)
-		cyl(at + o + b * Vector3(0, h * 0.9, 0), 0.0, r, h * 0.2, dark, 6, tilt)
+	var cols := [Color(0.42, 0.32, 1.0), Color(0.3, 0.55, 1.0), Color(0.55, 0.3, 0.95), Color(0.35, 0.8, 1.0)]
+	for k in 9:
+		var big := k < 5
+		var h := rng.randf_range(0.55, 1.05) if big else rng.randf_range(0.18, 0.4)
+		var r := rng.randf_range(0.13, 0.2) if big else rng.randf_range(0.06, 0.1)
+		var tilt := Vector3(rng.randf_range(-0.35, 0.3), rng.randf_range(0, TAU), rng.randf_range(-0.35, 0.35) + sx * 0.2)
+		var o := Vector3(rng.randf_range(-0.65, 0.65), 0, rng.randf_range(-0.4, 0.4))
+		_shard(at + o, Basis.from_euler(tilt), r, h, h * rng.randf_range(0.3, 0.45), cols[k % cols.size()], Vector2(at.x, at.z), Vector2(at.y, -1.0 - rng.randf()), 6)
 	_crystal(at + Vector3(-sx * 0.3, 1.0, -0.2), 0.3, Color(0.5, 0.85, 1.0), 0.0)

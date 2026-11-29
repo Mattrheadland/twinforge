@@ -76,18 +76,24 @@ void fragment() {
 	} else if (id > 3.5 && id < 4.5) {
 		// pumpkin: dark crevices between the lobes, a paler band down each
 		// lobe, fine ribbing, waxy
+		// round 5: lobes >= 50 marks a pale ghost pumpkin: soft, shallow
+		// crevices with a cool green-grey tint instead of hard dark lines
 		float nl = floor(fract(UV.x + 0.0001) * 100.0 + 0.5);
+		float gh = step(40.0, nl);
+		nl -= 50.0 * gh;
 		float th = atan(UV2.y, UV2.x);
 		float L = th * nl / 6.28318;
 		float lobe = abs(cos(3.14159 * L));
-		float crev = 1.0 - smoothstep(0.0, 0.32, lobe);
-		alb *= mix(1.0, 0.42, crev * smoothstep(0.03, 0.15, UV.y) * (1.0 - smoothstep(0.86, 0.97, UV.y)));
+		float crev = 1.0 - smoothstep(0.0, mix(0.32, 0.5, gh), lobe);
+		float cmask = crev * smoothstep(0.03, 0.15, UV.y) * (1.0 - smoothstep(0.86, 0.97, UV.y));
+		alb *= mix(1.0, mix(0.42, 0.8, gh), cmask);
+		alb = mix(alb, alb * vec3(0.86, 0.95, 0.9), cmask * gh);
 		alb *= 1.0 + 0.1 * smoothstep(0.75, 1.0, lobe);
 		float rib = sin(L * 6.28318 * 4.0);
 		alb *= 1.0 + 0.05 * rib * pp_aa(L * 4.0);
 		alb *= 0.94 + 0.12 * pp_n(wpos * 7.0);
 		alb *= mix(0.55, 1.0, cav);
-		rough = 0.42;
+		rough = mix(0.42, 0.34, gh);
 		spec = 0.55;
 	} else if (id > 4.5 && id < 5.5) {
 		// wood / woody stem: fibres along it

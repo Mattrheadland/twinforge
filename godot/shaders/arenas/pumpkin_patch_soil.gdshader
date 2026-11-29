@@ -7,6 +7,12 @@
 // them but lit them flat). The fight lane is packed, smoother and a little
 // lighter so dark toys read. Broad 3 to 5 m colour drifts stop any tiling.
 // Same vertex lift as ground_kit, so ArenaKit.ground_y() still matches.
+// Round 5 (review: "reads as a crackle-glaze mosaic, thin Voronoi lines on
+// flat bands"): no more drawn lines. The tilth is a field of raised clods:
+// rounded lumps of varied size scattered with loose soil between them, each
+// lit by its own analytic normal, lighter and drier on the crown, with a soft
+// contact shadow round its foot and a cast shadow on the side away from the
+// moon. The relief fades out with distance so far rows never shimmer.
 shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float hill = 1.4;
@@ -55,17 +61,31 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	lpos = VERTEX;
 }
-// Voronoi clods: x = distance to the cell edge, y = cell id, z = distance to the centre
-vec3 clods(vec2 p) {
+// Raised clods: x = height (0..1 of the clod's own height), yz = slope (dh/dp,
+// in units of 1/cell), w = how near the foot of a clod we are (for contact
+// shade). One clod per cell at most, some cells left empty for loose soil.
+vec4 clod_field(vec2 p) {
 	vec2 gi = floor(p); vec2 gf = fract(p);
-	float md = 8.0; float md2 = 8.0; vec2 mid = vec2(0.0);
+	float hb = 0.0; vec2 gb = vec2(0.0); float foot = 0.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
 		vec2 o = vec2(float(x), float(y));
-		vec2 pt = o + 0.1 + 0.8 * ps_h22(gi + o) - gf;
-		float dd = dot(pt, pt);
-		if (dd < md) { md2 = md; md = dd; mid = gi + o; } else if (dd < md2) { md2 = dd; }
+		vec2 hc = ps_h22(gi + o);
+		float hid = ps_h(gi + o + 17.0);
+		if (hid < 0.22) continue;
+		vec2 d = o + 0.15 + 0.7 * hc - gf;
+		float r = 0.38 + 0.32 * fract(hid * 7.31);
+		float hk = 0.55 + 0.45 * fract(hid * 3.17);
+		float dl = length(d);
+		float t = clamp(1.0 - dl / r, 0.0, 1.0);
+		float h = hk * t * t * (3.0 - 2.0 * t);
+		foot = max(foot, smoothstep(r * 1.45, r * 0.95, dl) * (1.0 - t));
+		if (h > hb) {
+			hb = h;
+			// dh/dp = hk * 6t(1-t) * (-1/r) * (-d/dl) -> points toward the centre
+			gb = hk * 6.0 * t * (1.0 - t) / r * (d / max(dl, 0.001));
+		}
 	}
-	return vec3(sqrt(md2) - sqrt(md), ps_h(mid), sqrt(md));
+	return vec4(hb, gb, foot);
 }
 void fragment() {
 	vec2 p = wpos.xz;
@@ -84,38 +104,46 @@ void fragment() {
 	// broad drifts: a warmer reddish loam here, a cooler grey one there
 	c = mix(c, c * vec3(1.1, 1.0, 0.86), smoothstep(0.45, 0.75, m2) * 0.6);
 	c = mix(c, c * vec3(0.9, 0.95, 1.08), smoothstep(0.55, 0.8, 1.0 - m2) * 0.5);
-	// clods 0.3 to 0.5 m across (warped so they never tile), crumbs inside,
-	// soft dark seams between them that fade out with distance
-	vec2 wp = p + (vec2(nb(p * 0.6 + 3.3, 2.0), nb(p * 0.6 + 8.1, 2.0)) - 0.5) * 0.35;
-	vec3 vc = clods(wp / 0.36 + vec2(0.0, fs * 0.15));
-	float crack = 1.0 - smoothstep(0.03, 0.16, vc.x);
-	float dome = 1.0 - smoothstep(0.1, 0.65, vc.z);
-	float cl = (1.0 - lnm * 0.8);
-	c *= mix(1.0, 0.86 + 0.26 * vc.y, mid * cl);
-	c *= mix(1.0, 0.93 + 0.14 * dome, mid * cl);
-	c *= 1.0 - 0.1 * crack * fine * cl;
-	vec3 vc2 = clods(p / 0.12 + 7.0);
-	c *= 1.0 - 0.1 * (1.0 - smoothstep(0.03, 0.12, vc2.x)) * fine * cl;
+	// raised clods, ~0.22 m cells, warped so they never tile; height h and
+	// slope g feed both the colour and a real per-pixel normal
+	float cell = 0.22;
+	vec2 wp = p + (vec2(nb(p * 0.6 + 3.3, 2.0), nb(p * 0.6 + 8.1, 2.0)) - 0.5) * 0.3;
+	vec2 cp = wp / cell + vec2(0.0, fs * 0.2);
+	float cl = (1.0 - lnm * 0.8) * mid;
+	vec4 cf = clod_field(cp);
+	float ch = cf.x * cl;
+	// cast shadow: is a clod higher a little way toward the moon (behind right)?
+	vec2 ldir = normalize(vec2(0.79, -0.62));
+	vec4 cs = clod_field(cp + ldir * 0.32);
+	float shadow = smoothstep(0.05, 0.3, cs.x - cf.x * 0.85 - 0.05) * cl * (1.0 - cf.x * 0.6);
+	c *= mix(1.0, 0.86 + 0.34 * ch, cl);
+	// dry, pale crowns: the top of each clod catches the light
+	c = mix(c, c2 * 1.3, smoothstep(0.35, 0.95, ch) * 0.5);
+	c *= 1.0 - 0.22 * cf.w * cl;
+	c *= 1.0 - 0.3 * shadow;
+	// fine crumbs: noise only, no lines
+	c *= 1.0 - 0.12 * smoothstep(0.55, 0.8, nb(p * 7.0 + 2.0, 0.0)) * fine * (1.0 - lnm * 0.7);
 	// the packed lane: lighter, smoother, a few scuffs
 	float lane = (1.0 - smoothstep(0.9 + n1 * 0.6, 2.3 + n1 * 0.8, abs(p.y - 0.2))) * (1.0 - smoothstep(4.6, 7.4, abs(p.x) + n1 * 1.6));
 	lane *= lane_amt;
-	c = mix(c, lane_col * (0.88 + 0.24 * n2), lane);
+	c = mix(c, lane_col * (0.74 + 0.22 * n2), lane);
 	// weeds creeping in on the far hills
 	c = mix(c, c3 * (0.8 + 0.4 * n2), smoothstep(0.55, 0.8, n1 * 0.6 + m1 * 0.4) * ring * 0.7);
 	// moonlit sheen on up-facing surfaces only: ridge tops and clod crowns
 	vec3 wn = normalize(wnrm);
 	float up = smoothstep(0.93, 0.995, wn.y);
-	float sheen = up * (0.35 + 0.65 * ridge) * mix(0.6, 0.6 + 0.4 * dome, mid);
+	float sheen = up * (0.35 + 0.65 * ridge) * (0.6 + 0.5 * ch);
 	c = mix(c, c * 0.6 + moon_col * 0.16, sheen * 0.45 * (1.0 - lane * 0.5));
-	// gentle normal: clod domes and cracks near the camera only
-	vec2 nm = vec2(0.0);
-	nm += (vec2(nb(p * 0.3 + vec2(0.01, 0.0) + 4.4, 3.0), nb(p * 0.3 + vec2(0.0, 0.01) + 4.4, 3.0)) - n2) * 2.0 * mid;
+	// the clod relief bends the real normal (world space -> view space); the
+	// mesh carries no tangents, so no normal map
+	vec2 cg = cf.yz / cell * 0.045 * cl;
+	vec2 gn = (vec2(nb(p * 0.3 + vec2(0.01, 0.0) + 4.4, 3.0), nb(p * 0.3 + vec2(0.0, 0.01) + 4.4, 3.0)) - n2) * 2.0 * mid;
+	vec3 pn = normalize(wn + vec3(-cg.x - gn.x * 0.3, 0.0, -cg.y - gn.y * 0.3));
 	float r = mix(0.95, 0.85, lane);
 	ALBEDO = stage_light(c, wpos);
 	ROUGHNESS = r;
 	SPECULAR = 0.3;
-	NORMAL_MAP = normalize(vec3(-nm.x, -nm.y, 1.0)) * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = 1.0;
+	NORMAL = normalize((VIEW_MATRIX * vec4(pn, 0.0)).xyz);
 	vec3 glow = vec3(0.0);
 	for (int i = 0; i < glow_count; i++) {
 		vec4 g = glow_pts[i];

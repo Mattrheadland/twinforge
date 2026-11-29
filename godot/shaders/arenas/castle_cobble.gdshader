@@ -10,7 +10,7 @@
 // eases off with distance so the floor stays calm behind the fighters.
 shader_type spatial;
 uniform vec3 moss_col : source_color = vec3(0.24, 0.32, 0.16);
-uniform vec3 dirt_col : source_color = vec3(0.17, 0.14, 0.11);
+uniform vec3 dirt_col : source_color = vec3(0.1, 0.085, 0.07);
 uniform vec3 calm_col : source_color = vec3(0.47, 0.44, 0.4);
 uniform vec4 glow_pts[8];          // world xyz + radius: warm pools (inner yard)
 uniform int glow_count = 0;
@@ -32,7 +32,7 @@ void fragment() {
 	float far = smoothstep(7.0, 17.0, length(wpos - CAMERA_POSITION_WORLD));
 	float m1 = kn(wpos * 5.0 + id * 31.0); float m2 = kn(wpos * 17.0 + 3.0);
 	float macro = kn(wpos * 0.35 + 11.0);
-	vec3 c = COLOR.rgb * (0.86 + 0.24 * m1) * (1.0 + 0.14 * (m2 - 0.5) * fine);
+	vec3 c = COLOR.rgb * (0.88 + 0.2 * m1 * (1.0 - 0.5 * polish)) * (1.0 + 0.12 * (m2 - 0.5) * fine);
 	c *= 0.9 + 0.2 * macro;
 	// dirt packed in the joints, moss creeping up the shoulders away from the lane
 	float cav = smoothstep(0.05, 0.75, h);
@@ -42,7 +42,10 @@ void fragment() {
 	c = mix(c, moss_col * (0.8 + 0.4 * m2), mz * mix(0.9, 0.5, far));
 	// moss caps on the odd edge stone, sun-dusted crowns, a worn sheen in the lane
 	c = mix(c, moss_col * 1.1, smoothstep(0.76, 0.9, kn(wpos * 3.1 + 2.0) + wall * 0.12) * smoothstep(0.6, 1.0, h) * (1.0 - polish) * 0.6);
-	c *= 1.0 + 0.12 * smoothstep(0.75, 1.0, h) * (0.4 + polish);
+	// round 5: only a faint lift on the crowns (the top highlight was the
+	// busiest thing on screen); the lane gets a soft dusty pallor instead
+	c *= 1.0 + 0.04 * smoothstep(0.75, 1.0, h);
+	c = mix(c, c * 0.9 + vec3(0.05, 0.045, 0.04), polish * 0.5);
 	// wet ring round the puddle: darker, glossy stone, dirt joints almost black
 	c = mix(c, c * 0.45, wet * 0.85);
 	// calm with distance: stone-to-stone contrast drops toward one soft average

@@ -12,6 +12,10 @@
 # is the hero, holding a hanging lantern that lights him, with a stitched grin,
 # glowing button eyes and two crows; a real wheelbarrow spills pumpkins
 # front-right; clods and straw line the furrows.
+# Round 5: the soil is a field of raised, lit clods with contact and cast
+# shadows (no more drawn crackle lines); ghost pumpkins get the full smooth
+# lathe and soft crevices; more, paler clods and brighter straw; a bigger
+# scarecrow.
 extends ArenaKit
 
 const GLOW_SH := preload("res://shaders/arenas/pumpkin_patch_glow.gdshader")
@@ -65,7 +69,7 @@ func _soil_grid(origin: Vector3) -> ArrayMesh:
 	var x := -40.0
 	while x < 40.01:
 		xs.append(x)
-		x += 0.5 if absf(x) < 16.0 else 2.0
+		x += 0.5 if absf(x) < 11.0 else (1.0 if absf(x) < 16.0 else 2.0)
 	var zs := PackedFloat32Array()
 	var z := -42.0
 	while z < 18.01:
@@ -115,7 +119,7 @@ func dress() -> void:
 	_fence(Vector3(-14, 0, -7.5), Vector3(-4, 0, -7.8), Color("#4A3A36"), 7)
 	_fence(Vector3(4, 0, -7.8), Vector3(14, 0, -7.5), Color("#4A3A36"), 7)
 	# the hero: a scarecrow holding up a lantern, between the fighters at the back
-	_scarecrow(Vector3(0.3, 0, -7.0), 0.96)
+	_scarecrow(Vector3(0.3, 0, -7.0), 1.06)
 	_crow(Vector3(-4.0, ground_y(-4.0, -7.8) + 0.86, -7.8), 0.9, 0.25)
 	_bales(Vector3(8.8, 0, -5.2))
 	# jack-o'-lanterns lighting the ring edge and the scarecrow's feet
@@ -153,7 +157,7 @@ func dress() -> void:
 	fm.set_meta("keep", true)
 	add_child(fm)
 	_prop_commit()
-	grass({"count": 1400, "rect": Rect2(-16, -10.5, 32, 15), "root": Color("#2A3A22"), "tip": Color("#8A8A50"), "smin": 0.8, "smax": 1.5,
+	grass({"count": 1000, "rect": Rect2(-16, -10.5, 32, 15), "root": Color("#2A3A22"), "tip": Color("#8A8A50"), "smin": 0.8, "smax": 1.5,
 		"skip": func(x, z): return absf(x) < 9.0 and z > -9.0})
 	skyline(-40.0, 0.5, 7.0, Color("#141838"), "trees", 21)
 	skyline(-58.0, 0.5, 11.0, Color("#20245A"), "hills", 22)
@@ -164,11 +168,13 @@ func _fence(from: Vector3, to: Vector3, col: Color, posts: int) -> void:
 	fence(from, to, col, posts)
 
 ## Soil clods (two sizes of squashed lumpy ball) and dry straw bits scattered
-## along the furrow flanks, never in the lane; both in the prop mesh.
+## along the furrow flanks, never in the lane; both in the prop mesh (no extra
+## draw). Round 5: more, bigger, paler clods and wider, brighter
+## straw, so they actually read at the fight camera.
 func _clods() -> void:
 	var placed := 0
 	var tries := 0
-	while placed < 70 and tries < 1500:
+	while placed < 120 and tries < 3000:
 		tries += 1
 		var x := rng.randf_range(-12.0, 12.0)
 		var z := rng.randf_range(-7.0, 4.6)
@@ -179,17 +185,17 @@ func _clods() -> void:
 			continue
 		placed += 1
 		var big := rng.randf() < 0.35
-		var r := rng.randf_range(0.09, 0.14) if big else rng.randf_range(0.04, 0.07)
+		var r := rng.randf_range(0.1, 0.17) if big else rng.randf_range(0.05, 0.09)
 		var y := ground_y(x, z)
 		var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3(1.2, 0.6, 1.0)), Vector3(x, y + r * 0.25, z))
-		var c := Color("#4A3424").lerp(Color("#6E5038"), rng.randf())
+		var c := Color("#5E4430").lerp(Color("#8A6A4A"), rng.randf())
 		_pkit(lumpy(_sphere(r, 5 if big else 4), r * 0.35, 6.0 / maxf(r, 0.05) * 0.1, rng.randi() % 6), xf, c.darkened(0.3), c, y, y + r, 3.0)
 	# straw bits
 	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
 	var ix := PackedInt32Array()
 	placed = 0
 	tries = 0
-	while placed < 140 and tries < 1500:
+	while placed < 280 and tries < 3000:
 		tries += 1
 		var x := rng.randf_range(-12.0, 12.0)
 		var z := rng.randf_range(-7.0, 4.6)
@@ -201,12 +207,12 @@ func _clods() -> void:
 		placed += 1
 		var a := rng.randf() * TAU
 		var d := Vector3(cos(a), 0, sin(a))
-		var sd := Vector3(-d.z, 0, d.x) * 0.008
-		var ln := rng.randf_range(0.12, 0.3)
+		var sd := Vector3(-d.z, 0, d.x) * 0.014
+		var ln := rng.randf_range(0.14, 0.34)
 		var p0 := Vector3(x, ground_y(x, z) + 0.02, z)
 		var p1 := p0 + d * ln + Vector3(0, rng.randf_range(0.0, 0.05), 0)
 		var i0 := P.size()
-		var col := Color("#D8C07A").lerp(Color("#A88A4A"), rng.randf())
+		var col := Color("#F0D890").lerp(Color("#B89A58"), rng.randf())
 		for q in [p0 - sd, p0 + sd, p1 + sd, p1 - sd]:
 			P.append(q)
 			N.append(Vector3.UP)
@@ -255,6 +261,15 @@ func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 	var nl := 12 if s > 0.6 else 10
 	var seg := nl * 3 if s > 0.45 else nl * 2 + 4
 	var rings := 10 if s > 0.45 else 7
+	# round 5: pale ghost pumpkins and anything near the camera get the full
+	# smooth lathe (they read faceted at the low count), and ghosts are tagged
+	# (lobes + 50) so the shader softens their crevices
+	var ghost := col == Color("#E8DEC2")
+	if ghost:
+		seg = maxi(seg, nl * 3)
+		rings = maxi(rings, 11)
+	elif at.z > 2.3:
+		rings = maxi(rings, 9)
 	var R := 0.62 * s
 	var H := 0.92 * s
 	var sd := rng.randf() * 20.0
@@ -283,7 +298,7 @@ func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 			c = c.lerp(Color("#D6C25A"), bp * 0.75)
 			c = c.lerp(Color("#7A6A2A"), (1.0 - smoothstep(0.08, 0.3, x)) * smoothstep(0.6, 0.9, y) * 0.8)
 			C.append(_lin(c, lerpf(0.5, 1.0, smoothstep(0.05, 0.4, y)) * lerpf(0.7, 1.0, lobe)))
-			U.append(Vector2(4.0 + nl * 0.01, y))
+			U.append(Vector2(4.0 + (nl + (50 if ghost else 0)) * 0.01, y))
 			U2.append(Vector2(cos(th), sin(th)))
 	var ix := PackedInt32Array()
 	for r in rings:
