@@ -151,6 +151,9 @@ func opponent_for(hero: String) -> String:
 	var ids: Array = Data.playable_ids().filter(func(i): return i != hero)
 	return ids[randi() % ids.size()] if ids.size() > 0 else "tree"
 
+# Only on a one-player device (src/logic/first-session.js): with two or more
+# players, a new player who hasn't fought yet must not be dropped straight into
+# a fight on the next launch, skipping "Who's playing?" for whoever picked up the phone.
 func is_first_session() -> bool:
 	var p: Dictionary = Save.data.get("progress", {})
-	return int(p.get("battles", 0)) == 0 and int(p.get("wins", 0)) == 0 and Save.data.get("battle") == null
+	return Save.profile_count() <= 1 and int(p.get("battles", 0)) == 0 and int(p.get("wins", 0)) == 0 and Save.data.get("battle") == null
