@@ -5,6 +5,8 @@
 // chipped corners, a few cracked blocks, soot streaks running down from the
 // ledges, pale stardust settled on every upward face, and tiny glowing
 // star-moss in the low mortar. Roofs get shingle rows.
+// Round 4: blocks bevel toward their joints (normal tilt), towers are built
+// from real chamfered courses, so the walls catch the light stone by stone.
 // COLOR.rgb = part tint; COLOR.a = 1 for stone blocks, 0 for smooth roofs.
 shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
@@ -54,6 +56,19 @@ void fragment() {
 	c *= mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.3, sr), 1.0 - COLOR.a);
 	// star-moss: specks glowing in the mortar near the base
 	float moss = mortar * smoothstep(0.62, 0.8, nz(wpos.xy * 3.1 + wpos.z)) * (1.0 - smoothstep(0.05, 0.3, t));
+	// Round 4: dressed blocks. Each block face bevels toward its joints, so the
+	// key light picks out every stone instead of painting lines on a flat wall.
+	// The bevel is turned into a world-space normal tilt (the mesh has no
+	// tangents) and fades out once a block is only a few pixels on screen.
+	float fwb = fwidth(wpos.y) / 0.7;
+	float bev = (1.0 - smoothstep(0.08, 0.3, fwb)) * COLOR.a * side;
+	float tu = (1.0 - smoothstep(0.0, 0.12, fu)) - (1.0 - smoothstep(0.0, 0.12, 1.0 - fu));
+	float tv = (1.0 - smoothstep(0.0, 0.16, fy)) - (1.0 - smoothstep(0.0, 0.16, 1.0 - fy));
+	vec3 wt = normalize(vec3(wn.z, 0.0, -wn.x) + vec3(1e-4, 0.0, 0.0));
+	vec3 pn = normalize(wn - (wt * tu * 0.55 + vec3(0.0, 1.0, 0.0) * tv * 0.6) * bev);
+	NORMAL = normalize((VIEW_MATRIX * vec4(pn, 0.0)).xyz);
+	// a slightly bolder block-to-block colour step, cooler in the joints
+	c *= mix(1.0, 0.9 + 0.2 * hash(bid + 11.0), COLOR.a * side);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	ALBEDO = c * (1.0 - haze_amt);
 	ROUGHNESS = mix(0.8, 0.45, 1.0 - COLOR.a) + up * 0.1;

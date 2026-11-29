@@ -3,11 +3,12 @@
 // UV.y = 0..1 across it (sides and chamfers sit at 0 or 1). UV2.x = plank
 // length, UV2.y = kind (0 board along x, 0.3 board along z, 1 dark water gap
 // under the deck).
-// Round 3: wide boards running toward the camera on the main deck, and every
+// Round 3: wide boards, and every
 // fine detail (grain, rings, edge cavities, nails, splats) fades out with the
 // screen footprint (fwidth), so nothing stripes or shimmers on a phone. One
 // large-scale (3 to 5 m) colour drift breaks the board-by-board look, and
 // grime rings sit round the feet of the deck props.
+// Round 4: all boards run along x; the gaps between them fade out far away.
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/kit/kit_common.gdshaderinc"
@@ -28,7 +29,10 @@ void fragment() {
 	if (UV2.y > 0.5) {
 		// the dark wet gap between boards: water and shadow under the deck
 		float n = nz(wpos.xz * 0.35);
-		ALBEDO = vec3(0.03, 0.045, 0.05) * (0.75 + 0.5 * n);
+		// far away a gap is thinner than a pixel: fade it toward a shadowed
+		// board tone so the joints never alias into dark stripes
+		float gf = smoothstep(0.006, 0.03, fwidth(wpos.z));
+		ALBEDO = mix(vec3(0.03, 0.045, 0.05) * (0.75 + 0.5 * n), vec3(0.2, 0.15, 0.11), gf * 0.75);
 		ROUGHNESS = 0.3;
 		SPECULAR = 0.3;
 	} else {
@@ -63,12 +67,17 @@ void fragment() {
 		float rr = 0.74 + 0.16 * g2;
 		// cavity: board edges and end grain go dark. The band never gets thinner than
 		// about a pixel and a half, and it softens as the boards shrink on screen.
+		// Round 4: the boards nearly touch, so this band IS the visible seam; once a
+		// board is only a few pixels tall the seam fades out instead of aliasing.
 		float ev = min(uv.y, 1.0 - uv.y) * plank_w;
-		float bw = max(0.028, m_ac * 1.6);
-		c *= mix(mix(0.62, 0.82, 1.0 - fine_ac), 1.0, smoothstep(0.0, bw, ev));
+		float bw = max(0.03, m_ac * 1.8);
+		float seam_fade = 1.0 - smoothstep(0.035, 0.09, m_ac);
+		float sd = mix(1.0, mix(0.5, 0.8, 1.0 - fine_ac), seam_fade);
+		c *= mix(sd, 1.0, smoothstep(0.0, bw, ev));
 		float eu = min(uv.x, len - uv.x);
-		float bu = max(0.05, m_al * 1.6);
-		c *= mix(mix(0.6, 0.85, 1.0 - fine_al), 1.0, smoothstep(0.0, bu, eu));
+		float bu = max(0.04, m_al * 1.8);
+		float joint_fade = 1.0 - smoothstep(0.04, 0.1, m_al);
+		c *= mix(mix(1.0, mix(0.55, 0.85, 1.0 - fine_al), joint_fade), 1.0, smoothstep(0.0, bu, eu));
 		// nail heads at every joist (two per board), with a rust halo; they fade
 		// to nothing before they can sparkle
 		float ja = along_z ? wpos.z : wpos.x;

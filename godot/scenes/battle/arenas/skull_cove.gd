@@ -10,6 +10,7 @@ const SAIL_SHADER := preload("res://shaders/arenas/skull_cove_sail.gdshader")
 const FROND_SHADER := preload("res://shaders/arenas/skull_cove_frond.gdshader")
 const FALLS_SHADER := preload("res://shaders/arenas/skull_cove_falls.gdshader")
 const GLINT_SHADER := preload("res://shaders/arenas/skull_cove_glint.gdshader")
+const ROCK_SHADER := preload("res://shaders/arenas/skull_cove_rock.gdshader")
 
 var _fronds: SurfaceTool
 
@@ -230,61 +231,174 @@ func _pebbles(n: int, rect: Rect2, clear_x := 0.0) -> void:
 			var c: Color = cols[rng.randi() % cols.size()]
 			ball(Vector3(x, y + 0.02 * s, z), 0.075 * s, mat(c.darkened(0.12), c.lightened(0.05), y, y + 0.1, 0.55), Vector3(1.35, 0.5, 1.0), 6, Vector3(0, ry, 0), false)
 
-func _boulder(at: Vector3) -> void:
-	var src := _sphere(1.0, 22)
-	var arr: Array = src.get_mesh_arrays()
-	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var r := RandomNumberGenerator.new()
-	r.seed = 4417
-	var planes: Array = []
-	for k in 8:
-		var n := Vector3(r.randf_range(-1, 1), r.randf_range(-0.3, 1.0), r.randf_range(-1, 1)).normalized()
-		planes.append([n, r.randf_range(0.52, 0.72)])
-	planes.append([Vector3.DOWN, 0.35])            # flat underside, sunk in the sand
-	var nz := FastNoiseLite.new()
-	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	nz.frequency = 1.6
-	nz.fractal_octaves = 3
+## Round 4: the front-left boulder rebuilt as a smooth sea-worn rock. A
+## subdivided icosphere pushed out by fbm noise (done once here), squashed,
+## flattened where it sits in the sand, with smooth normals and a cavity /
+## ridge term in the vertex colour for the rock shader. The big rock and its
+## smaller companion are one mesh, so they cost one draw.
+func _ico(subdiv: int) -> Array:
+	var t := (1.0 + sqrt(5.0)) * 0.5
+	var V := PackedVector3Array([Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+		Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+		Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)])
 	for i in V.size():
-		var v := V[i]
-		v *= 1.0 + nz.get_noise_3dv(v * 1.0) * 0.12
-		for pl in planes:
-			var n: Vector3 = pl[0]
-			var d: float = pl[1]
-			var e := v.dot(n) - d
-			if e > 0.0:
-				v -= n * e
-		v += v.normalized() * nz.get_noise_3dv(v * 3.5 + Vector3(7, 3, 1)) * 0.025
-		V[i] = v
-	arr[Mesh.ARRAY_VERTEX] = V
-	arr[Mesh.ARRAY_NORMAL] = null
-	arr[Mesh.ARRAY_TANGENT] = null
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		V[i] = V[i].normalized()
+	var F := [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+		[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
+	for s in subdiv:
+		var mid := {}
+		var nf := []
+		for f in F:
+			var m := []
+			for e in 3:
+				var a: int = f[e]
+				var b: int = f[(e + 1) % 3]
+				var key := Vector2i(mini(a, b), maxi(a, b))
+				if not mid.has(key):
+					mid[key] = V.size()
+					V.append(((V[a] + V[b]) * 0.5).normalized())
+				m.append(mid[key])
+			nf.append([f[0], m[0], m[2]])
+			nf.append([f[1], m[1], m[0]])
+			nf.append([f[2], m[2], m[1]])
+			nf.append([m[0], m[1], m[2]])
+		F = nf
+	return [V, F]
+
+func _rock_mesh(st: SurfaceTool, xf: Transform3D, subdiv: int, seed: int, base_y := -0.42) -> void:
+	var ico := _ico(subdiv)
+	var V: PackedVector3Array = ico[0]
+	var F: Array = ico[1]
+	var R := PackedFloat32Array()
+	R.resize(V.size())
+	var P := PackedVector3Array()
+	P.resize(V.size())
+	for i in V.size():
+		var p := _rock_p(V[i], seed, base_y)
+		R[i] = p.length()
+		P[i] = p
+	# neighbours, for the cavity / ridge term
+	var nb := []
+	nb.resize(V.size())
+	for i in V.size():
+		nb[i] = {}
+	for f in F:
+		for e in 3:
+			nb[f[e]][f[(e + 1) % 3]] = true
+			nb[f[e]][f[(e + 2) % 3]] = true
+	# which way Godot wants the triangles wound (match a built-in mesh)
+	var sm := SphereMesh.new()
+	var sa := sm.get_mesh_arrays()
+	var sv: PackedVector3Array = sa[Mesh.ARRAY_VERTEX]
+	var si: PackedInt32Array = sa[Mesh.ARRAY_INDEX]
+	var flip := false
+	for k in range(0, si.size(), 3):
+		var c0 := sv[si[k]]; var c1 := sv[si[k + 1]]; var c2 := sv[si[k + 2]]
+		var nn := (c1 - c0).cross(c2 - c0)
+		if nn.length() > 1e-6:
+			flip = nn.dot(c0 + c1 + c2) > 0.0
+			break
+	var nbas := xf.basis.inverse().transposed()
+	var base: int = st.get_meta("n", 0)
+	# smooth normals: area-weighted face normals, oriented outward
+	var N := PackedVector3Array()
+	N.resize(V.size())
+	for f in F:
+		var a := P[f[0]]; var b := P[f[1]]; var c := P[f[2]]
+		var fn := (b - a).cross(c - a)
+		if fn.dot(a + b + c) < 0.0:
+			fn = -fn
+		for e in 3:
+			N[f[e]] += fn
+	for i in V.size():
+		var lap := 0.0
+		for j in nb[i]:
+			lap += R[j]
+		lap = R[i] - lap / nb[i].size()
+		var flat := clampf((P[i].y - base_y) / 0.25, 0.0, 1.0)
+		st.set_color(Color(clampf(-lap * 14.0 - 0.1, 0.0, 1.0) + (1.0 - flat) * 0.35, clampf(lap * 14.0, 0.0, 1.0) * flat, 0.0, 1.0))
+		st.set_normal((nbas * N[i].normalized()).normalized())
+		st.add_vertex(xf * P[i])
+	for f in F:
+		if flip:
+			st.add_index(base + f[0]); st.add_index(base + f[1]); st.add_index(base + f[2])
+		else:
+			st.add_index(base + f[0]); st.add_index(base + f[2]); st.add_index(base + f[1])
+	st.set_meta("n", base + V.size())
+
+var _rock_noise := {}
+## The rock surface along the unit direction d (local space): fbm pushed out,
+## squashed a little, and pressed flat below base_y where it sits in the sand.
+func _rock_p(d: Vector3, seed: int, base_y := -0.42) -> Vector3:
+	if not _rock_noise.has(seed):
+		var n1 := FastNoiseLite.new()
+		n1.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n1.seed = seed
+		n1.frequency = 0.9
+		n1.fractal_octaves = 4
+		n1.fractal_gain = 0.45
+		_rock_noise[seed] = n1
+	var nz: FastNoiseLite = _rock_noise[seed]
+	var r := 1.0 + nz.get_noise_3dv(d * 0.9) * 0.34 + nz.get_noise_3dv(d * 2.2 + Vector3(5, 1, 3)) * 0.09 + nz.get_noise_3dv(d * 5.0 + Vector3(2, 7, 1)) * 0.018
+	var p := d * r
+	p.y *= 0.82
+	# broad sea-worn faces: soft plane cuts whose edges round off over ~0.15 m,
+	# so the rock has big calm planes and rounded shoulders, never facets
+	var k := 0.2
+	for i in 6:
+		var a := float(i) * 2.399 + float(seed % 7)
+		var n := Vector3(cos(a), 0.35 + 0.5 * sin(a * 1.7 + float(seed)), sin(a)).normalized()
+		var e := p.dot(n) - (0.76 + 0.1 * sin(a * 3.1))
+		p -= n * (0.5 * (e + sqrt(e * e + k * k)) - 0.5 * k)
+	if p.y < base_y:
+		p.y = base_y + (p.y - base_y) * 0.1
+	return p
+
+## A point on a rock's surface (world) and its rough outward direction, for
+## seating barnacles and weed on it. a = angle round, dy = how far down.
+func _on_rock(xf: Transform3D, seed: int, a: float, dy: float) -> Array:
+	# a is a world angle: turn it into the rock's local frame
+	var d := (xf.basis.inverse() * Vector3(cos(a), 0, sin(a))).normalized()
+	d = Vector3(d.x, 0, d.z).normalized()
+	d = Vector3(d.x, dy, d.z).normalized()
+	var p := _rock_p(d, seed)
+	var n := (xf.basis.inverse().transposed() * Vector3(d.x, d.y * 0.6, d.z)).normalized()
+	return [xf * p, n]
+
+func _boulder(at: Vector3) -> void:
 	var st := SurfaceTool.new()
-	st.create_from(am, 0)
-	st.generate_normals()
-	var mesh := st.commit()
-	var stone := hero_mat(Color("#5A5248"), Color("#968872"), at.y - 0.1, at.y + 0.9, 0.88,
-		{"crack": 0.75, "crack_scale": 1.5, "moss": 0.28, "moss_col": Color("#556E30"), "wet_y": at.y + 0.02, "strata": 1.0, "grain": 0.35})
-	stone.set_shader_parameter("facet", 0.65)      # crisp chiselled faces
-	_place(mesh, stone, at + Vector3(0, 0.24, 0), Vector3(0.18, 2.2, -0.1), Vector3(0.8, 0.7, 0.68))
-	_place(mesh, stone, at + Vector3(-0.55, 0.1, -0.45), Vector3(0.6, 4.1, 0.45), Vector3(0.36, 0.34, 0.3))
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var big := Transform3D(Basis.from_euler(Vector3(0.05, 2.2, -0.04)).scaled(Vector3(0.95, 0.88, 0.8)), at + Vector3(0, 0.37, 0))
+	_rock_mesh(st, big, 4, 4417)
+	var small := Transform3D(Basis.from_euler(Vector3(0.2, 4.1, 0.15)).scaled(Vector3(0.42, 0.4, 0.36)), at + Vector3(-0.72, 0.17, -0.5))
+	_rock_mesh(st, small, 2, 913)
+	var m := ShaderMaterial.new()
+	m.shader = ROCK_SHADER
+	m.set_shader_parameter("noise_tex", noise_tex)
+	m.set_shader_parameter("foot_y", at.y)
+	_stage(m)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.set_meta("keep", true)
+	add_child(mi)
 	# barnacle and limpet crust round the wet foot, weed hanging off the sea side
 	var barn := mat(Color("#B4AC9C"), Color("#E8E2D4"), at.y, at.y + 0.6, 0.8)
-	var limpet := mat(Color("#7A6E62"), Color("#B8AC9A"), at.y, at.y + 0.6, 0.6)
+	var limpet := mat(Color("#6A6C70"), Color("#A4A6A8"), at.y, at.y + 0.6, 0.6)
 	for k in 22:
-		var a := rng.randf() * TAU
-		var p := at + Vector3(cos(a) * 0.74, rng.randf_range(0.03, 0.2), sin(a) * 0.62)
+		var hit := _on_rock(big, 4417, rng.randf() * TAU, rng.randf_range(-0.42, -0.2))
+		var p: Vector3 = hit[0]
+		var rot := Basis(Quaternion(Vector3.UP, hit[1])).get_euler()
 		if k % 3 == 0:
-			cyl(p, 0.0, rng.randf_range(0.05, 0.08), 0.05, limpet, 7, Vector3(sin(a) * 1.1, 0, -cos(a) * 1.1), false)
+			cyl(p, 0.0, rng.randf_range(0.05, 0.08), 0.05, limpet, 7, rot, false)
 		else:
-			cyl(p, 0.025, rng.randf_range(0.05, 0.085), rng.randf_range(0.05, 0.09), barn, 6, Vector3(sin(a) * 1.0, 0, -cos(a) * 1.0), false)
+			cyl(p, 0.025, rng.randf_range(0.05, 0.085), rng.randf_range(0.05, 0.09), barn, 6, rot, false)
 	var weed := mat(Color("#2E4A1E"), Color("#6A7E2E"), at.y, at.y + 0.8, 0.5)
 	for k in 6:
-		var a := rng.randf_range(-2.6, -0.6)
-		var p := at + Vector3(cos(a) * 0.7, 0.36, sin(a) * 0.58)
-		tube(p, [Vector3.ZERO, Vector3(cos(a) * 0.08, -0.16, sin(a) * 0.07), Vector3(cos(a) * 0.13, -0.33, sin(a) * 0.12)], [0.035, 0.028, 0.015], weed, 4, false)
+		var hit := _on_rock(big, 4417, rng.randf_range(-2.5, -0.7), -0.05)
+		var p: Vector3 = hit[0]
+		var o: Vector3 = hit[1] * Vector3(1, 0, 1)
+		tube(p, [Vector3.ZERO, o * 0.08 + Vector3(0, -0.16, 0), o * 0.13 + Vector3(0, -0.33, 0)], [0.035, 0.028, 0.015], weed, 4, false)
 	# a few pebbles washed against it
 	for k in 9:
 		var a := rng.randf() * TAU
@@ -294,18 +408,30 @@ func _boulder(at: Vector3) -> void:
 
 # ---- palms --------------------------------------------------------------------------------
 func _palm(at: Vector3, h: float, lean: float) -> void:
-	var bark := mat(Color("#7A5E40"), Color("#B8946A"), at.y, at.y + h, 0.85)
+	var bark := mat(Color("#86684A"), Color("#C8A47A"), at.y, at.y + h, 0.85)
 	var pts := []
 	var rad := []
 	for i in 9:
 		var t := i / 8.0
 		pts.append(Vector3(sin(t * 1.4) * lean * h * 0.45, t * h, 0))
 		rad.append(lerpf(0.32, 0.18, t))
-	tube(at, pts, rad, bark, 9)
+	# Round 4: one ridged trunk instead of a smooth tube with rings slipped over
+	# it: every 0.3 m the bark steps out into the lip of an old leaf scar, so
+	# the low sun rakes across real ridges all the way up.
+	var tp := PackedVector3Array()
+	var tr := PackedFloat32Array()
+	var rl := 0.3
+	var nr := int(h / rl)
+	for i in nr:
+		for f in [0.0, 0.55, 0.92]:
+			var t: float = (i + f) * rl / h
+			var r: float = lerpf(0.32, 0.18, t) * (1.0 + 0.04 * sin(i * 1.9)) * (0.9 if f == 0.0 else (0.98 if f < 0.6 else 1.14))
+			tp.append(Vector3(sin(t * 1.4) * lean * h * 0.45, t * h, 0))
+			tr.append(r)
+	tp.append(pts[8])
+	tr.append(0.17)
+	_place(_tube(tp, tr, 8), bark, at)
 	var top: Vector3 = at + pts[8]
-	var ring := mat(Color("#5E4632"), Color("#7A5E44"), at.y, at.y + h, 0.9)
-	for i in 8:
-		torus(at + pts[i] + Vector3(0, 0.1, 0), rad[i] * 0.9, rad[i] * 1.15, ring, Vector3(0, 0, -lean * 0.4 * (i / 8.0)), 10)
 	# a ragged skirt of dead fronds under the crown
 	var dead := mat(Color("#7A6038"), Color("#A88A58"), top.y - 1.5, top.y, 0.9)
 	for k in 5:
@@ -451,7 +577,7 @@ func _cannon(at: Vector3, rot: float) -> void:
 func _x_marks(at: Vector3) -> void:
 	var dug := mat(Color("#A8301E"), Color("#D04A2E"), -0.1, 0.1, 0.9)
 	for a in [0.75, -0.75]:
-		box(Vector3(at.x, ground_y(at.x, at.z) + 0.03, at.z), Vector3(1.2, 0.06, 0.2), dug, Vector3(0, a, 0), 0.02, false)
+		_place(_pbox(Vector3(1.2, 0.06, 0.2)), dug, Vector3(at.x, ground_y(at.x, at.z) + 0.03, at.z), Vector3(0, a, 0), Vector3.ONE, false)
 	# little spoil heaps and a shovel stuck in the sand
 	var sand := mat(Color("#D8BC88"), Color("#EED6A6"), -0.1, 0.3, 0.95)
 	for k in 3:
@@ -497,7 +623,7 @@ func _scallop(at: Vector3, s: float, col: Color) -> void:
 		var a := -0.9 + k * 0.3
 		var d := b * Vector3(sin(a), 0, cos(a))
 		tube(at, [Vector3(0, 0.03, 0), d * s * 0.6 + Vector3(0, 0.07 * s / 0.2 * 0.6, 0), d * s + Vector3(0, 0.02, 0)], [0.02, 0.05 * s / 0.2, 0.04 * s / 0.2], m, 5, false)
-	box(at + b * Vector3(0, 0.03, -0.03), Vector3(0.14 * s / 0.2, 0.04, 0.06), m, Vector3(0, ry, 0), 0.01, false)
+	_place(_pbox(Vector3(0.14 * s / 0.2, 0.04, 0.06)), m, at + b * Vector3(0, 0.03, -0.03), Vector3(0, ry, 0), Vector3.ONE, false)
 
 # ---- the ship ---------------------------------------------------------------------------------
 const L := 15.0
@@ -611,16 +737,16 @@ func _ship(at: Vector3, rot: float) -> void:
 		for g in 8:
 			var t := lerpf(-0.48, 0.5, g / 7.0)
 			var p := _hp(t, 0.69, side) + Vector3(0, 0, side * 0.05)
-			add.call(rbox_mesh(Vector3(0.42, 0.42, 0.1), 0.03), black, Transform3D(Basis.IDENTITY, p))
-			add.call(rbox_mesh(Vector3(0.46, 0.06, 0.48), 0.02), mat(Color("#A82A1E"), Color("#D84A30"), 0, 4, 0.6), Transform3D(Basis(Vector3.RIGHT, side * 0.5), p + Vector3(0, 0.3, side * 0.18)))
+			add.call(_pbox(Vector3(0.42, 0.42, 0.1)), black, Transform3D(Basis.IDENTITY, p))
+			add.call(_pbox(Vector3(0.46, 0.06, 0.48)), mat(Color("#A82A1E"), Color("#D84A30"), 0, 4, 0.6), Transform3D(Basis(Vector3.RIGHT, side * 0.5), p + Vector3(0, 0.3, side * 0.18)))
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.08; cm.bottom_radius = 0.11; cm.height = 0.7; cm.radial_segments = 10; cm.rings = 1
 			add.call(cm, black, Transform3D(Basis(Vector3.RIGHT, side * PI * 0.5), p + Vector3(0, 0, side * 0.25)))
 		# stern-castle windows and a stern lantern
 		for k in 3:
 			var t := -0.9 + k * 0.1
-			add.call(rbox_mesh(Vector3(0.45, 0.5, 0.08), 0.03), glow, Transform3D(Basis.IDENTITY, _hp(t, 0.93, side) + Vector3(0, 0, side * 0.04)))
-			add.call(rbox_mesh(Vector3(0.55, 0.6, 0.06), 0.02), trim, Transform3D(Basis.IDENTITY, _hp(t, 0.93, side) + Vector3(0, 0, side * 0.01)))
+			add.call(_pbox(Vector3(0.45, 0.5, 0.08)), glow, Transform3D(Basis.IDENTITY, _hp(t, 0.93, side) + Vector3(0, 0, side * 0.04)))
+			add.call(_pbox(Vector3(0.55, 0.6, 0.06)), trim, Transform3D(Basis.IDENTITY, _hp(t, 0.93, side) + Vector3(0, 0, side * 0.01)))
 	var lsp := SphereMesh.new()
 	lsp.radius = 0.25; lsp.height = 0.6; lsp.radial_segments = 10; lsp.rings = 6
 	add.call(lsp, glowmat(Color(1.0, 0.7, 0.3), 4.0), Transform3D(Basis.IDENTITY, Vector3(-L * 0.5 * 0.97 - 0.1, _sheer(-0.97) + 0.6, 0)))
@@ -705,6 +831,13 @@ func _ship(at: Vector3, rot: float) -> void:
 		if c.material_override == sm:
 			c.set_meta("keep", true)
 	n.queue_free()
+
+## A plain 12-triangle box for small far detail on the ship (20 m out a
+## rounded box's 192 triangles are invisible).
+func _pbox(size: Vector3) -> BoxMesh:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return bm
 
 func _sail(st: SurfaceTool, top: Vector3, b: Basis, w: float, h: float, billow: float) -> void:
 	var nx := 8
