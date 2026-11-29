@@ -426,6 +426,8 @@ func _place_figures() -> void:
 			f = Figures.hero(sp.foe, 2.4 if sp.final else 2.0)
 		else:
 			f = Minions.build(sp.foe, sp.giant)
+			if not sp.giant:   # 50-70% of a toy token (board/minion_size.gd)
+				f.scale = Vector3.ONE * MinionSize.scale_for(sp.foe, f, MinionSize.BOARD_TOY)
 		add_child(f)
 		var back := _behind(sp)
 		f.global_position = back
