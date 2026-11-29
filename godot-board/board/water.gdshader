@@ -19,10 +19,11 @@ float wave(vec2 p, float t) {
 
 // per-world water: bedroom bright toy blue, castle blue, pier turquoise, bog green, forest violet
 vec3 pick(float w, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e) {
-	vec3 r = mix(a, b, smoothstep(0.5, 1.0, w));
-	r = mix(r, c, smoothstep(1.5, 2.0, w));
-	r = mix(r, d, smoothstep(2.5, 3.0, w));
-	return mix(r, e, smoothstep(3.5, 4.0, w));
+	// blend across the whole channel between islands so no hard seam shows from high up
+	vec3 r = mix(a, b, smoothstep(0.2, 0.85, w));
+	r = mix(r, c, smoothstep(1.2, 1.85, w));
+	r = mix(r, d, smoothstep(2.2, 2.85, w));
+	return mix(r, e, smoothstep(3.2, 3.85, w));
 }
 
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }

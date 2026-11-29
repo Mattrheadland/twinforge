@@ -184,6 +184,9 @@ static func scatter_kinds_b(wi: int) -> Array:
 				{"mesh": S.leaf(59), "density": 0.6, "cols": [Color("#8A6A38"), Color("#6E5A30"), Color("#9A8040"), Color("#5E6E30")], "scale": Vector2(1.92, 3.36), "where": "any", "mat": "still", "path_gap": 0.8},
 				{"mesh": S.twig(60), "density": 0.12, "cols": [Color("#5E4A32"), Color("#4A3A28")], "scale": Vector2(1.92, 3.36), "where": "top", "mat": "still", "path_gap": 1.0},
 				{"mesh": S.pebble(61), "density": 0.5, "cols": [Color("#7A6E5A"), Color("#5E5444")], "scale": Vector2(0.96, 2.16), "where": "top", "mat": "still", "path_gap": 0.8, "path_max": 1.4},
+				# the open mud: reed stubs, sticks and pebbles half sunk in it
+				{"mesh": S.blade_tuft(7, 0.36, 0.1, 70), "density": 0.5, "cols": [Color("#7A8A40"), Color("#8E9A4A"), Color("#6A7438")], "scale": Vector2(0.8, 1.3), "where": "shore", "path_gap": 0.8},
+				{"mesh": S.twig(71), "density": 0.18, "cols": [Color("#4A3A28"), Color("#5E4A32")], "scale": Vector2(1.92, 3.36), "where": "shore", "mat": "still", "path_gap": 1.0},
 			]
 		4: # haunted forest: purple and rust leaf litter, gnarled sticks, glowing pebbles
 			return [
@@ -191,6 +194,9 @@ static func scatter_kinds_b(wi: int) -> Array:
 				{"mesh": S.leaf(62), "density": 0.7, "cols": [Color("#8A5AA8"), Color("#A85A48"), Color("#6A4A88"), Color("#B8784A")], "scale": Vector2(1.92, 3.36), "where": "top", "mat": "still", "path_gap": 0.8},
 				{"mesh": S.twig(63), "density": 0.14, "cols": [Color("#4A3E52"), Color("#3A3042")], "scale": Vector2(1.92, 3.60), "where": "top", "mat": "still", "path_gap": 1.0},
 				{"mesh": S.pebble(64), "density": 0.3, "cols": [Color("#9A8ED0"), Color("#7A70A8")], "scale": Vector2(0.84, 1.92), "where": "top", "mat": "still", "path_gap": 0.75, "path_max": 1.3},
+				# the bare earth between the trees: a deep carpet of fallen leaves and dead sticks
+				{"mesh": S.leaf(68), "density": 0.5, "cols": [Color("#4E3462"), Color("#5E3430"), Color("#3E2E52"), Color("#6A4430"), Color("#4A3A5A")], "scale": Vector2(1.2, 2.4), "where": "shore", "mat": "still", "path_gap": 0.8},
+				{"mesh": S.twig(69, 0.5), "density": 0.22, "cols": [Color("#4A3E52"), Color("#3A3042"), Color("#5A4A44")], "scale": Vector2(1.92, 3.6), "where": "shore", "mat": "still", "path_gap": 1.0},
 			]
 	return []
 
@@ -240,3 +246,15 @@ static func add_scatter(wi: int, parent: Node3D) -> void:
 		mmi.material_override = foliage(item[2])
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mmi)
+
+static var _prop_mat: Material
+## Material for the baked board props: the crisp toy-paint shader when the surface detail is
+## on (it always is in the locked look), the plain vertex-colour material otherwise.
+static func prop_mat() -> Material:
+	if not detail():
+		return Art.vmat(0.7, 0.28)
+	if _prop_mat == null:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://board/look/prop.gdshader")
+		_prop_mat = m
+	return _prop_mat

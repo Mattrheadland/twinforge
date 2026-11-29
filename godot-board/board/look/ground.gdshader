@@ -142,11 +142,29 @@ void fragment() {
 		float centre = smoothstep(0.75, 1.0, COLOR.r) * path_w;
 		col.rgb *= 1.0 + centre * wear * 0.12;
 		col.a = mix(col.a, col.a * 0.8, centre * wear);
+		// hairline cracks and chips across the path surface (not on the sewn bedroom runner)
+		if (path_border <= 0.0) {
+			float rn = vnoise(uv * 1.9 + 41.0) + 0.5 * vnoise(uv * 4.1 + 3.0);
+			float crack = 1.0 - smoothstep(0.0, 0.035, abs(rn - 0.75));
+			crack *= smoothstep(0.35, 0.6, vnoise(uv * 0.6 + 21.0));
+			float chip = smoothstep(0.8, 0.86, vnoise(uv * 7.0 + 11.0));
+			col.rgb *= 1.0 - (crack * 0.35 + chip * 0.12) * path_w;
+		}
 		// rain puddles sitting in the dips of the path
 		puddle = smoothstep(0.62, 0.68, vnoise(uv * 0.7 + 17.0)) * smoothstep(0.6, 0.9, COLOR.r) * puddle_amt;
 	}
 
-	float sand_w = smoothstep(0.3, 0.7, COLOR.g + (0.5 - dot(col.rgb, vec3(0.33))) * 0.3);
+	float sg = COLOR.g;
+	if (detail_b > 0.5) {
+		// grass gives way to sand in tufts and fingers, not along a clean line
+		sg += (vnoise(uv * 1.6 + 31.0) - 0.5) * 0.34 + (vnoise(uv * 5.0 + 7.0) - 0.5) * 0.14;
+	}
+	float sand_w = smoothstep(0.3, 0.7, sg + (0.5 - dot(col.rgb, vec3(0.33))) * 0.3);
+	if (detail_b > 0.5) {
+		// a darker, sparser fringe where the grass thins out over the sand
+		float fringe = smoothstep(0.15, 0.5, sand_w) * (1.0 - smoothstep(0.5, 0.85, sand_w)) * (1.0 - path_w);
+		col.rgb *= 1.0 - fringe * 0.16;
+	}
 	col = mix(col, cs, sand_w * (1.0 - path_w));
 	tn = normalize(mix(tn, ns, sand_w * (1.0 - path_w)));
 
@@ -154,7 +172,16 @@ void fragment() {
 	vec3 nw = normalize(n + vec3(tn.x, 0.0, -tn.y) * nrm_strength);
 
 	// cliffs: triplanar carved stone with strata
-	float cliff = smoothstep(0.78, 0.55, n.y) * (1.0 - path_w);
+	float ny = n.y;
+	if (detail_b > 0.5) {
+		// ragged grass lip over the cliff edge: turf hangs over in some places, rock pokes up in others
+		ny += (vnoise(uv * 2.6 + wpos.y) - 0.5) * 0.16;
+	}
+	float cliff = smoothstep(0.8, 0.53, ny) * (1.0 - path_w);
+	if (alt_border > 0.0) {
+		// bedroom: the rug drapes over gentle hills; bare floorboards only on the steep sides
+		cliff *= 1.0 - alt_w * smoothstep(0.3, 0.5, ny);
+	}
 	if (cliff > 0.001) {
 		vec3 bw = pow(abs(n), vec3(4.0));
 		bw /= (bw.x + bw.y + bw.z);
@@ -170,6 +197,12 @@ void fragment() {
 		vec4 cc = cx * bw.x + cy * bw.y + cz * bw.z;
 		float strata = 0.5 + 0.5 * sin(wpos.y * 4.2 + vnoise(wpos.xz * 0.5) * 2.0);
 		cc.rgb *= mix(cliff_tint.rgb, cliff_tint2.rgb, strata);
+		if (detail_b > 0.5) {
+			// height-aware edge: the rock's own relief decides where turf or rug gives way, so the
+			// change is crisp and organic instead of a soft see-through smear on gentle slopes
+			float relief = dot(cc.rgb / max(mix(cliff_tint.rgb, cliff_tint2.rgb, strata), vec3(0.05)), vec3(0.33));
+			cliff = smoothstep(0.4, 0.6, cliff + (relief - 0.45) * 0.45);
+		}
 		// whiteout triplanar normal
 		vec3 nx_ = vec3(0.0, tx.y, tx.x) * sign(n.x);
 		vec3 nz_ = vec3(tz.x, tz.y, 0.0) * sign(n.z);
@@ -185,8 +218,20 @@ void fragment() {
 			float streak = smoothstep(0.55, 0.9, vnoise(vec2(wpos.x * 3.0 + wpos.z * 3.0, wpos.y * 0.4)));
 			cc.rgb *= 1.0 - streak * 0.18;
 		}
+		if (detail_b > 0.5 && alt_border <= 0.0) {
+			// sea-washed foot: dark wet stone with a band of weed and barnacle grime at the waterline
+			float foot = smoothstep(water_y + 1.1, water_y + 0.1, wpos.y + (vnoise(wpos.xz * 2.0) - 0.5) * 0.3);
+			float weed = foot * smoothstep(water_y - 0.2, water_y + 0.25, wpos.y) * smoothstep(0.35, 0.65, vnoise(wpos.xz * 3.0 + wpos.y * 2.0));
+			cc.rgb *= mix(1.0, 0.6, foot);
+			cc.rgb = mix(cc.rgb, vec3(0.16, 0.2, 0.08), weed * 0.6);
+		}
 		col = mix(col, cc, cliff);
 		nw = normalize(mix(nw, nc, cliff));
+		if (detail_b > 0.5 && alt_border <= 0.0) {
+			// a band of dark soil and roots just under the turf, where the top meets the rock
+			float lip = smoothstep(0.0, 0.35, cliff) * (1.0 - smoothstep(0.35, 0.8, cliff));
+			col.rgb = mix(col.rgb, col.rgb * 0.45 + grime_col.rgb * 0.35, lip * 0.7);
+		}
 	}
 
 	// wet line and shallows
@@ -198,6 +243,17 @@ void fragment() {
 	}
 	col.rgb *= mix(1.0, 0.62, wet);
 	float rough = mix(col.a, 0.18, wet);
+	if (detail_b > 0.5) {
+		// the swash: a thin sheet of water running up the beach and back, glossy as it goes
+		float run = water_y + 0.12 + 0.1 * (0.5 + 0.5 * sin(TIME * 0.9 + wpos.x * 0.35 + wpos.z * 0.2));
+		float sheet = smoothstep(run + 0.04, run - 0.02, wpos.y) * smoothstep(water_y - 0.05, water_y + 0.05, wpos.y);
+		rough = mix(rough, 0.04, sheet);
+		col.rgb *= 1.0 - sheet * 0.12;
+		// the tide line: a ragged ribbon of dried weed and shell grit at the high-water mark
+		float tide = water_y + 0.45 + (vnoise(uv * 0.8) - 0.5) * 0.14;
+		float wrack = smoothstep(0.06, 0.0, abs(wpos.y - tide)) * smoothstep(0.4, 0.7, vnoise(uv * 4.5)) * sand_w * (1.0 - cliff);
+		col.rgb = mix(col.rgb, grime_col.rgb * 0.7, wrack * 0.55);
+	}
 	if (puddle > 0.001) {
 		col.rgb = mix(col.rgb, col.rgb * 0.45 + dust.rgb * 0.08, puddle);
 		rough = mix(rough, 0.05, puddle);

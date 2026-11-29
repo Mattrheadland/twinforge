@@ -27,7 +27,12 @@ func _init() -> void:
 		var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
 		shots.append(["world%d" % wi, o + Vector3(0, 17, 22), o + Vector3(0, 0, 0)])
 		shots.append(["world%d_close" % wi, o + Vector3(-6, 7, 13), o + Vector3(-3, 0.5, 3)])
-	shots.append(["overview", Vector3(70, 60, 75), Vector3(70, 0, 0)])
+	shots.append(["overview", Vector3(70, 58, 72), Vector3(70, 0, -2)])
+	# --only=name1,name2 renders just those shots
+	for a in args:
+		if a.begins_with("--only="):
+			var keep := a.substr(7).split(",")
+			shots = shots.filter(func(sh): return sh[0] in keep)
 	world.set_open("drawbridge", true, true)
 
 func _place() -> void:
@@ -36,6 +41,14 @@ func _place() -> void:
 	cam.look_at(s[2], Vector3.UP)
 	cam.far = 600
 	world.follow(cam)
+	# The overview camera sits far above anything a player sees: the low clouds would sit
+	# between it and the islands, and the distance haze (tuned for the play camera) would
+	# wash it out. Hide both for this one shot only.
+	if s[0] == "overview":
+		for c in world.get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).material_override == world.cloud_mat:
+				c.visible = false
+		world.env.fog_density = 0.0003
 
 func _process(_dt: float) -> bool:
 	frame += 1
