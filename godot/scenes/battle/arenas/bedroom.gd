@@ -102,6 +102,7 @@ func dress() -> void:
 	# foreground framing, both well below the lane
 	_race_car(Vector3(-2.55, 0, 3.35), 0.55)
 	_crayon_box(Vector3(2.55, 0, 3.3), -0.35)
+	_flush_blocks()
 	_floor_marks()
 	_rug()
 	litter({"count": 22, "rect": Rect2(-10, -6.5, 20, 9.5), "kinds": ["brick"], "cols": [Color("#D8423A"), Color("#2F6FD0"), Color("#F2C230"), Color("#3AAE5A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2 or z > 2.6})
@@ -176,30 +177,83 @@ func _letter(ch: String, c: Vector3, fu: Vector3, fv: Vector3, fn: Vector3, h: f
 		_slab(_paint, (p0 + p1) * 0.5, du * (ln * 0.5 + sw * 0.45), dv * sw * 0.5, fn * h * 0.06, Color(col, 0.6))
 
 ## A wooden alphabet block: chamfered natural-wood body, painted panels with
-## chipped edges on five faces, a raised letter or number on each.
-func _ablock(at: Vector3, s: float, col: Color, rot := Vector3.ZERO) -> void:
+## chipped edges on five faces, a raised letter or number on each. Blocks are
+## queued and built together in _flush_blocks(), so a face pressed against a
+## neighbour (or facing away from the camera) gets no letter, and every letter
+## is turned to the block edge closest to upright, so none reads sideways.
+var _bq: Array = []
+
+func _ablock(at: Vector3, s: float, col: Color, rot := Vector3.ZERO, calm := 0.0) -> void:
 	var b := Basis.from_euler(rot)
 	# rest the lowest corner on the surface
 	var lo := 0.0
 	for k in 8:
 		var cv := b * (Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1) * s * 0.5)
 		lo = minf(lo, cv.y)
-	var cen := at + Vector3(0, -lo, 0)
-	box(cen, Vector3(s, s, s), _wood, rot, s * 0.1)
-	var ci := PAL.find(col)
-	var faces := [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, -1, 0)]
-	for k in 6:
-		var fn: Vector3 = b * faces[k]
-		if fn.y < -0.5:
+	_bq.append([at + Vector3(0, -lo, 0), s, col, rot, b, calm])
+
+func _blocked(p: Vector3, self_i: int) -> bool:
+	if p.y < 0.02:
+		return true
+	for j in _bq.size():
+		if j == self_i:
 			continue
-		var fv: Vector3 = b * (Vector3.UP if k < 4 else (Vector3(0, 0, -1) if k == 4 else Vector3(0, 0, 1)))
-		var fu := fv.cross(fn)
-		var fc: Vector3 = cen + fn * s * 0.5
-		var pc: Color = PAL[(ci + k * 2 + 6) % PAL.size()] if k != 0 else col
-		_slab(_paint, fc, fu * s * 0.38, fv * s * 0.38, fn * s * 0.012, Color(pc, 1.0))
-		var lc := Color("#FFF4DC") if pc != PAL[2] else Color("#C8301E")
-		_letter(ORDER[_li % ORDER.length()], fc + fn * s * 0.012, fu, fv, fn, s * 0.56, lc)
-		_li += 1
+		var q: Array = _bq[j]
+		var l: Vector3 = (q[4] as Basis).inverse() * (p - (q[0] as Vector3))
+		var h: float = float(q[1]) * 0.5
+		if absf(l.x) < h and absf(l.y) < h and absf(l.z) < h:
+			return true
+	return false
+
+## The block edge direction (of the four in the face plane) closest to want.
+func _edge_toward(b: Basis, fn: Vector3, want: Vector3) -> Vector3:
+	var best := Vector3.ZERO
+	var bd := -2.0
+	for ax in [b.x, b.y, b.z]:
+		var a: Vector3 = (ax as Vector3).normalized()
+		if absf(a.dot(fn)) > 0.5:
+			continue
+		for sg in [1.0, -1.0]:
+			var d: float = (a * sg).dot(want)
+			if d > bd:
+				bd = d
+				best = a * sg
+	return best
+
+func _flush_blocks() -> void:
+	var faces := [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, -1, 0)]
+	var wood := Color("#C89A62")
+	for i in _bq.size():
+		var q: Array = _bq[i]
+		var cen: Vector3 = q[0]
+		var s: float = q[1]
+		var col: Color = q[2]
+		var b: Basis = q[4]
+		var calm: float = q[5]
+		box(cen, Vector3(s, s, s), _wood, q[3], s * 0.1)
+		var ci := PAL.find(col)
+		for k in 6:
+			var fn: Vector3 = (b * faces[k]).normalized()
+			if fn.y < -0.5:
+				continue
+			var fc: Vector3 = cen + fn * s * 0.5
+			if _blocked(fc + fn * s * 0.12, i):
+				continue
+			var pc: Color = PAL[(ci + k * 2 + 6) % PAL.size()] if k != 0 else col
+			if calm > 0.0:
+				pc = pc.lerp(wood, calm).darkened(calm * 0.35)
+			# letters upright on the sides, top letters read from the camera
+			var want := Vector3.UP if fn.y < 0.7 else Vector3(0, 0, -1)
+			var fv := _edge_toward(b, fn, want)
+			var fu := fv.cross(fn)
+			_slab(_paint, fc, fu * s * 0.38, fv * s * 0.38, fn * s * 0.012, Color(pc, 1.0))
+			# faces turned away from the camera keep their paint but no letter
+			if fn.z < -0.3:
+				continue
+			var lc := Color("#C8301E") if pc.get_luminance() > 0.6 else Color("#FFF4DC")
+			_letter(ORDER[_li % ORDER.length()], fc + fn * s * 0.012, fu, fv, fn, s * 0.56, lc)
+			_li += 1
+	_bq.clear()
 
 func _fortress() -> void:
 	var s := 0.9
@@ -211,14 +265,14 @@ func _fortress() -> void:
 					if lvl == 3 and (dx + dz) != 0.0:
 						continue
 					var ci: int = (lvl * 2 + int(dx * 2 + 1) + int(dz * 2 + 1) + int(tx)) % PAL.size()
-					_ablock(Vector3(tx + dx * s, lvl * s, -8.0 + dz * s), s * 0.98, PAL[ci], Vector3(0, rng.randf_range(-0.07, 0.07), 0))
+					_ablock(Vector3(tx + dx * s, lvl * s, -8.0 + dz * s), s * 0.98, PAL[ci], Vector3(0, rng.randf_range(-0.07, 0.07), 0), 0.22)
 		_flag(Vector3(tx, 4 * s + 0.1, -8.0), PAL[int(tx + 5) % PAL.size()])
 	# back wall between with crenellations
 	for i in range(-4, 5):
 		for lvl in 2:
-			_ablock(Vector3(i * s, lvl * s, -8.6), s * 0.98, PAL[(i + lvl + 7) % PAL.size()], Vector3(0, rng.randf_range(-0.06, 0.06), 0))
+			_ablock(Vector3(i * s, lvl * s, -8.6), s * 0.98, PAL[(i + lvl + 7) % PAL.size()], Vector3(0, rng.randf_range(-0.06, 0.06), 0), 0.32)
 		if i % 2 == 0:
-			_ablock(Vector3(i * s, 2 * s, -8.6), s * 0.98, PAL[(i + 9) % PAL.size()], Vector3(0, rng.randf_range(-0.1, 0.1), 0))
+			_ablock(Vector3(i * s, 2 * s, -8.6), s * 0.98, PAL[(i + 9) % PAL.size()], Vector3(0, rng.randf_range(-0.1, 0.1), 0), 0.32)
 	# a long cylinder block and a roof prism on top of the gate
 	var cylm := mat(Color("#2F7DE1"), Color("#5FA3F0"), 1.8, 2.6, 0.45)
 	cyl(Vector3(0, 2 * s + 0.35, -8.3), 0.35, 0.35, 2.6, cylm, 20, Vector3(0, 0, PI * 0.5))

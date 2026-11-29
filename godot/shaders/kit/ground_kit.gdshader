@@ -36,12 +36,16 @@ uniform float lane_amt = 0.0;
 uniform float dapple = 0.0;
 uniform float breakup = 0.0;
 uniform float furrow_h = 0.0;
+// Large-scale colour variation (2 to 5 m) on every ground so no surface tiles.
+uniform float macro = 0.6;
 varying vec3 wpos;
 varying vec3 lpos;
 varying float ring;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 h22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 float nz(vec2 p) { return texture(noise_tex, p).r; }
+// soil rows: wide, curving gently across the field (mirrored in arena_kit.gd ground_y)
+float furrow_ph(vec2 w) { return w.y * 3.0 + sin(w.x * 0.35) * 0.9; }
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float d = length(vec2(w.x * 0.55, w.z > 0.0 ? w.z * 0.42 : w.z));
@@ -50,7 +54,7 @@ void vertex() {
 	VERTEX.y += ((n - 0.35) * hill * ring + ring * ring * 1.2 * sign(hill)) ;
 	if (furrow_h > 0.0) {
 		float inlane = (1.0 - smoothstep(1.4, 2.6, abs(w.z - 0.2))) * (1.0 - smoothstep(5.0, 7.5, abs(w.x)));
-		VERTEX.y += max(sin(w.z * 4.6 + n * 0.8), -0.4) * furrow_h * (1.0 - inlane * 0.85);
+		VERTEX.y += max(sin(furrow_ph(w.xz)), -0.4) * furrow_h * (1.0 - inlane * 0.85);
 	}
 	if (island.x > 0.0) {
 		float e = length((w.xz - island_c) / island);
@@ -80,7 +84,9 @@ void fragment() {
 		float plank = floor((wpos.x + off) / 2.4);
 		float id = h2(vec2(row, plank));
 		float gz = fract(wpos.z / bw); float gx = fract((wpos.x + off) / 2.4);
-		float seam = (1.0 - smoothstep(0.0, 0.025, gz) * smoothstep(1.0, 0.975, gz)) + (1.0 - smoothstep(0.0, 0.006, gx) * smoothstep(1.0, 0.994, gx));
+		float wz = max(0.025, fwidth(gz) * 1.2); float wx = max(0.006, fwidth(gx) * 1.2);
+		float seam = (1.0 - smoothstep(0.0, wz, gz) * smoothstep(1.0, 1.0 - wz, gz)) + (1.0 - smoothstep(0.0, wx, gx) * smoothstep(1.0, 1.0 - wx, gx));
+		seam *= 1.0 - smoothstep(0.08, 0.3, fwidth(gz)) * 0.6;
 		float grainl = nz(vec2(wpos.x * 0.15, wpos.z * 4.0 + id * 7.0));
 		c = mix(c1, c2, id) * (0.82 + 0.35 * grainl);
 		c = mix(c, c3, clamp(seam, 0.0, 1.0) * 0.6);
@@ -119,8 +125,11 @@ void fragment() {
 		r = mix(0.95, 0.7, stone);
 		nm.xy = (vec2(nz(p * 2.4 + vec2(0.02, 0.0)) - n3, nz(p * 2.4 + vec2(0.0, 0.02)) - n3) * 2.0) + (1.0 - stone) * vec2(0.0, -0.3);
 	} else if (pattern == 3) {
-		float rip = sin(wpos.x * 3.0 + wpos.z * 1.2 + n2 * 9.0);
-		c = mix(c1, c2, smoothstep(0.3, 0.8, n2)) * (0.86 + 0.1 * rip + 0.12 * n3);
+		float rph = wpos.x * 0.9 + wpos.z * 0.35 + n1 * 6.0;
+		float rcalm = smoothstep(0.25, 1.0, fwidth(rph));
+		float rip = sin(rph) * (1.0 - rcalm);
+		float dune = nz(p * 0.06 + 3.0);
+		c = mix(c1, c2, smoothstep(0.25, 0.8, n2 * 0.6 + dune * 0.4)) * (0.9 + 0.06 * rip + 0.08 * n3);
 		c = mix(c, c3, smoothstep(0.6, 0.85, n1) * 0.35);
 		if (island.x > 0.0) {
 			float e = length((wpos.xz - island_c) / island);
@@ -130,7 +139,7 @@ void fragment() {
 		}
 		float shell = smoothstep(0.86, 0.9, nz(p * 4.1));
 		c = mix(c, c4, shell * 0.8);
-		nm.xy = vec2(cos(wpos.x * 3.0 + wpos.z * 1.2 + n2 * 9.0) * 0.25, 0.0);
+		nm.xy = vec2(cos(rph) * 0.16 * (1.0 - rcalm), (dune - 0.5) * 0.3);
 	} else if (pattern == 4) {
 		vec2 g = wpos.xz / vec2(1.6, 1.0);
 		vec2 gf = fract(g); vec2 gi = floor(g);
@@ -144,14 +153,27 @@ void fragment() {
 		em = c4 * seam * seam_glow * pulse;
 		nm.xy = vec2(step(0.5, gf.x) * 2.0 - 1.0, step(0.5, gf.y) * 2.0 - 1.0) * seam * 0.4;
 	} else {
-		float rowv = sin(wpos.z * 4.6 + n2 * 0.8);
-		float furrow = smoothstep(-0.2, 0.9, rowv);
-		c = mix(c1, c2, furrow) * (0.85 + 0.3 * n3);
+		float fwz = fwidth(furrow_ph(wpos.xz));
+		float calm = smoothstep(0.35, 1.4, fwz);
+		float rowv = sin(furrow_ph(wpos.xz)) * (1.0 - calm);
+		float furrow = smoothstep(-0.5, 0.95, rowv + (n2 - 0.5) * 0.5);
+		c = mix(mix(c1, c2, 0.45), mix(c1, c2, furrow), 1.0 - calm * 0.8) * (0.86 + 0.26 * n3);
 		float straw = smoothstep(0.82, 0.86, nz(vec2(wpos.x * 2.0, wpos.z * 7.0)));
 		c = mix(c, c4, straw * 0.7);
 		float grass = smoothstep(0.62, 0.8, n1) * ring;
 		c = mix(c, c3, grass);
-		nm.y = cos(wpos.z * 4.6 + n2 * 0.8) * 0.6;
+		nm.y = cos(furrow_ph(wpos.xz)) * 0.45 * (1.0 - calm);
+	}
+	if (macro > 0.0) {
+		float m1 = nz(wpos.xz * 0.045 + 11.0) * 0.6 + nz(wpos.xz * 0.12 + 7.0) * 0.4;
+		float m2 = nz(wpos.xz * 0.07 + 41.0);
+		c *= mix(1.0, 0.84 + 0.32 * m1, macro);
+		c = mix(c, c * vec3(1.06, 1.0, 0.9), smoothstep(0.5, 0.8, m2) * macro * 0.6);
+		c = mix(c, c * vec3(0.92, 0.98, 1.06), smoothstep(0.5, 0.8, 1.0 - m2) * macro * 0.4);
+	}
+	{
+		float far = smoothstep(0.03, 0.12, length(fwidth(wpos.xz)));
+		nm *= 1.0 - far * 0.75;
 	}
 	if (breakup > 0.0) {
 		float b1 = nz(wpos.xz * 0.045 + 21.0); float b2 = nz(wpos.xz * 0.13 + 4.0);

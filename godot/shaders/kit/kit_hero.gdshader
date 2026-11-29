@@ -49,8 +49,8 @@ void fragment() {
 	float occ = mix(0.62, 1.0, smoothstep(-0.05, 0.55, wpos.y));
 	float rr = clamp(rough + (m - 0.5) * 0.15, 0.05, 1.0);
 	vec3 alb = mix(base, top, t) * (1.0 + (m - 0.5) * grain * 2.0) * occ;
-	alb = weather(alb, wpos, edge, rr);
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	alb = weather2(alb, wpos, edge, wn, rr);
 	if (crack > 0.0) {
 		vec3 an = abs(wn);
 		vec2 q = an.y > max(an.x, an.z) ? wpos.xz : (an.x > an.z ? wpos.zy : wpos.xy);

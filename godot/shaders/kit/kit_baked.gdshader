@@ -21,7 +21,8 @@ void fragment() {
 	float occ = mix(0.62, 1.0, smoothstep(-0.05, 0.55, wpos.y));
 	float rr = clamp(UV2.y + (m - 0.5) * 0.15, 0.05, 1.0);
 	vec3 alb = vec3(UV.x, UV.y, UV2.x) * (1.0 + (m - 0.5) * grain * 2.0) * occ;
-	alb = weather(alb, gpos, edge, rr);
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	alb = weather2(alb, gpos, edge, wn, rr);
 	ALBEDO = stage_light(alb, gpos);
 	ROUGHNESS = rr;
 	SPECULAR = 0.45;

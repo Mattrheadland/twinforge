@@ -17,7 +17,7 @@ func theme() -> Dictionary:
 		"exposure": 0.95,
 		"fog_amt": 0.6, "fog_begin": 18.0, "fog_end": 95.0, "fog_sky": 0.08,
 		"grime_col": Color(0.24, 0.25, 0.18),
-		"grime": 0.6,
+		"grime": 0.75,
 		"stage": {"c": Vector3(0, 0, -0.3), "r": Vector2(7.0, 18.0), "dark": 0.35, "tint": Color(0.8, 0.62, 0.78)},
 		"contrast": 1.14, "sat": 1.1,
 		"sky": {"zenith": Color("#4A3698"), "horizon": Color("#FF9E58"), "below": Color("#D88A6A"), "sun_dir": SUN,
@@ -36,6 +36,8 @@ func theme() -> Dictionary:
 var wet_wood: ShaderMaterial
 var floats := SurfaceTool.new()
 var foam_pts := PackedVector4Array()
+var dirt_pts := PackedVector4Array()   # grime rings on the deck round prop feet
+var deck_mat: ShaderMaterial
 
 func dress() -> void:
 	# the kit floor is not used: the deck is real planks over the sea
@@ -67,6 +69,8 @@ func dress() -> void:
 	_town()
 	_cliffs(-88.0, 13.0, Color("#A86A84"), 5)
 	skyline(-66.0, -0.6, 4.5, Color("#7A4E66"), "islands", 3)
+	deck_mat.set_shader_parameter("dirt_pts", dirt_pts)
+	deck_mat.set_shader_parameter("dirt_count", mini(dirt_pts.size(), 24))
 	water_mat.set_shader_parameter("foam_pts", foam_pts)
 	water_mat.set_shader_parameter("foam_count", mini(foam_pts.size(), 16))
 
@@ -80,6 +84,11 @@ func _sea() -> void:
 	water_mat.set_shader_parameter("sun_dir", SUN)
 	water_mat.set_shader_parameter("sun_col", Color(1.0, 0.7, 0.4))
 	water_mat.set_shader_parameter("glint", 7.0)
+
+## A ring of trodden grime and damp on the deck round a prop's foot.
+func _dirt(x: float, z: float, r: float, amt := 1.0) -> void:
+	if dirt_pts.size() < 24:
+		dirt_pts.append(Vector4(x, z, r, amt))
 
 func _foam(x: float, z: float, r: float, w := 0.5) -> void:
 	if foam_pts.size() < 16:
@@ -128,14 +137,18 @@ func _xf(pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE) -> Transform3D:
 	return Transform3D(Basis.from_euler(rot).scaled(scl), pos)
 
 # ---- deck ------------------------------------------------------------------------
-## One board: a chamfered profile extruded along x, cupped and twisted a little.
-func _plank(st: SurfaceTool, x0: float, ln: float, zc: float, w: float, tint: Color, id: float, yo: float, twist: float, bow: float) -> void:
-	var t := 0.07
-	var ch := 0.014
+## One board: a chamfered profile extruded along its length, cupped and twisted
+## a little. Built in a local frame (x along the board from 0, z across it) and
+## placed by xf, so boards can run along x or toward the camera along z.
+## kind goes to UV2.y: 0 board along x, 0.3 board along z (the shader picks the
+## joist axis for the nails from it).
+func _plank(st: SurfaceTool, xf: Transform3D, ln: float, w: float, tint: Color, id: float, yo: float, twist: float, bow: float, kind := 0.0) -> void:
+	var t := 0.08
+	var ch := 0.02
 	var prof := [Vector2(-w * 0.5, -t), Vector2(-w * 0.5, -ch), Vector2(-w * 0.5 + ch, 0.0), Vector2(w * 0.5 - ch, 0.0), Vector2(w * 0.5, -ch), Vector2(w * 0.5, -t)]
 	var pu := [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
 	var fnrm := [Vector3(0, 0, -1), Vector3(0, 0.7, -0.7), Vector3.UP, Vector3(0, 0.7, 0.7), Vector3(0, 0, 1)]
-	var segs: int = maxi(2, ceili(ln / 0.6))
+	var segs: int = maxi(2, ceili(ln / 0.7))
 	var col := Color(tint.r, tint.g, tint.b, id)
 	var rows: Array = []
 	for i in segs + 1:
@@ -145,7 +158,7 @@ func _plank(st: SurfaceTool, x0: float, ln: float, zc: float, w: float, tint: Co
 		var row: Array = []
 		for p: Vector2 in prof:
 			var q := Vector2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a))
-			row.append(Vector3(x0 + u, q.y + y, zc + q.x))
+			row.append(xf * Vector3(u, q.y + y, q.x))
 		rows.append(row)
 	for i in segs:
 		var u0 := ln * float(i) / segs
@@ -155,37 +168,39 @@ func _plank(st: SurfaceTool, x0: float, ln: float, zc: float, w: float, tint: Co
 			var a1: Vector3 = rows[i][k + 1]
 			var b0: Vector3 = rows[i + 1][k]
 			var b1: Vector3 = rows[i + 1][k + 1]
-			var nn: Vector3 = fnrm[k]
+			var nn: Vector3 = xf.basis * fnrm[k]
 			for e in [[a0, u0, pu[k]], [b0, u1, pu[k]], [b1, u1, pu[k + 1]], [a0, u0, pu[k]], [b1, u1, pu[k + 1]], [a1, u0, pu[k + 1]]]:
 				st.set_color(col)
 				st.set_uv(Vector2(e[1], e[2]))
-				st.set_uv2(Vector2(ln, 0.0))
+				st.set_uv2(Vector2(ln, kind))
 				st.set_normal(nn)
 				st.add_vertex(e[0])
-	# end caps
+	# end caps (end grain shows along the front fascia)
 	for side in 2:
 		var row: Array = rows[0] if side == 0 else rows[segs]
 		var uu := 0.0 if side == 0 else ln
-		var nn := Vector3(-1, 0, 0) if side == 0 else Vector3(1, 0, 0)
+		var nn: Vector3 = xf.basis * (Vector3(-1, 0, 0) if side == 0 else Vector3(1, 0, 0))
 		for k in range(1, 5):
 			for e in [row[0], row[k], row[k + 1]]:
 				st.set_color(col)
-				st.set_uv(Vector2(uu, 0.0))
-				st.set_uv2(Vector2(ln, 0.0))
+				st.set_uv(Vector2(uu, 0.5))
+				st.set_uv2(Vector2(ln, kind))
 				st.set_normal(nn)
 				st.add_vertex(e)
 
 func _board_tint() -> Color:
-	var pal := [Color("#8A6A4E"), Color("#9C7A5A"), Color("#76604C"), Color("#A88868"), Color("#8E8274"), Color("#9A8A78")]
+	var pal := [Color("#8A6A4E"), Color("#957456"), Color("#7C6450"), Color("#9E8064"), Color("#8A7E70"), Color("#928272")]
 	var c: Color = pal[rng.randi() % pal.size()]
-	if rng.randf() < 0.06:
-		c = Color("#B47A48")  # a newer replacement board
-	return c * rng.randf_range(0.9, 1.08)
+	if rng.randf() < 0.05:
+		c = Color("#A87448")  # a newer replacement board
+	return c * rng.randf_range(0.94, 1.05)
 
-## Boards across a rectangle (x0..x1, z0..z1), staggered joints.
+const PLANK_W := 0.3
+const PLANK_GAP := 0.03
+
+## Boards along x across a rectangle (x0..x1, z0..z1), staggered joints.
 func _boards(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, lmin := 1.8, lmax := 4.2) -> void:
-	var w := 0.22
-	var gap := 0.026
+	var w := PLANK_W
 	var z := z0 + w * 0.5
 	while z < z1:
 		var x := x0 - rng.randf() * lmin
@@ -194,22 +209,41 @@ func _boards(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, lmin :
 			var a := maxf(x, x0)
 			var b := minf(x + ln, x1)
 			if b - a > 0.3:
-				_plank(st, a + gap * 0.5, b - a - gap, z, w, _board_tint(), rng.randf(), rng.randf_range(0.002, 0.006), deg_to_rad(rng.randf_range(-0.6, 0.6)), rng.randf_range(-0.004, 0.008))
+				var xf := Transform3D(Basis.IDENTITY, Vector3(a + PLANK_GAP * 0.5, 0, z))
+				_plank(st, xf, b - a - PLANK_GAP, w, _board_tint(), rng.randf(), rng.randf_range(0.002, 0.006), deg_to_rad(rng.randf_range(-0.6, 0.6)), rng.randf_range(-0.004, 0.008), 0.0)
 			x += ln
-		z += w + gap
+		z += w + PLANK_GAP
+
+## Boards running toward the camera (along z) across a rectangle. Long boards
+## and few joints: seen down their length they stay calm at phone resolution.
+func _boards_z(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, lmin := 3.0, lmax := 5.5) -> void:
+	var w := PLANK_W
+	var x := x0 + w * 0.5
+	var rot := Basis(Vector3.UP, PI * 0.5)     # local +x (along) -> world -z
+	while x < x1:
+		var z := z1 + rng.randf() * lmin
+		while z > z0:
+			var ln := rng.randf_range(lmin, lmax)
+			var a := minf(z, z1)
+			var b := maxf(z - ln, z0)
+			if a - b > 0.4:
+				var xf := Transform3D(rot, Vector3(x, 0, a - PLANK_GAP * 0.5))
+				_plank(st, xf, a - b - PLANK_GAP, w, _board_tint(), rng.randf(), rng.randf_range(0.002, 0.006), deg_to_rad(rng.randf_range(-0.6, 0.6)), rng.randf_range(-0.004, 0.008), 0.3)
+			z -= ln
+		x += w + PLANK_GAP
 
 func _deck() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_boards(st, -13.0, 13.0, -5.75, 3.3)
+	_boards_z(st, -13.0, 13.0, -5.75, 3.36)
 	# the narrow pier out to the shack, and the shack's landing
 	_boards(st, -2.8, 0.8, -14.0, -5.75, 3.6, 3.6)
-	_boards(st, -4.4, 2.4, -17.6, -14.0, 1.6, 3.4)
+	_boards(st, -4.4, 2.4, -17.6, -14.0, 3.4, 3.4)
 	# the dark gap under every board
 	for r in [[Vector2(-13.0, -5.8), Vector2(13.0, 3.3)], [Vector2(-2.8, -14.1), Vector2(0.8, -5.7)], [Vector2(-4.4, -17.7), Vector2(2.4, -14.0)]]:
 		var a: Vector2 = r[0]
 		var b: Vector2 = r[1]
-		var q := [Vector3(a.x, -0.06, a.y), Vector3(b.x, -0.06, a.y), Vector3(b.x, -0.06, b.y), Vector3(a.x, -0.06, b.y)]
+		var q := [Vector3(a.x, -0.07, a.y), Vector3(b.x, -0.07, a.y), Vector3(b.x, -0.07, b.y), Vector3(a.x, -0.07, b.y)]
 		for k in [0, 1, 2, 0, 2, 3]:
 			st.set_color(Color(0, 0, 0, 0))
 			st.set_uv(Vector2.ZERO)
@@ -221,7 +255,9 @@ func _deck() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = DECK_SH
 	m.set_shader_parameter("noise_tex", noise_tex)
+	m.set_shader_parameter("plank_w", PLANK_W)
 	_stage(m)
+	deck_mat = m
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("keep", true)
@@ -280,6 +316,7 @@ func _back_rail() -> void:
 	var xs := [-12.4, -9.6, -6.8, -4.0, 2.0, 4.8, 7.6, 10.4, 13.2]
 	for x: float in xs:
 		_piling(Vector3(x, 0, -5.85), 0.2, 1.1, 4)
+		_dirt(x, -5.7, 0.35, 0.7)
 	for i in xs.size() - 1:
 		var a: float = xs[i]
 		var b: float = xs[i + 1]
@@ -304,6 +341,10 @@ func _deck_props() -> void:
 	net_pile(Vector3(-8.6, 0, -2.0), 0.9)
 	_rod(Vector3(-4.0, 0, -5.6))
 	_rod(Vector3(2.0, 0, -5.6))
+	# trodden grime, fish scales and damp round everything that stands on the boards
+	for d in [[-3.0, 2.85, 0.6, 0.9], [-2.15, 3.0, 0.45, 1.0], [7.0, -3.5, 1.4, 0.9], [8.5, -2.4, 0.4, 0.7], [5.6, -4.4, 0.4, 0.7],
+			[-7.0, -3.6, 1.3, 1.0], [-5.6, -4.6, 0.7, 0.8], [4.9, -2.4, 0.7, 0.8], [-8.6, -2.0, 1.0, 0.9], [-4.0, -5.5, 0.5, 0.6], [2.0, -5.5, 0.5, 0.6]]:
+		_dirt(d[0], d[1], d[2], d[3])
 	litter({"count": 10, "rect": Rect2(-9.0, -4.8, 18, 7.0), "kinds": ["shell"], "cols": [Color("#E8DCC8"), Color("#D8C0A8")], "skip": func(x, z): return absf(z - 0.1) < 1.6 and absf(x) < 5.0})
 
 func _tackle_box(at: Vector3, ry: float) -> void:
@@ -584,38 +625,137 @@ func _town() -> void:
 	var land := mat(Color("#3E2E3A"), Color("#6A4A58"), -0.5, 6.0, 0.95)
 	# a low headland the town climbs up
 	_place(lumpy(_sphere(1.0, 16), 0.12, 2.0, 2), land, Vector3(26.0, -3.0, -50.0), Vector3.ZERO, Vector3(24.0, 6.0, 7.0), false)
-	var walls := [Color("#E8D8C0"), Color("#D8A890"), Color("#A8C0D0"), Color("#E8C890"), Color("#C8D8B8"), Color("#F0E8DC")]
-	var roofs := [Color("#8A3A32"), Color("#4A5A6E"), Color("#6A4A3E")]
-	var win := glowmat(Color(1.0, 0.75, 0.4), 3.2)
-	var x := 9.0
-	while x < 44.0:
-		var t := (x - 9.0) / 35.0
-		var y := -0.3 + sin(t * PI) * 2.6 + t * 0.6
-		var z := -46.5 - rng.randf_range(0.0, 2.0) - sin(t * PI) * 1.0
-		var w := rng.randf_range(1.8, 3.0)
-		var h := rng.randf_range(1.8, 3.4)
-		var wc: Color = walls[rng.randi() % walls.size()]
-		box(Vector3(x, y + h * 0.5, z), Vector3(w, h, 2.2), mat(wc.darkened(0.15), wc, y, y + h, 0.8), Vector3(0, rng.randf_range(-0.15, 0.15), 0), 0.05, false)
-		var rf := MeshInstance3D.new()
-		var pr := PrismMesh.new()
-		pr.size = Vector3(w + 0.3, 1.0, 2.4)
-		rf.mesh = pr
-		rf.material_override = mat(roofs[rng.randi() % roofs.size()], Color(-1, 0, 0), y + h, y + h + 1.0, 0.7)
-		rf.position = Vector3(x, y + h + 0.5, z)
-		rf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(rf)
-		for k in int(w / 0.8):
-			if rng.randf() < 0.65:
-				box(Vector3(x - w * 0.5 + 0.5 + k * 0.8, y + h * rng.randf_range(0.35, 0.7), z + 1.12), Vector3(0.36, 0.42, 0.04), win, Vector3.ZERO, 0.01, false)
-		x += w + rng.randf_range(0.3, 1.4)
-	# church steeple and a harbour wall with a red light
+	# two terraces of houses: a back row high on the hill, a front row on the quay
+	for row in 2:
+		var x := 8.6 + row * 1.3
+		while x < 45.0:
+			var t := (x - 9.0) / 35.0
+			var y := -0.3 + sin(clampf(t, 0.0, 1.0) * PI) * 2.6 + t * 0.6
+			var z := -46.3 - sin(clampf(t, 0.0, 1.0) * PI) * 1.0
+			if row == 0:
+				y += 1.3 + rng.randf_range(0.0, 0.6)
+				z -= 2.4 + rng.randf_range(0.0, 0.8)
+			else:
+				z -= rng.randf_range(0.0, 0.5)
+			var w := rng.randf_range(1.6, 2.9)
+			var floors := 1 + rng.randi() % 3
+			if row == 0 and floors == 1:
+				floors = 2
+			_house(Vector3(x, y, z), w, floors, row == 1)
+			x += w + rng.randf_range(0.15, 0.9)
+	# church with a slate spire and a lit belfry, a harbour wall with a red light
 	var sw := Color("#F0E8DC")
-	box(Vector3(30.0, 4.6, -49.5), Vector3(1.8, 5.0, 1.8), mat(sw.darkened(0.15), sw, 2.0, 7.0, 0.8), Vector3.ZERO, 0.05, false)
-	cyl(Vector3(30.0, 8.3, -49.5), 0.0, 1.3, 2.6, mat(Color("#4A5A6E")), 4, Vector3(0, PI * 0.25, 0), false)
-	box(Vector3(30.0, 5.6, -48.55), Vector3(0.5, 0.7, 0.05), win, Vector3.ZERO, 0.01, false)
+	var chm := mat(sw.darkened(0.25), sw, 2.0, 9.0, 0.8)
+	_bx(Vector3(29.0, 3.6, -51.0), Vector3(3.4, 3.0, 2.4), chm)
+	_roof(Vector3(29.0, 5.1, -51.0), Vector3(3.7, 1.4, 2.7), Color("#4A5A6E"), true)
+	_bx(Vector3(31.0, 5.2, -50.6), Vector3(1.6, 6.2, 1.6), chm)
+	cyl(Vector3(31.0, 9.7, -50.6), 0.0, 1.15, 2.8, mat(Color("#3A4A5E"), Color("#6A7A8E"), 8.3, 11.1, 0.6), 4, Vector3(0, PI * 0.25, 0), false)
+	cyl(Vector3(31.0, 11.4, -50.6), 0.02, 0.02, 0.7, mat(Color("#D8C070")), 4, Vector3.ZERO, false)
+	var belfry := glowmat(Color(1.0, 0.76, 0.42), 3.0)
+	_bx(Vector3(31.0, 7.4, -49.78), Vector3(0.5, 0.8, 0.05), belfry)
+	_bx(Vector3(31.0, 5.3, -49.78), Vector3(0.6, 0.6, 0.05), mat(Color("#F4F0E0"), Color("#FFFFFF"), 0, 1, 0.5))
+	_bx(Vector3(29.0, 3.5, -49.78), Vector3(0.9, 1.4, 0.05), belfry)
 	box(Vector3(14.0, -0.1, -42.5), Vector3(14.0, 0.8, 1.2), mat(Color("#5A4E56"), Color("#8A7A82"), -0.5, 0.4, 0.9), Vector3(0, 0.1, 0), 0.1, false)
 	cyl(Vector3(7.4, 0.9, -41.9), 0.25, 0.3, 1.4, mat(Color("#E8E0D8")), 10, Vector3.ZERO, false)
 	ball(Vector3(7.4, 1.75, -41.9), 0.22, glowmat(Color(1.0, 0.3, 0.2), 6.0), Vector3.ONE, 8, Vector3.ZERO, false)
+	# a few masts of moored boats along the quay
+	for k in 5:
+		var bx := 11.0 + k * 3.1 + rng.randf_range(-0.6, 0.6)
+		_bx(Vector3(bx, -0.15, -43.6), Vector3(1.8, 0.4, 0.7), mat([Color("#E8E2D8"), Color("#3A6AB0"), Color("#C84A3A")][k % 3]))
+		cyl(Vector3(bx + 0.2, 1.2, -43.6), 0.03, 0.04, 2.6, mat(Color("#5A4A3A")), 4, Vector3.ZERO, false)
+
+const TOWN_WALLS := ["#F2E6D0", "#E8B898", "#A8C4D8", "#F0D490", "#C4DCB4", "#F4ECE2", "#E8A0A0", "#D8C4E0", "#9CC8C0"]
+const TOWN_ROOFS := ["#A8402E", "#B85A36", "#4A5A72", "#6A4A3E", "#3E6A64", "#8A3A36"]
+
+## One far town house facing the sea: storeys of lit and dark windows with
+## sills, a door on the quay, a gable, ridged or hipped roof with an overhang,
+## and maybe a chimney. Plain boxes (12 triangles) since it sits 50 m away.
+func _house(at: Vector3, w: float, floors: int, quay: bool) -> void:
+	var fh := 1.35
+	var h := floors * fh + 0.3
+	var d := rng.randf_range(1.8, 2.4)
+	var wc := Color(TOWN_WALLS[rng.randi() % TOWN_WALLS.size()])
+	var wall := mat(wc.darkened(0.3), wc, at.y, at.y + h, 0.85, wc, 0.42)
+	_bx(at + Vector3(0, h * 0.5, 0), Vector3(w, h, d), wall)
+	# a darker plinth and a pale string course between storeys
+	_bx(at + Vector3(0, 0.15, 0.02), Vector3(w + 0.04, 0.3, d + 0.04), mat(wc.darkened(0.45), wc.darkened(0.3), at.y, at.y + 0.3, 0.9))
+	if floors > 1 and rng.randf() < 0.6:
+		_bx(at + Vector3(0, fh + 0.18, d * 0.5 + 0.02), Vector3(w + 0.04, 0.08, 0.06), mat(wc.lightened(0.25)))
+	var rc := Color(TOWN_ROOFS[rng.randi() % TOWN_ROOFS.size()])
+	var kind := rng.randi() % 3
+	var rh := rng.randf_range(0.8, 1.3)
+	_roof(at + Vector3(0, h + rh * 0.5, 0), Vector3(w + 0.3, rh, d + 0.3), rc, kind == 0, kind == 2)
+	if rng.randf() < 0.6:
+		var cx := rng.randf_range(-w * 0.3, w * 0.3)
+		var cc := Color("#8A5A48") if rng.randf() < 0.5 else wc.darkened(0.2)
+		_bx(at + Vector3(cx, h + rh * 0.6, -d * 0.15), Vector3(0.3, rh + 0.5, 0.3), mat(cc.darkened(0.2), cc, at.y + h, at.y + h + rh + 0.5, 0.9))
+		_bx(at + Vector3(cx, h + rh * 1.1 + 0.25, -d * 0.15), Vector3(0.4, 0.08, 0.4), mat(Color("#3A3434")))
+	# windows: warm lit panes or dark blue glass, each with a pale sill
+	var lit := glowmat(Color(1.0, 0.74, 0.4), 3.0 if quay else 2.4)
+	var dark := mat(Color("#2A3448"), Color("#3A4A62"), 0, 1, 0.2)
+	var sill := mat(wc.lightened(0.35))
+	var n := maxi(1, int(w / 0.75))
+	var sp := w / n
+	for f in floors:
+		var wy := at.y + f * fh + 0.85
+		for k in n:
+			var wx := at.x - w * 0.5 + sp * (k + 0.5)
+			if f == 0 and quay and k == n / 2:
+				# door with a little lit fanlight
+				var dc := Color(["#3A5A8A", "#7A3A2E", "#2E5A46", "#5A3E2A"][rng.randi() % 4])
+				_bx(Vector3(wx, at.y + 0.55, at.z + d * 0.5 + 0.03), Vector3(0.42, 0.9, 0.04), mat(dc))
+				_bx(Vector3(wx, at.y + 1.08, at.z + d * 0.5 + 0.03), Vector3(0.42, 0.12, 0.04), lit)
+				continue
+			_bx(Vector3(wx, wy, at.z + d * 0.5 + 0.02), Vector3(0.34, 0.46, 0.04), lit if rng.randf() < 0.55 else dark)
+			_bx(Vector3(wx, wy - 0.27, at.z + d * 0.5 + 0.05), Vector3(0.44, 0.06, 0.1), sill)
+	# shutters or a striped awning on some quay fronts
+	if quay and rng.randf() < 0.35:
+		var ac := Color(["#E8443A", "#3A7AC8", "#F0C040"][rng.randi() % 3])
+		_bx(at + Vector3(0, fh - 0.05, d * 0.5 + 0.35), Vector3(w * 0.8, 0.06, 0.7), mat(ac.darkened(0.15), ac), Vector3(0.35, 0, 0))
+
+## A roof block: gable (ridge toward the sea), ridge along the front, or hipped.
+func _roof(c: Vector3, size: Vector3, col: Color, gable_front: bool, hip := false) -> void:
+	var m := mat(col.darkened(0.35), col.lightened(0.05), c.y - size.y * 0.5, c.y + size.y * 0.5, 0.7, col, 0.34)
+	var mi := MeshInstance3D.new()
+	if hip:
+		mi.mesh = _hip_mesh(size)
+		mi.position = c
+	else:
+		var pr := PrismMesh.new()
+		pr.size = size if gable_front else Vector3(size.z, size.y, size.x)
+		mi.mesh = pr
+		mi.position = c
+		if not gable_front:
+			mi.rotation = Vector3(0, PI * 0.5, 0)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+## Hipped roof centred on its middle: a short ridge along x, flat-shaded faces.
+func _hip_mesh(size: Vector3) -> ArrayMesh:
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var hy := size.y * 0.5
+	var r := maxf(hx - hz, 0.08)
+	var a0 := Vector3(-hx, -hy, -hz); var a1 := Vector3(hx, -hy, -hz)
+	var a2 := Vector3(hx, -hy, hz); var a3 := Vector3(-hx, -hy, hz)
+	var t0 := Vector3(-r, hy, 0); var t1 := Vector3(r, hy, 0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tri in [[a3, a2, t1], [a3, t1, t0], [a1, a0, t0], [a1, t0, t1], [a2, a1, t1], [a0, a3, t0]]:
+		var n: Vector3 = (tri[2] - tri[0]).cross(tri[1] - tri[0]).normalized()
+		if n.y < 0.0:
+			n = -n
+		for v in [tri[0], tri[2], tri[1]]:     # clockwise from outside (Godot's front)
+			st.set_normal(n)
+			st.add_vertex(v)
+	return st.commit()
+
+## A plain 12-triangle box for far detail (merged into the static mesh).
+func _bx(pos: Vector3, size: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return _place(bm, m, pos, rot, Vector3.ONE, false)
 
 ## Distant cliff line: flat-topped headlands with steep faces.
 func _cliffs(z: float, h: float, col: Color, seed: int) -> void:

@@ -8,10 +8,22 @@ uniform vec3 stage_tint : source_color = vec3(1.0);
 // Weathering on props: dirt at the base, drip stains, worn pale edges.
 uniform float grime = 0.0;
 uniform vec3 grime_col : source_color = vec3(0.25, 0.2, 0.15);
+// A calmer band of set behind the fight lane at fighter height: lower contrast
+// and a touch darker, so both toys sit on a quieter background.
+uniform float calm_band = 0.22;
 vec3 stage_light(vec3 c, vec3 w) {
 	float d = length((w.xz - stage_c.xz) * vec2(1.0, 1.35));
 	float f = smoothstep(stage_r.x, stage_r.y, d);
-	return c * mix(vec3(1.0), stage_tint * (1.0 - stage_dark), f);
+	c = c * mix(vec3(1.0), stage_tint * (1.0 - stage_dark), f);
+	if (calm_band > 0.0) {
+		float bz = smoothstep(-1.5, -3.0, w.z) * (1.0 - smoothstep(-9.5, -13.0, w.z));
+		float bx = 1.0 - smoothstep(5.0, 9.0, abs(w.x));
+		float by = smoothstep(0.15, 0.6, w.y) * (1.0 - smoothstep(3.6, 5.5, w.y));
+		float k = bz * bx * by * calm_band;
+		float l = dot(c, vec3(0.299, 0.587, 0.114));
+		c = mix(c, mix(vec3(l), c, 0.6) * 0.86, k);
+	}
+	return c;
 }
 float kh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float kn(vec3 p) {
@@ -30,5 +42,39 @@ vec3 weather(vec3 c, vec3 w, float edge, inout float rgh) {
 	float chip = smoothstep(0.08, 0.3, edge) * smoothstep(0.4, 0.7, kn(w * 11.0)) * grime;
 	c = mix(c, c * 1.25 + vec3(0.04), chip * 0.6);
 	rgh = clamp(rgh + dirt * 0.15, 0.05, 1.0);
+	return c;
+}
+
+// Fuller wear for props (round 3): weather() plus a dusty top, rain streaks
+// down the sides, patchy grime, worn pale edges, a darker damp foot and
+// roughness that varies with all of it. wn is the world normal. Fine noise
+// fades out where a pixel covers a lot of surface, so it stays calm on phones.
+vec3 weather2(vec3 c, vec3 w, float edge, vec3 wn, inout float rgh) {
+	if (grime <= 0.0) return c;
+	float fw = length(fwidth(w));
+	float fine = 1.0 - smoothstep(0.03, 0.12, fw * 6.0);
+	c = weather(c, w, edge * fine, rgh);
+	float g = clamp(grime, 0.0, 1.0);
+	// a damp darker foot, strongest in the first 30 cm
+	float foot = 1.0 - smoothstep(0.0, 0.32, w.y);
+	c *= 1.0 - foot * 0.28 * g;
+	rgh = mix(rgh, max(0.25, rgh - 0.25), foot * g);
+	// patchy grime at a larger scale so big surfaces aren't evenly clean
+	float patch = smoothstep(0.45, 0.8, kn(w * 0.35 + 2.0) * 0.65 + kn(w * 1.6) * 0.35);
+	c = mix(c, c * grime_col * 2.0, patch * 0.35 * g);
+	// rain streaks down vertical faces
+	float side = 1.0 - smoothstep(0.35, 0.65, abs(wn.y));
+	float st = smoothstep(0.55, 0.85, kn(vec3(w.x * 6.0 + w.z * 6.0, w.y * 0.35, w.z * 1.0)));
+	st *= smoothstep(0.3, 0.7, kn(w * 0.7 + 5.0)) * fine;
+	c = mix(c, c * grime_col * 1.9, st * side * 0.4 * g);
+	rgh = clamp(rgh + st * side * 0.1 * g, 0.05, 1.0);
+	// dust settles on up-facing surfaces
+	float up = smoothstep(0.55, 0.95, wn.y) * smoothstep(0.3, 0.75, kn(w * 2.2 + 7.0) * 0.7 + 0.3 * fine * kn(w * 9.0));
+	vec3 dust = mix(vec3(0.62, 0.58, 0.52), grime_col * 2.6, 0.35);
+	c = mix(c, mix(c, dust, 0.55), up * 0.45 * g);
+	rgh = mix(rgh, 0.95, up * 0.5 * g);
+	// worn pale edges where the bevel turns
+	float wear = smoothstep(0.12, 0.45, edge) * (0.5 + 0.5 * kn(w * 4.0));
+	c = mix(c, c * 1.18 + vec3(0.035), wear * 0.5 * g);
 	return c;
 }

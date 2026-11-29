@@ -118,11 +118,23 @@ func _lights() -> void:
 		for k in 2:
 			var rim := DirectionalLight3D.new()
 			rim.light_color = T.get("rim", Color(1.0, 0.86, 0.7))
-			rim.light_energy = T.get("rim_e", 2.2)
+			# round 3: rims a third brighter everywhere so dark toys (Spooky Tree) separate
+			rim.light_energy = T.get("rim_e", 2.2) * T.get("rim_mul", 1.3)
 			rim.light_specular = 0.6
 			rim.rotation_degrees = rr if k == 0 else Vector3(rr.x, 360.0 - rr.y, rr.z)
 			rim.light_cull_mask = RIM_LAYER
 			add_child(rim)
+		# a soft fighter-only lift from the camera side, tinted like the rim, so a
+		# dark toy's front never sinks into a dark set
+		if T.get("lift_e", 0.5) > 0.0:
+			var lift := DirectionalLight3D.new()
+			var rc: Color = T.get("rim", Color(1.0, 0.86, 0.7))
+			lift.light_color = T.get("lift", rc.lerp(Color.WHITE, 0.55))
+			lift.light_energy = T.get("lift_e", 0.5)
+			lift.light_specular = 0.15
+			lift.rotation_degrees = Vector3(-16, 8, 0)
+			lift.light_cull_mask = RIM_LAYER
+			add_child(lift)
 		_queue_rim()
 		# the battle keeps this arena between fights and reparents it back in;
 		# new toys then need the rim layer too
@@ -784,7 +796,7 @@ func ground_y(x: float, z: float) -> float:
 	var fh := float(gd.get("furrow_h", 0.0))
 	if fh > 0.0:
 		var inlane := (1.0 - smoothstep(1.4, 2.6, absf(z - 0.2))) * (1.0 - smoothstep(5.0, 7.5, absf(x)))
-		y += maxf(sin(z * 4.6), -0.4) * fh * (1.0 - inlane * 0.85)
+		y += maxf(sin(z * 3.0 + sin(x * 0.35) * 0.9), -0.4) * fh * (1.0 - inlane * 0.85)
 	return y
 
 static var _tuft_mesh: ArrayMesh
