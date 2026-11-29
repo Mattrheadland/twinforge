@@ -129,6 +129,20 @@ static func build(hero: String) -> Dictionary:
 		prev_world_last = seg_spaces[mains[-1]][-1]
 	return {"spaces": spaces, "segs": segs}
 
+## How much room the last world's boss needs, from the shared size table (ui/look.gd
+## SIZE). 1.0 is the size the night forest was laid out for (Czernobog at 1.75, about
+## 4.2 tall on the board); a bigger boss stands further back and keeps trees further off.
+const BOSS_ROOM_SIZE := 1.75
+
+static func final_boss_room() -> float:
+	# loaded by path, not by class name, so the bake tool (no autoloads at compile time) can use it
+	var look = load("res://ui/look.gd")
+	if look == null:
+		push_warning("final_boss_room: ui/look.gd did not load, using the laid-out size")
+	var sizes: Dictionary = look.SIZE if look else {}
+	var boss := str(Roster.WORLDS[Roster.WORLDS.size() - 1].boss)
+	return maxf(1.0, float(sizes.get(boss, 1.0)) / BOSS_ROOM_SIZE)
+
 static func _curve(pts: Array, origin: Vector3) -> Curve3D:
 	var c := Curve3D.new()
 	c.bake_interval = 0.1

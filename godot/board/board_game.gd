@@ -440,7 +440,10 @@ func _place_figures() -> void:
 ## Where a space's figure stands: just behind the space, away from the camera.
 func _behind(sp: Dictionary) -> Vector3:
 	var big: bool = sp.type == "boss"
-	var p: Vector3 = sp.pos + Vector3(0, 0, -(1.6 if big else 1.0))
+	var back := 1.0
+	if big:
+		back = 1.6 * (BoardData.final_boss_room() if sp.final else 1.0)
+	var p: Vector3 = sp.pos + Vector3(0, 0, -back)
 	var g := world.ground(p.x, p.z)
 	p.y = maxf(g, sp.pos.y) + 0.02
 	if sp.pos.y < -0.3:
