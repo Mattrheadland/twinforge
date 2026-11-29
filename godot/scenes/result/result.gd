@@ -4,6 +4,7 @@
 extends Node
 
 var r := {}
+var stage: ToyStage
 
 func setup(args: Dictionary) -> void:
 	r = args
@@ -16,8 +17,8 @@ func _ready() -> void:
 	var win: bool = r.get("result", "") == "win"
 	bd.glow_col = Color(0.85, 0.55, 0.15) if win else Color(0.25, 0.3, 0.6)
 	back.add_child(bd)
-	var stage := ToyStage.mount(self)
-	stage.show_toy(r.get("hero", "rex"))
+	stage = ToyStage.mount(self)
+	stage.show_toy(r.get("hero", "rex"), _kitted(String(r.get("hero", "rex"))))
 	stage.cam.position = Vector3(0, 1.4, 7.4)
 	stage.cam.look_at(Vector3(0, 0.6, 0), Vector3.UP)
 	var ui := CanvasLayer.new()
@@ -63,6 +64,7 @@ func _ready() -> void:
 		sub.position = Vector2(0, 240)
 		sub.size = Vector2(1920, 100)
 		ui.add_child(sub)
+	_toy_result(ui, win)
 	var home := Glass.pill("HOME", Color("#6A6F86"), Vector2(300, 120), 52)
 	home.position = Vector2(960 - 340, 1080 - 170)
 	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("modes" if r.get("from", "menu") in ["tournament", "arcade"] else "title"))
@@ -114,6 +116,81 @@ func _xp_bar(ui: CanvasLayer) -> void:
 	var tw := create_tween()
 	tw.tween_interval(1.7)
 	tw.tween_property(fill, "size:x", 776.0 * clamp(to, 0.0, 1.0), 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _kitted(id: String) -> Dictionary:
+	var toys = Save.data.get("toys", {})
+	var rec: Dictionary = toys[id] if toys is Dictionary and toys.get(id) is Dictionary else {}
+	return TFGear.kit_chars(Data.characters, id, TFGear.normalize_kit(rec.get("kit"), rec), rec).get(id, {})
+
+## The toy's own level under the player's: LEVEL UP! or EVOLVED!, and what it
+## just opened (src/ui/gear-ui.js toyResult). Nothing when the toy gained no XP.
+func _toy_result(ui: CanvasLayer, win: bool) -> void:
+	var toy = r.get("toy")
+	if not (toy is Dictionary):
+		return
+	var from: Dictionary = toy.get("from", {})
+	var to: Dictionary = toy.get("to", {})
+	var gained := int(to.get("xp", 0)) - int(from.get("xp", 0))
+	if gained <= 0:
+		return
+	var aw: Dictionary = TFGear.award_toy_xp({"t": {"xp": int(from.get("xp", 0)), "level": int(from.get("level", 1))}}, "t", gained)
+	var up: bool = int(aw.to) > int(aw.from)
+	var y := 690.0 if win else 400.0
+	var p: Dictionary = TFGear.toy_progress(int(to.get("xp", 0)))
+	var pct: float = float(p.get("into", 0)) / max(1.0, float(p.get("needed", 0))) if int(p.get("needed", 0)) > 0 else 1.0
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.position = Vector2(0, y)
+	row.size = Vector2(1920, 90)
+	ui.add_child(row)
+	row.add_child(Glass.label(String(toy.get("name", "")).to_upper(), 40, Color.WHITE, 10))
+	var coin := Panel.new()
+	coin.add_theme_stylebox_override("panel", Glass.panel(Color("#2E7FD0"), 36, Glass.INK))
+	coin.custom_minimum_size = Vector2(72, 72)
+	var n := Glass.label(str(int(aw.to)), 36, Color.WHITE, 8)
+	n.size = Vector2(72, 72)
+	coin.add_child(n)
+	row.add_child(coin)
+	var bar := Panel.new()
+	bar.add_theme_stylebox_override("panel", Glass.panel(Color(0.08, 0.06, 0.13, 0.9), 14))
+	bar.custom_minimum_size = Vector2(220, 30)
+	var fill := ColorRect.new()
+	fill.color = Color("#8CF29B")
+	fill.position = Vector2(6, 6)
+	fill.size = Vector2(208 * clampf(pct, 0.0, 1.0), 18)
+	bar.add_child(fill)
+	row.add_child(bar)
+	var shout: Label = null
+	if aw.evolved != null:
+		shout = Glass.label("EVOLVED!", 58, Glass.GOLD, 14)
+	elif up:
+		shout = Glass.label("LEVEL UP!", 40, Color("#8CF29B"), 10)
+	if shout:
+		row.add_child(shout)
+		shout.pivot_offset = Vector2(shout.size.x * 0.5, 30)
+		shout.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_interval(2.4)
+		tw.tween_property(shout, "modulate:a", 1.0, 0.2)
+	var news := []
+	if aw.evolved != null:
+		news.append(String(aw.evolved.name).to_upper())
+	for x in aw.unlocked.slice(0, 3):
+		news.append(String(x.name).to_upper() + (" ARMOR" if x.kind == "armor" else ""))
+	if not news.is_empty():
+		var nl := Glass.label("NEW: " + ", ".join(news), 32, Glass.GOLD, 8)
+		nl.position = Vector2(0, y + 92)
+		nl.size = Vector2(1920, 50)
+		ui.add_child(nl)
+	if aw.evolved != null:
+		# the big moment: a cheer, the toy hops in its new look
+		var tw2 := create_tween()
+		tw2.tween_interval(2.6)
+		tw2.tween_callback(func():
+			Sound.sfx("perfect")
+			Sound.say("Evolved!")
+			stage.hop())
 
 static func _icon(name: String) -> Texture2D:
 	var p := "res://ui/icons/%s.svg" % name

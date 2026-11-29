@@ -58,6 +58,7 @@ var foe_n := 0
 var pressed_move := {}
 var coached := ""
 var xp_start := 0
+var toy_start := {}   # the hero toy's xp and level when the fight began, for the result screen
 var xp_gained := 0
 var shields := {}
 var brace_mi: MeshInstance3D
@@ -134,6 +135,8 @@ func _ready() -> void:
 	s = TFBattle.create_battle({"heroId": hero_id, "foeId": foe_id, "chars": chars, "arenaId": opts.get("arena", "haunted-forest"),
 		"boss": opts.get("boss", false), "pathway": pathway, "startEnergy": start_energy, "guided": opts.get("guided", false), "strike": true})
 	xp_start = int(Save.data.get("player", {}).get("xp", 0))
+	var trec = Save.data.get("toys", {}).get(hero_id) if Save.data.get("toys") is Dictionary else null
+	toy_start = {"xp": int(trec.get("xp", 0)), "level": int(TFGear.level_of(trec))} if trec is Dictionary else {"xp": 0, "level": 1}
 	var build_us := Time.get_ticks_usec()
 	var reused := _take_world(String(s.get("arenaId", "haunted-forest")))
 	cam = Camera3D.new()
@@ -658,7 +661,14 @@ func _end() -> void:
 	Game.finish_battle({"result": s.result, "hero": info.hero.id, "foe": info.foe.id, "stars": stars, "xp": xp_gained,
 		"turns": int(s.stats.get("turns", 0)),
 		"player": {"from": float(p0.into) / max(1.0, float(p0.needed)) if p0.level == p1.level else 0.0,
-			"to": float(p1.into) / max(1.0, float(p1.needed)), "level": p1.level}})
+			"to": float(p1.into) / max(1.0, float(p1.needed)), "level": p1.level},
+		"toy": _toy_result()})
+
+# The hero toy's own level before and after, for the result screen (src/ui/gear-ui.js toyResult).
+func _toy_result() -> Dictionary:
+	var trec = Save.data.get("toys", {}).get(info.hero.id) if Save.data.get("toys") is Dictionary else null
+	var to := {"xp": int(trec.get("xp", 0)), "level": int(TFGear.level_of(trec))} if trec is Dictionary else {"xp": 0, "level": 1}
+	return {"id": info.hero.id, "name": String(chars[info.hero.id].get("name", info.hero.id)), "from": toy_start.duplicate(), "to": to}
 
 func _persist() -> void:
 	Save.data["battle"] = null if s.get("result") != null else s
