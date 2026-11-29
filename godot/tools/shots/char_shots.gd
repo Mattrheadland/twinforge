@@ -33,6 +33,9 @@ func _ready() -> void:
 	cam.make_current()
 	if mode == "lineup":
 		await _lineup(ids, out)
+	elif mode == "body":
+		for id in ids:
+			await _body(id, out)
 	else:
 		for id in ids:
 			await _head(id, out)
@@ -103,5 +106,20 @@ func _head(id: String, out: String) -> void:
 		var dir := Vector3(sin(a), 0.08, cos(a)).normalized()
 		cam.look_at_from_position(tgt + dir * d * 1.6, tgt, Vector3.UP)
 		await _snap(out.path_join("%s-eyes-%s.png" % [id, view[0]]))
+	f.queue_free()
+	await get_tree().process_frame
+
+# full body, three-quarter front and three-quarter back, in the arena's light
+func _body(id: String, out: String) -> void:
+	var f := _toy(id)
+	var bb: AABB = f.mesh.get_aabb()
+	var tgt := Vector3(0, bb.end.y * 0.5, 0)
+	var r: float = max(bb.end.y, max(bb.size.x, bb.size.z)) * 0.5 + 0.2
+	cam.fov = 30.0
+	for view in [["front", 40.0], ["back", -140.0]]:
+		var a := deg_to_rad(view[1])
+		var dir := Vector3(sin(a), 0.18, cos(a)).normalized()
+		cam.look_at_from_position(tgt + dir * r / tan(deg_to_rad(15.0)) * 1.05, tgt, Vector3.UP)
+		await _snap(out.path_join("%s-body-%s.png" % [id, view[0]]))
 	f.queue_free()
 	await get_tree().process_frame
