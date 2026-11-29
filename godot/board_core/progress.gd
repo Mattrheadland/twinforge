@@ -150,6 +150,7 @@ func load_game() -> void:
 		var b = sv.data.get("board")
 		parsed = b.get("progress") if b is Dictionary else null
 		if parsed == null:
+			state = new_state()   # this player has no board yet: never keep the last player's
 			return
 	else:
 		if not FileAccess.file_exists(SAVE_PATH):

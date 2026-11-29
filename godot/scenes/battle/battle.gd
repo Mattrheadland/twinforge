@@ -192,7 +192,7 @@ func _ready() -> void:
 		cview.gem_wrong.connect(_gem_wrong)
 	sview = _make_view("res://ui/skill_input_view.gd")
 	auto = Game.query.contains("auto")
-	if Game.show_fps:
+	if Game.show_fps or bool(Save.setting("showFps", false)):
 		fps_label = Glass.label("", 28, Color(0.6, 1.0, 0.6), 9, false)
 		fps_label.position = Vector2(30, 990)
 		fps_label.size = Vector2(1100, 60)
@@ -260,10 +260,15 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 	var aabb: AABB = f.mesh.get_aabb() if f.mesh else AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1.9, 1))
 	var h: float = max(1.0, aabb.end.y) * size
 	var mz: Array = chars[id].get("art", {}).get("anchors", {}).get("muzzle", [])
-	var muzzle := Vector3(mz[0], mz[1], mz[2]) / 100.0 if mz.size() == 3 else Vector3(aabb.end.x * 0.6, h * 0.72, 0)
+	var muzzle := Vector3(mz[0], mz[1], mz[2]) / 100.0 if mz.size() == 3 else Vector3(aabb.end.x * 0.6, maxf(1.0, aabb.end.y) * 0.72, 0)
 	info[side] = {"id": id, "height": h, "muzzle": muzzle, "front": max(0.4, aabb.end.x) * size}
 	if arena.tier != "forward_plus" and f.blob == null:
 		f.add_blob(clamp(aabb.size.x * 0.55, 0.7, 1.3) * size, arena.soft_dot(128))
+		f.blob.set_meta("size", size)
+	elif f.blob and is_instance_valid(f.blob) and f.blob.mesh is PlaneMesh:
+		# a toy kept from an earlier fight: its shadow takes this fight's size (boss, evolved)
+		var r := clampf(aabb.size.x * 0.55, 0.7, 1.3) * size
+		(f.blob.mesh as PlaneMesh).size = Vector2(r * 2.0, r * 1.3)
 	F[side] = f
 	if side == "hero":   # armor colour ring + evolution gems (ui/gear_look.gd, stage3d.js makeGearLook)
 		GearLook.attach(f, chars[id])
@@ -323,6 +328,8 @@ func release() -> void:
 	if _released:
 		return
 	_released = true
+	gone = true
+	set_process(false)
 	if not is_instance_valid(_hold):
 		_hold = Node3D.new()
 		_hold.name = "KeptBattleWorld"
@@ -503,6 +510,7 @@ func _on_action(slot: String) -> void:
 		hud.nudge(slot)
 		return
 	locked = true
+	_bolt_fired = false
 	Sound.sfx("select")
 	var prog: Dictionary = Save.data.get("progress", {})
 	if not prog.has("tutorial") or not (prog.tutorial is Dictionary):
@@ -690,7 +698,10 @@ func _toy_result() -> Dictionary:
 	return {"id": info.hero.id, "name": String(chars[info.hero.id].get("name", info.hero.id)), "from": toy_start.duplicate(), "to": to}
 
 func _persist() -> void:
-	Save.data["battle"] = null if s.get("result") != null else s
+	# nothing restores a fight part-way, so a fight is never kept in the save: one left
+	# there by a quit or a closed tab stopped the guided first fight from being offered.
+	# The write still keeps what the fight has learned so far (skills, learning log).
+	Save.data["battle"] = null
 	Save.write()
 
 # ---------------------------------------------------------------- moves
@@ -728,7 +739,7 @@ func _play_hero(slot: String, quality: String, ev: Array) -> void:
 	var shatter := not _find(ev, "shatter").is_empty()
 	# the gem lands in the toy first (learning off: the button's own crystal flies)
 	if slot == "power" or slot == "special":
-		if not _bolt_pending:
+		if not _bolt_fired:
 			_fire_bolt(_screen_to_world(hud.button_center(slot)), Color(move.get("color", "#FFC914")), quality == "indep" or slot == "special")
 		while _bolt_pending:
 			await get_tree().process_frame
@@ -1172,6 +1183,7 @@ func _victory(side: String) -> void:
 
 # ---------------------------------------------------------------- gems
 var _bolt_pending := false
+var _bolt_fired := false   # a bolt already flew for this action (the right gem's), so the button's doesn't
 var _bolt_color := ""
 
 func _screen_to_world(p: Vector2) -> Vector3:
@@ -1187,6 +1199,7 @@ func _gem_wrong(center: Vector2, col: Color) -> void:
 # The right gem flies into the hero as a crystal bolt; the hero then attacks with it.
 func _fire_bolt(from: Vector3, col: Color, big: bool) -> void:
 	_bolt_pending = true
+	_bolt_fired = true
 	_bolt_color = col.to_html()
 	Sound.sfx("select")
 	var orb := fx.orb(from, col, 0.12 if not big else 0.18)

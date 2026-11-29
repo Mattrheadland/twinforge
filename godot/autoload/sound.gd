@@ -24,7 +24,7 @@ const SAMPLES := {
 	"warn": [{"file": "warning", "gain": 0.56}], "count": [{"file": "step", "gain": 1.0, "byArg": 0.059}],
 	"perfect": [{"file": "streak", "gain": 0.66}], "charge": [{"file": "charge", "gain": 0.45}],
 	"jump": [{"file": "jump", "gain": 0.55, "jitter": 0.05}], "fall": [{"file": "fall", "gain": 0.6}],
-	"block": [{"file": "block", "gain": 1.0, "jitter": 0.03}], "pop": [{"file": "pop", "gain": 0.49, "jitter": 0.08}],
+	"block": [{"file": "block", "gain": 1.0, "jitter": 0.03}], "blockDrop": [{"file": "block", "gain": 0.7, "rate": 0.8}], "pop": [{"file": "pop", "gain": 0.49, "jitter": 0.08}],
 	"turn": [{"file": "turn", "gain": 0.42}], "foeTurn": [{"file": "foe-turn", "gain": 0.41}],
 	"thunder": [{"file": "thunder", "gain": 0.68}], "cheer": [{"file": "cheer", "gain": 0.75}], "ooh": [{"file": "ooh", "gain": 0.6}],
 }
@@ -313,10 +313,21 @@ func _fetch_bytes(rel: String, cb: Callable) -> void:
 # one level up left the versioned /port/v1/ preview with no music or voice.
 var _site_base := ""
 
+var _site_guess := ""
+var _site_fail_ms := 0
+
 func _site_url(rel: String) -> String:
+	if _site_base == "" and _site_guess != "" and Time.get_ticks_msec() - _site_fail_ms < 30000:
+		return _site_guess + rel   # checked and failed a moment ago: don't stall on it again yet
 	if _site_base == "":
-		_site_base = str(JavaScriptBridge.eval("""(() => {
-			for (const up of ['./', '../', '../../']) {
+		# a versioned build (/port/v10/) sits two folders under the site root: try that first,
+		# so the usual case is one quick check. A failed check (no signal) is not kept, so the
+		# next sound tries again instead of staying broken for the session.
+		var found := str(JavaScriptBridge.eval("""(() => {
+			const segs = location.pathname.split('/').filter(Boolean);
+			if (segs.length && segs[segs.length - 1].includes('.')) segs.pop();
+			const v = segs.length && /^v\\d+$/.test(segs[segs.length - 1]);
+			for (const up of (v ? ['../../', '../', './'] : ['./', '../', '../../'])) {
 				try {
 					const x = new XMLHttpRequest();
 					x.open('HEAD', new URL(up + 'voice/emma/manifest.json', location.href), false);
@@ -324,8 +335,13 @@ func _site_url(rel: String) -> String:
 					if (x.status === 200) return new URL(up, location.href).href;
 				} catch (e) {}
 			}
-			return new URL('../', location.href).href;
+			return '!' + new URL(v ? '../../' : '../', location.href).href;
 		})()""", true))
+		if found.begins_with("!"):
+			_site_guess = found.substr(1)
+			_site_fail_ms = Time.get_ticks_msec()
+			return _site_guess + rel
+		_site_base = found
 	return _site_base + rel
 
 # ---- voice keys (port of src/audio/voice-key.js + speech.js speakable/phrases) ----

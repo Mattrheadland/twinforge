@@ -59,6 +59,7 @@ func _ready() -> void:
 	name_edit.add_theme_font_size_override("font_size", 54)
 	name_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
 	ui.add_child(name_edit)
+	_web_typing(name_edit, "Player name")
 
 	_lab(ui, "Learning pathway", Vector2(130, 430))
 	_note(ui, "Where questions start and how far they go. Math and reading still move with how they do. Changing it never erases progress.", Vector2(130, 490), 900)
@@ -161,6 +162,7 @@ func _delete_row(ui: CanvasLayer, p: Dictionary) -> void:
 	typed.add_theme_font_size_override("font_size", 40)
 	typed.visible = false
 	ui.add_child(typed)
+	_web_typing(typed, "To delete this player, type their name: %s" % p.name)
 	var go := Glass.pill("DELETE %s" % String(p.name).to_upper(), Color("#D7263D"), Vector2(400, 80), 26)
 	go.position = Vector2(630, 720)
 	go.disabled = true
@@ -184,3 +186,15 @@ func _delete_row(ui: CanvasLayer, p: Dictionary) -> void:
 		if Save.delete_profile(slot, typed.text):
 			Sound.sfx("blockDrop")
 			Game.goto(back_to))
+
+# The web export can't raise the phone keyboard for a LineEdit, so on web a tap on
+# the box asks with the browser's own text prompt instead (the phone keyboard comes up there).
+func _web_typing(le: LineEdit, title: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	le.focus_entered.connect(func():
+		le.release_focus()
+		var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify(title), JSON.stringify(le.text)], true)
+		if r != null:
+			le.text = String(r).strip_edges().substr(0, le.max_length)
+			le.text_changed.emit(le.text))

@@ -132,7 +132,7 @@ static func prepare(game: Node) -> Dictionary:
 	ok.pressed.connect(func(): ok_flag[0] = true)
 	_rig = {"host": game, "layer": layer, "root": root, "bg": bg, "svc": svc, "vp": vp, "world": w,
 		"rim": rim, "beam": beam, "beam_mesh": bm, "parts": parts, "part_mesh": pm, "flash": flash,
-		"title": title, "ok": ok, "ok_flag": ok_flag, "figs": {}}
+		"title": title, "ok": ok, "ok_flag": ok_flag, "figs": {}, "cam": cam}
 	return _rig
 
 ## The toy for `hero` in the evolution world (built once per toy, hidden between uses).
@@ -149,6 +149,13 @@ static func _fig(r: Dictionary, hero: String) -> Node3D:
 			other.visible = other == fig
 	fig.position = Vector3.ZERO
 	fig.rotation = Vector3.ZERO
+	# frame the whole toy, crown and spin included: a tall toy (Rex, Czernobog) gets the
+	# camera pulled back and up; a standard toy keeps the shot it was laid out for
+	var cam: Camera3D = r.get("cam")
+	if cam and is_instance_valid(cam):
+		var over := maxf(float(fig.get_meta("height", 1.6)) * 1.25 + 0.6 - 2.6, 0.0)
+		cam.position = Vector3(0, 1.9 + over * 0.45, 6.4 + over * 1.9)
+		cam.look_at(Vector3(0, 0.55 + over * 0.45, 0), Vector3.UP)
 	return fig
 
 static func _set_colour(r: Dictionary, tier: int) -> void:

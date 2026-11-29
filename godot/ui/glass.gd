@@ -126,7 +126,15 @@ static func center_layer(layer: CanvasLayer) -> void:
 			return
 		var vis := layer.get_viewport().get_visible_rect()
 		layer.offset = Vector2(vis.position.x + (vis.size.x - 1920.0) * 0.5, vis.position.y + (vis.size.y - 1080.0) * 0.5)
-	layer.tree_entered.connect(func():
+	var hook := func():
 		fit.call()
 		if not layer.get_tree().root.size_changed.is_connected(fit):
-			layer.get_tree().root.size_changed.connect(fit), CONNECT_ONE_SHOT)
+			layer.get_tree().root.size_changed.connect(fit)
+	layer.tree_entered.connect(hook)
+	if layer.is_inside_tree():
+		hook.call()
+	# let go of the resize hook when the screen leaves (a kept board cover hooks up again when it comes back)
+	layer.tree_exiting.connect(func():
+		var t := layer.get_tree()
+		if t and t.root.size_changed.is_connected(fit):
+			t.root.size_changed.disconnect(fit))
