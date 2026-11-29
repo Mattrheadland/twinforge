@@ -74,7 +74,43 @@ func _curve(points: Array) -> CurveTexture:
 	return t
 
 func _free_later(n: Node, sec: float) -> void:
-	get_tree().create_timer(sec, true, false, false).timeout.connect(n.queue_free)
+	if n.has_meta("pooled"):
+		get_tree().create_timer(sec, true, false, false).timeout.connect(n.hide)
+	else:
+		get_tree().create_timer(sec, true, false, false).timeout.connect(n.queue_free)
+
+# ---------- reused effect nodes ----------
+# The fight is the same every loop, so each effect that builds meshes, lights
+# or materials (orb, beam, shockwave, rings, scorch, gems, roots, shield) keeps
+# the nodes it built the first time and reuses them in the same order on every
+# later loop. Nothing new is made after the warm-up rehearsal.
+var _slots := {}
+var _slot_next := {}
+
+func _slot(key: String, make: Callable) -> Node:
+	var list: Array = _slots.get(key, [])
+	var i: int = _slot_next.get(key, 0)
+	_slot_next[key] = i + 1
+	if i < list.size() and is_instance_valid(list[i]):
+		var n: Node = list[i]
+		n.visible = true
+		return n
+	var made: Node = make.call()
+	made.set_meta("pooled", true)
+	add_child(made)
+	if i < list.size():
+		list[i] = made
+	else:
+		list.append(made)
+	_slots[key] = list
+	return made
+
+func reset_slots() -> void:
+	for key in _slots:
+		for n in _slots[key]:
+			if is_instance_valid(n):
+				n.visible = false
+	_slot_next.clear()
 
 # Generic one-shot burst. opts: amount, life, speed, spread, gravity, size, color(s), trail, bounce, star, dir, damp, shape_r
 func burst(at: Vector3, o := {}) -> GPUParticles3D:
@@ -254,57 +290,74 @@ func beam_mat(col: Color, energy: float) -> ShaderMaterial:
 	return m
 
 func orb(at: Vector3, col: Color, r := 0.3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = r
-	sp.height = r * 2.0
-	mi.mesh = sp
-	mi.material_override = beam_mat(col, 5.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi: MeshInstance3D = _slot("orb%s" % r, func():
+		var n := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = r
+		sp.height = r * 2.0
+		n.mesh = sp
+		n.material_override = beam_mat(col, 5.0)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return n)
+	var m: ShaderMaterial = mi.material_override
+	m.set_shader_parameter("col", col)
+	m.set_shader_parameter("energy", 5.0)
+	m.set_shader_parameter("alpha", 1.0)
+	mi.scale = Vector3.ONE
 	mi.position = at
-	add_child(mi)
 	return mi
 
 func beam(from: Vector3, to: Vector3, col: Color, r := 0.18) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
 	var blen := from.distance_to(to)
-	cy.top_radius = r
-	cy.bottom_radius = r
-	cy.height = blen
-	cy.radial_segments = 16
-	cy.rings = 8
-	mi.mesh = cy
-	mi.material_override = beam_mat(col, 6.0)
-	mi.material_override.set_shader_parameter("speed", -8.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	var mi: MeshInstance3D = _slot("beam%s" % r, func():
+		var n := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = r
+		c.bottom_radius = r
+		c.height = blen
+		c.radial_segments = 16
+		c.rings = 8
+		n.mesh = c
+		n.material_override = beam_mat(col, 6.0)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return n)
+	var cy: CylinderMesh = mi.mesh
+	if abs(cy.height - blen) > 0.001:
+		cy.height = blen
+	var m: ShaderMaterial = mi.material_override
+	m.set_shader_parameter("col", col)
+	m.set_shader_parameter("energy", 6.0)
+	m.set_shader_parameter("alpha", 1.0)
+	m.set_shader_parameter("speed", -8.0)
+	mi.scale = Vector3.ONE
 	mi.global_position = (from + to) * 0.5
 	var dir := (to - from).normalized()
 	mi.basis = Basis(Quaternion(Vector3.UP, dir))
 	return mi
 
 func light(at: Vector3, col: Color, energy: float, rng := 6.0, shadow := false) -> OmniLight3D:
-	var l := OmniLight3D.new()
+	var l: OmniLight3D = _slot("light%s" % shadow, func(): return OmniLight3D.new())
 	l.light_color = col
 	l.light_energy = energy
 	l.omni_range = rng
 	l.shadow_enabled = shadow
 	l.light_volumetric_fog_energy = 2.5
 	l.position = at
-	add_child(l)
 	return l
 
 func shockwave(at: Vector3, face_cam: Camera3D, size := 5.0, life := 0.6) -> void:
-	var mi := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(1, 1)
-	mi.mesh = q
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/shockwave_lite.gdshader") if lite else preload("res://shaders/shockwave.gdshader")
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	var mi: MeshInstance3D = _slot("shock", func():
+		var n := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(1, 1)
+		n.mesh = q
+		var sm := ShaderMaterial.new()
+		sm.shader = preload("res://shaders/shockwave_lite.gdshader") if lite else preload("res://shaders/shockwave.gdshader")
+		n.material_override = sm
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return n)
+	var m: ShaderMaterial = mi.material_override
+	m.set_shader_parameter("alpha", 1.0)
 	mi.global_position = at
 	mi.look_at(face_cam.global_position, Vector3.UP)
 	mi.rotate_object_local(Vector3.UP, PI)
@@ -315,18 +368,22 @@ func shockwave(at: Vector3, face_cam: Camera3D, size := 5.0, life := 0.6) -> voi
 	_free_later(mi, life + 0.1)
 
 func ground_ring(at: Vector3, col: Color, size := 4.0, life := 0.7) -> void:
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.42
-	tm.outer_radius = 0.5
-	tm.rings = 48
-	mi.mesh = tm
-	var m := beam_mat(col, 5.0)
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi: MeshInstance3D = _slot("ring", func():
+		var n := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.42
+		tm.outer_radius = 0.5
+		tm.rings = 48
+		n.mesh = tm
+		n.material_override = beam_mat(col, 5.0)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return n)
+	var m: ShaderMaterial = mi.material_override
+	m.set_shader_parameter("col", col)
+	m.set_shader_parameter("energy", 5.0)
+	m.set_shader_parameter("alpha", 1.0)
 	mi.position = at + Vector3(0, 0.05, 0)
 	mi.scale = Vector3(0.3, 0.15, 0.3)
-	add_child(mi)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(mi, "scale", Vector3(size, 0.4, size), life).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(v): m.set_shader_parameter("alpha", v), 1.0, 0.0, life)
@@ -364,9 +421,15 @@ func scorch(at: Vector3, size := 2.4) -> Node3D:
 
 func _scorch_lite(at: Vector3, size: float) -> Node3D:
 	# web look has no decals: a dark ground disc plus a glowing ember disc that cools
-	var root := Node3D.new()
+	var root: Node3D = _slot("scorch%s" % size, func(): return _scorch_lite_build(size))
 	root.position = at + Vector3(0, 0.03, 0)
-	add_child(root)
+	var ember: StandardMaterial3D = root.get_meta("ember")
+	ember.albedo_color = Color(3.0, 1.0, 0.15, 1.0)
+	create_tween().tween_property(ember, "albedo_color", Color(0, 0, 0, 1), 3.0)
+	return root
+
+func _scorch_lite_build(size: float) -> Node3D:
+	var root := Node3D.new()
 	for k in 2:
 		var mi := MeshInstance3D.new()
 		var q := PlaneMesh.new()
@@ -381,7 +444,7 @@ func _scorch_lite(at: Vector3, size: float) -> Node3D:
 		else:
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 			m.albedo_color = Color(3.0, 1.0, 0.15, 1.0)
-			create_tween().tween_property(m, "albedo_color", Color(0, 0, 0, 1), 3.0)
+			root.set_meta("ember", m)
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position.y = 0.005 * k
@@ -440,9 +503,22 @@ func gem_mesh() -> ArrayMesh:
 	return _meshes["gem"]
 
 func gem(at: Vector3, label: String, col: Color) -> Node3D:
-	var root := Node3D.new()
+	var root: Node3D = _slot("gem", func(): return _gem_build(col))
 	root.position = at
-	add_child(root)
+	root.scale = Vector3.ONE
+	var m: StandardMaterial3D = root.get_meta("mat")
+	m.albedo_color = Color(col.r, col.g, col.b, 0.55)
+	m.emission = col
+	m.emission_energy_multiplier = 1.15 if lite else 0.9
+	var l: Label3D = root.get_meta("label")
+	l.text = label
+	var gl: OmniLight3D = root.get_meta("light")
+	gl.light_color = col
+	gl.light_energy = 1.0
+	return root
+
+func _gem_build(col: Color) -> Node3D:
+	var root := Node3D.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = gem_mesh()
 	var m := StandardMaterial3D.new()
@@ -465,7 +541,6 @@ func gem(at: Vector3, label: String, col: Color) -> Node3D:
 	mi.scale = Vector3.ONE * 0.9
 	root.add_child(mi)
 	var l := Label3D.new()
-	l.text = label
 	l.font = font
 	l.font_size = 160
 	l.pixel_size = 0.0035
@@ -473,6 +548,9 @@ func gem(at: Vector3, label: String, col: Color) -> Node3D:
 	l.outline_modulate = Color(0.078, 0.067, 0.102)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
+	# draw the number after the see-through crystal so it always reads clearly
+	l.render_priority = 2
+	l.outline_render_priority = 1
 	l.position = Vector3(0, 0.0, 0)
 	root.add_child(l)
 	var gl := OmniLight3D.new()
@@ -483,6 +561,7 @@ func gem(at: Vector3, label: String, col: Color) -> Node3D:
 	root.set_meta("mat", m)
 	root.set_meta("light", gl)
 	root.set_meta("mesh", mi)
+	root.set_meta("label", l)
 	return root
 
 # ---------- haunted roots ----------
@@ -502,15 +581,17 @@ func roots(center: Vector3, count := 7) -> Array:
 			var inward := (center - base) * Vector3(1, 0, 1) * t * 0.75
 			pts.append(base + inward + Vector3(sin(t * 5.0 + i) * 0.15, t * h, cos(t * 4.0 + i) * 0.12))
 			rad.append(lerp(0.2, 0.025, t))
-		var mi := MeshInstance3D.new()
 		var mk := "root%s_%d" % [center, i]
 		if not _meshes.has(mk):
 			_meshes[mk] = arena._tube(pts, rad, 7)
-		mi.mesh = _meshes[mk]
-		var m := ShaderMaterial.new()
-		m.shader = preload("res://shaders/root.gdshader")
-		mi.material_override = m
-		add_child(mi)
+		var mi: MeshInstance3D = _slot(mk, func():
+			var n := MeshInstance3D.new()
+			n.mesh = _meshes[mk]
+			var rm := ShaderMaterial.new()
+			rm.shader = preload("res://shaders/root.gdshader")
+			n.material_override = rm
+			return n)
+		mi.material_override.set_shader_parameter("grow", 0.0)
 		out.append(mi)
 	return out
 
@@ -581,17 +662,23 @@ func ghosts(center: Vector3, life := 3.0) -> GPUParticles3D:
 	return p
 
 func shield(at: Vector3, r := 1.6) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = r
-	sp.height = r * 2.0
-	sp.radial_segments = 48
-	sp.rings = 24
-	mi.mesh = sp
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/shield.gdshader")
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi: MeshInstance3D = _slot("shield%s" % r, func():
+		var n := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = r
+		sp.height = r * 2.0
+		sp.radial_segments = 48
+		sp.rings = 24
+		n.mesh = sp
+		var sm := ShaderMaterial.new()
+		sm.shader = preload("res://shaders/shield.gdshader")
+		n.material_override = sm
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return n)
+	var m: ShaderMaterial = mi.material_override
+	m.set_shader_parameter("alpha", 0.0)
+	m.set_shader_parameter("ripple", 0.0)
+	m.set_shader_parameter("hit_dir", Vector3(1.0, 0.0, 0.0))
+	mi.scale = Vector3.ONE
 	mi.position = at
-	add_child(mi)
 	return mi
