@@ -436,6 +436,11 @@ func _reserve_memory() -> void:
 func _intro() -> void:
 	phase = "intro"
 	set_shot("intro")
+	# shot_name starts as "intro", so set_shot returned early and no shot camera was
+	# live: the host showed a default camera (tight, not pulled back for a giant).
+	shot_t = 0.0
+	if use_pcam and active_pcam == null:
+		_activate_pcam()
 	# both toys walk in from the sides (Fighter.drive turns the travel into steps)
 	for sd in ["hero", "foe"]:
 		D[sd].walk = 1.0
