@@ -27,9 +27,16 @@ func _ready() -> void:
 	sub.size = Vector2(1920, 70)
 	ui.add_child(sub)
 	var play := Glass.pill("PLAY", Color("#2E9E44"), Vector2(460, 150), 80)
-	play.position = Vector2(960 - 230, 1080 - 210)
+	play.position = Vector2(960 - 480, 1080 - 210)
 	play.pressed.connect(_play)
 	ui.add_child(play)
+	var board := Glass.pill("BOARD", Color("#E07A1F"), Vector2(460, 150), 80)
+	board.position = Vector2(960 + 20, 1080 - 210)
+	board.pressed.connect(func():
+		Sound.sfx("select")
+		Game.goto("board"))
+	ui.add_child(board)
+	_tween_bob(board)
 	play.grab_focus.call_deferred()
 	_tween_bob(play)
 	# grown-up gear, top right

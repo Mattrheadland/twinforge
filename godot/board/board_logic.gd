@@ -1,0 +1,150 @@
+## Party board rules. Pure static functions on a run Dictionary; no nodes.
+## The controller (board_game.gd) asks what's next one hop at a time, so a fork can
+## stop and ask the kid which way, and a boss gate can stop the token.
+class_name BoardLogic
+extends RefCounted
+
+const VERSION := 1
+const DIE_MAX := 3        # small numbers: the kid counts the hops
+const GOLDEN_DIE_MAX := 6
+
+const SHOP := [
+	{"id": "golden_die", "name": "Golden Die", "cost": 3, "says": "Roll up to six next turn"},
+	{"id": "key", "name": "Gate Key", "cost": 2, "says": "Opens a locked shortcut"},
+	{"id": "clover", "name": "Lucky Clover", "cost": 2, "says": "One extra star from your next win"},
+	{"id": "trail", "name": "Sparkle Trail", "cost": 5, "says": "Your toy leaves sparkles as it hops", "once": true},
+]
+
+static func new_run(hero: String) -> Dictionary:
+	return {"v": VERSION, "hero": hero, "pos": 0, "cleared": [0], "flags": {}, "items": {}, "rolls": 0, "done": false}
+
+static func valid(run, board: Dictionary) -> bool:
+	return run is Dictionary and int(run.get("v", 0)) == VERSION and int(run.get("pos", -1)) >= 0 \
+		and int(run.pos) < board.spaces.size() and run.get("cleared") is Array
+
+static func is_cleared(run: Dictionary, id: int) -> bool:
+	return run.cleared.has(id) or run.cleared.has(float(id))
+
+static func clear(run: Dictionary, id: int) -> void:
+	if not is_cleared(run, id):
+		run.cleared.append(id)
+
+static func is_gate(board: Dictionary, run: Dictionary, id: int) -> bool:
+	return board.spaces[id].type == "boss" and not is_cleared(run, id)
+
+## Is the branch starting at `id` open for this run?
+static func is_open(board: Dictionary, run: Dictionary, id: int) -> bool:
+	var lock: String = board.spaces[id].lock
+	if lock == "":
+		return true
+	if lock == "key":
+		return run.flags.get("key_used_%d" % id, false) or int(run.items.get("key", 0)) > 0
+	return run.flags.get(lock, false)
+
+## Next spaces you could hop to from `id` (locked branches left out).
+static func options(board: Dictionary, run: Dictionary, id: int) -> Array:
+	var out: Array = []
+	for n in board.spaces[id].next:
+		if is_open(board, run, int(n)):
+			out.append(int(n))
+	return out
+
+## Hop onto `id` (one hop of a roll). Uses a key if the branch needs one.
+static func hop(board: Dictionary, run: Dictionary, id: int) -> void:
+	var sp: Dictionary = board.spaces[id]
+	if sp.lock == "key" and not run.flags.get("key_used_%d" % id, false):
+		run.items.key = int(run.items.get("key", 0)) - 1
+		run.flags["key_used_%d" % id] = true
+	run.pos = id
+
+## What a pending fight looks like, or {} when the space under the toy needs no fight.
+static func pending_fight(board: Dictionary, run: Dictionary) -> Dictionary:
+	var sp: Dictionary = board.spaces[run.pos]
+	if (sp.type == "fight" or sp.type == "boss") and not is_cleared(run, run.pos):
+		return sp
+	return {}
+
+## Landing at the end of a roll. Returns the event name the controller plays:
+## "fight" | "boss" | "star" | "lucky" | "shop" | "minigame" | "event" | ""
+static func land(board: Dictionary, run: Dictionary) -> String:
+	var sp: Dictionary = board.spaces[run.pos]
+	match sp.type:
+		"fight", "boss":
+			return sp.type if not is_cleared(run, run.pos) else ""
+		"star":
+			if is_cleared(run, run.pos):
+				return ""
+			clear(run, run.pos)
+			return "star"
+		"lucky":
+			return "lucky"
+		"shop":
+			return "shop"
+		"minigame":
+			return "minigame"
+		"event":
+			return "event"
+	return ""
+
+## A world event (the e space). Changes the run and says what to animate:
+## {kind, to: space id to travel to (or -1), flag: String}
+static func do_event(board: Dictionary, run: Dictionary) -> Dictionary:
+	var sp: Dictionary = board.spaces[run.pos]
+	match sp.event:
+		"train":
+			# the toy train runs you round the track to the next gate (the mid boss)
+			return {"kind": "train", "to": _ahead_until(board, run, func(s): return s.type == "boss"), "flag": ""}
+		"wave":
+			return {"kind": "wave", "to": _ahead_steps(board, run, 2), "flag": ""}
+		"fireflies":
+			return {"kind": "fireflies", "to": _ahead_until(board, run, func(s): return s.type == "star" and not is_cleared(run, s.id)), "flag": ""}
+		"drawbridge", "lilies":
+			run.flags[sp.event] = true
+			return {"kind": sp.event, "to": -1, "flag": sp.event}
+	return {"kind": "", "to": -1, "flag": ""}
+
+## Follow the first open option forward until `pred` is true (never past a gate).
+static func _ahead_until(board: Dictionary, run: Dictionary, pred: Callable) -> int:
+	var id: int = run.pos
+	for i in 40:
+		var opts := options(board, run, id)
+		if opts.is_empty():
+			return id
+		id = opts[0]
+		var s: Dictionary = board.spaces[id]
+		if pred.call(s) or is_gate(board, run, id):
+			return id
+	return id
+
+static func _ahead_steps(board: Dictionary, run: Dictionary, n: int) -> int:
+	var id: int = run.pos
+	for i in n:
+		var opts := options(board, run, id)
+		if opts.is_empty() or is_gate(board, run, id):
+			break
+		id = opts[0]
+		if is_gate(board, run, id):
+			break
+	return id
+
+static func win_space(board: Dictionary, run: Dictionary) -> void:
+	clear(run, run.pos)
+	if board.spaces[run.pos].final:
+		run.done = true
+
+static func roll(run: Dictionary, rnd: Callable) -> int:
+	run.rolls = int(run.rolls) + 1
+	if int(run.items.get("golden_die", 0)) > 0:
+		run.items.golden_die = int(run.items.golden_die) - 1
+		return 1 + int(rnd.call() * GOLDEN_DIE_MAX)
+	return 1 + int(rnd.call() * DIE_MAX)
+
+static func can_buy(run: Dictionary, item: Dictionary, stars: int) -> bool:
+	if stars < int(item.cost):
+		return false
+	if item.get("once", false) and int(run.items.get(item.id, 0)) > 0:
+		return false
+	return true
+
+static func buy(run: Dictionary, item: Dictionary) -> void:
+	run.items[item.id] = int(run.items.get(item.id, 0)) + 1
