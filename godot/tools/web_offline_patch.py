@@ -12,6 +12,7 @@ Run after exporting:  python3 godot/tools/web_offline_patch.py <export-dir>
    worker never saves them. Save each music or voice file the game plays, so
    it plays offline next time. The voice-manifest probe uses HEAD requests;
    answer those from the saved copy too.
+3. Opening the folder itself (/port/v2/) offline gets the saved index.html.
 """
 import pathlib, sys
 
@@ -24,6 +25,13 @@ const TF_AUDIO = /\/(music|voice)\/.+\.(mp3|ogg|json)$/;
 self.addEventListener('fetch', (event) => {
 	const req = event.request;
 	const url = new URL(req.url);
+	// Godot's worker saves the page as index.html, so opening the folder itself
+	// (/port/v2/) offline found nothing. Answer it with the saved index.html.
+	if (req.mode === 'navigate' && url.pathname.endsWith('/') && req.url.startsWith(self.registration.scope)) {
+		event.stopImmediatePropagation();
+		event.respondWith(fetch(req).catch(async () => (await caches.match(new URL('index.html', url).href, { ignoreSearch: true })) || caches.match(new URL('index.offline.html', url).href)));
+		return;
+	}
 	if (url.origin !== location.origin || !TF_AUDIO.test(url.pathname) || (req.method !== 'GET' && req.method !== 'HEAD')) return;
 	event.respondWith((async () => {
 		const cache = await caches.open(TF_AUDIO_CACHE);
