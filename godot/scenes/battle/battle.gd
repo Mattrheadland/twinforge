@@ -1372,8 +1372,15 @@ func _shot() -> Array:
 			var ab: float = maxf(ah - 1.9, 0.0)   # a giant attacker: pull out past his shoulder so he isn't cut off
 			return [Vector3(A.global_position.x - fa * (1.8 + tb * 0.6 + ab * 1.2), 1.0 + ah * 0.55 + tb * 0.25 + ab * 0.3, 3.6 - u * 0.4 + big * 0.9 + tb * 1.6 + ab * 2.4), B.global_position + Vector3(0, bh * 0.5, 0), 40.0 + tb * 3.0 + ab * 4.0]
 		"react":
+			# the toy that got hit leads the frame, but slide toward the other toy and stand back
+			# far enough that both stay in shot on a wide phone screen (no hero cut at the edge)
 			var c := A.global_position
-			return [Vector3(c.x - fa * 1.2 + sin(t * 0.5) * 0.1, 1.5 + big * 0.4, 6.4 - u * 0.4 + big * 1.2), Vector3(c.x - fa * 0.3, ah * 0.5, 0), 40.0]
+			var bx: float = B.global_position.x
+			var mid: float = lerpf(c.x, bx, 0.3)
+			var half: float = absf(c.x - bx) * 0.7 + 1.3
+			var asp: float = maxf(1.0, get_viewport().get_visible_rect().size.aspect())
+			var dz: float = maxf(6.4 - u * 0.4 + big * 1.2, half / (tan(deg_to_rad(20.0)) * asp))
+			return [Vector3(mid - fa * 0.9 + sin(t * 0.5) * 0.1, 1.5 + big * 0.4, dz), Vector3(mid, ah * 0.5, 0), 40.0]
 		"charge":
 			return [_orbit(A.global_position + Vector3(0, ah * 0.65, 0), lerp(4.2, 3.4, u) * kr, 0.4, fa * lerp(55.0, 20.0, u)), A.global_position + Vector3(fa * 0.6, ah * 0.75, 0), 38.0]
 		"fire":
@@ -1480,6 +1487,9 @@ func _layout_words() -> void:
 				if (o as Rect2).intersects(r):
 					r.position.y = (o as Rect2).position.y - sz.y - 6.0
 					r.position = r.position.clamp(area.position, area.end - sz)
+					if (o as Rect2).intersects(r):   # no room above (top of the play area): go below it
+						r.position.y = (o as Rect2).end.y + 6.0
+						r.position = r.position.clamp(area.position, area.end - sz)
 					hit = true
 			if not hit:
 				break

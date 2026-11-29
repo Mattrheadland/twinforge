@@ -28,9 +28,10 @@ func _ready() -> void:
 	Glass.center_layer(ui)
 	add_child(ui)
 	var head := Glass.label("YOU WIN!" if win else "NAP TIME!", 150, Glass.GOLD if win else Color("#9FB4FF"), 34)
-	head.position = Vector2(0, 40)
-	head.size = Vector2(1920, 190)
-	head.pivot_offset = Vector2(960, 95)
+	# over the right-hand column, not the middle: a tall toy's head stood in the title
+	head.position = Vector2(CX - 560, 40)
+	head.size = Vector2(1120, 190)
+	head.pivot_offset = Vector2(560, 95)
 	ui.add_child(head)
 	head.scale = Vector2.ONE * 0.3
 	create_tween().tween_property(head, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -144,8 +145,8 @@ func _toy_result(ui: CanvasLayer, win: bool) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.position = Vector2(CX - 560, y)
-	row.size = Vector2(1120, 90)
+	row.position = Vector2(CX - 440, y)   # a step right of the column so a long name clears the toy's plinth
+	row.size = Vector2(1000, 90)
 	ui.add_child(row)
 	row.add_child(Glass.label(String(toy.get("name", "")).to_upper(), 40, Color.WHITE, 10))
 	var coin := Panel.new()

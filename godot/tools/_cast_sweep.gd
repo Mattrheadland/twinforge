@@ -57,7 +57,7 @@ func _run(specs: Array) -> void:
 					_shot("%s-1intro%.1f" % [tag, shots[0]])
 					shots.pop_front()
 				elif el > next_mid:
-					_shot("%s-2mid%02d" % [tag, int(next_mid)])
+					_shot("%s-2mid%03d-%s" % [tag, int(next_mid), cur.get("shot_name")])
 					next_mid += float(OS.get_environment("MIDSTEP") if OS.get_environment("MIDSTEP") != "" else "7")
 				if (lose or win) and not lowered and el > 4.0 and cur and "s" in cur and cur.s.has("hero"):
 					cur.s["hero" if lose else "foe"].hp = 1
