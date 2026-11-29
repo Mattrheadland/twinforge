@@ -23,6 +23,8 @@ func _ready() -> void:
 		elif jump == "gear":
 			# test view: a toy at the given level, nothing saved
 			Game.goto("gear", {"hero": _query_value("hero", "rex"), "demo_level": int(_query_value("lv", "36"))})
+		elif jump == "report":
+			Game.goto("report", {"demo": "demo" in Game.query, "y": int(_query_value("y", "0"))})
 		else:
 			Game.goto(jump)
 	elif Game.is_first_session():

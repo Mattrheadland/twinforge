@@ -2,7 +2,7 @@ extends SceneTree
 # Tap sweep: opens each menu screen at phone size, finds every visible button
 # and checks that a tap on its centre reaches that button, not something laid
 # over it. Prints TAP_OK / TAP_BLOCKED lines and exits 1 if anything is blocked.
-const SCREENS := ["title", "profiles", "profile_edit", "modes", "toy_pick", "arcade", "ladder", "gear", "settings", "result"]
+const SCREENS := ["title", "profiles", "profile_edit", "modes", "toy_pick", "arcade", "ladder", "gear", "settings", "report", "result"]
 var bad := 0
 
 func _initialize() -> void:

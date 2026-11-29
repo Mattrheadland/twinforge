@@ -68,6 +68,26 @@ static func pill(text: String, col: Color, size := Vector2(420, 130), font_size 
 		b.add_theme_stylebox_override(st, sb)
 	return b
 
+## A big ON / OFF switch for grown-up screens (the stock CheckButton is too small
+## to hit on a phone). Calls on_change(new_value) after each tap.
+static func switch(on: bool, on_change: Callable, size := Vector2(170, 76)) -> Button:
+	var b := pill("", Color.WHITE, size, int(size.y * 0.42))
+	b.set_meta("on", on)
+	var paint := func():
+		var v: bool = b.get_meta("on")
+		b.text = "ON" if v else "OFF"
+		var col := Color("#2E9E44") if v else Color("#5A5F74")
+		for st in ["normal", "hover", "pressed"]:
+			var sb := b.get_theme_stylebox(st).duplicate() as StyleBoxFlat
+			sb.bg_color = col if st == "normal" else (col.lightened(0.08) if st == "hover" else col.darkened(0.12))
+			b.add_theme_stylebox_override(st, sb)
+	paint.call()
+	b.pressed.connect(func():
+		b.set_meta("on", not b.get_meta("on"))
+		paint.call()
+		on_change.call(b.get_meta("on")))
+	return b
+
 static func panel(col := Color(0.08, 0.06, 0.13, 0.88), radius := 36, border := GOLD) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col

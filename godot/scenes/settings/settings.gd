@@ -35,6 +35,7 @@ func _ready() -> void:
 	scroll.add_child(box)
 	_players_row()
 	_choice("Learning level", "pathway", ["early", "growing", "older"], PATHWAY_NAMES)
+	_report_row()
 	_toggle("Learning questions", "learning", true, "Off: a fair battle with a cheer or timing tap instead of questions")
 	_toggle("Timing ring when learning is off (6+)", "offTiming", true, "")
 	_toggle("Read questions aloud", "readAloud", true, "")
@@ -97,11 +98,7 @@ func _players_row() -> void:
 
 func _toggle(text: String, key: String, def: bool, note: String) -> void:
 	var r := _row(text)
-	var c := CheckButton.new()
-	c.button_pressed = bool(Save.setting(key, def))
-	c.scale = Vector2(2, 2)
-	c.custom_minimum_size = Vector2(120, 80)
-	c.toggled.connect(func(p): Save.set_setting(key, p); Sound.sfx("select"))
+	var c := Glass.switch(bool(Save.setting(key, def)), func(p): Save.set_setting(key, p); Sound.sfx("select"))
 	r.add_child(c)
 	if note != "":
 		var n := Glass.label(note, 24, Color(1, 1, 1, 0.65), 4, false)
@@ -121,6 +118,12 @@ func _slider(text: String, key: String, def: float) -> void:
 	s.value_changed.connect(func(v): Save.set_setting(key, v); Sound.apply_volumes())
 	s.drag_ended.connect(func(_c): Sound.sfx("select"))
 	r.add_child(s)
+
+func _report_row() -> void:
+	var r := _row("How learning is going")
+	var b := Glass.pill("LEARNING REPORT", Color("#4E5BD8"), Vector2(420, 80), 30)
+	b.pressed.connect(func(): Sound.sfx("select"); Game.goto("report"))
+	r.add_child(b)
 
 func _reset_row() -> void:
 	var r := _row("Start over (hold 2 s)")
