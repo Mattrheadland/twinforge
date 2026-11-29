@@ -19,11 +19,16 @@ const LOOKS := {
 	"bass": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "metal_k": 0.3, "rim_k": 1.15, "sat": 1.2, "rim_color": Color(0.6, 0.9, 1.0)},
 }
 
-# How big each toy stands in a fight, against the 1.9 m standard (Matt, Nov 29:
-# Czernobog gigantic, Remy a real 40-50 lb dog; Matt, 15:18: "Remi should be a realistic dog size and the fish should be a little bit more realistic sized... but he can be a little bigger because a tiny fish would be hard to see";
-# Wanda up a touch so she reads at fight distance, from the art review).
-# Jack-Knife up a touch too: a lanky skeleton reads thin at fight distance (art review, newer four).
-const SIZE := {"nightwing": 1.75, "roo": 0.45, "bass": 0.5, "witch": 1.12, "jackknife": 1.1}
+# How big each toy stands in a fight, against the 1.9 m standard. One table drives fights, menus
+# and the board. Matt, Nov 29 final character audit: "everything should make sense", designed to scale.
+# Czernobog "an absolute behemoth" (Kingdom Hearts Chernabog); Battle Rex second largest, a life-size
+# T-Rex; Ragin' Rockfish larger, a science-experiment soldier fish; Remy a realistic dog; Bassford a
+# near-real fish, a little bigger so he's easy to see. Judgment calls: Spooky Tree taller than a person,
+# Young Arthur a boy, the Galactic Hunter and Wolfgang big adults, Wanda and Jack-Knife tall and thin.
+const SIZE := {
+	"nightwing": 2.5, "rex": 1.75, "tree": 1.4, "rockfish": 1.35, "payne": 1.25, "wolfgang": 1.18,
+	"witch": 1.1, "jackknife": 1.1, "crookhook": 1.0, "arthur": 0.82, "bass": 0.5, "roo": 0.45,
+}
 
 static func size(id: String) -> float:
 	return float(SIZE.get(id, 1.0))

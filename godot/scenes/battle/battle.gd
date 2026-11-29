@@ -249,7 +249,7 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 	# _pose multiplies the node scale by base_scale, so anchors and hits follow.
 	var size: float = TFLook.size(id)
 	if side == "foe" and opts.get("boss", false):
-		size = min(size * 1.3, 2.0)
+		size = maxf(size, minf(size * 1.3, 2.0))   # a boss is a size up, but never shrinks a giant
 	if side == "hero":   # an evolved toy stands a little taller (core/gear.gd EVOLUTIONS look.scale)
 		size *= float(chars[id].get("evolution", {}).get("look", {}).get("scale", 1.0))
 	if size != 1.0:
@@ -1329,7 +1329,8 @@ func _shot() -> Array:
 	match shot_name:
 		"intro":
 			var k := ease_io(shot_t / 2.6)
-			return [Vector3(0, 6.5, 16.0).lerp(Vector3(-0.6, 2.2, 9.4), k), Vector3(0, 1.5, -2.0).lerp(Vector3(0, 1.2, 0), k), lerp(46.0, 40.0, k)]
+			# ends where the wide shot starts, pulled back for a giant (big) so he walks in whole
+			return [Vector3(0, 6.5, 16.0).lerp(Vector3(-0.6, 2.2 + big * 0.25, 9.4 + big * 0.8), k), Vector3(0, 1.5, -2.0).lerp(Vector3(0, 1.2 + big * 0.3, 0), k), lerp(46.0, 40.0, k)]
 		"wide":
 			return [Vector3(sin(t * 0.2) * 0.3, 1.95 + big * 0.25, 8.6 - u * 0.3 + big * 0.8), Vector3(0, 1.2 + big * 0.3, 0), 40.0]
 		"question":
