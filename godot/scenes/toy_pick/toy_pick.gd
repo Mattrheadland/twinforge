@@ -32,8 +32,8 @@ func _ready() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 26)
-	grid.add_theme_constant_override("v_separation", 22)
-	grid.position = Vector2(960, 150)
+	grid.add_theme_constant_override("v_separation", 14)
+	grid.position = Vector2(960, 140)   # 12 toys: six rows of 80 end at 690, clear of GO
 	ui.add_child(grid)
 	var ids: Array = Data.playable_ids()
 	for id in ids:
@@ -45,7 +45,7 @@ func _ready() -> void:
 	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("modes" if mode != "" else "title"))
 	ui.add_child(home)
 	go = Glass.pill("GO!", Color("#2E9E44"), Vector2(360, 130), 72)
-	go.position = Vector2(1232, 660)  # right under the names, where the thumb already is
+	go.position = Vector2(1232, 730)  # right under the names, where the thumb already is
 	go.pressed.connect(_go)
 	ui.add_child(go)
 	var last: String = Save.data.get("lastToy", "")
@@ -56,7 +56,7 @@ func _ready() -> void:
 func _card(id: String) -> Button:
 	var def: Dictionary = Data.char_def(id)
 	var col := TFLook.color(id)
-	var b := Glass.pill(String(def.get("name", id)).to_upper(), col.darkened(0.15), Vector2(440, 96), 34)
+	var b := Glass.pill(String(def.get("name", id)).to_upper(), col.darkened(0.15), Vector2(440, 80), 32)
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.clip_text = true
 	b.pressed.connect(func(): _pick(id, true))

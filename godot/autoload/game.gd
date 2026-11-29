@@ -39,6 +39,30 @@ func _ready() -> void:
 	else:
 		query = OS.get_environment("TF_QUERY")
 	show_fps = "fps" in query or bool(Save.setting("showFps", false))
+	# Portrait phones: every 3D camera keeps its width instead of its height, so a
+	# tall screen shows the same side-to-side view (both toys) with more sky and
+	# floor, instead of cutting the toys off at the sides.
+	get_tree().node_added.connect(_fit_cam)
+	get_tree().root.size_changed.connect(_fit_all_cams)
+	if OS.has_feature("web") and "probe" in query:
+		add_child(load("res://autoload/web_probe.gd").new())   # test hook, ?probe only
+
+func _keep_for(n: Node) -> int:
+	var vp := n.get_viewport()
+	var sz: Vector2 = vp.get_visible_rect().size if vp else Vector2(16, 9)
+	return Camera3D.KEEP_WIDTH if sz.x < sz.y else Camera3D.KEEP_HEIGHT
+
+func _fit_cam(n: Node) -> void:
+	if n is Camera3D:
+		(n as Camera3D).keep_aspect = _keep_for(n)
+	elif n is Node3D and "camera_3d_resource" in n:
+		var cr = n.get("camera_3d_resource")
+		if cr != null:
+			cr.keep_aspect = _keep_for(n)
+
+func _fit_all_cams() -> void:
+	for n in get_tree().root.find_children("*", "Node3D", true, false):
+		_fit_cam(n)
 
 func pathway() -> String:
 	var p: String = Save.setting("pathway", "early")
