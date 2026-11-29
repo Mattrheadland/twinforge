@@ -485,7 +485,7 @@ func _hero_turn() -> void:
 	if gone: return
 	phase = "choose"
 	set_shot("wide")
-	_persist()
+	_persist_when_still()
 	Sound.sfx("turn")
 	var probe: Dictionary = s.duplicate(true)
 	probe["turn"] = "foe"
@@ -592,7 +592,8 @@ func _award(xp: int) -> void:
 func _foe_turn() -> void:
 	if gone: return
 	phase = "foe"
-	_persist()
+	Save.data["battle"] = null
+	Save.mark_dirty()   # written on the hero's turn (a still screen), not mid-attack
 	Sound.sfx("foeTurn")
 	await wait(0.55)
 	if gone: return
@@ -710,6 +711,16 @@ func _toy_result() -> Dictionary:
 	var trec = Save.data.get("toys", {}).get(info.hero.id) if Save.data.get("toys") is Dictionary else null
 	var to := {"xp": int(trec.get("xp", 0)), "level": int(TFGear.level_of(trec))} if trec is Dictionary else {"xp": 0, "level": 1}
 	return {"id": info.hero.id, "name": String(chars[info.hero.id].get("name", info.hero.id)), "from": toy_start.duplicate(), "to": to}
+
+# The hero's turn waits on a tap, so the save goes there, once the camera has settled
+# on the wide shot. A tap before then just leaves it for the next still moment.
+func _persist_when_still() -> void:
+	Save.data["battle"] = null
+	Save.mark_dirty()
+	await wait(0.9)
+	if gone or phase != "choose" or not Save.dirty:
+		return
+	_persist()
 
 func _persist() -> void:
 	# nothing restores a fight part-way, so a fight is never kept in the save: one left

@@ -17,6 +17,9 @@ const DEVICE_SETTINGS := ["music", "sfx", "voice", "reducedMotion", "haptics", "
 var data := {}
 var slot := 0
 var index := {}
+var dirty := false        # changed since the last write (see mark_dirty)
+var _bak_at := {}         # path -> Time.get_ticks_msec() of its last .bak copy
+const BAK_EVERY_MS := 120000
 
 func _ready() -> void:
 	index = _load_index()
@@ -210,13 +213,30 @@ func set_setting(key: String, value) -> void:
 	write()
 
 func write() -> void:
+	dirty = false
 	data["updated"] = Time.get_unix_time_from_system()
 	_write_file(path_for(slot), data)
 
+## Something changed that can wait: it's written with the next write(), or when the
+## app loses focus or closes. A fight uses this on the foe's turn so no save lands
+## in the middle of an attack (a write there was the hitch on attack frames).
+func mark_dirty() -> void:
+	dirty = true
+
+func _notification(what: int) -> void:
+	if dirty and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_PREDELETE]:
+		write()
+
 func _write_file(p: String, d: Dictionary) -> void:
 	var txt := JSON.stringify(d)
-	if FileAccess.file_exists(p):
+	# the .bak is the copy to fall back on if the main file is ever left broken. Copying
+	# it on every write cost more than the write itself, so it's refreshed once a
+	# session and then at most every two minutes.
+	var now := Time.get_ticks_msec()
+	if FileAccess.file_exists(p) and (not _bak_at.has(p) or now - int(_bak_at[p]) >= BAK_EVERY_MS):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(p), ProjectSettings.globalize_path(p + ".bak"))
+		_bak_at[p] = now
 	var f := FileAccess.open(p, FileAccess.WRITE)
 	if f == null:
 		push_warning("Save: could not write (%s)" % FileAccess.get_open_error())
