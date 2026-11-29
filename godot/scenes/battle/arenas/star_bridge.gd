@@ -5,27 +5,33 @@
 # finials, framed arched windows and two floating banners; a banded ringed gas
 # giant; floating crystal shards instead of debris; golden lanterns on the rail
 # posts and a gold underglow at the rim; a magenta-gold rim light on fighters.
+# Round 3: the deck reads as glass over deep space (parallax star layers,
+# fresnel sheen, castle-glow reflection, thin bright seams, scuffs), with a
+# calmer, lighter, warmer zone under and behind the fighters; the castle is
+# darker, cooler and hazier, and aged (worn edges, cracks, soot, stardust);
+# a strong gold rim light so dark fighters like Spooky Tree separate.
 extends ArenaKit
 
 const FLOOR_SH := preload("res://shaders/arenas/star_bridge_floor.gdshader")
 const CASTLE_SH := preload("res://shaders/arenas/star_bridge_castle.gdshader")
 const FX_SH := preload("res://shaders/arenas/star_bridge_fx.gdshader")
 const PLANET_SH := preload("res://shaders/arenas/star_bridge_planet.gdshader")
+const HAZE_SH := preload("res://shaders/arenas/star_bridge_haze.gdshader")
 
 func theme() -> Dictionary:
 	return {
 		"fog_amt": 0.45, "fog_begin": 20.0, "fog_end": 90.0, "fog_sky": 0.0,
-		"grime_col": Color(0.16, 0.16, 0.3),
-		"grime": 0.2,
+		"grime_col": Color(0.3, 0.28, 0.42),
+		"grime": 0.5,
 		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(8.0, 20.0), "dark": 0.4, "tint": Color(0.7, 0.7, 1.2)},
 		"contrast": 1.12,
-		"sky": {"zenith": Color("#05041A"), "horizon": Color("#1E1650"), "below": Color("#0C0828"), "sun_dir": Vector3(-0.5, 0.35, -0.8),
+		"sky": {"zenith": Color("#05041A"), "horizon": Color("#30246A"), "below": Color("#0C0828"), "sun_dir": Vector3(-0.5, 0.35, -0.8),
 			"sun_col": Color(0.85, 0.9, 1.0), "sun_size": 0.9992, "halo": 0.35, "clouds": 0.0, "stars": 1.5, "nebula": 0.75,
 			"neb_a": Color("#9A30C0"), "neb_b": Color("#2070D0")},
 		"amb": Color("#8A88D8"), "amb_e": 0.34,
 		"sun": Color(0.9, 0.92, 1.0), "sun_e": 1.3, "sun_rot": Vector3(-40, -35, 0),
-		"fill": Color("#C87AFF"), "fill_e": 0.45, "fill_rot": Vector3(-15, 160, 0),
-		"rim": Color(1.0, 0.62, 0.62), "rim_e": 4.0, "rim_rot": Vector3(-22, 152, 0),
+		"fill": Color("#E09AD8"), "fill_e": 0.5, "fill_rot": Vector3(-15, 160, 0),
+		"rim": Color(1.0, 0.8, 0.42), "rim_e": 6.5, "rim_rot": Vector3(-22, 152, 0),
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.6, "sat": 1.12,
 		"fog": Color("#1E1650"),
 		"ground": {"pattern": 4, "hill": 0.0, "island": Vector2(0.5, 0.5), "island_c": Vector2(0.0, 0.0), "island_sink": 60.0},
@@ -64,9 +70,27 @@ func dress() -> void:
 	for sx in [-1.0, 1.0]:
 		_cluster(Vector3(sx * 4.7, -0.1, 3.7), sx)
 	_finish(fx, FX_SH, false)
-	_finish(stone, CASTLE_SH, false)
+	var sm := _finish(stone, CASTLE_SH, false)
+	sm.material_override.set_shader_parameter("noise_tex", noise_tex)
 	var pm := _finish(planets, PLANET_SH, false)
 	pm.material_override.set_shader_parameter("noise_tex", noise_tex)
+	_haze()
+
+## A soft lavender haze curtain behind the back rail: a lighter, calmer value
+## behind the fighters, and the castle pushed back into atmosphere.
+func _haze() -> void:
+	var q := QuadMesh.new()
+	q.size = Vector2(34.0, 4.6)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.position = Vector3(0, 1.9, -7.5)
+	var m := ShaderMaterial.new()
+	m.shader = HAZE_SH
+	m.set_shader_parameter("noise_tex", noise_tex)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	add_child(mi)
 
 func _finish(st: SurfaceTool, sh: Shader, shadow: bool) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -170,6 +194,7 @@ func _deck() -> void:
 
 func _rails() -> void:
 	var trim := mat(Color("#3A3A62"), Color("#8A8AC8"), 0, 1.6, 0.3)
+	var lant := PackedVector3Array()
 	for i in 11:
 		var a := PI + PI * (i + 0.5) / 11.0
 		var p := Vector3(cos(a) * 9.9, 0, sin(a) * 4.2 - 0.6)
@@ -178,6 +203,10 @@ func _rails() -> void:
 		cyl(p + Vector3(0, 0.6, 0), 0.07, 0.11, 1.2, trim, 10)
 		torus(p + Vector3(0, 1.2, 0), 0.08, 0.13, gold, Vector3.ZERO, 12)
 		_gold_lantern(p + Vector3(0, 1.48, 0), 0.24)
+		lant.append(p + Vector3(0, 1.48, 0))
+	# the glass deck mirrors the lanterns
+	ground_mat.set_shader_parameter("lant", lant)
+	ground_mat.set_shader_parameter("lant_n", lant.size())
 	for sx in [-1.0, 1.0]:
 		box(Vector3(sx * 6.0, 1.05, -4.55), Vector3(7.2, 0.05, 0.05), glowmat(Color(0.35, 0.85, 1.0), 2.5), Vector3(0, sx * 0.14, 0), 0.02, false)
 	lamp(Vector3(-6.5, 1.5, -4.2), Color(1.0, 0.75, 0.35), 2.0, 6.0)
@@ -217,7 +246,7 @@ func _fortress(at: Vector3) -> void:
 	_place(lumpy(_cy(10.0, 2.0, 9.0, 16), 0.9, 0.35, 3), rockm, at + Vector3(0, -4.5, 0), Vector3(0, 0.3, 0), Vector3.ONE, false)
 	for k in 5:
 		rock(at + Vector3(rng.randf_range(-9, 9), -1.2, rng.randf_range(-3, 4)), rng.randf_range(1.0, 2.2), Color("#2A2248"), Color("#5A4C88"))
-	var body := Color("#3A4A9A")
+	var body := Color("#34428C")
 	var roofc := Color("#6A3AC8")
 	var win := glowmat(Color(1.0, 0.82, 0.45), 3.2)
 	var dark := mat(Color("#14122A"))
