@@ -8,6 +8,8 @@
 //   anti-aliased seams with a narrow bevel lip, scuffs and smudges.
 // - The fight lane and the deck behind the fighters are calmer: fewer stars,
 //   dimmer seams and a lighter, warmer lavender haze, so dark fighters separate.
+// Round 4: seam light down about 30%, and the calm zone shifted from lavender
+// toward a cooler blue, so lavender fighters (Spooky Tree) separate from it.
 // Lamp pools as the kit floor.
 shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
@@ -18,8 +20,11 @@ uniform vec3 neb_a : source_color = vec3(0.7, 0.25, 0.85);
 uniform vec3 neb_b : source_color = vec3(0.15, 0.5, 0.95);
 uniform vec3 sky_col : source_color = vec3(0.36, 0.28, 0.7);
 uniform vec3 castle_col : source_color = vec3(1.0, 0.74, 0.42);
-uniform vec3 haze_col : source_color = vec3(0.5, 0.4, 0.56);
-uniform float haze_em = 0.2;
+uniform vec3 haze_col : source_color = vec3(0.34, 0.37, 0.62);
+uniform float haze_em = 0.17;
+// Round 4: the seams were the brightest thing in the lane; all seam light
+// (line, lip, halo and the travelling pulse) is scaled by this.
+uniform float seam_gain = 0.68;
 uniform vec3 lant[10];
 uniform int lant_n = 0;
 uniform vec3 edge_gold : source_color = vec3(1.0, 0.72, 0.3);
@@ -105,7 +110,7 @@ void fragment() {
 	float ph = fract(wpos.z * 0.09 + TIME * 0.32 + hash(vec2(gi.x, 0.0)) * 0.15);
 	float pulse = smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.04, 0.22, ph));
 	vec3 sc = mix(seam_col, vec3(1.0), 0.3);
-	float seam_k = mix(1.0, 0.32, calm);
+	float seam_k = mix(1.0, 0.32, calm) * seam_gain;
 	// ---- compose ----
 	vec3 alb = mix(glass, frost, 0.1 * id + smudge * 0.3);
 	alb = mix(alb, haze_col * 0.65, calm * 0.5);
