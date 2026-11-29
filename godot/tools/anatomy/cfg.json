@@ -1,0 +1,149 @@
+{
+ "remy-roo": {
+  "round_voxel": 0.06,
+  "round_body": 0.9,
+  "round_bones": {
+   "tail": 0.35
+  },
+  "smooth_iter": 60,
+  "smooth_fac": 0.6,
+  "smooth_head": 0.1,
+  "defacet_body": 0.9,
+  "defacet_head": 0.0,
+  "defacet_iter": 400,
+  "keep_low": 0.24,
+  "keep_low_min": 0.05,
+  "extrude": 0.05,
+  "maxdist": 0.14
+ },
+ "wanda-wickwhistle": {
+  "shapes": [
+   {
+    "fn": "flare",
+    "y_top": 0.95,
+    "y_hem": 0.12,
+    "amt": 0.28,
+    "cx": -0.02,
+    "cz": 0.0,
+    "r_in": 0.13,
+    "r_full": 0.22
+   },
+   {
+    "fn": "grow",
+    "centre": [
+     -0.05,
+     1.45,
+     0.0
+    ],
+    "y_from": 1.42,
+    "y_full": 1.58,
+    "scale": [
+     1.12,
+     1.0,
+     1.12
+    ],
+    "bone": "head"
+   },
+   {
+    "fn": "grow",
+    "centre": [
+     -0.09,
+     1.77,
+     -0.02
+    ],
+    "y_from": 1.73,
+    "y_full": 1.8,
+    "scale": [
+     1.35,
+     1.25,
+     1.35
+    ]
+   }
+  ],
+  "round_voxel": 0.04,
+  "round_body": 0.6,
+  "round_head": 0.05,
+  "round_bones": {
+   "arm_front": 0.0,
+   "arm_back": 0.0
+  },
+  "smooth_iter": 40,
+  "smooth_fac": 0.6,
+  "smooth_head": 0.1,
+  "smooth_bones": {
+   "arm_front": 0.1,
+   "arm_back": 0.1
+  },
+  "defacet_body": 0.8,
+  "defacet_head": 0.0,
+  "defacet_iter": 300,
+  "keep_low": 0.12,
+  "keep_low_min": 0.1,
+  "extrude": 0.04,
+  "maxdist": 0.1,
+  "uv_boost": {
+   "head": 2.0
+  }
+ },
+ "wanda-wickwhistle:direct": {
+  "shapes": [
+   {
+    "fn": "flare",
+    "y_top": 0.95,
+    "y_hem": 0.12,
+    "amt": 0.28,
+    "cx": -0.02,
+    "cz": 0.0,
+    "r_in": 0.13,
+    "r_full": 0.22
+   },
+   {
+    "fn": "grow",
+    "centre": [
+     -0.05,
+     1.45,
+     0.0
+    ],
+    "y_from": 1.42,
+    "y_full": 1.58,
+    "scale": [
+     1.12,
+     1.0,
+     1.12
+    ],
+    "bone": "head"
+   },
+   {
+    "fn": "grow",
+    "centre": [
+     -0.09,
+     1.77,
+     -0.02
+    ],
+    "y_from": 1.73,
+    "y_full": 1.8,
+    "scale": [
+     1.35,
+     1.25,
+     1.35
+    ]
+   }
+  ],
+  "round_voxel": 0.04,
+  "round_body": 0.6,
+  "round_head": 0.05,
+  "round_bones": {
+   "arm_front": 0.0,
+   "arm_back": 0.0
+  },
+  "smooth_iter": 30,
+  "smooth_fac": 0.5,
+  "smooth_head": 0.1,
+  "smooth_bones": {
+   "arm_front": 0.15,
+   "arm_back": 0.15
+  },
+  "keep_low": 0.12,
+  "keep_low_min": 0.1
+ }
+}
