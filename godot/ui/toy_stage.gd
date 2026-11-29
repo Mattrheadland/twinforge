@@ -4,6 +4,7 @@
 class_name ToyStage
 extends Node3D
 
+const STAGE_MAX := 1.55
 var cam: Camera3D
 var fighter: Fighter
 var toy_id := ""
@@ -128,6 +129,11 @@ func show_toy(id: String, def := {}) -> void:
 	add_child(fighter)
 	if fighter is ProcFighter:   # the Galactic Hunter stands taller than the stage frames
 		fighter.fit = minf(1.0, 2.0 / maxf(0.5, fighter.mesh.get_aabb().end.y))
+	# each toy at its fight size (ui/look.gd SIZE: Czernobog towers, Remy is
+	# dog-sized), capped so the biggest still fits the stage's frame
+	var sz := minf(TFLook.size(id), STAGE_MAX)
+	if sz != 1.0:
+		fighter.set_meta("base_scale", sz)
 	fighter.facing = 1.0
 	fighter.base_x = 0.0
 	set_look(def)
