@@ -37,7 +37,7 @@ func _ready() -> void:
 	get_tree().create_timer(0.3).timeout.connect(func(): Sound.sfx("bigHit"))
 	if opts.get("boss", false):
 		var crown := Glass.label("GIANT!", 70, Color("#FFE36A"), 16)
-		crown.position = Vector2(960, 250)
+		crown.position = Vector2(960, 975)
 		crown.size = Vector2(960, 100)
 		cl.add_child(crown)
 	Sound.say("%s versus %s!" % [Data.char_def(hero).get("name", ""), Data.char_def(foe).get("name", "")])
@@ -54,22 +54,61 @@ func _side(id: String, is_left: bool) -> Control:
 	var c := Control.new()
 	c.size = Vector2(960, 1080)
 	var col := TFLook.color(id)
+	# the panel runs past the page edge so wide phones show no bars at the sides
 	var panel := ColorRect.new()
 	panel.color = col.darkened(0.35)
-	panel.size = c.size
+	panel.size = Vector2(960 + 1500, 3080)
+	panel.position = Vector2(-1500 if is_left else 0, -1000)
 	c.add_child(panel)
+	var glow := ColorRect.new()   # a soft spotlight behind the toy
+	glow.color = col.lightened(0.15)
+	glow.color.a = 0.35
+	glow.size = Vector2(760, 760)
+	glow.position = Vector2(100, -10)
+	glow.material = _spot_mat()
+	c.add_child(glow)
+	var tex := _portrait(id)
+	if tex:
+		# feet on one line above the name; a minion stands smaller than a full toy
+		var h := 440.0 if Data.char_def(id).get("minion", false) else 600.0
+		var sz := Vector2(h * tex.get_width() / float(tex.get_height()), h)
+		if sz.x > 820.0:
+			sz *= 820.0 / sz.x
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_SCALE
+		pic.size = sz
+		pic.position = Vector2(480.0 - sz.x * 0.5, 650.0 - sz.y)
+		pic.flip_h = not is_left   # both toys face the middle
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(pic)
 	var stripe := ColorRect.new()
 	stripe.color = col
-	stripe.size = Vector2(960, 26)
-	stripe.position = Vector2(0, 700)
+	stripe.size = Vector2(960 + 1500, 26)
+	stripe.position = Vector2(-1500 if is_left else 0, 880)
 	c.add_child(stripe)
 	var name := Glass.label(String(Data.char_def(id).get("name", id)).to_upper(), 92, Color.WHITE, 22)
-	name.size = Vector2(900, 160)
-	name.position = Vector2(30, 520)
+	name.size = Vector2(900, 230)
+	name.position = Vector2(30, 640)
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	c.add_child(name)
 	var who := Glass.label("YOU" if is_left else "FOE", 54, Glass.GOLD, 14)
 	who.size = Vector2(900, 80)
-	who.position = Vector2(30, 420)
+	who.position = Vector2(30, 912)
 	c.add_child(who)
 	return c
+
+func _portrait(id: String) -> Texture2D:
+	var path := "res://ui/vs/%s.png" % id
+	return load(path) if ResourceLoader.exists(path) else null
+
+static var _spot: ShaderMaterial
+func _spot_mat() -> ShaderMaterial:
+	if _spot == null:
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item;\nvoid fragment() { float d = distance(UV, vec2(0.5)) * 2.0; COLOR.a *= smoothstep(1.0, 0.0, d); }"
+		_spot = ShaderMaterial.new()
+		_spot.shader = sh
+	return _spot
