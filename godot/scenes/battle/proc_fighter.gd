@@ -145,6 +145,7 @@ func reset() -> void:
 	scale = Vector3.ONE
 	rotation = Vector3.ZERO
 	mat.set_shader_parameter("flash", 0.0)
+	_flash_sent = 0.0
 	for nm in P:
 		var p: Node3D = P[nm]
 		p.rotation = R[nm].r
@@ -206,7 +207,9 @@ func pose(dt: float) -> void:
 		P.head.rotation.z += dh
 	_face(_pick_face())
 	flash = move_toward(flash, 0.0, dt * 4.0)
-	mat.set_shader_parameter("flash", flash)
+	if flash != _flash_sent:   # the material is only touched when the flash changes
+		_flash_sent = flash
+		mat.set_shader_parameter("flash", flash)
 	if blob:
 		blob.global_position = Vector3(global_position.x, 0.025, global_position.z)
 		blob.transparency = clamp(abs(tilt) * 0.8 + max(offset.y, 0.0) * 0.6, 0.0, 0.9)

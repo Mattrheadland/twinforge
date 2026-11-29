@@ -54,6 +54,7 @@ var _airborne := false
 var _glance_t := 2.0
 var _glance := 0.0
 var _hit_side := 1.0
+var _flash_sent := -1.0   # the flash the material last got (pose skips a repeat)
 
 const SPRINGS := ["tail", "arm_front", "arm_back", "head", "lean", "chest", "twist", "head_yaw", "roll", "sq", "jaw", "out_f", "out_b", "wing"]
 
@@ -108,6 +109,7 @@ func reset() -> void:
 	scale = Vector3.ONE
 	rotation = Vector3.ZERO
 	mat.set_shader_parameter("flash", 0.0)
+	_flash_sent = 0.0
 	var keep: Array = _home.get("children", [])
 	for c in get_children():
 		if c != blob and not keep.has(c):
@@ -123,20 +125,29 @@ func _find(n: Node, cls: String) -> Node:
 	return null
 
 func _p(key: String) -> Variant:
-	return prof.get(key, TFMotion.DEFAULT.get(key))
+	# same as prof.get(key, DEFAULT.get(key)), without the default's lookup on a hit
+	if prof.has(key):
+		return prof[key]
+	return TFMotion.DEFAULT.get(key)
 
 func _spr(name: String, target: float, k: float, d: float, dt: float) -> float:
 	# semi-implicit spring, sub-stepped so it stays stable at any frame rate
 	if not _spring.has(name):
 		_spring[name] = {"x": 0.0, "v": 0.0}
-	var s = _spring[name]
+	var s: Dictionary = _spring[name]
 	var steps := int(ceil(dt / (1.0 / 240.0)))
 	var h: float = dt / float(max(1, steps))
+	# the sub-steps run on locals and are stored once (same maths, same order;
+	# the per-step dictionary reads and writes were most of a pose's cost)
+	var x: float = s.x
+	var v: float = s.v
 	for i in steps:
-		var a: float = (target - s.x) * k - s.v * d
-		s.v += a * h
-		s.x += s.v * h
-	return s.x
+		var a: float = (target - x) * k - v * d
+		v += a * h
+		x += v * h
+	s.v = v
+	s.x = x
+	return x
 
 func _kick(name: String, v: float) -> void:
 	if _spring.has(name):
@@ -295,7 +306,9 @@ func pose(dt: float) -> void:
 	if blob:
 		blob.global_position = Vector3(global_position.x, 0.025, global_position.z)
 		blob.transparency = clamp(abs(tilt) * 0.8 + max(offset.y + step_bob + hover, 0.0) * 0.6, 0.0, 0.9)
-	mat.set_shader_parameter("flash", flash)
+	if flash != _flash_sent:   # the material is only touched when the flash changes
+		_flash_sent = flash
+		mat.set_shader_parameter("flash", flash)
 
 # The fight's pose drivers (battle.gd D[side], floats the director tweens) become
 # this toy's pose, styled by its motion profile, then the frame is posed.

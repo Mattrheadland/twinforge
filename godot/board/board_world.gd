@@ -826,6 +826,11 @@ func _rest_far_fx() -> void:
 		if p.process_mode != want:
 			p.process_mode = want
 
+var _sky_top := Color(-1, -1, -1)   # the sky values the materials last got
+var _sky_hor := Color(-1, -1, -1)
+var _sky_night := -1.0
+var _sky_sun := Vector3.ZERO
+
 func _process(dt: float) -> void:
 	var w := clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0)
 	var i := int(floor(w))
@@ -835,14 +840,22 @@ func _process(dt: float) -> void:
 	var top: Color = a.top.lerp(b.top, f)
 	var hor: Color = a.hor.lerp(b.hor, f)
 	var night := lerpf(a.night, b.night, f)
-	sky_mat.set_shader_parameter("top", top)
-	sky_mat.set_shader_parameter("horizon", hor)
-	sky_mat.set_shader_parameter("night", night)
-	sky_mat.set_shader_parameter("sun_dir", -sun.global_transform.basis.z)
-	water_mat.set_shader_parameter("sky_col", hor)
-	water_mat.set_shader_parameter("sky_top", top)
-	water_mat.set_shader_parameter("night", night)
-	cloud_mat.set_shader_parameter("night", night)
+	var sun_dir := -sun.global_transform.basis.z
+	# the materials are only touched when a value moves (between worlds); a repeat
+	# would still make the renderer re-upload all three every frame
+	if top != _sky_top or hor != _sky_hor or night != _sky_night or sun_dir != _sky_sun:
+		_sky_top = top
+		_sky_hor = hor
+		_sky_night = night
+		_sky_sun = sun_dir
+		sky_mat.set_shader_parameter("top", top)
+		sky_mat.set_shader_parameter("horizon", hor)
+		sky_mat.set_shader_parameter("night", night)
+		sky_mat.set_shader_parameter("sun_dir", sun_dir)
+		water_mat.set_shader_parameter("sky_col", hor)
+		water_mat.set_shader_parameter("sky_top", top)
+		water_mat.set_shader_parameter("night", night)
+		cloud_mat.set_shader_parameter("night", night)
 	sun.light_color = a.sun.lerp(b.sun, f)
 	sun.light_energy = lerpf(a.e, b.e, f)
 	env.ambient_light_color = a.amb.lerp(b.amb, f)

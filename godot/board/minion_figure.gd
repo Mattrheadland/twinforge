@@ -30,6 +30,9 @@ var _turning := false
 var _flash: StandardMaterial3D
 var _puff: MeshInstance3D
 var _puff_mat: StandardMaterial3D
+var _box := AABB()        # this figure's meshes in its own space, for the in-view check
+
+const TOY_FIGURE := preload("res://board/toy_figure.gd")
 
 func _ready() -> void:
 	t = randf() * 6.0
@@ -123,6 +126,15 @@ static func _ss(a: float, b: float, x: float) -> float:
 # ------------------------------------------------------------------ frame
 
 func _process(dt: float) -> void:
+	# out of view (or hidden) with no reaction playing: keep the last pose (board/toy_figure.gd
+	# in_view). Only when the engine runs this: a fight's MinionFighter calls it itself.
+	if is_processing() and _cheer < 0.0 and _hit < 0.0 and _poof < 0.0 and not _turning:
+		if not is_visible_in_tree():
+			return
+		if _box.size == Vector3.ZERO:
+			_box = Figures._aabb(self, transform.affine_inverse())
+		if not TOY_FIGURE.in_view(self, _box):
+			return
 	t += dt
 	for n in rest:
 		var nd: Node3D = parts[n]
