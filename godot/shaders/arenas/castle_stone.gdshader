@@ -42,14 +42,22 @@ void fragment() {
 		// where does the reflected ray meet the wall plane (z = -10)?
 		float dz = max(-rw.z, 0.05);
 		float hy = wpos.y + rw.y * (wpos.z + 10.0) / dz;
-		vec3 sky = mix(sky_lo, sky_hi * 1.2, smoothstep(0.0, 0.5, rw.y));
-		float course = smoothstep(0.8, 0.95, fract(hy / 0.58)) * (1.0 - smoothstep(4.8, 5.3, hy)) * (1.0 - smoothstep(0.08, 0.3, fwidth(hy)));
+		// round 5: a clean sky-and-wall mirror. The old crenel step and the
+		// near-black blue wall read as a black comb; now the wall is lit
+		// stone (warm left, cool shade right but never dark), its courses
+		// soft, its top one straight soft coping line (no teeth), and above
+		// it the sky gradient with soft cloud.
+		vec3 sky = mix(sky_lo, sky_hi * 1.15, smoothstep(0.0, 0.5, rw.y));
+		float cl = smoothstep(0.45, 0.75, kn(vec3(rw.xz / max(rw.y, 0.15) * 1.5, 3.0)));
+		sky = mix(sky, vec3(1.0, 0.95, 0.88), cl * 0.45);
 		float hx = wpos.x + rw.x * (wpos.z + 10.0) / dz;
-		vec3 wallc = mix(vec3(0.5, 0.36, 0.24), vec3(0.16, 0.19, 0.28), smoothstep(-2.0, 2.0, hx));
-		wallc *= 1.0 - 0.3 * course;
-		// the crenellated wall top cut against the sky
-		float top = 5.4 + 0.5 * step(0.5, fract(hx / 1.1));
-		vec3 refl = mix(wallc, sky * 1.25, smoothstep(top - 0.12, top + 0.12, hy));
+		float blur = 0.12 + fwidth(hy) * 2.0;
+		float course = smoothstep(0.75, 0.95, fract(hy / 0.58)) * (1.0 - smoothstep(4.8, 5.3, hy)) * (1.0 - smoothstep(0.08, 0.3, fwidth(hy)));
+		vec3 wallc = mix(vec3(0.68, 0.54, 0.4), vec3(0.52, 0.54, 0.6), smoothstep(-2.0, 3.0, hx));
+		wallc *= 1.0 - 0.12 * course;
+		wallc *= 0.85 + 0.25 * smoothstep(0.0, 4.5, hy);
+		float top = 5.5 + 0.08 * sin(hx * 0.7);
+		vec3 refl = mix(wallc, sky * 1.2, smoothstep(top - blur, top + blur, hy));
 		float nd = clamp(dot(nv, VIEW), 0.0, 1.0);
 		float fres = mix(0.45, 1.0, pow(1.0 - nd, 3.0));
 		// a bright sun glint sparkling on the ripples, and a pale sky sheen at the far edge

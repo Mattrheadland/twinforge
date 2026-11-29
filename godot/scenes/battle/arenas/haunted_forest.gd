@@ -455,8 +455,8 @@ func _shroom(at: Vector3, s: float, v: int, upd := Vector3.UP) -> void:
 	var capc := Color("#3A1A6A") if violet else Color("#08324A")
 	var capt := Color("#9A5ADA") if violet else Color("#22A8BC")
 	var seed := rng.randf_range(0.0, 9.0) + (10.0 if violet else 0.0)
-	var S := 18 if s > 0.5 else (10 if s > 0.3 else 8)
-	var domes := s > 0.5
+	var S := 20 if s > 0.5 else (12 if s > 0.3 else 9)
+	var domes := s > 0.3
 	# stem: bulbous foot, slim waist, flaring into the cap
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
 	var SR := 7 if s > 0.5 else 5
@@ -492,16 +492,18 @@ func _shroom(at: Vector3, s: float, v: int, upd := Vector3.UP) -> void:
 				U2.append(Vector2(float(j) / S, 0.82))
 		_pgrid(P, C, U, U2, 3, S, true, up)
 	var R := 0.5 * s
-	var rimw := func(a: float) -> float: return 1.0 + 0.05 * sin(a * 6.0 + seed * 2.0) + 0.025 * sin(a * 11.0 + seed)
-	var rimy := func(a: float) -> float: return 0.07 * sin(a * 5.0 + seed * 1.3)
-	# gills: from the stem out to the rim, dished up toward the middle
+	# round 5: a properly wavy, lobed rim (big slow lobes plus ruffles) that
+	# rises and dips as it goes round
+	var rimw := func(a: float) -> float: return 1.0 + 0.085 * sin(a * 5.0 + seed * 2.0) + 0.045 * sin(a * 9.0 + seed) + 0.02 * sin(a * 15.0 + seed * 3.0)
+	var rimy := func(a: float) -> float: return 0.11 * sin(a * 4.0 + seed * 1.3) + 0.045 * sin(a * 9.0 + seed * 0.7)
+	# gills: from the stem out to the inrolled margin, dished up toward the middle
 	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
 	for k in 3:
 		var f := float(k) / 2.0
 		for j in S:
 			var a := TAU * j / S
-			var r := lerpf(0.12 * s, R * rimw.call(a), f)
-			var y := lerpf(0.1 * s, 0.03 * s + float(rimy.call(a)) * R, f * f)
+			var r := lerpf(0.12 * s, 0.9 * R * rimw.call(a), f)
+			var y := lerpf(0.1 * s, (-0.07 + float(rimy.call(a))) * R, f * f)
 			P.append(top + b * Vector3(cos(a) * r, y, sin(a) * r))
 			C.append(_lin(capc.lerp(capt, 0.4), 1.0))
 			U.append(Vector2(2.0, seed))
@@ -509,7 +511,9 @@ func _shroom(at: Vector3, s: float, v: int, upd := Vector3.UP) -> void:
 	_pgrid(P, C, U, U2, 3, S, true, -up)
 	# cap: wavy curled lip, then the dome up to the crown
 	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
-	var prof := [Vector2(1.0, 0.02), Vector2(1.04, 0.1), Vector2(0.99, 0.2), Vector2(0.9, 0.31), Vector2(0.74, 0.42), Vector2(0.52, 0.5), Vector2(0.26, 0.545), Vector2(0.0, 0.555)]
+	# the margin rolls under (first ring) so a glowing band of gill ribs shows
+	# beneath the lip from the camera (shader: q.y below about 0.14)
+	var prof := [Vector2(0.9, -0.045), Vector2(1.0, 0.02), Vector2(1.04, 0.1), Vector2(0.99, 0.2), Vector2(0.9, 0.31), Vector2(0.74, 0.42), Vector2(0.52, 0.5), Vector2(0.26, 0.545), Vector2(0.0, 0.555)]
 	var capf := func(a: float, t: float) -> Vector3:
 		var fk := t * (prof.size() - 1)
 		var k0 := mini(int(fk), prof.size() - 2)
@@ -526,13 +530,24 @@ func _shroom(at: Vector3, s: float, v: int, upd := Vector3.UP) -> void:
 			U.append(Vector2(4.0 if domes else 1.0, seed))
 			U2.append(Vector2(float(j) / S, t))
 	_pgrid(P, C, U, U2, prof.size(), S, true)
+	if s > 0.5:
+		# burn the main rng exactly as round 4 did, so the rest of the layout stays put
+		var nd0 := 6 + rng.randi() % 3
+		for k in nd0 * 3:
+			rng.randf()
 	if not domes:
 		return
-	# raised spot domes on the big caps
-	var nd := 6 + rng.randi() % 3
+	# raised spot domes: big wart-like domes, more of them on the big caps (own
+	# rng so the rest of the arena's layout stays put)
+	var dr := RandomNumberGenerator.new()
+	dr.seed = int(seed * 1000.0) + v * 31
+	var big := s > 0.5
+	var nd := (8 + dr.randi() % 3) if big else (4 + dr.randi() % 2)
+	var DS := 7 if big else 5
+	var DRI := 4 if big else 3
 	for d in nd:
-		var a := TAU * (float(d) + rng.randf_range(-0.3, 0.3)) / nd
-		var t := rng.randf_range(0.3, 0.75) if d % 2 == 0 else rng.randf_range(0.55, 0.85)
+		var a := TAU * (float(d) + dr.randf_range(-0.3, 0.3)) / nd
+		var t := dr.randf_range(0.36, 0.7) if d % 2 == 0 else dr.randf_range(0.6, 0.88)
 		var p0: Vector3 = capf.call(a, t)
 		var pa: Vector3 = capf.call(a + 0.05, t)
 		var pt: Vector3 = capf.call(a, minf(t + 0.05, 1.0))
@@ -541,17 +556,18 @@ func _shroom(at: Vector3, s: float, v: int, upd := Vector3.UP) -> void:
 		if nn.dot(p0 - top) < 0.0:
 			nn = -nn
 		var t2 := nn.cross(t1).normalized()
-		var rd := R * rng.randf_range(0.09, 0.14) * (1.0 - t * 0.3)
+		var rd := R * dr.randf_range(0.11, 0.18) * (1.0 - t * 0.35)
 		P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
-		for rI in 4:
-			var th := float(rI) / 3.0 * 1.5
-			for j in 7:
-				var ph := TAU * j / 7.0
-				P.append(p0 + (t1 * cos(ph) + t2 * sin(ph)) * sin(th) * rd + nn * (cos(th) * 0.55 - 0.12) * rd)
+		for rI in DRI:
+			var th := float(rI) / (DRI - 1) * 1.55
+			for j in DS:
+				var ph := TAU * j / DS
+				var lump := 1.0 + 0.12 * sin(ph * 3.0 + float(d))
+				P.append(p0 + (t1 * cos(ph) + t2 * sin(ph)) * sin(th) * rd * lump + nn * (cos(th) * 0.8 - 0.15) * rd)
 				C.append(_lin(Color("#D8E8F0"), 1.0))
 				U.append(Vector2(5.0, seed))
-				U2.append(Vector2(float(j) / 7.0, th))
-		_pgrid(P, C, U, U2, 4, 7, true, nn)
+				U2.append(Vector2(float(j) / DS, th))
+		_pgrid(P, C, U, U2, DRI, DS, true, nn)
 
 ## Additive glow pools under the mushroom clusters (the floor's own pools are warm).
 func _mushroom_pools() -> void:
@@ -639,7 +655,7 @@ func _stone_mesh(at: Vector3, s: float, scl: Vector3, lean: Vector3, planes: int
 	var sd := rng.randf() * 40.0
 	var rb := Basis.from_euler(lean) * Basis(Vector3.UP, rng.randf() * TAU)
 	# cut planes: a tilted flat top that catches the moon, then faces round the sides
-	var pl: Array = [[Vector3(rng.randf_range(-0.3, 0.3), 1.0, rng.randf_range(-0.3, 0.3)).normalized(), rng.randf_range(0.5, 0.66)]]
+	var pl: Array = [[Vector3(rng.randf_range(-0.3, 0.3), 1.0, rng.randf_range(-0.3, 0.3)).normalized(), rng.randf_range(0.5, 0.66) + 0.12]]
 	for k in planes:
 		var a := TAU * (float(k) + rng.randf_range(-0.3, 0.3)) / planes
 		var pn := Vector3(cos(a), rng.randf_range(-0.25, 0.75), sin(a)).normalized()
@@ -649,7 +665,9 @@ func _stone_mesh(at: Vector3, s: float, scl: Vector3, lean: Vector3, planes: int
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
 	var base_y := -0.18
 	for d in D:
-		var k := 1.0 + 0.16 * _fbm(d * 1.25 + Vector3(sd, 0, 0))
+		# round 5: much stronger multi-scale displacement, big enough to read at
+		# camera distance: broad lumps, then knobs, then pitting
+		var k := 1.0 + 0.3 * _fbm(d * 1.1 + Vector3(sd, 0, 0)) + 0.12 * _fbm(d * 2.7 + Vector3(0, sd, 3.0))
 		var p := d * k
 		# chisel: pull the bulge back onto a few cut planes, so it has faces
 		for q in pl:
@@ -657,49 +675,55 @@ func _stone_mesh(at: Vector3, s: float, scl: Vector3, lean: Vector3, planes: int
 			var o: float = q[1]
 			var h := p.dot(pn) - o
 			if h > 0.0:
-				p -= pn * h * 0.96
-		# a little roughness back on the cut faces
-		p += d * 0.035 * _fbm(d * 4.5 + Vector3(0, sd, 0), 2)
+				p -= pn * h * (0.88 if q != pl[0] else 0.72)
+		# knobbly, pitted faces put back over the cuts (ridged noise gives edges)
+		var det := _fbm(d * 6.2 + Vector3(0, sd, 0), 2)
+		var rdg := 1.0 - absf(_fbm(d * 3.3 + Vector3(sd, 2.0, 0), 2)) * 2.0
+		p += d * (0.04 * det + 0.065 * (rdg - 0.4))
 		# strata: soften the height into ledges with a groove at each bedding plane
 		var u := p.y / st + _nz(d * 0.8 + Vector3(0, 0, sd)) * 0.7
 		var fu: float = u - floor(u)
 		var ty: float = st * (floor(u) + smoothstep(0.15, 0.85, fu)) - _nz(d * 0.8 + Vector3(0, 0, sd)) * 0.7 * st
-		p.y = lerpf(p.y, ty, 0.35)
-		var groove := 1.0 - smoothstep(0.0, 0.14, minf(fu, 1.0 - fu))
+		p.y = lerpf(p.y, ty, 0.55)
+		var groove := 1.0 - smoothstep(0.0, 0.16, minf(fu, 1.0 - fu))
 		var side := 1.0 - absf(d.y)
-		p -= Vector3(d.x, 0, d.z) * groove * 0.035 * side
-		# the split
+		p -= Vector3(d.x, 0, d.z) * groove * 0.075 * side
+		# the split: a real V-groove cut into the stone, not a painted line
 		var cm := 0.0
 		if crack > 0.0:
 			var dc := absf(p.dot(crack_n))
-			cm = (1.0 - smoothstep(0.0, 0.06, dc)) * smoothstep(0.3, 0.5, _nz(d * 1.5 + Vector3(sd, sd, 0))) * crack
-			p -= d * cm * 0.1
+			cm = (1.0 - smoothstep(0.0, 0.08, dc)) * smoothstep(0.3, 0.5, _nz(d * 1.5 + Vector3(sd, sd, 0))) * crack
+			p -= d * cm * 0.16
 		# a flat base pressed into the soil
 		if p.y < base_y:
 			p.y = lerpf(p.y, base_y, 0.9)
 		var lp := p * scl * 0.62 * s
 		P.append(at + rb * lp + Vector3(0, 0.62 * s * scl.y * 0.12, 0))
 		var hy := clampf(p.y * 0.5 + 0.5, 0.0, 1.0)
-		var col := tint.lerp(Color("#C8C4D2"), hy * 0.6)
-		col = col.lerp(Color("#A0909E") if int(floor(u)) % 2 == 0 else Color("#8494A2"), 0.28)
-		col = col.lightened(0.18 * smoothstep(0.75, 0.97, fu) * side)
-		C.append(_lin(col, clampf(1.0 - groove * 0.7 * side - cm * 0.6, 0.0, 1.0)))
+		# grey stone, a touch warmer or cooler per bedding layer
+		var col := tint.lerp(Color("#A6A2AE"), hy * 0.35)
+		col = col.lerp(Color("#8C8086") if int(floor(u)) % 2 == 0 else Color("#6E7A86"), 0.3)
+		col = col.lightened(0.12 * smoothstep(0.75, 0.97, fu) * side)
+		# crevices from the fine displacement: low spots, grooves and the split
+		var cvt := clampf(0.62 + det * 2.2 + (rdg - 0.4) * 0.6, 0.0, 1.0)
+		C.append(_lin(col, clampf((1.0 - groove * 0.75 * side - cm * 0.7) * lerpf(0.45, 1.0, cvt), 0.0, 1.0)))
 		U.append(Vector2(0.0, 0.0))
-		U2.append(Vector2(cm * 0.8, 0.0))
+		U2.append(Vector2(cm * 0.6, 0.0))
 	_padd(P, C, U, U2, ix, Vector3.ZERO, 2)
 
 func _rock(at: Vector3, s: float) -> void:
 	at.y = ground_y(at.x, at.z)
 	var big := s >= 0.75
-	var tint := Color("#8C8898").lerp(Color("#988C98"), rng.randf())
-	# the big stones near the lane get the fine sphere, the far ones a coarser one
-	var lvl := 3 if big and at.z > -5.0 else 2
+	var tint := Color("#7E7A86").lerp(Color("#8A808A"), rng.randf())
+	# the big stones near the lane get the finest sphere (so the knobs and pits
+	# have vertices to live on), the far ones a coarser one
+	var lvl := (4 if at.z > -4.0 and absf(at.x) < 6.0 else (3 if at.z > -6.0 else 2)) if big else (2 if at.z > -4.0 else 1)
 	_stone_mesh(at, s, Vector3(1.0, rng.randf_range(0.6, 0.85), rng.randf_range(0.75, 1.05)), Vector3(rng.randf() * 0.2, 0, rng.randf() * 0.2),
 		5 if big else 3, 1.0 if big and rng.randf() < 0.6 else 0.0, lvl, tint)
 
 func _standing_stone(at: Vector3, s: float, lean: Vector3, cracked: bool) -> void:
 	at.y = ground_y(at.x, at.z)
-	_stone_mesh(at + Vector3(0, 0.4 * s, 0), s, Vector3(0.78, 1.9, 0.3), lean, 7, 1.4 if cracked else 0.5, 3, Color("#8A8696"))
+	_stone_mesh(at + Vector3(0, 0.4 * s, 0), s, Vector3(0.78, 1.9, 0.3), lean, 7, 1.4 if cracked else 0.5, 3, Color("#767280"))
 
 ## A root crawling from the oak across the mounds: tapered, bent by noise,
 ## diving into the soil and surfacing again, bark-shaded (prop id 7).
@@ -1069,18 +1093,17 @@ func _padd(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U2
 		for i in P.size():
 			var p := P[i]
 			var lap := (acc[i] / maxf(cnt[i], 1.0) - p).dot(N[i]) / maxf(ext, 0.05)
-			var cav := clampf(1.0 - lap * 12.0, 0.5, 1.0)
-			var edge := clampf(-lap * 30.0, 0.0, 1.0)
+			var cav := clampf(1.0 - lap * 14.0, 0.4, 1.0)
+			var edge := clampf(-lap * 22.0, 0.0, 1.0)
 			var gy := ground_y(p.x, p.z)
 			var col := Color(C[i].r, C[i].g, C[i].b).linear_to_srgb()
-			# tops catch the moonlight, sharp edges wear pale, moss gathers on top
-			col = col.lightened(0.2 * smoothstep(0.3, 0.8, N[i].y) + 0.14 * edge)
-			var mz := smoothstep(0.42, 0.82, N[i].y + (_nz(p * 2.4) - 0.5) * 0.9) * smoothstep(0.3, 0.6, _nz(p * 1.5 + Vector3(4, 0, 0)))
-			mz = maxf(mz, smoothstep(0.55, 0.8, _nz(p * 3.1 + Vector3(0, 7, 0))) * smoothstep(-0.2, 0.3, N[i].y) * 0.7)
-			col = col.lerp(Color("#2E6A48").lerp(Color("#6AAA6E"), _nz(p * 6.0)), mz * 0.92)
+			# round 5: no baked top lightening or moss any more (the shader paints
+			# moss per pixel with crisp edges); the convex edge goes to UV.y for
+			# the shader's worn edge highlight
 			var wet := 1.0 - smoothstep(gy + 0.02, gy + 0.3, p.y)
 			col = col.darkened(0.5 * wet)
 			C[i] = _lin(col, C[i].a * cav * lerpf(1.0, 0.65, wet))
+			U[i] = Vector2(U[i].x, edge * (1.0 - wet))
 			# cyan bounce on the side facing the nearest glowing cluster
 			var g := 0.0
 			for pl in _pools:

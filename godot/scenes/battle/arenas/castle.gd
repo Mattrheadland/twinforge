@@ -11,8 +11,12 @@
 extends ArenaKit
 
 const COBBLE := preload("res://shaders/arenas/castle_cobble.gdshader")
+const FLOOR := preload("res://shaders/arenas/castle_ground.gdshader")
 const BANNER := preload("res://shaders/arenas/castle_banner.gdshader")
 const WARM := Color(1.0, 0.62, 0.3)
+## round 5: a faint bounce glow on the right-hand props (crates, barrels, rack,
+## shields), which sit in the tower's cool shade and went muddy dark there
+const BOUNCE_E := 0.35
 
 func theme() -> Dictionary:
 	return {
@@ -696,17 +700,19 @@ func _wheel(T0: Transform3D, wood: Material, dark: Material, iron: Material, bro
 
 # ---- crates, barrels, rack, dummy, hay --------------------------------------------------------
 func _crate(T0: Transform3D, s: float) -> void:
-	var cols := [Color("#8A6038"), Color("#9A6E42"), Color("#7E5632"), Color("#A47A4C")]
-	var iron := mat(Color("#2E2E34"), Color("#5A5A64"), 0, 2, 0.4)
-	_bb(T0, Vector3(0, s * 0.5, 0), Vector3(s * 0.94, s * 0.94, s * 0.94), mat(Color("#3A2818")), Vector3.ZERO, 0.02)
+	# round 5: the right-hand props sit in the tower's blue shade; their wood and
+	# iron are a step lighter and warmer so they still read there
+	var cols := [Color("#A87648"), Color("#B88652"), Color("#9C6C40"), Color("#C2925C")]
+	var iron := mat(Color("#44444C"), Color("#7A7A86"), 0, 2, 0.4, Color("#44444C"), BOUNCE_E)
+	_bb(T0, Vector3(0, s * 0.5, 0), Vector3(s * 0.94, s * 0.94, s * 0.94), mat(Color("#523A24"), Color(-1, 0, 0), 0.0, 3.0, 0.7, Color("#523A24"), BOUNCE_E), Vector3.ZERO, 0.02)
 	var pw := s / 3.0
 	for k in 3:
 		for f in 4:
 			var b := Basis(Vector3.UP, f * PI * 0.5)
 			var c: Color = cols[rng.randi() % cols.size()]
-			_bb(T0 * Transform3D(b, Vector3.ZERO), Vector3(0, pw * (k + 0.5), s * 0.48), Vector3(s * 0.9, pw - 0.03, 0.05), mat(c.darkened(0.1), c, 0, 2, 0.85), Vector3(0, 0, rng.randf_range(-0.01, 0.01)), 0.012)
+			_bb(T0 * Transform3D(b, Vector3.ZERO), Vector3(0, pw * (k + 0.5), s * 0.48), Vector3(s * 0.9, pw - 0.03, 0.05), mat(c.darkened(0.1), c, 0, 2, 0.85, c.darkened(0.1), BOUNCE_E), Vector3(0, 0, rng.randf_range(-0.01, 0.01)), 0.012)
 		var c2: Color = cols[rng.randi() % cols.size()]
-		_bb(T0, Vector3(-s / 3.0 + k * pw, s * 0.97, 0), Vector3(pw - 0.03, 0.05, s * 0.92), mat(c2.darkened(0.08), c2, 0, 2, 0.85), Vector3.ZERO, 0.012)
+		_bb(T0, Vector3(-s / 3.0 + k * pw, s * 0.97, 0), Vector3(pw - 0.03, 0.05, s * 0.92), mat(c2.darkened(0.08), c2, 0, 2, 0.85, c2.darkened(0.08), BOUNCE_E), Vector3.ZERO, 0.012)
 	# iron straps round the middle, angle irons on every corner, rivets
 	for f in 4:
 		var b := Basis(Vector3.UP, f * PI * 0.5)
@@ -723,21 +729,21 @@ func _barrel(at: Vector3, s: float) -> void:
 	for i in 7:
 		var t := float(i) / 6.0
 		prof.append(Vector2((0.32 + 0.07 * sin(t * PI)) * s, t * s))
-	var c := Color("#8A5A34").lerp(Color("#A06A40"), rng.randf())
+	var c := Color("#A87044").lerp(Color("#BC8250"), rng.randf())
 	var ry := rng.randf() * TAU
 	var T0 := Transform3D(Basis(Vector3.UP, ry), at)
-	_pm(T0, _lathe(prof, 28, 0.035), Vector3.ZERO, mat(c.darkened(0.25), c.lightened(0.05), at.y, at.y + s, 0.8))
-	var iron := mat(Color("#2E2E34"), Color("#5A5A64"), 0, 2, 0.4)
+	_pm(T0, _lathe(prof, 28, 0.035), Vector3.ZERO, mat(c.darkened(0.25), c.lightened(0.05), at.y, at.y + s, 0.8, c.darkened(0.25), BOUNCE_E))
+	var iron := mat(Color("#44444C"), Color("#7A7A86"), 0, 2, 0.4, Color("#44444C"), BOUNCE_E)
 	for y in [0.1, 0.32, 0.68, 0.9]:
 		var rr := (0.32 + 0.07 * sin(y * PI)) * s
 		_pm(T0, _torm(rr - 0.01, rr + 0.03, 24, 4), Vector3(0, y * s, 0), iron)
-	_pm(T0, _cylm(0.305 * s, 0.305 * s, 0.03, 20), Vector3(0, s * 0.98, 0), mat(Color("#5A3A22"), Color("#7A5232"), 0, 2, 0.85))
+	_pm(T0, _cylm(0.305 * s, 0.305 * s, 0.03, 20), Vector3(0, s * 0.98, 0), mat(Color("#74502E"), Color("#966A40"), 0, 2, 0.85, Color("#74502E"), BOUNCE_E))
 	for k in 2:
-		_bb(T0, Vector3(0, s * 1.0, (k - 0.5) * 0.18 * s), Vector3(0.6 * s, 0.01, 0.015), mat(Color("#2A1A10")), Vector3.ZERO, 0.004)
-	_pm(T0, _cylm(0.04, 0.04, 0.03, 8), Vector3(0.14 * s, s * 1.0, 0.1 * s), mat(Color("#3A2616")))
+		_bb(T0, Vector3(0, s * 1.0, (k - 0.5) * 0.18 * s), Vector3(0.6 * s, 0.01, 0.015), mat(Color("#2A1A10"), Color(-1, 0, 0), 0.0, 3.0, 0.7, Color("#2A1A10"), BOUNCE_E), Vector3.ZERO, 0.004)
+	_pm(T0, _cylm(0.04, 0.04, 0.03, 8), Vector3(0.14 * s, s * 1.0, 0.1 * s), mat(Color("#3A2616"), Color(-1, 0, 0), 0.0, 3.0, 0.7, Color("#3A2616"), BOUNCE_E))
 
 func _rack(T0: Transform3D) -> void:
-	var wood := mat(Color("#5E4028"), Color("#8A6440"), 0, 1.6, 0.85)
+	var wood := mat(Color("#7A5636"), Color("#A47C50"), 0, 1.6, 0.85, Color("#7A5636"), BOUNCE_E)
 	for sx in [-1.0, 1.0]:
 		_bb(T0, Vector3(sx * 0.8, 0.72, 0), Vector3(0.11, 1.44, 0.11), wood)
 		_bb(T0, Vector3(sx * 0.8, 0.05, 0), Vector3(0.14, 0.1, 0.7), wood)
@@ -745,8 +751,8 @@ func _rack(T0: Transform3D) -> void:
 	_bb(T0, Vector3(0, 1.25, 0.02), Vector3(1.7, 0.08, 0.12), wood)
 	_bb(T0, Vector3(0, 0.22, 0.12), Vector3(1.7, 0.08, 0.24), wood)
 	# four wooden practice swords leaning on the top rail
-	var blade := mat(Color("#B89064"), Color("#D8B888"), 0.2, 1.4, 0.75)
-	var grip := mat(Color("#6A3A24"), Color("#8A4A2E"), 0, 2, 0.8)
+	var blade := mat(Color("#B89064"), Color("#D8B888"), 0.2, 1.4, 0.75, Color("#B89064"), BOUNCE_E)
+	var grip := mat(Color("#6A3A24"), Color("#8A4A2E"), 0, 2, 0.8, Color("#6A3A24"), BOUNCE_E)
 	for k in 4:
 		var x := -0.55 + k * 0.37
 		var Ts := T0 * Transform3D(Basis(Vector3.RIGHT, -0.16) * Basis(Vector3.FORWARD, rng.randf_range(-0.06, 0.06)), Vector3(x, 0.26, 0.18))
@@ -754,21 +760,21 @@ func _rack(T0: Transform3D) -> void:
 		_pm(Ts, _cylm(0.0, 0.045, 0.1, 4), Vector3(0, 1.02, 0), blade, Vector3(0, PI * 0.25, 0), Vector3(1, 1, 0.35))
 		_bb(Ts, Vector3(0, 0.06, 0), Vector3(0.24, 0.05, 0.05), grip, Vector3.ZERO, 0.012)
 		_pm(Ts, _cylm(0.02, 0.022, 0.2, 6), Vector3(0, -0.07, 0), grip)
-		_pm(Ts, _ballm(0.035, 6), Vector3(0, -0.19, 0), mat(Color("#C8A040"), Color("#E8C870"), 0, 2, 0.35))
+		_pm(Ts, _ballm(0.035, 6), Vector3(0, -0.19, 0), mat(Color("#C8A040"), Color("#E8C870"), 0, 2, 0.35, Color("#C8A040"), BOUNCE_E))
 	# two round shields leaning against the posts
 	_shield(T0 * Transform3D(Basis(Vector3.UP, 0.15) * Basis(Vector3.RIGHT, -0.25), Vector3(-1.15, 0.46, 0.25)), Color("#C83A34"), Color("#E8C04A"))
 	_shield(T0 * Transform3D(Basis(Vector3.UP, -0.25) * Basis(Vector3.RIGHT, -0.22), Vector3(1.15, 0.46, 0.3)), Color("#2F64C8"), Color("#F0EADA"))
 	# a pot helmet on the post top
-	_pm(T0, _cylm(0.13, 0.15, 0.2, 12), Vector3(0.8, 1.6, 0), mat(Color("#6A6A74"), Color("#A8A8B4"), 1.5, 1.8, 0.35), Vector3(0.1, 0, 0.12))
+	_pm(T0, _cylm(0.13, 0.15, 0.2, 12), Vector3(0.8, 1.6, 0), mat(Color("#6A6A74"), Color("#A8A8B4"), 1.5, 1.8, 0.35, Color("#6A6A74"), BOUNCE_E), Vector3(0.1, 0, 0.12))
 
 func _shield(T0: Transform3D, c: Color, c2: Color) -> void:
-	var face := mat(c.darkened(0.15), c, -1, 2, 0.75)
+	var face := mat(c.darkened(0.15), c, -1, 2, 0.75, c.darkened(0.15), BOUNCE_E)
 	_pm(T0, _cylm(0.42, 0.42, 0.05, 20), Vector3.ZERO, face, Vector3(PI * 0.5, 0, 0))
-	var st := mat(c2.darkened(0.1), c2, -1, 2, 0.7)
+	var st := mat(c2.darkened(0.1), c2, -1, 2, 0.7, c2.darkened(0.1), BOUNCE_E)
 	_bb(T0, Vector3(0, 0, 0.03), Vector3(0.14, 0.8, 0.02), st, Vector3.ZERO, 0.006)
 	_bb(T0, Vector3(0, 0, 0.03), Vector3(0.8, 0.14, 0.02), st, Vector3.ZERO, 0.006)
-	_pm(T0, _torm(0.4, 0.45, 24, 5), Vector3.ZERO, mat(Color("#4A4A52"), Color("#7A7A86"), -1, 2, 0.4), Vector3(PI * 0.5, 0, 0))
-	_pm(T0, _ballm(0.09, 10), Vector3(0, 0, 0.04), mat(Color("#C8A040"), Color("#FFE08A"), -1, 2, 0.3), Vector3.ZERO, Vector3(1, 1, 0.6))
+	_pm(T0, _torm(0.4, 0.45, 24, 5), Vector3.ZERO, mat(Color("#4A4A52"), Color("#7A7A86"), -1, 2, 0.4, Color("#4A4A52"), BOUNCE_E), Vector3(PI * 0.5, 0, 0))
+	_pm(T0, _ballm(0.09, 10), Vector3(0, 0, 0.04), mat(Color("#C8A040"), Color("#FFE08A"), -1, 2, 0.3, Color("#C8A040"), BOUNCE_E), Vector3.ZERO, Vector3(1, 1, 0.6))
 
 func _dummy(T0: Transform3D) -> void:
 	var wood := mat(Color("#5E4028"), Color("#8A6440"), 0, 2.4, 0.85)
@@ -813,6 +819,11 @@ func _bale(T0: Transform3D) -> void:
 ## shadows but never casts them.
 func _ground() -> void:
 	super._ground()
+	# round 5: our own floor: dark mossy grout under the cobbles, earth and grass
+	# beyond them, blended over a ragged band at the pavement's edge
+	ground_mat.shader = FLOOR
+	ground_mat.set_shader_parameter("noise_tex", noise_tex)
+	_stage(ground_mat)
 	for c in get_children():
 		if c is MeshInstance3D and c.material_override == ground_mat:
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -826,6 +837,9 @@ func _weed_skip(x: float, z: float) -> bool:
 		return false
 	if _pd(x, z) < 1.1:
 		return true
+	# round 5: grass and weeds thick along the pavement's ragged edge
+	if _field_e(x, z) < 0.9:
+		return _patch.get_noise_2d(x * 3.0, z * 3.0) < -0.3
 	return _joint_d(x, z) > 0.012 or _patch.get_noise_2d(x * 2.0, z * 2.0) < 0.05
 
 ## Front-left story prop: an iron-banded barrel tipped over against two fallen
@@ -1094,6 +1108,14 @@ func _cobble_ok(xc: float, zc: float) -> bool:
 		return false
 	return true
 
+## Round 5: how far (m) a point sits inside the pavement's outline (matches
+## _cobble_ok and castle_ground.gdshader's field_e).
+func _field_e(xc: float, zc: float) -> float:
+	if zc < -9.95:
+		return 1.0
+	var hw := minf(14.5, (8.6 - zc) * 0.66 + 0.8)
+	return minf(hw - absf(xc), 5.8 - zc)
+
 func _cobbles() -> void:
 	if _cob_mesh == null:
 		_cob_mesh = _build_cobbles()
@@ -1133,6 +1155,12 @@ func _build_cobbles() -> ArrayMesh:
 			var lane := (1.0 - smoothstep(1.4, 2.6, absf(s.y - 0.1))) * (1.0 - smoothstep(5.0, 7.5, absf(s.x)))
 			if lane < 0.3 and r.randf() < 0.03:
 				continue          # a lost stone: the packed dirt shows
+			# round 5: toward the pavement's edge the stones thin out, sink and
+			# go mossy, so the field melts into the earth and grass beyond
+			var fe := _field_e(s.x, s.y) + patch.get_noise_2d(s.x * 3.0, s.y * 3.0) * 0.5
+			var edge := 1.0 - smoothstep(0.0, 1.3, fe)
+			if r.randf() < edge * 0.75:
+				continue
 			# the cell: a square clipped by the half-planes to the 8 neighbours,
 			# each joint pulled back by its own half-width
 			var poly: Array = [s + Vector2(-CX, -CZ) * 1.6, s + Vector2(CX, -CZ) * 1.6, s + Vector2(CX, CZ) * 1.6, s + Vector2(-CX, CZ) * 1.6]
@@ -1142,8 +1170,9 @@ func _build_cobbles() -> ArrayMesh:
 						continue
 					var o := _site(ix + dx, iz + dz)
 					var nd := (o - s).normalized()
-					var g := 0.011 + 0.012 * float(hash(Vector2i(mini(ix, ix + dx) * 7 + maxi(ix, ix + dx), mini(iz, iz + dz) * 7 + maxi(iz, iz + dz))) % 100) / 100.0
-					g += (1.0 - lane) * 0.006
+					# round 5: packed tight, a thin dark grout joint between stones
+					var g := 0.005 + 0.006 * float(hash(Vector2i(mini(ix, ix + dx) * 7 + maxi(ix, ix + dx), mini(iz, iz + dz) * 7 + maxi(iz, iz + dz))) % 100) / 100.0
+					g += (1.0 - lane) * 0.003
 					poly = _clip(poly, (s + o) * 0.5 - nd * g, nd)
 					if poly.size() < 3:
 						break
@@ -1154,17 +1183,20 @@ func _build_cobbles() -> ArrayMesh:
 				ctr += p
 			ctr /= poly.size()
 			var pd := _pd(ctr.x, ctr.y)
-			var h := lerpf(0.09, 0.052, lane) * r.randf_range(0.85, 1.15)
-			var y0 := -0.012
+			# worn flat down the lane, low domes elsewhere, half-sunk at the edge
+			var h := lerpf(0.075, 0.032, lane) * r.randf_range(0.88, 1.12) * (1.0 - edge * 0.4)
+			var y0 := -0.006 - edge * 0.03
 			if pd < 1.08:
 				y0 -= 0.075 * clampf(1.0 - pd, 0.0, 1.0) + 0.015
-			var tilt := Vector2(r.randf_range(-1, 1), r.randf_range(-1, 1)) * (1.0 - lane) * 0.09
-			var k := lerpf(0.74, 0.85, lane) * r.randf_range(0.96, 1.03)
+			var tilt := Vector2(r.randf_range(-1, 1), r.randf_range(-1, 1)) * (1.0 - lane) * (0.05 + edge * 0.06)
+			var k := lerpf(0.84, 0.93, lane) * r.randf_range(0.97, 1.02)
 			# colour family by patch: warm grey and tan, or cool grey, with strays
 			var cool := patch.get_noise_2d(s.x, s.y) + r.randf_range(-0.45, 0.45) > 0.05
 			var pal: Array = COBBLES_COOL if cool else COBBLES_WARM
-			var col := Color(pal[r.randi() % pal.size()]).darkened(r.randf() * 0.12).lerp(Color("#C2BCB0"), lane * 0.32)
-			var wall := clampf(maxf(smoothstep(-6.0, -9.8, s.y), smoothstep(5.5, 9.5, absf(s.x) - s.y * 0.3)), 0.0, 1.0)
+			# lower stone-to-stone contrast: every stone pulled toward one mid tone,
+			# and the lane worn paler still
+			var col := Color(pal[r.randi() % pal.size()]).darkened(r.randf() * 0.06).lerp(Color("#948A7E"), 0.38).lerp(Color("#CAC2B4"), lane * 0.5)
+			var wall := clampf(maxf(maxf(smoothstep(-6.0, -9.8, s.y), smoothstep(5.5, 9.5, absf(s.x) - s.y * 0.3)), edge), 0.0, 1.0)
 			col = col.darkened(wall * 0.18)
 			if s.y < -9.95:
 				col = col.darkened(0.25)
@@ -1180,7 +1212,7 @@ func _build_cobbles() -> ArrayMesh:
 				var dy := off.dot(tilt)
 				V.append(Vector3(p.x, y0 + dy, p.y))
 				var od := Vector3(off.x, 0, off.y).normalized()
-				N.append((od * 0.85 + Vector3(tilt.x, 0, tilt.y) * -1.5 + Vector3.UP * 0.55).normalized())
+				N.append((od * 0.6 + Vector3(tilt.x, 0, tilt.y) * -1.5 + Vector3.UP * 0.8).normalized())
 				C.append(lc)
 				U.append(Vector2(0.0, wet))
 				U2.append(Vector2(cid, wall))
@@ -1190,7 +1222,7 @@ func _build_cobbles() -> ArrayMesh:
 				var dy := off.dot(tilt)
 				V.append(Vector3(q.x, y0 + h * (0.45 if far else 0.86) + dy, q.y))
 				var od := Vector3(off.x, 0, off.y).normalized()
-				N.append((od * lerpf(0.32, 0.16, lane) + Vector3(-tilt.x, 0, -tilt.y) * 1.5 + Vector3.UP).normalized())
+				N.append((od * lerpf(0.2, 0.06, lane) + Vector3(-tilt.x, 0, -tilt.y) * 1.5 + Vector3.UP).normalized())
 				C.append(lc)
 				U.append(Vector2(0.86, wet))
 				U2.append(Vector2(cid, wall))
