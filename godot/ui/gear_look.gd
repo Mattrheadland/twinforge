@@ -86,7 +86,7 @@ func _process(dt: float) -> void:
 	visible = fighter.is_visible_in_tree() and absf(fighter.tilt) < 1.0
 	var big := float(fighter.get_meta("base_scale", 1.0))
 	var p := fighter.global_position
-	global_transform = Transform3D(Basis.IDENTITY, Vector3(p.x, floor_y + 0.03, p.z))
+	global_transform = Transform3D(Basis.IDENTITY, Vector3(p.x, floor_y + 0.05, p.z))
 	if ring:
 		ring.scale = Vector3.ONE * big
 		ring.rotation.y = _t * 0.6
