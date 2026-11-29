@@ -28,6 +28,13 @@ const SIZE := {"nightwing": 1.75, "roo": 0.6, "bass": 0.85, "witch": 1.12, "jack
 static func size(id: String) -> float:
 	return float(SIZE.get(id, 1.0))
 
+## How big a toy stands on the one-toy menu stages (title, toy pick, gear, gallery):
+## the same sizes as the fight, so Remy is dog-sized and William Bassford smaller,
+## with a big toy capped at what the menu cameras can frame (Czernobog stands a head taller).
+static func stage_size(id: String) -> float:
+	var s := size(id)
+	return s if s <= 1.0 else minf(s, 1.25)
+
 static func opts(id: String) -> Dictionary:
 	return LOOKS.get(id, {"rim_k": 1.04, "sat": 1.18})
 

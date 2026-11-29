@@ -18,7 +18,10 @@ static func hero(id: String, height: float = 1.3) -> Node3D:
 	var info: Dictionary = Roster.HEROES.get(id, Roster.HEROES.rex)
 	var holder := Node3D.new()
 	holder.name = "Hero_" + id
-	var h := height * float(info.get("height", 1.0))
+	# the fight's per-toy sizes (ui/look.gd) win over the board's old ones, so
+	# Czernobog towers, Remy is dog-sized and William Bassford smaller here too
+	var hk: float = TFLook.size(id) if TFLook.SIZE.has(id) else float(info.get("height", 1.0))
+	var h := height * hk
 	holder.set_meta("height", h)
 	var m: Dictionary = Data.toy_model(id)
 	if m.is_empty():

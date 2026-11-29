@@ -167,6 +167,7 @@ func _process(dt: float) -> void:
 		fighter.flash = maxf(fighter.flash, ex_glow * (0.55 + 0.25 * sin(_t * 18.0)))
 		fighter.mat.set_shader_parameter("flash_color", glow_color)
 	fighter.pose(dt)
+	fighter.scale *= TFLook.stage_size(toy_id)   # same sizes as the fight (ui/look.gd)
 	fighter.rotation.y = _yaw + ex_spin
 	if shield and shield.visible:
 		shield.global_position = fighter.global_position + Vector3(0, 1.0, 0)
