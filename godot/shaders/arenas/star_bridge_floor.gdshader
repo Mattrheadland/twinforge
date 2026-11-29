@@ -1,15 +1,27 @@
-// Star Bridge deck (art pass): dark glass panels over open space. The stars
-// and nebula are looked up along the view ray (cheap fake transparency), the
-// panels have bevelled glowing seams, grazing angles catch the sky, and a cyan
-// pulse runs along the seams toward the castle. Lamp pools as the kit floor.
+// Star Bridge deck: glass panels over open space.
+// Round 3 (review: "reads as flat blue tiles, not glass; Spooky Tree vanishes
+// into the navy floor"):
+// - Space below has real depth: two star layers on planes under the deck (so
+//   they slide against the panels as the camera moves) over a far nebula.
+// - Glass cues: fresnel brightening toward grazing angles, a soft sky and
+//   castle-glow reflection, the rail lanterns mirrored as long gold streaks, a few broad diagonal sheen streaks, thin bright
+//   anti-aliased seams with a narrow bevel lip, scuffs and smudges.
+// - The fight lane and the deck behind the fighters are calmer: fewer stars,
+//   dimmer seams and a lighter, warmer lavender haze, so dark fighters separate.
+// Lamp pools as the kit floor.
 shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 glass : source_color = vec3(0.05, 0.06, 0.16);
 uniform vec3 frost : source_color = vec3(0.16, 0.17, 0.34);
-uniform vec3 seam_col : source_color = vec3(0.35, 0.85, 1.0);
+uniform vec3 seam_col : source_color = vec3(0.45, 0.9, 1.0);
 uniform vec3 neb_a : source_color = vec3(0.7, 0.25, 0.85);
 uniform vec3 neb_b : source_color = vec3(0.15, 0.5, 0.95);
-uniform vec3 sky_col : source_color = vec3(0.3, 0.22, 0.6);
+uniform vec3 sky_col : source_color = vec3(0.36, 0.28, 0.7);
+uniform vec3 castle_col : source_color = vec3(1.0, 0.74, 0.42);
+uniform vec3 haze_col : source_color = vec3(0.5, 0.4, 0.56);
+uniform float haze_em = 0.2;
+uniform vec3 lant[10];
+uniform int lant_n = 0;
 uniform vec3 edge_gold : source_color = vec3(1.0, 0.72, 0.3);
 uniform vec2 deck = vec2(10.25, 4.3);
 uniform vec2 deck_c = vec2(0.0, -0.6);
@@ -20,40 +32,90 @@ uniform vec3 glow_col : source_color = vec3(1.0, 0.75, 0.35);
 varying vec3 wpos;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+// One layer of stars on a plane `depth` below the deck, seen along d.
+float star_layer(vec2 at, vec3 d, float depth, float cell, float thr, float rad, float seed) {
+	vec2 p = (at + d.xz * (depth / max(-d.y, 0.03))) / cell;
+	vec2 ci = floor(p);
+	float h = hash(ci + seed);
+	vec2 o = fract(p) - 0.5 - (vec2(hash(ci + seed + 2.0), hash(ci + seed + 5.0)) - 0.5) * 0.55;
+	float px = fwidth(p.x) + fwidth(p.y);
+	float r = max(rad, px * 0.6);
+	float tw = 0.65 + 0.35 * sin(TIME * (1.0 + h * 3.0) + h * 60.0);
+	// widen with the pixel footprint but keep the energy, fade once a cell is sub-pixel
+	return step(thr, h) * smoothstep(r, r * 0.2, length(o)) * min(1.0, (rad * rad) / (r * r)) * tw * (1.0 - smoothstep(0.35, 0.7, px));
+}
 void fragment() {
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
+	float dn = max(-v.y, 0.03);
 	vec2 g = wpos.xz / vec2(1.6, 1.0);
 	vec2 gi = floor(g); vec2 gf = fract(g);
 	float ex = min(gf.x, 1.0 - gf.x) * 1.6; float ez = min(gf.y, 1.0 - gf.y);
 	float e = min(ex, ez);
 	float id = hash(gi);
-	// space below, seen through each panel with a tiny per-panel refraction
-	vec3 d = normalize(v + vec3((id - 0.5) * 0.03, 0.0, (hash(gi + 3.1) - 0.5) * 0.03));
+	float fw = fwidth(wpos.z) + fwidth(wpos.x) * 0.5;
+	// calm zone: the lane the fighters stand in and the deck behind them
+	float lane = 1.0 - smoothstep(1.1, 2.7, abs(wpos.z - 0.15));
+	float back = 1.0 - smoothstep(-1.2, 0.8, wpos.z);
+	float calm = clamp(max(lane, back * 0.85), 0.0, 1.0) * (1.0 - smoothstep(6.0, 9.8, abs(wpos.x)));
+	// ---- space below, with a tiny per-panel refraction ----
+	vec3 d = normalize(v + vec3((id - 0.5) * 0.025, 0.0, (hash(gi + 3.1) - 0.5) * 0.025));
+	float s1 = star_layer(wpos.xz, d, 1.6, 0.55, 0.9, 0.07, 11.0);
+	float s2 = star_layer(wpos.xz, d, 6.0, 0.8, 0.8, 0.05, 37.0);
 	vec2 sg = vec2(atan(d.x, d.z) * 70.0, d.y * 110.0);
-	vec2 cell = floor(sg); float s = hash(cell);
-	float star = step(0.965, s) * smoothstep(0.45, 0.0, length(fract(sg) - 0.5)) * (0.6 + 0.4 * sin(TIME * (1.0 + s * 3.0) + s * 50.0));
-	vec2 sg2 = vec2(atan(d.x, d.z) * 24.0, d.y * 38.0);
-	float s2 = hash(floor(sg2) + 7.0);
-	float big = step(0.985, s2) * smoothstep(0.35, 0.0, length(fract(sg2) - 0.5));
+	float sh = hash(floor(sg));
+	float s3 = step(0.965, sh) * smoothstep(0.45, 0.0, length(fract(sg) - 0.5)) * (0.6 + 0.4 * sin(TIME * (1.0 + sh * 3.0) + sh * 50.0));
 	vec2 nuv = vec2(atan(d.x, d.z) * 0.32, d.y * 0.55);
 	float n = texture(noise_tex, nuv * 1.4 + 0.2).r;
 	float n2 = texture(noise_tex, nuv * 3.3 + 0.6).r;
-	vec3 space = mix(neb_a, neb_b, n2) * smoothstep(0.42, 0.85, n) * 0.55 + vec3(0.9, 0.95, 1.0) * (star * 1.6 + big * 2.6);
-	// the fight lane is frosted a little so feet and shadows sit on something
-	float lane = (1.0 - smoothstep(1.0, 2.4, abs(wpos.z - 0.15))) * (1.0 - smoothstep(4.5, 8.0, abs(wpos.x)));
-	float fres = pow(1.0 - abs(v.y), 4.0);
-	vec3 alb = mix(glass, frost, lane * 0.65 + 0.15 * id);
-	// bevelled panel edges: a dark gap, a bright lip, a soft slope
-	float gap = 1.0 - smoothstep(0.012, 0.03, e);
-	float lip = (1.0 - smoothstep(0.03, 0.06, e)) * (1.0 - gap);
-	float slope = 1.0 - smoothstep(0.03, 0.16, e);
-	// a cyan pulse travelling along the seams toward the castle
+	vec3 neb = mix(neb_a, neb_b, n2) * smoothstep(0.42, 0.85, n) * 0.6;
+	vec3 space = neb + vec3(0.9, 0.95, 1.0) * (s1 * 2.4 + s2 * 1.5 + s3 * 0.9) + vec3(1.0, 0.85, 0.7) * s1 * step(0.97, hash(floor(g * 3.0))) * 0.6;
+	// ---- glass reflection ----
+	float fres = pow(1.0 - dn, 5.0);
+	// the sky's violet horizon close to grazing, and the castle's warm glow
+	// smeared down the glass straight ahead
+	float ry = dn;
+	vec3 skyr = mix(sky_col * 1.3, sky_col * 0.25, smoothstep(0.05, 0.45, ry));
+	float caz = atan(-wpos.x, 48.0 + wpos.z);
+	float az = atan(v.x, -v.z);
+	float cs = exp(-pow((az - caz) * 6.0, 2.0)) * (1.0 - smoothstep(0.12, 0.4, ry));
+	vec3 refl = skyr + castle_col * cs * 0.8;
+	// rail lanterns mirrored in the glass: long soft streaks toward the camera
+	float lr = 0.0;
+	for (int i = 0; i < lant_n; i++) {
+		vec3 tn = normalize(vec3(lant[i].x, -lant[i].y, lant[i].z) - wpos);
+		float hx = atan(tn.x, -tn.z) - az;
+		float vy = tn.y - v.y;
+		lr += exp(-hx * hx * 1400.0) * exp(-vy * vy * 70.0);
+	}
+	// broad diagonal sheen streaks
+	float u = fract((wpos.x * 0.5 - wpos.z * 0.85) * 0.085 + 0.37);
+	float streak = smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.05, 0.16, u)) + 0.5 * smoothstep(0.22, 0.24, u) * (1.0 - smoothstep(0.24, 0.27, u));
+	// ---- wear: smudged patches and fine scuffs on the walked glass ----
+	float smudge = smoothstep(0.5, 0.82, texture(noise_tex, wpos.xz * 0.27 + 0.4).r) * (0.45 + 0.55 * lane);
+	vec2 lc = (gf - 0.5) * vec2(1.6, 1.0);
+	float ang = id * 6.2832;
+	lc = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * lc;
+	float scr = (1.0 - smoothstep(0.0, 0.006 + fw * 0.8, abs(lc.y - (hash(gi + 9.0) - 0.5) * 0.5)))
+		* (1.0 - smoothstep(0.12, 0.4, abs(lc.x))) * step(0.5, hash(gi + 4.0)) * (1.0 - smoothstep(0.015, 0.05, fw));
+	// ---- seams: a thin bright line, a narrow bevel lip and a faint halo ----
+	float sw = max(0.012, fw * 0.9);
+	float seam = 1.0 - smoothstep(sw * 0.5, sw * 1.6, e);
+	float lip = (1.0 - smoothstep(sw * 1.6, sw * 1.6 + 0.04, e)) * (1.0 - seam);
+	float halo = exp(-e / 0.08);
 	float ph = fract(wpos.z * 0.09 + TIME * 0.32 + hash(vec2(gi.x, 0.0)) * 0.15);
-	float band = smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.04, 0.22, ph));
-	vec3 em = space * (1.0 - fres * 0.7) * (1.0 - lane * 0.45) * (1.0 - gap);
-	em += seam_col * (gap * (0.55 + 3.0 * band) + lip * (0.25 + 1.2 * band));
-	em += sky_col * fres * 0.35;
-	// warm gold underglow toward the deck rim
+	float pulse = smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.04, 0.22, ph));
+	vec3 sc = mix(seam_col, vec3(1.0), 0.3);
+	float seam_k = mix(1.0, 0.32, calm);
+	// ---- compose ----
+	vec3 alb = mix(glass, frost, 0.1 * id + smudge * 0.3);
+	alb = mix(alb, haze_col * 0.65, calm * 0.5);
+	vec3 em = space * (1.0 - fres * 0.6) * mix(1.0, 0.45, calm) * (1.0 - seam) * (1.0 - smudge * 0.35);
+	em += haze_col * calm * haze_em;
+	em += refl * fres * 1.25;
+	em += castle_col * lr * 0.7 * mix(1.0, 0.5, calm) * (1.0 - smudge * 0.4);
+	em += sky_col * streak * 0.32 * (1.0 - calm * 0.7) * (1.0 - smudge * 0.5);
+	em += sc * (seam * (1.1 + 2.6 * pulse) + lip * (0.18 + 0.7 * pulse) + halo * 0.06) * seam_k;
+	em += vec3(0.75, 0.8, 1.0) * scr * 0.08;
 	float rim = length((wpos.xz - deck_c) / deck);
 	em += edge_gold * smoothstep(0.82, 1.0, rim) * 0.35;
 	vec3 glow = vec3(0.0);
@@ -64,8 +126,9 @@ void fragment() {
 		glow += vec3(a * a);
 	}
 	ALBEDO = alb;
-	ROUGHNESS = mix(0.12, 0.45, lane * 0.6);
-	SPECULAR = 0.6;
+	ROUGHNESS = mix(0.07, 0.4, max(smudge, lane * 0.25));
+	SPECULAR = 0.55;
+	float slope = 1.0 - smoothstep(sw, sw + 0.06, e);
 	vec2 tilt = vec2(gf.x < 0.5 ? 1.0 : -1.0, gf.y < 0.5 ? 1.0 : -1.0) * slope * 0.5;
 	tilt *= vec2(step(ex, ez), step(ez, ex));
 	NORMAL_MAP = normalize(vec3(-tilt.x, -tilt.y, 1.0)) * 0.5 + 0.5;

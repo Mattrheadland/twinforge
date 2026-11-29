@@ -3,6 +3,10 @@
 # cypress trees dripping Spanish moss, a tin-roofed shack on stilts with a
 # porch, a half-sunk rowboat and cypress knees up front, fireflies and mist.
 # Art pass (Nov 29): real bog water, sculpted cypress, dressed shack, warm/cool light.
+# Round 3: glossy pools that mirror the dusk sky and treeline, ripple rings and
+# reflected fireflies, soft wet-mud banks; moss kept out of the HUD band at the
+# top of the frame (it hangs from low side branches instead); a weathered,
+# cluttered shack with algae lines, moss clumps, patches and porch junk.
 extends ArenaKit
 
 const POOL_SHADER := preload("res://shaders/arenas/bog_shack_pool.gdshader")
@@ -16,10 +20,10 @@ var _bark: ShaderMaterial
 
 func theme() -> Dictionary:
 	return {
-		"shafts": {"count": 7, "col": Color(1.0, 0.8, 0.5), "alpha": 0.13, "x": Vector2(-10.0, 8.0), "z": Vector2(-10.0, -3.5), "w": Vector2(0.7, 1.8), "len": 18.0},
+		"shafts": {"count": 5, "col": Color(1.0, 0.8, 0.5), "alpha": 0.13, "x": Vector2(-10.0, 8.0), "z": Vector2(-10.0, -3.5), "w": Vector2(0.7, 1.8), "len": 18.0},
 		"fog_amt": 0.8, "fog_begin": 12.0, "fog_end": 44.0,
-		"grime_col": Color(0.16, 0.2, 0.12),
-		"grime": 0.75,
+		"grime_col": Color(0.14, 0.17, 0.1),
+		"grime": 0.95,
 		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(5.5, 15.0), "dark": 0.55, "tint": Color(0.62, 0.8, 0.78)},
 		"contrast": 1.12, "sat": 1.1,
 		"sky": {"zenith": Color("#25465A"), "horizon": Color("#F2B070"), "below": Color("#4A5A52"), "sun_dir": Vector3(-0.35, 0.1, -0.93),
@@ -90,15 +94,15 @@ func dress() -> void:
 	for i in 16:
 		var x := -40.0 + i * 5.2
 		_cypress(Vector3(x, -0.3, -30.0 - rng.randf() * 8.0), rng.randf_range(1.4, 1.9), false)
-	var pool_skip := func(x, z): return _in_pool(x, z, 1.08)
+	var pool_skip := func(x, z): return _in_pool(x, z, 1.3)
 	# tall marsh grass off the lane, ankle-high stubble in it so feet always read
 	grass({"count": 1500, "rect": Rect2(-14, -12, 28, 16), "root": Color("#22301A"), "tip": Color("#7E8A3E"), "smin": 0.9, "smax": 1.7, "wind": 0.6,
-		"skip": func(x, z): return (z > -5.6 and absf(x) < 8.5) or z > 2.0 or _in_pool(x, z, 1.08)})
+		"skip": func(x, z): return (z > -5.6 and absf(x) < 8.5) or z > 2.0 or _in_pool(x, z, 1.3)})
 	grass({"count": 420, "rect": Rect2(-9, 2.0, 18, 4), "root": Color("#1A2412"), "tip": Color("#4E5E2A"), "smin": 0.5, "smax": 0.95, "wind": 0.5,
-		"skip": func(x, z): return z < 2.4 or _in_pool(x, z, 1.08)})
+		"skip": func(x, z): return z < 2.4 or _in_pool(x, z, 1.3)})
 	grass({"count": 1500, "rect": Rect2(-9, -5.8, 18, 8.1), "root": Color("#2A2E18"), "tip": Color("#6E7434"), "smin": 0.28, "smax": 0.5, "wind": 0.3,
 		"skip": pool_skip})
-	litter({"count": 26, "rect": Rect2(-10, -5.5, 20, 9), "kinds": ["leaf", "pebble", "leaf"], "cols": [Color("#5A4A2A"), Color("#6A6A34"), Color("#3A4A2A")], "skip": func(x, z): return (absf(z - 0.1) < 1.3 and absf(x) < 4.2) or _in_pool(x, z, 1.0)})
+	litter({"count": 26, "rect": Rect2(-10, -5.5, 20, 9), "kinds": ["leaf", "pebble", "leaf"], "cols": [Color("#5A4A2A"), Color("#6A6A34"), Color("#3A4A2A")], "skip": func(x, z): return (absf(z - 0.1) < 1.3 and absf(x) < 4.2) or _in_pool(x, z, 1.25)})
 	skyline(-40.0, -0.3, 8.0, Color("#4A5A58"), "spiky", 31)
 	_flush_moss()
 
@@ -123,6 +127,11 @@ func _pools() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = POOL_SHADER
 	m.set_shader_parameter("noise_tex", noise_tex)
+	var sk: Dictionary = T.get("sky", {})
+	m.set_shader_parameter("sky_zen", sk.get("zenith", Color("#25465A")))
+	m.set_shader_parameter("sky_hor", sk.get("horizon", Color("#F2B070")))
+	m.set_shader_parameter("mist", T.get("fog", Color("#8AA296")))
+	m.set_shader_parameter("sun_dir", sk.get("sun_dir", Vector3(-0.35, 0.1, -0.93)))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("keep", true)
@@ -138,7 +147,7 @@ func _pools() -> void:
 
 func _pool_mesh(st: SurfaceTool, c: Vector2, rx: float, rz: float, seed: int) -> void:
 	var seg := 44
-	var es := [0.0, 0.4, 0.7, 0.88, 0.97, 1.03, 1.12, 1.22, 1.35]
+	var es := [0.0, 0.4, 0.7, 0.88, 0.97, 1.03, 1.1, 1.18, 1.27, 1.38, 1.5]
 	var ph := [seed * 1.7, seed * 2.9 + 1.0, seed * 0.6 + 2.0]
 	var rows := []
 	for e in es:
@@ -241,7 +250,7 @@ func _cypress(at: Vector3, s: float, shadow := true) -> void:
 		var d := Vector3(cos(a), 0, sin(a))
 		var ln := rng.randf_range(1.3, 2.2) * s
 		tube(at, [d * 0.45 * s + Vector3(0, 0.55 * s, 0), d * ln * 0.45 + Vector3(0, 0.3 * s, 0), d * ln * 0.8 + Vector3(0, 0.05, 0), d * ln + Vector3(0, -0.3, 0)], [0.2 * s, 0.14 * s, 0.09 * s, 0.05 * s], root_m, 7)
-	_knees(at + Vector3(rng.randf_range(-1.5, 1.5) * s, 0.1, rng.randf_range(0.8, 1.6) * s), 0.6 * s, 4)
+	_knees(at + Vector3(rng.randf_range(-1.5, 1.5) * s, 0.1, rng.randf_range(0.8, 1.6) * s), 0.6 * s, 4, false)
 	# canopy: flat sculpted tiers, Spanish moss hanging off every one
 	var leaf := mat(Color("#263E26"), Color("#5A7A3A"), at.y + 5.5 * s, at.y + 8.5 * s, 0.85)
 	var dark := mat(Color("#1C2C1E"), Color("#36502E"), at.y + 5.5 * s, at.y + 8 * s, 0.9)
@@ -249,14 +258,19 @@ func _cypress(at: Vector3, s: float, shadow := true) -> void:
 		var a := TAU * k / 6.0 + rng.randf()
 		var c := at + Vector3(cos(a) * 1.5 * s, 6.5 * s + rng.randf() * 1.0 * s, sin(a) * 0.9 * s)
 		_place(lumpy(_sphere(1.2 * s, 12), 0.22 * s, 1.6 / s, k % 5), leaf if k % 2 == 0 else dark, c, Vector3(0, rng.randf() * TAU, 0), Vector3(1.35, 0.42, 1.0))
-		for m in 5:
+		for m in 4:
 			var o := Vector3(rng.randf_range(-1.1, 1.1) * s, -0.35 * s, rng.randf_range(-0.2, 0.9) * s)
-			_moss(c + o, rng.randf_range(1.0, 2.4) * s, rng.randf_range(0.14, 0.26) * s)
+			_moss_hud_safe(c + o, rng.randf_range(0.7, 1.8) * s, rng.randf_range(0.14, 0.26) * s)
 		# a branch reaching out to each tier
 		tube(at, [Vector3(0, 5.0 * s, 0), (c - at) * Vector3(0.5, 0, 0.5) + Vector3(0, 5.9 * s, 0), (c - at) - Vector3(0, 0.3 * s, 0)], [0.16 * s, 0.1 * s, 0.05 * s], root_m, 6)
 	_place(lumpy(_sphere(1.3 * s, 12), 0.2 * s, 1.5 / s, 5), leaf, at + Vector3(0, 7.4 * s, 0), Vector3.ZERO, Vector3(1.4, 0.48, 1.1))
+	# trees at the sides of the frame get a low branch dripping moss, so the
+	# swamp keeps its moss below the HUD band instead of in it
+	var fx := at.x / (CAM.z - at.z) / 0.647
+	if absf(fx) > 0.5 and absf(fx) < 1.12:
+		_low_moss(at, s, -signf(at.x), root_m)
 
-func _knees(at: Vector3, s: float, n := 7) -> void:
+func _knees(at: Vector3, s: float, n := 7, shadow := true) -> void:
 	var m := mat(Color("#3A2E26"), Color("#8A7860"), at.y - 0.1, at.y + 0.9 * s, 0.85)
 	for k in n:
 		var a := rng.randf() * TAU
@@ -269,8 +283,43 @@ func _knees(at: Vector3, s: float, n := 7) -> void:
 		sp.height = h
 		sp.radial_segments = 12
 		sp.rings = 7
-		_place(lumpy(sp, 0.06 * s, 4.5 / s, k % 6), m, p + Vector3(0, h * 0.5, 0), Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * TAU, rng.randf_range(-0.2, 0.2)))
-		ball(p + Vector3(0, h - 0.02, 0), 0.06 * s, m, Vector3(1.2, 0.8, 1.2), 6)
+		_place(lumpy(sp, 0.06 * s, 4.5 / s, k % 6), m, p + Vector3(0, h * 0.5, 0), Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * TAU, rng.randf_range(-0.2, 0.2)), Vector3.ONE, shadow)
+		ball(p + Vector3(0, h - 0.02, 0), 0.06 * s, m, Vector3(1.2, 0.8, 1.2), 6, Vector3.ZERO, shadow)
+
+const CAM := Vector3(0, 1.95, 8.45)  # the wide fight camera (fov 40)
+## Degrees above the camera's eye line; the HUD bars and names sit above ~9.
+func _elev(p: Vector3) -> float:
+	return rad_to_deg(atan2(p.y - CAM.y, Vector2(p.x - CAM.x, p.z - CAM.z).length()))
+
+## Canopy moss: trimmed so no strand hangs down past the thin top fringe of
+## the frame (14 deg is ~3% from the top, above the health bars).
+func _moss_hud_safe(top: Vector3, ln: float, w: float) -> void:
+	if _elev(top) < 14.0:
+		return
+	var lo := 0.0
+	var hi := ln
+	for i in 8:
+		var mid := (lo + hi) * 0.5
+		if _elev(top - Vector3(0, mid, 0)) >= 14.0:
+			lo = mid
+		else:
+			hi = mid
+	ln = lo
+	if ln < 0.25:
+		return
+	_moss(top, ln, w)
+
+## A low side branch reaching toward the lane, thick with hanging moss. Its
+## height is picked so the moss sits well below the HUD band (top at ~5.5 deg).
+func _low_moss(at: Vector3, s: float, toward: float, m: Material) -> void:
+	var d := Vector2(at.x - CAM.x, at.z - CAM.z).length()
+	var h := minf(CAM.y + d * tan(deg_to_rad(5.5)) - 0.25, 5.4 * s)
+	var tip := Vector3(toward * 2.2 * s, h + 0.25, 0.7 * s)
+	tube(at, [Vector3(0, h - 0.5, 0), Vector3(toward * 1.0 * s, h, 0.3 * s), tip], [0.17 * s, 0.1 * s, 0.04 * s], m, 6)
+	for k in 9:
+		var t := rng.randf_range(0.25, 1.0)
+		var p := at + Vector3(toward * 2.2 * s * t, h - 0.05 + 0.25 * t, 0.7 * s * t + rng.randf_range(-0.15, 0.15))
+		_moss(p, rng.randf_range(0.6, 1.4) * s * (1.2 - t * 0.4), rng.randf_range(0.1, 0.18) * s)
 
 ## One strand of Spanish moss into the shared swaying moss mesh.
 func _moss(top: Vector3, ln: float, w: float) -> void:
@@ -320,10 +369,10 @@ func _shack(at: Vector3) -> void:
 	# walls: front boards with gaps, side boards, a frame behind
 	box(at + Vector3(0, 3.05, -0.05), Vector3(3.7, 2.4, 2.6), plank_b, Vector3.ZERO, 0.05)
 	for k in 9:
-		box(at + Vector3(-1.75 + k * 0.44, 3.05 + rng.randf_range(-0.05, 0.05), 1.3), Vector3(0.4, 2.45 + rng.randf_range(-0.1, 0.1), 0.12), planks[(k * 3) % 4], Vector3(0, 0, rng.randf_range(-0.03, 0.03)), 0.04)
+		box(at + Vector3(-1.75 + k * 0.44, 3.05 + rng.randf_range(-0.05, 0.05), 1.3), Vector3(0.4, 2.45 + rng.randf_range(-0.1, 0.1), 0.12), planks[(k * 3) % 4], Vector3(0, 0, rng.randf_range(-0.03, 0.03)), 0.04, false)
 	for sx in [-1.0, 1.0]:
 		for k in 6:
-			box(at + Vector3(sx * 1.9, 3.05, -1.2 + k * 0.48), Vector3(0.12, 2.4, 0.44), planks[(k + 1) % 4], Vector3(rng.randf_range(-0.02, 0.02), 0, 0), 0.04)
+			box(at + Vector3(sx * 1.9, 3.05, -1.2 + k * 0.48), Vector3(0.12, 2.4, 0.44), planks[(k + 1) % 4], Vector3(rng.randf_range(-0.02, 0.02), 0, 0), 0.04, false)
 	for y in [1.95, 4.2]:
 		box(at + Vector3(0, y, 1.4), Vector3(4.0, 0.16, 0.14), wood, Vector3(0, 0, rng.randf_range(-0.02, 0.02)), 0.03)
 	# corrugated tin roof: overlapping rusty panels and patches
@@ -351,7 +400,7 @@ func _shack(at: Vector3) -> void:
 	for k in 5:
 		var x := -1.6 + k * 0.8
 		var hh := 1.5 - absf(x) * 0.65
-		box(at + Vector3(x, 4.3 + hh * 0.5, 1.25), Vector3(0.78, hh, 0.1), planks[k % 4], Vector3.ZERO, 0.03)
+		box(at + Vector3(x, 4.3 + hh * 0.5, 1.25), Vector3(0.78, hh, 0.1), planks[k % 4], Vector3.ZERO, 0.03, false)
 	# window: warm glow behind a cross frame, crooked shutters
 	var win := mat(Color(1.0, 0.72, 0.36), Color(1.0, 0.85, 0.55), 0, 9, 0.4, Color(1.0, 0.62, 0.26), 2.8)
 	box(at + Vector3(-0.8, 3.2, 1.36), Vector3(0.9, 0.8, 0.04), win, Vector3.ZERO, 0.02, false)
@@ -383,6 +432,9 @@ func _shack(at: Vector3) -> void:
 	# porch: railing, a rocking chair, a hanging lantern, a fishing pole
 	for k in 6:
 		var x := -2.0 + k * 0.8
+		if k == 4:
+			box(at + Vector3(x - 0.15, 1.88, 2.7), Vector3(0.1, 0.1, 0.85), wood, Vector3(0, 0.5, 0), 0.02)
+			continue
 		box(at + Vector3(x, 2.25, 3.0), Vector3(0.1, 0.9, 0.1), wood, Vector3(0, 0, rng.randf_range(-0.06, 0.06)), 0.02)
 	box(at + Vector3(-0.4, 2.7, 3.0), Vector3(3.4, 0.1, 0.12), wood, Vector3(0, 0, 0.02), 0.03)
 	_rocker(at + Vector3(-1.0, 1.81, 2.1), 0.5)
@@ -405,7 +457,52 @@ func _shack(at: Vector3) -> void:
 	# porch steps down to the water
 	for k in 4:
 		box(at + Vector3(0.9, 1.45 - k * 0.42, 3.4 + k * 0.4), Vector3(1.2, 0.12, 0.4), planks[k % 4], Vector3(0, 0, rng.randf_range(-0.03, 0.03)), 0.03)
-	motes({"amount": 12, "col": Color(0.68, 0.68, 0.7), "energy": 1.0, "add": false, "size": 0.7, "box": Vector3(0.15, 0.1, 0.15), "pos": at + Vector3(1.5, 7.1, -0.5), "dir": Vector3(0.25, 1, 0), "spread": 15.0, "vel": 0.5, "life": 4.5, "twinkle": 0.6, "tex": soft_dot(64)})
+	_shack_wear(at, wood, planks, tin)
+
+## Age on the shack: slime lines on the stilts, moss on the roof and ledges,
+## patched boards, moss dripping off the porch, and porch clutter.
+func _shack_wear(at: Vector3, wood: Material, planks: Array, tin: Array) -> void:
+	var slime := mat(Color("#1E2814"), Color("#4A5A26"), at.y - 0.4, at.y + 0.35, 0.3)
+	for sx in [-1.7, 1.7]:
+		for sz in [-1.3, 1.3, 2.9]:
+			cyl(at + Vector3(sx, -0.08, sz), 0.2, 0.235, 0.62, slime, 8, Vector3.ZERO, false)
+	# moss clumps creeping over the tin, the ridge and the beam ends
+	var moss := mat(Color("#3A5226"), Color("#7A8E3E"), at.y + 4.6, at.y + 5.7, 0.9)
+	for side in [-1.0, 1.0]:
+		var b := Basis(Vector3.RIGHT, side * 0.55)
+		for k in 3:
+			var x := rng.randf_range(-2.3, 2.3)
+			var lz := rng.randf_range(-0.9, 0.9)
+			var p: Vector3 = at + Vector3(x, 5.0, side * 0.9) + b * Vector3(0, 0.07, lz)
+			_place(lumpy(_sphere(0.26, 10), 0.08, 5.0, k), moss, p, Vector3(side * 0.55, rng.randf() * 0.4, 0), Vector3(rng.randf_range(1.2, 2.0), 0.32, rng.randf_range(0.9, 1.4)), false)
+	for x in [-2.6, -0.6, 2.4]:
+		_place(lumpy(_sphere(0.2, 10), 0.06, 6.0, 3), moss, at + Vector3(x, 5.68, 0), Vector3.ZERO, Vector3(1.6, 0.5, 1.3), false)
+	for x in [-2.0, 2.0]:
+		_place(lumpy(_sphere(0.14, 8), 0.04, 7.0, 2), moss, at + Vector3(x, 2.05, 1.45), Vector3.ZERO, Vector3(1.4, 0.7, 1.2), false)
+	# patched boards nailed over the rot
+	box(at + Vector3(-0.25, 2.35, 1.4), Vector3(0.75, 0.2, 0.04), planks[2], Vector3(0, 0, 0.14), 0.02, false)
+	box(at + Vector3(-0.2, 3.95, 1.39), Vector3(0.55, 0.18, 0.04), planks[1], Vector3(0, 0, -0.1), 0.02, false)
+	box(at + Vector3(1.97, 2.5, -0.4), Vector3(0.04, 0.2, 0.7), planks[2], Vector3(0.12, 0, 0), 0.02, false)
+	# moss dripping off the porch edge and the deck sides
+	for k in 14:
+		var x := rng.randf_range(-2.1, 2.1)
+		_moss(at + Vector3(x, 1.68, rng.randf_range(2.75, 2.9)), rng.randf_range(0.25, 0.7), rng.randf_range(0.06, 0.12))
+	for k in 6:
+		_moss(at + Vector3(signf(rng.randf() - 0.5) * 2.15, 1.68, rng.randf_range(-1.4, 2.4)), rng.randf_range(0.2, 0.55), rng.randf_range(0.06, 0.1))
+	# porch clutter: a hooped barrel, a crate with a bucket, a rope coil, a washtub
+	var dk := mat(Color("#3A2C20"), Color("#6A5440"), at.y + 1.8, at.y + 2.6, 0.85)
+	var iron := mat(Color("#4A2E1E"), Color("#8A5A34"), at.y + 1.8, at.y + 2.6, 0.6)
+	var by := 1.81
+	cyl(at + Vector3(1.72, by + 0.36, 1.78), 0.25, 0.23, 0.72, dk, 12)
+	for yy in [0.12, 0.6]:
+		cyl(at + Vector3(1.72, by + yy, 1.78), 0.255 if yy > 0.3 else 0.24, 0.255 if yy > 0.3 else 0.24, 0.05, iron, 12, Vector3.ZERO, false)
+	cyl(at + Vector3(1.72, by + 0.73, 1.78), 0.24, 0.24, 0.03, planks[2], 12, Vector3.ZERO, false)
+	box(at + Vector3(-1.8, by + 0.25, 2.5), Vector3(0.5, 0.5, 0.5), planks[2], Vector3(0, 0.35, 0), 0.03)
+	for e in [-1.0, 1.0]:
+		box(at + Vector3(-1.8, by + 0.25, 2.5) + Basis(Vector3.UP, 0.35) * Vector3(0, 0, e * 0.26), Vector3(0.62, 0.07, 0.03), dk, Vector3(0, 0.35, e * 0.7), 0.01, false)
+	cyl(at + Vector3(-1.78, by + 0.62, 2.48), 0.14, 0.11, 0.24, tin[0], 12)
+	torus(at + Vector3(-2.0, 2.45, 3.06), 0.1, 0.17, mat(Color("#8A7A52"), Color("#B8A274"), 0, 9, 0.9), Vector3(PI * 0.5, 0, 0), 12)
+	cyl(at + Vector3(2.0, 3.3, 0.25), 0.33, 0.27, 0.16, tin[0], 14, Vector3(0, 0, PI * 0.5), false)
 
 func _rocker(at: Vector3, s: float) -> void:
 	var m := mat(Color("#5A4030"), Color("#86664A"), at.y, at.y + 2 * s, 0.85)
