@@ -132,32 +132,46 @@ func _draw() -> void:
 		var ga := 0.25 + 0.2 * sin(_t * 6.0)
 		var gc := Color("#FFE36A") if ready_ring else Color(1, 1, 1)
 		for i in 4:
-			draw_circle(c, r + 10.0 + i * 7.0, Color(gc.r, gc.g, gc.b, ga * (0.35 - i * 0.08)))
+			_fan(c, r + 10.0 + i * 7.0, Color(gc.r, gc.g, gc.b, ga * (0.35 - i * 0.08)))
 	# drop shadow
-	draw_circle(c + Vector2(0, 7.0 - _press * 5.0), r, Color(0.03, 0.016, 0.094, 0.55))
+	_fan(c + Vector2(0, 7.0 - _press * 5.0), r, Color(0.03, 0.016, 0.094, 0.55))
 	# ink rim
-	draw_circle(c, r, INK)
+	_fan(c, r, INK)
 	# conic face from 210 deg: light, colour, shade, colour, soft light, deep shade
 	var inner := r - 9.0
 	var stops := [_mix(mc, Color.WHITE, 0.45), mc, _mix(mc, INK, 0.28), mc, _mix(mc, Color.WHITE, 0.22), _mix(mc, INK, 0.4), _mix(mc, Color.WHITE, 0.45)]
+	# the same 48 wedges as before, sent as one triangle list (one draw call
+	# instead of 48: three buttons were most of a fight frame's draws)
 	var seg := 48
 	var a0 := deg_to_rad(210.0) - PI / 2.0
+	var o := _bp.size()
+	var tp := PackedVector2Array(); tp.resize(seg * 3)
+	var tc := PackedColorArray(); tc.resize(seg * 3)
+	var ti := PackedInt32Array(); ti.resize(seg * 3)
 	for i in seg:
 		var u0 := float(i) / seg
 		var u1 := float(i + 1) / seg
 		var c0: Color = _stop(stops, u0)
 		var c1: Color = _stop(stops, u1)
-		var p0 := c + Vector2(cos(a0 + u0 * TAU), sin(a0 + u0 * TAU)) * inner
-		var p1 := c + Vector2(cos(a0 + u1 * TAU), sin(a0 + u1 * TAU)) * inner
-		draw_polygon(PackedVector2Array([c, p0, p1]), PackedColorArray([c0.lerp(c1, 0.5), c0, c1]))
+		var k := i * 3
+		tp[k] = c
+		tp[k + 1] = c + Vector2(cos(a0 + u0 * TAU), sin(a0 + u0 * TAU)) * inner
+		tp[k + 2] = c + Vector2(cos(a0 + u1 * TAU), sin(a0 + u1 * TAU)) * inner
+		tc[k] = c0.lerp(c1, 0.5)
+		tc[k + 1] = c0
+		tc[k + 2] = c1
+		ti[k] = o + k; ti[k + 1] = o + k + 1; ti[k + 2] = o + k + 2
+	_bp.append_array(tp); _bc.append_array(tc); _bi.append_array(ti)
+	_flush()
 	# inner glass rim and bottom inset shade
 	draw_arc(c, inner - 2.0, 0, TAU, 64, Color(1, 1, 1, 0.25), 4.0, true)
 	draw_arc(c, inner - 8.0, deg_to_rad(20), deg_to_rad(160), 32, Color(0, 0, 0, 0.18), 12.0, true)
 	# highlight at 34%, 28%
 	var hp := c + Vector2((0.34 - 0.5) * 2.0 * inner, (0.28 - 0.5) * 2.0 * inner)
-	draw_circle(hp, inner * 0.3, Color(1, 1, 1, 0.18))
-	draw_circle(hp, inner * 0.2, Color(1, 1, 1, 0.55))
-	draw_circle(hp, inner * 0.13, Color(1, 1, 1, 0.75))
+	_fan(hp, inner * 0.3, Color(1, 1, 1, 0.18))
+	_fan(hp, inner * 0.2, Color(1, 1, 1, 0.55))
+	_fan(hp, inner * 0.13, Color(1, 1, 1, 0.75))
+	_flush()
 	# ready ring
 	if ready_ring and not locked:
 		draw_arc(c, r + 5.0, 0, TAU, 64, Color("#FFE36A"), 8.0, true)
@@ -179,6 +193,27 @@ func _draw() -> void:
 		sb.bg_color = INK
 		sb.set_corner_radius_all(int(wr.size.y * 0.5))
 		draw_style_box(sb, wr)
+
+# filled circles go into the same triangle list as the face, as a 64-point
+# fan like draw_circle builds, so a run of shapes is one draw call
+var _bp := PackedVector2Array()
+var _bc := PackedColorArray()
+var _bi := PackedInt32Array()
+
+func _fan(c: Vector2, r: float, col: Color) -> void:
+	var n := 64
+	var b := _bp.size()
+	_bp.append(c); _bc.append(col)
+	for i in n:
+		var a := TAU * i / n
+		_bp.append(c + Vector2(cos(a), sin(a)) * r); _bc.append(col)
+	for i in n:
+		_bi.append(b); _bi.append(b + 1 + i); _bi.append(b + 1 + (i + 1) % n)
+
+func _flush() -> void:
+	if _bi.size() > 0:
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _bi, _bp, _bc)
+	_bp = PackedVector2Array(); _bc = PackedColorArray(); _bi = PackedInt32Array()
 
 func _stop(stops: Array, u: float) -> Color:
 	var f := u * (stops.size() - 1)
