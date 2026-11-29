@@ -33,7 +33,7 @@ func theme() -> Dictionary:
 		"rim": Color(1.0, 0.56, 0.24), "rim_e": 6.0, "rim_rot": Vector3(-18, 135, 0),
 		"exposure": 1.08, "glow_th": 0.9, "glow": 0.6, "sat": 1.04,
 		"fog": Color("#121A4A"), "fog_h": 0.35, "fog_hd": 0.22,
-		"ground": {"hill": 1.6, "c1": Color("#1E1620"), "c2": Color("#3A2A2C"), "c3": Color("#1E3628"), "c4": Color("#9A4A1E"),
+		"ground": {"hill": 1.6, "c1": Color("#24171E"), "c2": Color("#442B2A"), "c3": Color("#1E3628"), "c4": Color("#9A4A1E"),
 			"lane_col": Color("#7A6252"), "lane_amt": 0.85, "moss_amt": 0.8, "leaf_amt": 0.6, "dapple": 0.4, "glow_col": WARM},
 		"motes": [
 			{"amount": 46, "col": Color(1.0, 0.85, 0.4), "energy": 4.0, "size": 0.05, "box": Vector3(12, 2.0, 7), "pos": Vector3(0, 1.8, -3)},
@@ -50,6 +50,11 @@ func _ground() -> void:
 	for k in T.ground:
 		ground_mat.set_shader_parameter(k, T.ground[k])
 	_stage(ground_mat)
+	# the floor receives shadows but never casts them: the low mounds gain
+	# nothing from it, and self-shadowing drew concentric acne rings on the lane
+	for c in get_children():
+		if c is MeshInstance3D and c.material_override == ground_mat:
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func dress() -> void:
 	_prop_begin()
@@ -69,9 +74,6 @@ func dress() -> void:
 	_root(Vector3(-8.0, 0, -2.4), Vector3(-6.8, 0, -4.8), 0.2)
 	_root(Vector3(8.6, 0, -3.0), Vector3(6.0, 0, -1.6), 0.26)
 	_root(Vector3(8.6, 0, -3.0), Vector3(9.8, 0, -0.4), 0.2)
-	_root(Vector3(0.9, 0, -9.4), Vector3(-2.6, 0, -6.6), 0.3)
-	_root(Vector3(0.9, 0, -9.4), Vector3(4.2, 0, -6.4), 0.28)
-	_root(Vector3(0.9, 0, -9.4), Vector3(1.6, 0, -5.8), 0.22)
 	_root(Vector3(-11.8, 0.4, -7.0), Vector3(-8.6, 0, -5.4), 0.22)
 	# wrought-iron lamp posts, lanterns hanging toward the lane but outside it
 	_lamp_post(Vector3(-6.3, 0, -1.7), 1.0)
@@ -84,9 +86,15 @@ func dress() -> void:
 	_cluster(Vector3(-1.8, 0, -8.4), 0.7)
 	_cluster(Vector3(9.6, 0, -5.0), 0.9)
 	_cluster(Vector3(-9.6, 0, -4.2), 0.9)
+	# the hero oak's roots crawl out across the back mounds, in and out of the soil
+	for tg in [Vector3(-5.4, 0, -9.0), Vector3(-4.2, 0, -6.9), Vector3(-2.2, 0, -5.5), Vector3(0.2, 0, -5.4), Vector3(2.9, 0, -5.3), Vector3(4.9, 0, -6.3), Vector3(6.4, 0, -8.6)]:
+		_crawl_root(Vector3(0.9, 0, -9.4), tg)
 	# mossy stones: lighter behind the fighters so dark fighters read
-	for p in [Vector3(-4.4, 0, -3.0), Vector3(4.8, 0, -3.6), Vector3(-7.4, 0, 0.6), Vector3(7.6, 0, 0.2), Vector3(-1.0, 0, -6.6), Vector3(2.6, 0, -7.6), Vector3(-6.2, 0, -6.4), Vector3(7.2, 0, -6.8)]:
+	for p in [Vector3(-4.4, 0, -3.0), Vector3(4.8, 0, -3.6), Vector3(-7.4, 0, 0.6), Vector3(7.6, 0, 0.2), Vector3(-1.0, 0, -6.6), Vector3(2.6, 0, -7.6), Vector3(-6.2, 0, -6.4)]:
 		_rock(p, rng.randf_range(0.9, 1.6))
+	# two crooked standing stones back-right, mossy, one with a split face
+	_standing_stone(Vector3(5.7, 0, -7.3), 1.0, Vector3(0.06, 0.35, -0.1), true)
+	_standing_stone(Vector3(7.1, 0, -7.9), 0.8, Vector3(-0.12, -0.4, 0.14), false)
 	for i in 18:
 		var a := rng.randf() * TAU
 		var p := Vector3(cos(a) * rng.randf_range(5.5, 11.0), 0, sin(a) * rng.randf_range(2.5, 6.0) - 2.5)
@@ -95,11 +103,11 @@ func dress() -> void:
 		_rock(p, rng.randf_range(0.25, 0.5))
 	_stump(Vector3(-3.4, 0, -3.8), 1.1)
 	# foreground framing, bottom corners, low enough never to cross the feet
-	_root_arch(Vector3(-3.3, 0, 3.7))
-	_rock(Vector3(-2.6, 0, 4.2), 0.7)
-	_log(Vector3(2.75, 0, 4.25))
-	_cluster(Vector3(2.5, 0, 4.1), 0.5)
-	_cluster(Vector3(-2.4, 0, 3.5), 0.4)
+	# mossy hollow logs, their dark open ends turned in toward the fight
+	_hollow_log(Vector3(-5.0, 0, 3.25), Vector3(0.92, 0, 0.38), 2.3, 0.27, 1)
+	_hollow_log(Vector3(5.0, 0, 3.45), Vector3(-0.94, 0, 0.33), 2.4, 0.29, 1)
+	_cluster(Vector3(-1.9, 0, 3.9), 0.42)
+	_cluster(Vector3(2.0, 0, 4.4), 0.36)
 	# a row of bare dead trees, then pines, then silhouettes, darker and foggier with depth
 	for i in 13:
 		var x := -26.0 + i * 4.3 + rng.randf_range(-1.2, 1.2)
@@ -115,9 +123,19 @@ func dress() -> void:
 			pine(Vector3(x, 0.3 + layer * 0.4, z + rng.randf_range(-2, 2)), rng.randf_range(3.2, 5.5) * (1.0 + layer * 0.15), 1.0, col, col.lightened(0.06), false)
 	skyline(-30.0, 0.0, 7.0, Color("#0E1440"), "spiky", 21)
 	skyline(-44.0, 0.0, 9.0, Color("#18225A"), "trees", 22)
+	_spores()
 	_leaves()
 	_mushroom_pools()
 	_prop_commit()
+	# blue-green moss pooling round each cluster, painted by the floor shader
+	var mp := PackedVector4Array()
+	for pl in _pools.slice(0, 10):
+		var c: Vector3 = pl[0]
+		mp.append(Vector4(c.x, c.z, float(pl[1]) * 0.95, 1.0))
+	while mp.size() < 10:
+		mp.append(Vector4(0, 0, 0.001, 0))
+	ground_mat.set_shader_parameter("moss_pts", mp)
+	ground_mat.set_shader_parameter("moss_count", mini(_pools.size(), 10))
 
 # ---- mesh building: lofted rings with vertex colour (r: face pit, g: crevice) ----
 func _acc() -> Dictionary:
@@ -352,36 +370,6 @@ func _root(from: Vector3, to: Vector3, r: float) -> void:
 	mi.material_override = mat(Color("#1E1622"), Color("#4A3E52"), -0.1, 0.5, 0.9)
 	add_child(mi)
 
-## A big gnarled root arching out of the floor: foreground framing, bottom-left.
-func _root_arch(at: Vector3) -> void:
-	var acc := _acc()
-	var rings := []
-	var cols := []
-	var n := 12
-	for i in n:
-		var t := float(i) / (n - 1)
-		var p := at + Vector3(-1.4 + t * 2.4, sin(t * PI) * 0.42 - 0.12, -0.5 + t * 0.8 + sin(t * 5.0) * 0.12)
-		var rr: float = lerpf(0.26, 0.1, t) * (1.0 + 0.15 * sin(t * 9.0))
-		var ring := PackedVector3Array()
-		var rc := PackedColorArray()
-		var tg := Vector3(2.4, cos(t * PI) * 1.3, 0.8).normalized()
-		var nx := tg.cross(Vector3.UP).normalized()
-		var ny := nx.cross(tg).normalized()
-		for j in 9:
-			var a := TAU * j / 9.0
-			ring.append(p + (nx * cos(a) + ny * sin(a)) * rr * (1.0 + 0.1 * sin(a * 3.0 + t * 6.0)))
-			rc.append(Color(0, 0, 0))
-		rings.append(ring)
-		cols.append(rc)
-	_loft(acc, rings, cols, true)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _commit(acc)
-	mi.material_override = mat(Color("#3A2E3A"), Color("#8A7A8E"), -0.1, 0.5, 0.9)
-	add_child(mi)
-	var mm := mat(Color("#1E3A2A"), Color("#3E6A44"), 0, 0.6, 0.95)
-	for k in 5:
-		ball(at + Vector3(-0.8 + k * 0.4, sin((0.25 + k * 0.17) * PI) * 0.42 + 0.06, -0.3 + k * 0.15), 0.12, mm, Vector3(1.3, 0.45, 1.0), 6)
-
 # ---- lamp posts ------------------------------------------------------------------
 func _lamp_post(at: Vector3, flip: float) -> void:
 	var iron := mat(Color("#121218"), Color("#34364A"), at.y, at.y + 3.8, 0.4)
@@ -446,102 +434,124 @@ func _cluster(at: Vector3, s: float) -> void:
 		_shroom(p, s * rng.randf_range(0.3, 0.55), k + 1)
 	_pools.append([at, 2.2 * s, CYAN])
 
-## One mushroom as lathed rings: a bulbous fibrous stem, a dished underside
-## of glowing gills, a curled rim lip and a spotted dome (spots, ribs and glow
-## are drawn by haunted_forest_prop.gdshader).
-func _shroom(at: Vector3, s: float, v: int) -> void:
+## One mushroom as lathed rings: a bulbous fibrous stem with a drooping skirt
+## ring, a dished underside of glowing gills, a wavy curled rim lip and a
+## spotted dome (big caps get raised spot domes, small ones painted spots;
+## ribs, glow and the fresnel rim come from haunted_forest_prop.gdshader).
+## upd: the direction it grows (mushrooms on a log's bark grow sideways).
+func _shroom(at: Vector3, s: float, v: int, upd := Vector3.UP) -> void:
 	var h := 0.72 * s
-	var lean := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.1, 0.1)) * s
-	var top := at + Vector3(0, h, 0) + lean
+	var b0 := Basis.IDENTITY
+	if upd.dot(Vector3.UP) < 0.999:
+		var ax := Vector3.UP.cross(upd).normalized()
+		b0 = Basis(ax, Vector3.UP.angle_to(upd) * 0.6)
+	var lean := b0 * Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.1, 0.1)) * s
+	var up0 := b0 * Vector3.UP
+	var top := at + up0 * h + lean
 	var tilt := Vector3(lean.z * 1.5, rng.randf() * TAU, -lean.x * 1.5)
-	var b := Basis.from_euler(tilt)
+	var b := b0 * Basis.from_euler(tilt)
 	var up := b * Vector3.UP
 	var violet := v % 4 == 3
 	var capc := Color("#3A1A6A") if violet else Color("#08324A")
 	var capt := Color("#9A5ADA") if violet else Color("#22A8BC")
 	var seed := rng.randf_range(0.0, 9.0) + (10.0 if violet else 0.0)
-	var S := 16 if s > 0.5 else 10
-	# stem
+	var S := 18 if s > 0.5 else (10 if s > 0.3 else 8)
+	var domes := s > 0.5
+	# stem: bulbous foot, slim waist, flaring into the cap
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
-	var SR := 6
+	var SR := 7 if s > 0.5 else 5
 	for k in SR:
 		var t := float(k) / (SR - 1)
-		var c := at + Vector3(0, h * t - 0.04 * s * (1.0 - t), 0) + lean * t * t
-		var r := s * (0.11 + 0.12 * exp(-t * 7.0) + 0.025 * smoothstep(0.75, 1.0, t))
-		var bb := b if t > 0.9 else Basis.IDENTITY.slerp(b, t)
+		var c := at + up0 * (h * t - 0.05 * s * (1.0 - t)) + lean * t * t
+		var r := s * (0.1 + 0.16 * exp(-t * 6.5) + 0.03 * smoothstep(0.75, 1.0, t))
+		var bb := b if t > 0.9 else b0.slerp(b, t)
 		for j in S:
 			var a := TAU * j / S
 			var wob := 1.0 + 0.05 * sin(a * 3.0 + seed + t * 4.0)
 			P.append(c + bb * (Vector3(cos(a), 0, sin(a)) * r * wob))
-			C.append(_lin(Color("#7A88A2").lerp(Color("#E0EAF4"), t), lerpf(0.55, 1.0, t)))
+			C.append(_lin(Color("#7A88A2").lerp(Color("#E0EAF4"), t), lerpf(0.5, 1.0, t)))
 			U.append(Vector2(3.0, seed))
 			U2.append(Vector2(float(j) / S, t))
 	_pgrid(P, C, U, U2, SR, S, true)
+	# skirt: a thin ring hanging off the upper stem, wavy at its hem
+	if s > 0.38:
+		P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+		var ty := 0.72
+		var sc := at + up0 * (h * ty) + lean * ty * ty
+		var sb := b0.slerp(b, ty)
+		var r0 := s * (0.1 + 0.16 * exp(-ty * 6.5))
+		for k in 3:
+			var f := float(k) / 2.0
+			for j in S:
+				var a := TAU * j / S
+				var hem := sin(a * 7.0 + seed) * 0.012 * s * f
+				var r := lerpf(r0 * 1.02, r0 * 1.85, f)
+				P.append(sc + sb * Vector3(cos(a) * r, -0.09 * s * f * f - hem - 0.01 * s * f, sin(a) * r))
+				C.append(_lin(Color("#C8D4E4").lerp(Color("#E8F0F8"), f), lerpf(0.8, 1.0, f)))
+				U.append(Vector2(3.0, seed))
+				U2.append(Vector2(float(j) / S, 0.82))
+		_pgrid(P, C, U, U2, 3, S, true, up)
 	var R := 0.5 * s
+	var rimw := func(a: float) -> float: return 1.0 + 0.05 * sin(a * 6.0 + seed * 2.0) + 0.025 * sin(a * 11.0 + seed)
+	var rimy := func(a: float) -> float: return 0.07 * sin(a * 5.0 + seed * 1.3)
 	# gills: from the stem out to the rim, dished up toward the middle
 	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
 	for k in 3:
 		var f := float(k) / 2.0
-		var r := lerpf(0.12 * s, R, f)
-		var y := lerpf(0.1 * s, 0.03 * s, f * f)
 		for j in S:
 			var a := TAU * j / S
+			var r := lerpf(0.12 * s, R * rimw.call(a), f)
+			var y := lerpf(0.1 * s, 0.03 * s + float(rimy.call(a)) * R, f * f)
 			P.append(top + b * Vector3(cos(a) * r, y, sin(a) * r))
 			C.append(_lin(capc.lerp(capt, 0.4), 1.0))
 			U.append(Vector2(2.0, seed))
 			U2.append(Vector2(float(j) / S, f))
 	_pgrid(P, C, U, U2, 3, S, true, -up)
-	# cap: curled lip, then the dome up to the crown
+	# cap: wavy curled lip, then the dome up to the crown
 	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
 	var prof := [Vector2(1.0, 0.02), Vector2(1.04, 0.1), Vector2(0.99, 0.2), Vector2(0.9, 0.31), Vector2(0.74, 0.42), Vector2(0.52, 0.5), Vector2(0.26, 0.545), Vector2(0.0, 0.555)]
+	var capf := func(a: float, t: float) -> Vector3:
+		var fk := t * (prof.size() - 1)
+		var k0 := mini(int(fk), prof.size() - 2)
+		var pr: Vector2 = (prof[k0] as Vector2).lerp(prof[k0 + 1], fk - k0)
+		var wv: float = lerpf(rimw.call(a), 1.0, smoothstep(0.0, 0.7, t))
+		var wy: float = float(rimy.call(a)) * (1.0 - smoothstep(0.0, 0.6, t))
+		return top + b * Vector3(cos(a) * pr.x * R * wv, (pr.y * 1.5 + wy) * R, sin(a) * pr.x * R * wv)
 	for k in prof.size():
-		var pr: Vector2 = prof[k]
 		var t := float(k) / (prof.size() - 1)
 		for j in S:
 			var a := TAU * j / S
-			var bump := 1.0 + 0.04 * sin(a * 5.0 + seed * 2.0) * (1.0 - t)
-			P.append(top + b * Vector3(cos(a) * pr.x * R * bump, pr.y * R * 1.5 + 0.0, sin(a) * pr.x * R * bump))
+			P.append(capf.call(a, t))
 			C.append(_lin(capc.lerp(capt, smoothstep(0.0, 0.85, t)), lerpf(0.7, 1.0, t)))
-			U.append(Vector2(1.0, seed))
+			U.append(Vector2(4.0 if domes else 1.0, seed))
 			U2.append(Vector2(float(j) / S, t))
 	_pgrid(P, C, U, U2, prof.size(), S, true)
-
-## A fallen mossy log with a broken end: foreground framing, bottom-right.
-func _log(at: Vector3) -> void:
-	var acc := _acc()
-	var dir := Vector3(1.0, 0.0, -0.3).normalized()
-	var nx := dir.cross(Vector3.UP).normalized()
-	var rings := []
-	var cols := []
-	var n := 10
-	for i in n:
-		var t := float(i) / (n - 1)
-		var c := at + dir * (t * 2.6 - 0.4) + Vector3(0, 0.24 - t * 0.04, 0)
-		var ring := PackedVector3Array()
-		var rc := PackedColorArray()
-		for j in 12:
-			var a := TAU * j / 12.0
-			var ridge := sin(a * 6.0 + t * 2.0)
-			var rr := 0.3 * (1.0 + 0.08 * ridge) * (1.0 - 0.15 * t)
-			if i == 0:
-				rr *= 0.8 + 0.25 * sin(a * 5.0)
-			ring.append(c + (nx * cos(a) + Vector3.UP * sin(a)) * rr)
-			rc.append(Color(0, clampf(0.5 - ridge * 0.5, 0.0, 1.0) * 0.8, 0))
-		rings.append(ring)
-		cols.append(rc)
-	_loft(acc, rings, cols, true)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _commit(acc)
-	mi.material_override = mat(Color("#3A2C36"), Color("#8A7886"), 0.0, 0.55, 0.9)
-	var endc := at + dir * -0.4 + Vector3(0, 0.24, 0)
-	cyl(endc - dir * 0.01, 0.25, 0.25, 0.03, mat(Color("#6A5650"), Color("#8A7468"), 0, 9, 0.85), 12, Vector3(0, -atan2(dir.z, dir.x), PI * 0.5))
-	torus(endc - dir * 0.025, 0.1, 0.13, mat(Color("#3A2E36")), Vector3(0, -atan2(dir.z, dir.x), PI * 0.5), 12)
-	add_child(mi)
-	var mm := mat(Color("#1E3A2A"), Color("#4A7A4A"), 0.3, 0.6, 0.95)
-	for k in 6:
-		var p := at + dir * rng.randf_range(-0.2, 1.6) + Vector3(0, 0.5, 0) + nx * rng.randf_range(-0.12, 0.12)
-		ball(p, rng.randf_range(0.1, 0.16), mm, Vector3(1.4, 0.4, 1.0), 6)
-	_cluster(at + dir * 0.5 + nx * 0.45, 0.42)
+	if not domes:
+		return
+	# raised spot domes on the big caps
+	var nd := 6 + rng.randi() % 3
+	for d in nd:
+		var a := TAU * (float(d) + rng.randf_range(-0.3, 0.3)) / nd
+		var t := rng.randf_range(0.3, 0.75) if d % 2 == 0 else rng.randf_range(0.55, 0.85)
+		var p0: Vector3 = capf.call(a, t)
+		var pa: Vector3 = capf.call(a + 0.05, t)
+		var pt: Vector3 = capf.call(a, minf(t + 0.05, 1.0))
+		var t1 := (pa - p0).normalized()
+		var nn := t1.cross(pt - p0).normalized()
+		if nn.dot(p0 - top) < 0.0:
+			nn = -nn
+		var t2 := nn.cross(t1).normalized()
+		var rd := R * rng.randf_range(0.09, 0.14) * (1.0 - t * 0.3)
+		P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+		for rI in 4:
+			var th := float(rI) / 3.0 * 1.5
+			for j in 7:
+				var ph := TAU * j / 7.0
+				P.append(p0 + (t1 * cos(ph) + t2 * sin(ph)) * sin(th) * rd + nn * (cos(th) * 0.55 - 0.12) * rd)
+				C.append(_lin(Color("#D8E8F0"), 1.0))
+				U.append(Vector2(5.0, seed))
+				U2.append(Vector2(float(j) / 7.0, th))
+		_pgrid(P, C, U, U2, 4, 7, true, nn)
 
 ## Additive glow pools under the mushroom clusters (the floor's own pools are warm).
 func _mushroom_pools() -> void:
@@ -572,52 +582,310 @@ func _mushroom_pools() -> void:
 	add_child(mi)
 
 # ---- rocks, stumps ------------------------------------------------------------------
-## A sculpted stone: lumpy mass pressed into layered ledges (strata) with
-## grooved bedding planes, a split running through it, moss over the tops and
-## a dark damp foot.
+## Round 4 stones: a subdivided icosphere pushed out by fbm, chiselled by a few
+## planes into faces and ledges, softly terraced into strata, split by a
+## crack, its base pressed flat into the soil. Smooth normals; the colour bakes
+## moss over the tops, a damp foot, cavity from curvature and a cyan glow on
+## the side facing the nearest mushroom cluster (prop shader adds strata
+## lines, lichen and grain).
+static var _ico_cache := {}
+
+func _ico(level: int) -> Array:
+	if _ico_cache.has(level):
+		return _ico_cache[level]
+	var t := (1.0 + sqrt(5.0)) * 0.5
+	var V: Array = [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0), Vector3(0, -1, t), Vector3(0, 1, t),
+		Vector3(0, -1, -t), Vector3(0, 1, -t), Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]
+	for i in V.size():
+		V[i] = (V[i] as Vector3).normalized()
+	var F: Array = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+		3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]
+	for l in level:
+		var mid := {}
+		var F2: Array = []
+		for k in range(0, F.size(), 3):
+			var tri: Array = [F[k], F[k + 1], F[k + 2]]
+			var m: Array = []
+			for e in 3:
+				var a: int = tri[e]
+				var b: int = tri[(e + 1) % 3]
+				var key := mini(a, b) * 100000 + maxi(a, b)
+				if not mid.has(key):
+					mid[key] = V.size()
+					V.append(((V[a] as Vector3) + (V[b] as Vector3)).normalized())
+				m.append(mid[key])
+			F2.append_array([tri[0], m[0], m[2], tri[1], m[1], m[0], tri[2], m[2], m[1], m[0], m[1], m[2]])
+		F = F2
+	var out := [PackedVector3Array(V), PackedInt32Array(F)]
+	_ico_cache[level] = out
+	return out
+
+## Signed fbm on the shared simplex noise, about -1..1.
+func _fbm(p: Vector3, oct := 3) -> float:
+	var s := 0.0
+	var a := 0.5
+	for o in oct:
+		s += (_nz(p) - 0.5) * 2.0 * a
+		p = p * 2.03 + Vector3(5.2, 1.3, 7.7)
+		a *= 0.5
+	return s
+
+## One stone into the prop mesh. scl shapes it (tall and thin for a standing
+## stone), lean tilts it, planes chisel it, crack splits it.
+func _stone_mesh(at: Vector3, s: float, scl: Vector3, lean: Vector3, planes: int, crack: float, level: int, tint: Color) -> void:
+	var ico := _ico(level)
+	var D: PackedVector3Array = ico[0]
+	var ix: PackedInt32Array = ico[1]
+	var sd := rng.randf() * 40.0
+	var rb := Basis.from_euler(lean) * Basis(Vector3.UP, rng.randf() * TAU)
+	# cut planes: a tilted flat top that catches the moon, then faces round the sides
+	var pl: Array = [[Vector3(rng.randf_range(-0.3, 0.3), 1.0, rng.randf_range(-0.3, 0.3)).normalized(), rng.randf_range(0.5, 0.66)]]
+	for k in planes:
+		var a := TAU * (float(k) + rng.randf_range(-0.3, 0.3)) / planes
+		var pn := Vector3(cos(a), rng.randf_range(-0.25, 0.75), sin(a)).normalized()
+		pl.append([pn, rng.randf_range(0.66, 0.84)])
+	var crack_n := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.4, 0.4)).normalized()
+	var st := 0.2
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var base_y := -0.18
+	for d in D:
+		var k := 1.0 + 0.16 * _fbm(d * 1.25 + Vector3(sd, 0, 0))
+		var p := d * k
+		# chisel: pull the bulge back onto a few cut planes, so it has faces
+		for q in pl:
+			var pn: Vector3 = q[0]
+			var o: float = q[1]
+			var h := p.dot(pn) - o
+			if h > 0.0:
+				p -= pn * h * 0.96
+		# a little roughness back on the cut faces
+		p += d * 0.035 * _fbm(d * 4.5 + Vector3(0, sd, 0), 2)
+		# strata: soften the height into ledges with a groove at each bedding plane
+		var u := p.y / st + _nz(d * 0.8 + Vector3(0, 0, sd)) * 0.7
+		var fu: float = u - floor(u)
+		var ty: float = st * (floor(u) + smoothstep(0.15, 0.85, fu)) - _nz(d * 0.8 + Vector3(0, 0, sd)) * 0.7 * st
+		p.y = lerpf(p.y, ty, 0.35)
+		var groove := 1.0 - smoothstep(0.0, 0.14, minf(fu, 1.0 - fu))
+		var side := 1.0 - absf(d.y)
+		p -= Vector3(d.x, 0, d.z) * groove * 0.035 * side
+		# the split
+		var cm := 0.0
+		if crack > 0.0:
+			var dc := absf(p.dot(crack_n))
+			cm = (1.0 - smoothstep(0.0, 0.06, dc)) * smoothstep(0.3, 0.5, _nz(d * 1.5 + Vector3(sd, sd, 0))) * crack
+			p -= d * cm * 0.1
+		# a flat base pressed into the soil
+		if p.y < base_y:
+			p.y = lerpf(p.y, base_y, 0.9)
+		var lp := p * scl * 0.62 * s
+		P.append(at + rb * lp + Vector3(0, 0.62 * s * scl.y * 0.12, 0))
+		var hy := clampf(p.y * 0.5 + 0.5, 0.0, 1.0)
+		var col := tint.lerp(Color("#C8C4D2"), hy * 0.6)
+		col = col.lerp(Color("#A0909E") if int(floor(u)) % 2 == 0 else Color("#8494A2"), 0.28)
+		col = col.lightened(0.18 * smoothstep(0.75, 0.97, fu) * side)
+		C.append(_lin(col, clampf(1.0 - groove * 0.7 * side - cm * 0.6, 0.0, 1.0)))
+		U.append(Vector2(0.0, 0.0))
+		U2.append(Vector2(cm * 0.8, 0.0))
+	_padd(P, C, U, U2, ix, Vector3.ZERO, 2)
+
 func _rock(at: Vector3, s: float) -> void:
 	at.y = ground_y(at.x, at.z)
 	var big := s >= 0.75
-	var S := 28 if big else 20
-	var RR := 16 if big else 11
-	var sd := rng.randf() * 40.0
-	var scl := Vector3(1.0, rng.randf_range(0.55, 0.8), rng.randf_range(0.8, 1.1))
-	var rb := Basis.from_euler(Vector3(rng.randf() * 0.3, rng.randf() * TAU, rng.randf() * 0.3))
-	var st := 0.17 * s
-	var crack_n := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.3, 0.3), rng.randf_range(-1, 1)).normalized()
-	var tint := Color("#5A5E7E").lerp(Color("#66607A"), rng.randf())
+	var tint := Color("#8C8898").lerp(Color("#988C98"), rng.randf())
+	# the big stones near the lane get the fine sphere, the far ones a coarser one
+	var lvl := 3 if big and at.z > -5.0 else 2
+	_stone_mesh(at, s, Vector3(1.0, rng.randf_range(0.6, 0.85), rng.randf_range(0.75, 1.05)), Vector3(rng.randf() * 0.2, 0, rng.randf() * 0.2),
+		5 if big else 3, 1.0 if big and rng.randf() < 0.6 else 0.0, lvl, tint)
+
+func _standing_stone(at: Vector3, s: float, lean: Vector3, cracked: bool) -> void:
+	at.y = ground_y(at.x, at.z)
+	_stone_mesh(at + Vector3(0, 0.4 * s, 0), s, Vector3(0.78, 1.9, 0.3), lean, 7, 1.4 if cracked else 0.5, 3, Color("#8A8696"))
+
+## A root crawling from the oak across the mounds: tapered, bent by noise,
+## diving into the soil and surfacing again, bark-shaded (prop id 7).
+func _crawl_root(from: Vector3, to: Vector3) -> void:
+	var n := 20
+	var sides := 8
+	var r0 := rng.randf_range(0.2, 0.27)
+	var side := (to - from).cross(Vector3.UP).normalized()
+	var sd := rng.randf() * 30.0
+	var ln := from.distance_to(to)
+	var pts := PackedVector3Array()
+	for i in n:
+		var t := float(i) / (n - 1)
+		var p := from.lerp(to, t) + side * (_fbm(Vector3(t * 2.2, sd, 0.0)) * 1.1 + sin(t * PI * 2.0 + sd) * 0.25) * minf(1.0, t * 3.0)
+		var r := lerpf(r0, r0 * 0.12, pow(t, 0.75))
+		var hump := sin(t * PI * (2.0 + float(i % 2) * 0.0) * 1.5 + sd) * 0.5 + 0.5
+		p.y = ground_y(p.x, p.z) + r * (lerpf(1.3, 0.2, t) * (0.25 + 0.75 * hump)) - r * 0.55
+		pts.append(p)
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
-	var cols := S + 1
-	for r in RR + 1:
-		var th := PI * r / RR
+	for i in n:
+		var t := float(i) / (n - 1)
+		var tg := (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var nx := tg.cross(Vector3.UP).normalized()
+		var ny := nx.cross(tg).normalized()
+		var r := lerpf(r0, r0 * 0.12, pow(t, 0.75))
+		for j in sides:
+			var a := TAU * j / sides
+			var ridge := sin(a * 3.0 + t * 7.0 + sd)
+			var q := pts[i] + (nx * cos(a) * 1.18 + ny * sin(a) * 0.82) * r * (1.0 + 0.1 * ridge)
+			P.append(q)
+			var col := Color("#46364A").lerp(Color("#7E6A78"), clampf(sin(a) * 0.5 + 0.5, 0.0, 1.0) * 0.7)
+			C.append(_lin(col, clampf(0.75 + 0.25 * ridge, 0.0, 1.0)))
+			U.append(Vector2(7.0, sd))
+			U2.append(Vector2(float(j) / sides, t * ln * 0.5))
+	_pgrid(P, C, U, U2, n, sides, true, Vector3.ZERO, 3)
+
+## A mossy hollow log: bark ridges and knots, a thick rim round a dark open end
+## (end grain and a black hollow, prop id 8), moss over the top, a shelf fungus
+## or two and small glowing mushrooms growing out of the bark. open: which end
+## is open and turned to the camera (1 = far end along dir, 2 = near end).
+func _hollow_log(at: Vector3, dir: Vector3, ln: float, R: float, open: int) -> void:
+	dir = dir.normalized()
+	var nx := dir.cross(Vector3.UP).normalized()
+	var n := 14
+	var sides := 22
+	var sd := rng.randf() * 20.0
+	var gy := ground_y(at.x, at.z)
+	var ctr := PackedVector3Array()
+	var rad := PackedFloat32Array()
+	for i in n:
+		var t := float(i) / (n - 1)
+		var c := at + dir * (t * ln) + nx * sin(t * 2.4 + sd) * 0.08
+		var rr := R * (1.0 - 0.12 * t + 0.05 * sin(t * 9.0 + sd))
+		c.y = gy + rr * 0.86
+		ctr.append(c)
+		rad.append(rr)
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	# outer bark
+	for i in n:
+		var t := float(i) / (n - 1)
+		for j in sides + 1:
+			var a := TAU * j / sides
+			var ridge := sin(a * 11.0 + _nz(Vector3(a * 2.0, t * 3.0, sd)) * 5.0)
+			var knot := maxf(0.0, _nz(Vector3(cos(a) * 2.0, sin(a) * 2.0, t * 6.0 + sd)) - 0.62) * 2.6
+			var rr := rad[i] * (1.0 + 0.055 * ridge + 0.16 * knot)
+			var nrm := (nx * cos(a) + Vector3.UP * sin(a))
+			P.append(ctr[i] + nrm * rr)
+			# moss over the top, patchy, thicker toward the shaded end
+			var mz := smoothstep(0.25, 0.75, sin(a) + (_nz(Vector3(a * 1.7, t * 4.0, sd + 3.0)) - 0.5) * 1.4)
+			var col := Color("#86707C").lerp(Color("#C4AEB8"), clampf(0.5 + 0.5 * ridge, 0.0, 1.0) * 0.55 + 0.3 * maxf(0.0, sin(a)))
+			col = col.lerp(Color("#3A7650").lerp(Color("#78B868"), _nz(Vector3(a * 6.0, t * 9.0, sd))), mz * 0.9)
+			C.append(_lin(col, clampf(0.62 + 0.38 * ridge, 0.0, 1.0) * (1.0 - 0.4 * (1.0 - mz) * maxf(0.0, -sin(a)))))
+			U.append(Vector2(7.0, sd))
+			U2.append(Vector2(float(j) / sides, t * ln * 0.5))
+	_pgrid(P, C, U, U2, n, sides + 1, false, Vector3.ZERO, 3)
+	# hollow inside, and an end ring of pale broken wood at each end
+	for e in 2:
+		var i0 := 0 if e == 0 else n - 1
+		var is_open := (open == 2 and e == 0) or (open == 1 and e == 1)
+		var c0 := ctr[i0]
+		var ax := (-dir if e == 0 else dir)
+		var thick := 0.28 if is_open else 1.0
+		P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+		var rows := 4
+		for rI in rows:
+			var f := float(rI) / (rows - 1)
+			for j in sides + 1:
+				var a := TAU * j / sides
+				var ridge := sin(a * 11.0 + _nz(Vector3(a * 2.0, float(i0) / (n - 1) * 3.0, sd)) * 5.0)
+				var jag := (_nz(Vector3(cos(a) * 3.0, sin(a) * 3.0, sd + e * 5.0)) - 0.5) * 0.14
+				var nrm := (nx * cos(a) + Vector3.UP * sin(a))
+				var ro := rad[i0] * (1.0 + 0.055 * ridge)
+				var r := lerpf(ro, ro * (1.0 - thick), f)
+				P.append(c0 + nrm * r + ax * jag * (1.0 - f * 0.5))
+				var col := Color("#8A7062").lerp(Color("#B09482"), f) if is_open else Color("#7A6258").lerp(Color("#A08470"), f)
+				C.append(_lin(col, 1.0 - f * 0.2))
+				U.append(Vector2(8.0, 0.0))
+				U2.append(Vector2(f, 0.0))
+		_pgrid(P, C, U, U2, rows, sides + 1, false, ax, 0)
+		if is_open:
+			# the hollow: an inner tube running back into the dark
+			P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+			var deep := 5
+			for k in deep:
+				var f := float(k) / (deep - 1)
+				var ii := clampi(i0 + (int(f * 5.0) if e == 0 else -int(f * 5.0)), 0, n - 1)
+				for j in sides + 1:
+					var a := TAU * j / sides
+					var nrm := (nx * cos(a) + Vector3.UP * sin(a))
+					var ri := rad[ii] * (1.0 - thick) * (1.0 - 0.05 * f)
+					P.append(ctr[ii] + nrm * ri)
+					C.append(_lin(Color("#2A1E1E").lerp(Color("#050304"), f), 1.0))
+					U.append(Vector2(8.0, 0.0))
+					U2.append(Vector2(1.0 + f, 0.0))
+			_pgrid(P, C, U, U2, deep, sides + 1, false, ctr[clampi(i0 + (3 if e == 0 else -3), 0, n - 1)] - c0, 0)
+	# shelf fungi along the shaded side, small glowing mushrooms on the top
+	for k in 3:
+		var t := rng.randf_range(0.25, 0.8)
+		var ii := int(t * (n - 1))
+		var a := rng.randf_range(-0.2, 0.9)
+		var nrm := (nx * cos(a) * (1.0 if k % 2 == 0 else -1.0) + Vector3.UP * sin(a)).normalized()
+		_bracket(ctr[ii] + nrm * rad[ii] * 1.02, nrm, R * rng.randf_range(0.42, 0.6))
+	for k in 4:
+		var t := rng.randf_range(0.15, 0.85)
+		var ii := int(t * (n - 1))
+		var a := PI * 0.5 + rng.randf_range(-0.9, 0.9)
+		var nrm := (nx * cos(a) + Vector3.UP * sin(a)).normalized()
+		_shroom(ctr[ii] + nrm * rad[ii] * 0.96, rng.randf_range(0.16, 0.28), k + 1, nrm)
+	_pools.append([at + dir * ln * 0.5, 1.3, CYAN])
+
+## A shelf fungus: a flattened half-disc sticking out of the bark, glowing rim.
+func _bracket(at: Vector3, nrm: Vector3, r: float) -> void:
+	var up := Vector3.UP
+	var out := (nrm - up * nrm.dot(up)).normalized()
+	if out.length_squared() < 0.01:
+		out = nrm
+	var tg := out.cross(up).normalized()
+	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var rows := 4
+	var cols := 9
+	var seed := rng.randf_range(0.0, 9.0)
+	for rI in rows:
+		var f := float(rI) / (rows - 1)
 		for j in cols:
-			var ph := TAU * j / S
-			var d := Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
-			var k := 1.0 + 0.3 * (_nz(d * 1.3 + Vector3(sd, 0, 0)) - 0.5) * 2.0 + 0.08 * (_nz(d * 3.5 + Vector3(0, sd, 0)) - 0.5) * 2.0
-			var lp := (d * 0.6 * s * k) * scl
-			# strata: terrace the height into ledges, groove each bedding plane
-			var u := lp.y / st + _nz(d * 0.9 + Vector3(0, 0, sd)) * 0.6
-			var fu: float = u - floor(u)
-			var ty: float = st * (floor(u) + smoothstep(0.2, 0.8, fu)) - _nz(d * 0.9 + Vector3(0, 0, sd)) * 0.6 * st
-			lp.y = lerpf(lp.y, ty, 0.65)
-			var groove := 1.0 - smoothstep(0.0, 0.16, minf(fu, 1.0 - fu))
-			var side := 1.0 - absf(d.y)
-			lp -= Vector3(d.x, 0, d.z) * groove * 0.05 * s * side
-			# a split through the stone, narrowing as it fades out
-			var dc := absf(lp.dot(crack_n))
-			var cm := (1.0 - smoothstep(0.0, 0.035 * s, dc)) * smoothstep(0.35, 0.55, _nz(d * 1.7 + Vector3(sd, sd, 0)))
-			lp -= d * cm * 0.07 * s
-			var w := at + Vector3(0, 0.1 * s, 0) + rb * lp
-			P.append(w)
-			var layer := int(floor(u))
-			var col := tint.lerp(Color("#A6A8C4"), clampf((lp.y / (0.6 * s * scl.y)) * 0.5 + 0.5, 0.0, 1.0) * 0.75)
-			col = col.lerp(Color("#8A7896") if layer % 2 == 0 else Color("#58708A"), 0.38)
-			# pale worn lip along the top of each ledge
-			col = col.lightened(0.25 * smoothstep(0.72, 0.95, fu) * side)
-			C.append(_lin(col, clampf(1.0 - groove * 0.8 * side - cm * 0.6, 0.0, 1.0)))
-			U.append(Vector2(0.0, 0.0))
-			U2.append(Vector2(cm * 0.8, 0.0))
-	_pgrid(P, C, U, U2, RR + 1, cols, false, Vector3.ZERO, 2)
+			var a := PI * (float(j) / (cols - 1)) - PI * 0.5
+			var rr := r * f * (1.0 + 0.08 * sin(a * 5.0 + seed))
+			var y := r * 0.22 * (1.0 - f * f) - r * 0.1 * f
+			P.append(at + (out * cos(a) * rr * 0.85 + tg * sin(a) * rr) + up * y)
+			C.append(_lin(Color("#5A4A62").lerp(Color("#C8B0D8"), f * 0.4), 1.0))
+			U.append(Vector2(1.0, seed))
+			U2.append(Vector2(float(j) / (cols - 1), 1.0 - f * 0.9))
+	_pgrid(P, C, U, U2, rows, cols, false, up, 0)
+	P = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
+	for rI in 2:
+		var f := 1.0 - float(rI) * 0.6
+		for j in cols:
+			var a := PI * (float(j) / (cols - 1)) - PI * 0.5
+			var rr := r * f * (1.0 + 0.08 * sin(a * 5.0 + seed))
+			P.append(at + (out * cos(a) * rr * 0.85 + tg * sin(a) * rr) - up * r * 0.1 * f)
+			C.append(_lin(Color("#1A6A7A"), 1.0))
+			U.append(Vector2(2.0, seed))
+			U2.append(Vector2(float(j) / (cols - 1), f))
+	_pgrid(P, C, U, U2, 2, cols, false, -up, 0)
+
+## Slow glowing spores rising from the biggest clusters: billboard quads in the
+## prop mesh, lifted and faded by the prop shader's vertex stage (no extra draw).
+func _spores() -> void:
+	var big: Array = []
+	for pl in _pools:
+		if float(pl[1]) >= 1.9:
+			big.append(pl)
+	var off: int = _pa.v.size()
+	for pl in big:
+		var c: Vector3 = pl[0]
+		for k in 7:
+			var p := c + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.2, 0.6), rng.randf_range(-0.5, 0.5))
+			var ph := rng.randf()
+			for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				_pa.v.append(p)
+				_pa.n.append(Vector3.UP)
+				_pa.c.append(Color(CYAN.r, CYAN.g, CYAN.b, 1.0))
+				_pa.u.append(Vector2(6.0, ph))
+				_pa.u2.append(q)
+			var b: int = off
+			_pa.i.append_array(PackedInt32Array([b, b + 2, b + 1, b, b + 3, b + 2]))
+			off += 4
 
 func _stump(at: Vector3, s: float) -> void:
 	at.y = ground_y(at.x, at.z)
@@ -653,18 +921,21 @@ func _leaves() -> void:
 	var cols := [Color("#7A3A16"), Color("#5E2614"), Color("#4A2E1C"), Color("#8A5A22"), Color("#2E1E16")]
 	for kind in 2:
 		var xf := []
-		var n := 800 if kind == 0 else 520
+		var n := 1100 if kind == 0 else 700
 		var tries := 0
 		while xf.size() < n and tries < n * 6:
 			tries += 1
 			var x := rng.randf_range(-11.0, 11.0)
 			var z := rng.randf_range(-7.0, 4.8)
 			var dz := absf(z - 0.2)
-			var keep := 0.5
-			if dz < 1.2 and absf(x) < 6.0:
-				keep = 0.08
-			elif dz < 3.2:
-				keep = 1.0 if z < 2.4 else 0.45
+			var keep := 0.42
+			if dz < 1.15 and absf(x) < 6.0:
+				keep = 0.07
+			elif dz < 2.4:
+				# drifts piled up along both edges of the path
+				keep = 1.0
+			elif dz < 3.4:
+				keep = 0.8 if z < 2.4 else 0.4
 			if rng.randf() > keep:
 				continue
 			var s := rng.randf_range(0.11, 0.2)
@@ -723,6 +994,14 @@ func _prop_commit() -> void:
 	m.shader = PROP
 	m.set_shader_parameter("glow_a", CYAN)
 	m.set_shader_parameter("gill_e", 3.5 if lite else 2.4)
+	var cp := PackedVector4Array()
+	for pl in _pools.slice(0, 10):
+		var c: Vector3 = pl[0]
+		cp.append(Vector4(c.x, c.y + 0.35, c.z, float(pl[1]) * 1.4))
+	while cp.size() < 10:
+		cp.append(Vector4(0, -100, 0, 0.001))
+	m.set_shader_parameter("cl_pts", cp)
+	m.set_shader_parameter("cl_count", mini(_pools.size(), 10))
 	_stage(m, true)
 	var mi := MeshInstance3D.new()
 	mi.mesh = am
@@ -732,7 +1011,8 @@ func _prop_commit() -> void:
 
 ## A rows x cols vertex grid (row-major) into the prop mesh with smooth normals.
 ## hint: the side normals face (ZERO = away from the grid's centre).
-## mode 2: moss over the tops and a damp dark foot (stones).
+## mode 2: moss over the tops, a damp dark foot, curvature cavity and the cyan
+## glow from the nearest cluster (stones). mode 3: damp foot only (bark).
 func _pgrid(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U2: PackedVector2Array, rows: int, cols: int, wrap := false, hint := Vector3.ZERO, mode := 0) -> void:
 	var ix := PackedInt32Array()
 	var cn := cols if wrap else cols - 1
@@ -741,6 +1021,11 @@ func _pgrid(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U
 			var a := r * cols + j
 			var b := r * cols + (j + 1) % cols
 			ix.append_array(PackedInt32Array([a, b, a + cols, b, b + cols, a + cols]))
+	_padd(P, C, U, U2, ix, hint, mode)
+
+## Any indexed triangle list into the prop mesh, with area-weighted smooth normals.
+func _padd(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U2: PackedVector2Array, ix: PackedInt32Array, hint := Vector3.ZERO, mode := 0) -> void:
+	ix = ix.duplicate()
 	var N := PackedVector3Array()
 	N.resize(P.size())
 	for t in range(0, ix.size(), 3):
@@ -765,17 +1050,50 @@ func _pgrid(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U
 		for i in N.size():
 			N[i] = -N[i]
 	if mode == 2:
+		# curvature: how far each vertex sits above its neighbours' average
+		var acc := PackedVector3Array()
+		acc.resize(P.size())
+		var cnt := PackedFloat32Array()
+		cnt.resize(P.size())
+		for t in range(0, ix.size(), 3):
+			for e in 3:
+				var a := ix[t + e]
+				var b := ix[t + (e + 1) % 3]
+				acc[a] += P[b]
+				cnt[a] += 1.0
+				acc[b] += P[a]
+				cnt[b] += 1.0
+		var ext := 0.0
+		for p in P:
+			ext = maxf(ext, p.distance_to(ctr))
 		for i in P.size():
 			var p := P[i]
+			var lap := (acc[i] / maxf(cnt[i], 1.0) - p).dot(N[i]) / maxf(ext, 0.05)
+			var cav := clampf(1.0 - lap * 12.0, 0.5, 1.0)
+			var edge := clampf(-lap * 30.0, 0.0, 1.0)
 			var gy := ground_y(p.x, p.z)
 			var col := Color(C[i].r, C[i].g, C[i].b).linear_to_srgb()
-			# each ledge's flat top catches the moonlight, moss gathers there
-			col = col.lightened(0.22 * smoothstep(0.3, 0.8, N[i].y))
-			var mz := smoothstep(0.45, 0.85, N[i].y + (_nz(p * 2.4) - 0.5) * 0.8) * smoothstep(0.35, 0.6, _nz(p * 1.5 + Vector3(4, 0, 0)))
-			col = col.lerp(Color("#2E6A48").lerp(Color("#6AAA6E"), _nz(p * 6.0)), mz * 0.95)
+			# tops catch the moonlight, sharp edges wear pale, moss gathers on top
+			col = col.lightened(0.2 * smoothstep(0.3, 0.8, N[i].y) + 0.14 * edge)
+			var mz := smoothstep(0.42, 0.82, N[i].y + (_nz(p * 2.4) - 0.5) * 0.9) * smoothstep(0.3, 0.6, _nz(p * 1.5 + Vector3(4, 0, 0)))
+			mz = maxf(mz, smoothstep(0.55, 0.8, _nz(p * 3.1 + Vector3(0, 7, 0))) * smoothstep(-0.2, 0.3, N[i].y) * 0.7)
+			col = col.lerp(Color("#2E6A48").lerp(Color("#6AAA6E"), _nz(p * 6.0)), mz * 0.92)
 			var wet := 1.0 - smoothstep(gy + 0.02, gy + 0.3, p.y)
 			col = col.darkened(0.5 * wet)
-			C[i] = _lin(col, lerpf(C[i].a, 1.0, mz * 0.5) * lerpf(1.0, 0.6, wet))
+			C[i] = _lin(col, C[i].a * cav * lerpf(1.0, 0.65, wet))
+			# cyan bounce on the side facing the nearest glowing cluster
+			var g := 0.0
+			for pl in _pools:
+				var cp: Vector3 = pl[0] + Vector3(0, 0.4, 0)
+				var dv := cp - p
+				var dl := dv.length()
+				g = maxf(g, clampf(N[i].dot(dv / maxf(dl, 0.01)), 0.0, 1.0) * (1.0 - smoothstep(0.4, float(pl[1]) * 1.7, dl)))
+			U2[i] = Vector2(U2[i].x, g)
+	elif mode == 3:
+		for i in P.size():
+			var p := P[i]
+			var wet := 1.0 - smoothstep(ground_y(p.x, p.z) + 0.02, ground_y(p.x, p.z) + 0.25, p.y)
+			C[i] = Color(C[i].r * (1.0 - 0.45 * wet), C[i].g * (1.0 - 0.45 * wet), C[i].b * (1.0 - 0.45 * wet), C[i].a * lerpf(1.0, 0.7, wet))
 	var off: int = _pa.v.size()
 	_pa.v.append_array(P)
 	_pa.n.append_array(N)

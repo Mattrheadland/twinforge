@@ -1,7 +1,7 @@
 // Castle Courtyard building stone (round 3): every wall, gatehouse, tower,
 // well and rubble block in one mesh. COLOR.rgb = the block's colour (linear,
 // darker at its foot), COLOR.a = block id; UV.x = 1 on the chamfered edges;
-// UV2.x = kind (0 stone, 1 the puddle's water surface).
+// UV2.x = kind (0 stone, 1 the puddle's water surface), UV2.y = puddle rim.
 // Weathering: rain streaks running down from the copings and merlons, a few
 // pale lime blooms, damp and moss creeping up from the ground, moss on the top
 // faces, worn pale arrises, soot above the torches. Fine noise fades with the
@@ -13,6 +13,8 @@ uniform vec3 moss_col : source_color = vec3(0.25, 0.31, 0.15);
 uniform vec3 streak_col : source_color = vec3(0.36, 0.33, 0.29);
 uniform vec3 lime_col : source_color = vec3(0.86, 0.84, 0.78);
 uniform float streaks = 1.0;
+uniform vec3 sky_hi : source_color = vec3(0.24, 0.47, 0.82);   // puddle reflection
+uniform vec3 sky_lo : source_color = vec3(1.0, 0.72, 0.47);
 varying vec3 wpos;
 varying vec3 wn;
 void vertex() {
@@ -21,14 +23,44 @@ void vertex() {
 }
 void fragment() {
 	if (UV2.x > 0.5) {
-		// puddle: still, muddy-dark water that mirrors the sky, with faint ripples
-		float r1 = kn(vec3(wpos.xz * 6.0, TIME * 0.4));
-		float r2 = kn(vec3(wpos.xz * 6.0 + 0.05, TIME * 0.4));
-		ALBEDO = vec3(0.012, 0.011, 0.01);
-		ROUGHNESS = 0.05;
-		SPECULAR = 0.85;
-		float r3 = kn(vec3(wpos.xz * 6.0 + vec2(0.0, 0.05), TIME * 0.4));
-		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4((r2 - r1) * 0.9, 0.0, (r3 - r1) * 0.9, 0.0)).xyz);
+		// puddle (round 4): still, muddy water. Slow ripples bend the normal; the
+		// surface mirrors a fake world: the warm sunlit wall low down, the sky
+		// gradient above it, blended in by fresnel; a muddy rim fades it out.
+		float rim = UV2.y;
+		float t = TIME * 0.35;
+		vec2 q = wpos.xz * 5.0;
+		float r1 = kn(vec3(q, t));
+		float r2 = kn(vec3(q + vec2(0.06, 0.0), t));
+		float r3 = kn(vec3(q + vec2(0.0, 0.06), t));
+		float r4 = kn(vec3(q * 2.3 + 7.0, t * 1.6));
+		float r5 = kn(vec3(q * 2.3 + vec2(7.06, 7.0), t * 1.6));
+		vec3 nw = normalize(vec3(-(r2 - r1) * 0.09 - (r5 - r4) * 0.05, 1.0, -(r3 - r1) * 0.09 - (r5 - r4) * 0.03));
+		vec3 nv = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+		NORMAL = nv;
+		vec3 rv = reflect(-VIEW, nv);
+		vec3 rw = normalize((INV_VIEW_MATRIX * vec4(rv, 0.0)).xyz);
+		// where does the reflected ray meet the wall plane (z = -10)?
+		float dz = max(-rw.z, 0.05);
+		float hy = wpos.y + rw.y * (wpos.z + 10.0) / dz;
+		vec3 sky = mix(sky_lo, sky_hi * 1.2, smoothstep(0.0, 0.5, rw.y));
+		float course = smoothstep(0.8, 0.95, fract(hy / 0.58)) * (1.0 - smoothstep(4.8, 5.3, hy)) * (1.0 - smoothstep(0.08, 0.3, fwidth(hy)));
+		float hx = wpos.x + rw.x * (wpos.z + 10.0) / dz;
+		vec3 wallc = mix(vec3(0.5, 0.36, 0.24), vec3(0.16, 0.19, 0.28), smoothstep(-2.0, 2.0, hx));
+		wallc *= 1.0 - 0.3 * course;
+		// the crenellated wall top cut against the sky
+		float top = 5.4 + 0.5 * step(0.5, fract(hx / 1.1));
+		vec3 refl = mix(wallc, sky * 1.25, smoothstep(top - 0.12, top + 0.12, hy));
+		float nd = clamp(dot(nv, VIEW), 0.0, 1.0);
+		float fres = mix(0.45, 1.0, pow(1.0 - nd, 3.0));
+		// a bright sun glint sparkling on the ripples, and a pale sky sheen at the far edge
+		vec3 sd = normalize(vec3(0.86, 0.26, 0.44));
+		float glint = pow(clamp(dot(rw, sd), 0.0, 1.0), 180.0) * 6.0;
+		vec3 mud = vec3(0.07, 0.06, 0.05);
+		float wet = 1.0 - smoothstep(0.82, 1.0, rim);
+		ALBEDO = mix(vec3(0.01, 0.012, 0.016), mud, smoothstep(0.75, 1.0, rim));
+		ROUGHNESS = mix(0.2, 0.5, smoothstep(0.8, 1.0, rim));
+		SPECULAR = 0.15;
+		EMISSION = (refl * fres * 1.15 + vec3(1.0, 0.85, 0.6) * glint) * wet;
 	} else {
 		float id = COLOR.a;
 		float edge = UV.x;
