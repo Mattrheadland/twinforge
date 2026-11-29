@@ -258,6 +258,14 @@ static func _rig_pos(n: Node3D, rig: Node3D) -> Vector3:
 	return t.origin
 
 # The fighters' own toy paint (shaders/toy.gdshader) with the sculpt's baked maps.
+## Toy-shader look for the sculpted minions: the same shine and rim as the main fighters
+## (TFLook), plus a pulsing glow where the baked emit map marks one (sprout's carved face).
+const BAKED_LOOK := {"gloss_k": 1.0, "fill_k": 0.35, "rim_pow": 2.2, "contrast": 1.1, "rim_k": 1.0, "sat": 1.12}
+const BAKED_GLOW := {
+	"sprout": {"emit_energy": 1.4, "emit_color": Color(1.0, 0.72, 0.2), "emit_pulse": 0.3},
+	"imp": {"emit_energy": 0.8, "emit_color": Color(1.0, 0.55, 0.8), "emit_pulse": 0.2},
+}
+
 static func _baked_mat(id: String) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/toy.gdshader")
@@ -265,6 +273,11 @@ static func _baked_mat(id: String) -> Material:
 		var tp := BAKED_DIR + "%s_%s.png" % [id, k]
 		if ResourceLoader.exists(tp):
 			m.set_shader_parameter(k + "_tex", load(tp))
+	for k in BAKED_LOOK:
+		m.set_shader_parameter(k, BAKED_LOOK[k])
+	var glow: Dictionary = BAKED_GLOW.get(id, {})
+	for k in glow:
+		m.set_shader_parameter(k, glow[k])
 	return m
 
 ## The textured paint for a minion's parts (one cached material per minion, roughness and rim).
