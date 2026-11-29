@@ -1,0 +1,666 @@
+# Shared base for the fight arenas (graphics thread, Nov 29). The Haunted Forest
+# stays in arena.gd; every other arena is a small subclass that returns a theme
+# (sky, light, floor, water, ambient motes) and dresses the set in dress().
+# Look A standard, same as the party board: filmic tone mapping, one warm sun with
+# 2-split soft shadows, a cool fill, colour ambient, light depth fog, glow only on
+# real highlights. Web build (Compatibility): no extra real lights, glowing props
+# paint pools on the floor instead, and every static prop is merged into a couple
+# of meshes that are kept for the page's life (cached per arena).
+class_name ArenaKit
+extends Arena
+
+const KIT := preload("res://shaders/kit/kit.gdshader")
+const KIT_BAKED := preload("res://shaders/kit/kit_baked.gdshader")
+
+var id := ""
+var T := {}
+var sun: DirectionalLight3D
+var fill: DirectionalLight3D
+var water_mat: ShaderMaterial
+var lamps: Array = []          # [OmniLight3D, base energy] (desktop only)
+var swaying: Array = []        # [Node3D, axis, amount, speed, phase]
+var spinning: Array = []       # [Node3D, axis, speed]
+var bobbing: Array = []        # [Node3D, base y, amount, speed, phase]
+var _mats := {}
+static var _kit_cache := {}    # id -> Array[ArrayMesh]
+static var _rbox_cache := {}
+
+func _init(arena_id := "") -> void:
+	id = arena_id
+
+# ---- to override ------------------------------------------------------------
+func theme() -> Dictionary:
+	return {}
+
+func dress() -> void:
+	pass
+
+# ---- build hooks (called by Arena.build) -------------------------------------
+func _environment(we: WorldEnvironment) -> void:
+	T = theme()
+	env = Environment.new()
+	var sk: Dictionary = T.get("sky", {})
+	if T.get("indoor", false):
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = T.get("bg", Color(0.2, 0.2, 0.25))
+	else:
+		env.background_mode = Environment.BG_SKY
+		var sky := Sky.new()
+		sky_mat = ShaderMaterial.new()
+		sky_mat.shader = preload("res://shaders/kit/sky_kit.gdshader")
+		sky_mat.set_shader_parameter("noise_tex", noise_tex)
+		for k in sk:
+			sky_mat.set_shader_parameter(k, sk[k])
+		sky.sky_material = sky_mat
+		sky.radiance_size = Sky.RADIANCE_SIZE_128
+		env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = T.get("amb", Color(0.62, 0.7, 0.85))
+	env.ambient_light_energy = T.get("amb_e", 0.5)
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if not T.get("indoor", false) else Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = T.get("exposure", 0.95)
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = T.get("glow", 0.4)
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = T.get("glow_th", 1.15)
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.set_glow_level(1, 1.0)
+	env.set_glow_level(3, 0.7)
+	env.set_glow_level(5, 0.4)
+	env.ssao_enabled = tier == "forward_plus"
+	env.ssao_radius = 0.9
+	env.ssao_intensity = 1.6
+	env.fog_enabled = true
+	env.fog_light_color = T.get("fog", Color(0.75, 0.85, 1.0))
+	env.fog_density = T.get("fog_d", 0.004)
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.2
+	if T.has("fog_h"):
+		env.fog_height = T.fog_h
+		env.fog_height_density = T.get("fog_hd", 0.2)
+	env.adjustment_enabled = true
+	env.adjustment_saturation = T.get("sat", 1.08)
+	env.adjustment_contrast = T.get("contrast", 1.04)
+	we.environment = env
+
+func _lights() -> void:
+	sun = DirectionalLight3D.new()
+	sun.light_color = T.get("sun", Color(1.0, 0.93, 0.8))
+	sun.light_energy = T.get("sun_e", 1.4)
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.light_angular_distance = 1.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 32.0
+	sun.shadow_normal_bias = 1.2
+	sun.rotation_degrees = T.get("sun_rot", Vector3(-48, -32, 0))
+	add_child(sun)
+	moon = sun
+	fill = DirectionalLight3D.new()
+	fill.light_color = T.get("fill", Color("#B8C8FF"))
+	fill.light_energy = T.get("fill_e", 0.3)
+	fill.light_specular = 0.0
+	fill.rotation_degrees = T.get("fill_rot", Vector3(-25, 150, 0))
+	add_child(fill)
+
+func _ground() -> void:
+	var gd: Dictionary = T.get("ground", {})
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(80, 60)
+	var flat: bool = gd.get("hill", 2.0) == 0.0 and not gd.has("island")
+	pm.subdivide_width = 8 if flat else (120 if lite else 200)
+	pm.subdivide_depth = 6 if flat else (92 if lite else 150)
+	var g := MeshInstance3D.new()
+	g.mesh = pm
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/kit/ground_kit.gdshader")
+	m.set_shader_parameter("noise_tex", noise_tex)
+	for k in gd:
+		if k == "island_c":
+			m.set_shader_parameter(k, gd[k] + Vector2(0, 0))
+		else:
+			m.set_shader_parameter(k, gd[k])
+	g.material_override = m
+	ground_mat = m
+	g.position = Vector3(0, 0, -12)
+	add_child(g)
+	var col := GPUParticlesCollisionBox3D.new()
+	col.size = Vector3(30, 2, 20)
+	col.position = Vector3(0, -1.0, 0)
+	add_child(col)
+	var wd: Dictionary = T.get("water", {})
+	if not wd.is_empty():
+		var wm := PlaneMesh.new()
+		wm.size = Vector2(160, 120)
+		var w := MeshInstance3D.new()
+		w.mesh = wm
+		water_mat = ShaderMaterial.new()
+		water_mat.shader = preload("res://shaders/kit/water_kit.gdshader")
+		water_mat.set_shader_parameter("noise_tex", noise_tex)
+		for k in wd:
+			if k != "y":
+				water_mat.set_shader_parameter(k, wd[k])
+		if gd.has("island"):
+			water_mat.set_shader_parameter("island", gd.island)
+			water_mat.set_shader_parameter("island_c", gd.get("island_c", Vector2.ZERO))
+		w.material_override = water_mat
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		w.position = Vector3(0, wd.get("y", -0.35), -20)
+		add_child(w)
+
+func _backdrop() -> void:
+	dress()
+	for n in swaying + spinning + bobbing:
+		_compact(n[0])
+
+## Animated groups (a palm crown, a bobbing boat) keep moving as one node, but
+## their plain child meshes are joined per material so each costs one draw.
+func _compact(node: Node3D) -> void:
+	var groups := {}
+	for c in node.get_children():
+		if c is MeshInstance3D and not c.has_meta("keep") and c.get_child_count() == 0 and c.mesh and c.material_override:
+			var k := str(c.material_override.get_instance_id()) + ":" + str(c.cast_shadow)
+			if not groups.has(k):
+				groups[k] = [c.material_override, c.cast_shadow, []]
+			groups[k][2].append(c)
+	for k in groups:
+		var g: Array = groups[k]
+		if g[2].size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for c in g[2]:
+			for si in c.mesh.get_surface_count():
+				st.append_from(c.mesh, si, c.transform)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = g[0]
+		mi.cast_shadow = g[1]
+		node.add_child(mi)
+		for c in g[2]:
+			node.remove_child(c)
+			c.queue_free()
+
+func _trees() -> void:
+	pass
+
+func _props() -> void:
+	pass
+
+func _fake_shafts() -> void:
+	pass
+
+func _fireflies() -> void:
+	for spec in T.get("motes", []):
+		motes(spec)
+
+func _mist() -> void:
+	var md: Dictionary = T.get("mist", {})
+	if md.is_empty():
+		return
+	var p := GPUParticles3D.new()
+	p.amount = md.get("amount", 40)
+	p.lifetime = 14.0
+	p.preprocess = 14.0
+	p.visibility_aabb = AABB(Vector3(-20, -2, -15), Vector3(40, 6, 30))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(14, 0.1, 4)
+	pm.direction = Vector3(1, 0, 0)
+	pm.spread = 20.0
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.3
+	pm.gravity = Vector3.ZERO
+	pm.scale_min = 4.0
+	pm.scale_max = 7.0
+	pm.angle_max = 360.0
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.3, 0.7, 1.0])
+	var a: float = md.get("alpha", 0.07)
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, a), Color(1, 1, 1, a), Color(1, 1, 1, 0)])
+	var rt := GradientTexture1D.new()
+	rt.gradient = ramp
+	pm.color_ramp = rt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	var m := billboard_mat(md.get("col", Color(0.8, 0.85, 0.95)), 1.0, false, soft_dot(128))
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 1.0
+	q.material = m
+	p.draw_pass_1 = q
+	p.position = Vector3(0, md.get("y", 0.25), -4.0)
+	add_child(p)
+
+func flicker(t: float) -> void:
+	for i in lamps.size():
+		var l: OmniLight3D = lamps[i][0]
+		l.light_energy = lamps[i][1] * (0.92 + 0.06 * sin(t * 11.0 + i * 3.0) + 0.04 * sin(t * 29.0 + i))
+	for s in swaying:
+		var n: Node3D = s[0]
+		if is_instance_valid(n):
+			n.rotation[s[1]] = s[5] + sin(t * s[3] + s[4]) * s[2]
+	for s in spinning:
+		var n: Node3D = s[0]
+		if is_instance_valid(n):
+			n.rotation[s[1]] = t * s[2]
+	for s in bobbing:
+		var n: Node3D = s[0]
+		if is_instance_valid(n):
+			n.position.y = s[1] + sin(t * s[3] + s[4]) * s[2]
+
+# ---- materials ----------------------------------------------------------------
+## Sculpted surface: colour gradient base->top between heights y0..y1.
+func mat(base: Color, top := Color(-1, 0, 0), y0 := 0.0, y1 := 3.0, rough := 0.7, glow := Color.BLACK, glow_e := 0.0) -> ShaderMaterial:
+	if top.r < 0.0:
+		top = base.lightened(0.18)
+	var key := "%s|%s|%.2f|%.2f|%.2f|%s|%.2f" % [base.to_html(), top.to_html(), y0, y1, rough, glow.to_html(), glow_e]
+	if _mats.has(key):
+		return _mats[key]
+	var m := ShaderMaterial.new()
+	m.shader = KIT
+	m.set_shader_parameter("base", base)
+	m.set_shader_parameter("top", top)
+	m.set_shader_parameter("y0", y0)
+	m.set_shader_parameter("y1", y1)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("glow", glow)
+	m.set_shader_parameter("glow_energy", glow_e)
+	_mats[key] = m
+	return m
+
+func glowmat(col: Color, e := 3.0) -> ShaderMaterial:
+	return mat(col, col, 0, 1, 0.4, col, e)
+
+# ---- shapes (all children of the arena, so the web merge can bake them) --------
+func _place(mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE, shadow := true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.scale = scl
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+## Rounded box: a subdivided box whose corners are pulled onto spheres, so blocks,
+## walls and planks catch a highlight on every edge instead of a hard crease.
+func rbox_mesh(size: Vector3, r := 0.06) -> ArrayMesh:
+	r = min(r, min(size.x, min(size.y, size.z)) * 0.49)
+	var key := "%s|%.3f" % [str(size), r]
+	if _rbox_cache.has(key):
+		return _rbox_cache[key]
+	var b := BoxMesh.new()
+	b.size = size
+	b.subdivide_width = 3
+	b.subdivide_height = 3
+	b.subdivide_depth = 3
+	var arr := b.get_mesh_arrays()
+	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var N: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var h := size * 0.5 - Vector3(r, r, r)
+	for i in V.size():
+		var v := V[i]
+		var c := Vector3(clampf(v.x, -h.x, h.x), clampf(v.y, -h.y, h.y), clampf(v.z, -h.z, h.z))
+		var d := v - c
+		if d.length() < 0.0001:
+			d = N[i]
+		V[i] = c + d.normalized() * r
+		N[i] = d.normalized()
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_TANGENT] = null
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_rbox_cache[key] = out
+	return out
+
+func box(pos: Vector3, size: Vector3, m: Material, rot := Vector3.ZERO, r := 0.06, shadow := true) -> MeshInstance3D:
+	return _place(rbox_mesh(size, r), m, pos, rot, Vector3.ONE, shadow)
+
+func cyl(pos: Vector3, rt: float, rb: float, h: float, m: Material, seg := 16, rot := Vector3.ZERO, shadow := true) -> MeshInstance3D:
+	var c := CylinderMesh.new()
+	c.top_radius = rt
+	c.bottom_radius = rb
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return _place(c, m, pos, rot, Vector3.ONE, shadow)
+
+func ball(pos: Vector3, r: float, m: Material, scl := Vector3.ONE, seg := 16, rot := Vector3.ZERO, shadow := true) -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = seg
+	s.rings = max(4, seg / 2)
+	return _place(s, m, pos, rot, scl, shadow)
+
+func torus(pos: Vector3, r_in: float, r_out: float, m: Material, rot := Vector3.ZERO, seg := 20) -> MeshInstance3D:
+	var t := TorusMesh.new()
+	t.inner_radius = r_in
+	t.outer_radius = r_out
+	t.rings = seg
+	t.ring_segments = 8
+	return _place(t, m, pos, rot)
+
+func tube(pos: Vector3, pts: Array, radii: Array, m: Material, sides := 8, shadow := true) -> MeshInstance3D:
+	return _place(_tube(PackedVector3Array(pts), PackedFloat32Array(radii), sides), m, pos, Vector3.ZERO, Vector3.ONE, shadow)
+
+## A glowing light source: a real omni light on desktop, a painted floor pool on the web.
+func lamp(pos: Vector3, col: Color, energy := 2.5, rng_m := 6.0) -> void:
+	if lite:
+		glow_pts.append([Vector3(pos.x, pos.y - 0.55, pos.z), rng_m * 0.55])
+	else:
+		var l := OmniLight3D.new()
+		l.light_color = col
+		l.light_energy = energy
+		l.omni_range = rng_m
+		l.omni_attenuation = 1.3
+		l.position = pos
+		add_child(l)
+		lamps.append([l, energy])
+
+## Animated pieces stay separate from the web merge.
+func sway(n: Node3D, axis: int, amount: float, speed: float) -> Node3D:
+	n.set_meta("keep", true)
+	swaying.append([n, axis, amount, speed, rng.randf() * TAU, n.rotation[axis]])
+	return n
+
+func spin(n: Node3D, axis: int, speed: float) -> Node3D:
+	n.set_meta("keep", true)
+	spinning.append([n, axis, speed])
+	return n
+
+func bob(n: Node3D, amount: float, speed: float) -> Node3D:
+	n.set_meta("keep", true)
+	bobbing.append([n, n.position.y, amount, speed, rng.randf() * TAU])
+	return n
+
+# ---- composites shared by several arenas -----------------------------------------
+func rock(at: Vector3, s: float, base: Color, top := Color(-1, 0, 0)) -> MeshInstance3D:
+	var mi := ball(at + Vector3(0, 0.12 * s, 0), 0.6 * s, mat(base, top, at.y - 0.2, at.y + 0.7 * s, 0.85), Vector3(1.0, rng.randf_range(0.55, 0.8), rng.randf_range(0.8, 1.1)), 10, Vector3(rng.randf() * 0.4, rng.randf() * TAU, rng.randf() * 0.3))
+	return mi
+
+func round_tree(at: Vector3, h: float, s: float, trunk: Color, leaf: Color, leaf_top: Color, puffs := 5) -> void:
+	var tm := mat(trunk.darkened(0.2), trunk, at.y, at.y + h, 0.85)
+	tube(at, [Vector3.ZERO, Vector3(0.05 * s, h * 0.5, 0), Vector3(-0.05 * s, h, 0.02)], [0.32 * s, 0.22 * s, 0.14 * s], tm, 8)
+	var lm := mat(leaf, leaf_top, at.y + h - 0.8 * s, at.y + h + 1.6 * s, 0.75)
+	for i in puffs:
+		var a := TAU * i / puffs + rng.randf() * 0.6
+		var rr := rng.randf_range(0.75, 1.05) * s
+		var o := Vector3(cos(a) * 0.7 * s, rng.randf_range(-0.1, 0.6) * s, sin(a) * 0.5 * s)
+		ball(at + Vector3(0, h + 0.3 * s, 0) + o, rr, lm, Vector3(1, 0.85, 1), 12)
+	ball(at + Vector3(0, h + 0.95 * s, 0), 0.9 * s, lm, Vector3(1, 0.85, 1), 12)
+
+func pine(at: Vector3, h: float, s: float, col: Color, top: Color, shadow := true) -> void:
+	var m := mat(col, top, at.y, at.y + h, 0.85)
+	cyl(at + Vector3(0, 0.35 * s, 0), 0.12 * s, 0.16 * s, 0.7 * s, mat(Color(0.32, 0.2, 0.14)), 8, Vector3.ZERO, shadow)
+	for k in 3:
+		var y0 := 0.5 * s + k * h * 0.26
+		var hh := h * (0.5 - k * 0.08)
+		cyl(at + Vector3(0, y0 + hh * 0.5, 0), 0.0, h * (0.32 - k * 0.07), hh, m, 10, Vector3(0, rng.randf() * TAU, 0), shadow)
+
+func fence(from: Vector3, to: Vector3, col: Color, posts := 6, h := 0.9) -> void:
+	var m := mat(col.darkened(0.15), col, 0, h + 0.3, 0.85)
+	var d := to - from
+	var ang := atan2(-d.z, d.x)
+	for i in posts:
+		var p := from + d * (float(i) / (posts - 1))
+		box(p + Vector3(0, h * 0.5, 0), Vector3(0.14, h, 0.14), m, Vector3(rng.randf_range(-0.05, 0.05), ang, rng.randf_range(-0.06, 0.06)), 0.03)
+	for y in [h * 0.4, h * 0.8]:
+		box(from + d * 0.5 + Vector3(0, y, 0), Vector3(d.length(), 0.1, 0.05), m, Vector3(0, ang, rng.randf_range(-0.02, 0.02)), 0.02)
+
+func crate(at: Vector3, s: float, col: Color, rot_y := 0.0) -> void:
+	var m := mat(col.darkened(0.12), col.lightened(0.05), at.y, at.y + s, 0.8)
+	box(at + Vector3(0, s * 0.5, 0), Vector3(s, s, s), m, Vector3(0, rot_y, 0), 0.04)
+	var e := mat(col.darkened(0.35))
+	for y in [0.08, 0.92]:
+		box(at + Vector3(0, s * y, 0), Vector3(s * 1.02, s * 0.1, s * 1.02), e, Vector3(0, rot_y, 0), 0.02)
+
+func barrel(at: Vector3, s: float, col: Color, band := Color(0.25, 0.25, 0.28)) -> void:
+	var m := mat(col.darkened(0.15), col, at.y, at.y + s, 0.8)
+	cyl(at + Vector3(0, s * 0.5, 0), 0.34 * s, 0.34 * s, s, m, 14)
+	ball(at + Vector3(0, s * 0.5, 0), 0.4 * s, m, Vector3(1, 1.05, 1), 14)
+	var bm := mat(band, band.lightened(0.2), 0, 1, 0.45)
+	for y in [0.18, 0.82]:
+		torus(at + Vector3(0, s * y, 0), 0.36 * s, 0.4 * s, bm)
+
+## Height of the ground shader's surface at x,z (same formula as ground_kit).
+var _nimg: Image
+func ground_y(x: float, z: float) -> float:
+	var gd: Dictionary = T.get("ground", {})
+	var hill: float = gd.get("hill", 2.0)
+	var d := Vector2(x * 0.55, z * 0.42 if z > 0.0 else z).length()
+	var ring := smoothstep(4.5, 9.0, d)
+	var y := 0.0
+	if hill != 0.0:
+		if _nimg == null:
+			_nimg = noise_tex.get_image()
+			if _nimg.is_compressed():
+				_nimg.decompress()
+		var u := fposmod(x * 0.035, 1.0) * _nimg.get_width()
+		var v := fposmod(z * 0.035, 1.0) * _nimg.get_height()
+		var n := _nimg.get_pixel(int(u) % _nimg.get_width(), int(v) % _nimg.get_height()).r
+		y = (n - 0.35) * hill * ring + ring * ring * 1.2 * signf(hill)
+	if gd.has("island"):
+		var isl: Vector2 = gd.island
+		var c: Vector2 = gd.get("island_c", Vector2.ZERO)
+		var e := ((Vector2(x, z) - c) / isl).length()
+		y -= smoothstep(0.92, 1.12, e) * float(gd.get("island_sink", 1.4))
+	return y
+
+static var _tuft_mesh: ArrayMesh
+func _tuft() -> ArrayMesh:
+	if _tuft_mesh:
+		return _tuft_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = 99
+	for b in 7:
+		var a := r.randf() * TAU
+		var lean := r.randf_range(0.1, 0.45)
+		var h := r.randf_range(0.18, 0.34)
+		var w := r.randf_range(0.022, 0.034)
+		var base := Vector3(r.randf_range(-0.07, 0.07), 0, r.randf_range(-0.07, 0.07))
+		var dir := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var segs := 2
+		var prev_l := base - side * w
+		var prev_r := base + side * w
+		for k in segs:
+			var t := float(k + 1) / segs
+			var c := base + Vector3(0, h * t, 0) + dir * lean * h * t * t
+			var ww := w * (1.0 - t * 0.9)
+			var l := c - side * ww
+			var rr := c + side * ww
+			var t0 := float(k) / segs
+			var nrm := (dir * -1.0 + Vector3.UP * 0.5).normalized()
+			for v in [[prev_l, t0], [prev_r, t0], [rr, t], [prev_l, t0], [rr, t], [l, t]]:
+				st.set_color(Color(1, 1, 1, v[1]))
+				st.set_normal(nrm)
+				st.add_vertex(v[0])
+			prev_l = l
+			prev_r = rr
+	_tuft_mesh = st.commit()
+	return _tuft_mesh
+
+## Grass tufts over an area as one MultiMesh. o: count, rect (Rect2 in x,z),
+## root, tip, skip (Callable(x, z) -> bool), scale range, tints.
+func grass(o: Dictionary) -> MultiMeshInstance3D:
+	var count: int = o.get("count", 2500)
+	if lite:
+		count = int(count * 0.7)
+	var rect: Rect2 = o.get("rect", Rect2(-14, -12, 28, 16))
+	var skip: Callable = o.get("skip", Callable())
+	var smin: float = o.get("smin", 0.8)
+	var smax: float = o.get("smax", 1.6)
+	var xf: Array = []
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(id) + 7
+	var tries := 0
+	while xf.size() < count and tries < count * 4:
+		tries += 1
+		var x := rect.position.x + r.randf() * rect.size.x
+		var z := rect.position.y + r.randf() * rect.size.y
+		if skip.is_valid() and skip.call(x, z):
+			continue
+		var y := ground_y(x, z)
+		if y < -0.25:
+			continue
+		var s := r.randf_range(smin, smax)
+		var t := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.8, 1.3), s)), Vector3(x, y - 0.02, z))
+		xf.append(t)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _tuft()
+	mm.instance_count = xf.size()
+	var tints: Array = o.get("tints", [Color(1, 1, 1)])
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		var c: Color = tints[r.randi() % tints.size()]
+		mm.set_instance_color(i, c * r.randf_range(0.85, 1.1))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/kit/grass_kit.gdshader")
+	m.set_shader_parameter("root", o.get("root", Color(0.2, 0.35, 0.12)))
+	m.set_shader_parameter("tip", o.get("tip", Color(0.55, 0.75, 0.3)))
+	m.set_shader_parameter("wind", o.get("wind", 1.0))
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+## Drifting glowing dots: fireflies, dust in a sunbeam, embers, sparkles.
+func motes(o: Dictionary) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = o.get("amount", 50)
+	p.lifetime = o.get("life", 6.0)
+	p.preprocess = p.lifetime
+	p.visibility_aabb = AABB(Vector3(-16, -3, -16), Vector3(32, 14, 32))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = o.get("box", Vector3(10, 1.5, 6))
+	pm.gravity = o.get("gravity", Vector3.ZERO)
+	pm.direction = o.get("dir", Vector3(0, 1, 0))
+	pm.spread = o.get("spread", 180.0)
+	pm.initial_velocity_min = o.get("vel", 0.0) * 0.5
+	pm.initial_velocity_max = o.get("vel", 0.0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = o.get("turb", 1.0)
+	pm.turbulence_noise_scale = 3.0
+	pm.turbulence_influence_min = 0.05
+	pm.turbulence_influence_max = o.get("turb_max", 0.12)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.2
+	if o.get("spin", false):
+		pm.angle_max = 360.0
+		pm.angular_velocity_min = -120.0
+		pm.angular_velocity_max = 120.0
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.2, 0.5, 0.8, 1.0])
+	var tw: float = o.get("twinkle", 0.3)
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, tw), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var rt := GradientTexture1D.new()
+	rt.gradient = ramp
+	pm.color_ramp = rt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	var sz: float = o.get("size", 0.05)
+	q.size = o.get("quad", Vector2(sz, sz))
+	q.material = billboard_mat(o.get("col", Color(1, 1, 0.6)), o.get("energy", 4.0), o.get("add", true), o.get("tex", null))
+	if o.get("lit", false):
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = o.get("col", Color.WHITE)
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.vertex_color_use_as_albedo = true
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		q.material = sm
+	p.draw_pass_1 = q
+	p.position = o.get("pos", Vector3(0, 2.0, -2.0))
+	add_child(p)
+
+# ---- web merge: same idea as the forest, cached per arena ---------------------------
+func _merge_static() -> void:
+	var groups := {}
+	for c in get_children():
+		if c is MeshInstance3D and c.mesh and c.material_override is ShaderMaterial and c.material_override.shader == KIT and not c.has_meta("keep"):
+			var key := str(c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(c)
+	var keys := groups.keys()
+	keys.sort()
+	var cache: Array = _kit_cache.get(id, [])
+	var bake := cache.is_empty()
+	var m := ShaderMaterial.new()
+	m.shader = KIT_BAKED
+	for gi in keys.size():
+		var list: Array = groups[keys[gi]]
+		if bake:
+			cache.append(_kit_bake(list))
+		var mi := MeshInstance3D.new()
+		mi.mesh = cache[gi]
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if keys[gi].begins_with("true") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		for c in list:
+			remove_child(c)
+			c.queue_free()
+	_kit_cache[id] = cache
+
+func _kit_bake(list: Array) -> ArrayMesh:
+	var V := PackedVector3Array(); var N := PackedVector3Array()
+	var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var C := PackedColorArray(); var I := PackedInt32Array()
+	for c: MeshInstance3D in list:
+		var m: ShaderMaterial = c.material_override
+		var base: Color = m.get_shader_parameter("base").srgb_to_linear()
+		var top: Color = m.get_shader_parameter("top").srgb_to_linear()
+		var y0: float = m.get_shader_parameter("y0")
+		var y1: float = m.get_shader_parameter("y1")
+		var rough: float = m.get_shader_parameter("rough")
+		var glow: Color = m.get_shader_parameter("glow").srgb_to_linear()
+		var ge: float = m.get_shader_parameter("glow_energy")
+		var em := Vector3(glow.r, glow.g, glow.b) * ge
+		var emax: float = max(em.x, max(em.y, em.z))
+		var ecol := Color(0, 0, 0, 0)
+		if emax > 0.0:
+			var a: float = min(emax / 8.0, 1.0)
+			ecol = Color(em.x / (a * 8.0), em.y / (a * 8.0), em.z / (a * 8.0), a)
+		var xf: Transform3D = c.transform
+		var nb: Basis = xf.basis.inverse().transposed()
+		for s in c.mesh.get_surface_count():
+			var arr: Array = c.mesh.surface_get_arrays(s)
+			var sv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var sn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var si = arr[Mesh.ARRAY_INDEX]
+			var off := V.size()
+			for k in sv.size():
+				var w := xf * sv[k]
+				var t: float = clamp((w.y - y0) / max(0.001, y1 - y0), 0.0, 1.0)
+				var col := base.lerp(top, t)
+				V.append(w)
+				N.append((nb * (sn[k] if k < sn.size() else Vector3.UP)).normalized())
+				U.append(Vector2(col.r, col.g))
+				U2.append(Vector2(col.b, rough))
+				C.append(ecol)
+			if si == null or si.is_empty():
+				for k in sv.size():
+					I.append(off + k)
+			else:
+				for k in si:
+					I.append(off + k)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N
+	a[Mesh.ARRAY_TEX_UV] = U; a[Mesh.ARRAY_TEX_UV2] = U2
+	a[Mesh.ARRAY_COLOR] = C; a[Mesh.ARRAY_INDEX] = I
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return out

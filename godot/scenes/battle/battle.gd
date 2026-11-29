@@ -282,7 +282,7 @@ func _take_world(arena_id: String) -> bool:
 			old.queue_free()
 	world_env = WorldEnvironment.new()
 	add_child(world_env)
-	arena = Arena.new()
+	arena = Arenas.make(arena_id)
 	add_child(arena)
 	arena.build(world_env)
 	fx = Fx.new()

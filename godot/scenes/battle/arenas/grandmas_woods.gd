@@ -1,0 +1,116 @@
+# Grandma's Woods: a sunny clearing in a friendly wood. Soft grass with
+# flowers, round leafy trees, grandma's cottage with a red roof and a smoking
+# chimney, a white picket fence, stepping stones, red spotted mushrooms, a
+# picnic blanket and basket, butterflies and drifting leaves.
+extends ArenaKit
+
+func theme() -> Dictionary:
+	return {
+		"sky": {"zenith": Color("#4A90E8"), "horizon": Color("#D4ECFF"), "below": Color("#A8D0A0"), "sun_dir": Vector3(-0.35, 0.65, -0.65),
+			"sun_col": Color(1.0, 0.96, 0.85), "clouds": 0.5, "cloud_shade": Color("#CCDDEE")},
+		"amb": Color("#C8E0C8"), "amb_e": 0.5,
+		"sun": Color(1.0, 0.94, 0.8), "sun_e": 1.5, "sun_rot": Vector3(-48, -36, 0),
+		"fill": Color("#B0C8FF"), "fill_e": 0.3,
+		"fog": Color("#D8EEDC"), "fog_d": 0.004,
+		"ground": {"pattern": 0, "hill": 1.8, "c1": Color("#3E7A2C"), "c2": Color("#5E9638"), "c3": Color("#A8865A"), "c4": Color("#FFF2F4"), "glow_col": Color(1.0, 0.8, 0.5)},
+		"motes": [
+			{"amount": 14, "col": Color(1.0, 0.55, 0.8), "energy": 1.0, "add": false, "size": 0.16, "box": Vector3(10, 1.5, 5), "pos": Vector3(0, 1.6, -2), "turb": 2.0, "turb_max": 0.4, "twinkle": 1.0, "spin": true},
+			{"amount": 24, "col": Color(0.95, 0.75, 0.3), "energy": 1.0, "add": false, "size": 0.14, "box": Vector3(12, 0.5, 6), "pos": Vector3(0, 6.0, -3), "gravity": Vector3(0.2, -0.4, 0), "life": 9.0, "turb_max": 0.2, "twinkle": 1.0, "spin": true},
+		],
+	}
+
+func dress() -> void:
+	_cottage(Vector3(-7.5, 0, -10.0))
+	for p in [[-12.0, -5.0, 4.5, 1.3], [11.0, -6.0, 5.0, 1.4], [6.0, -12.0, 5.5, 1.5], [14.5, -12.5, 5.0, 1.4], [-2.0, -16.0, 6.0, 1.6], [-15.0, -14.0, 5.5, 1.5], [9.5, -1.0, 4.0, 1.1]]:
+		var cols := [[Color("#3E8E3E"), Color("#8ACB5A")], [Color("#4E9A3A"), Color("#A8D860")], [Color("#5EA03E"), Color("#C8E070")]]
+		var c: Array = cols[rng.randi() % cols.size()]
+		round_tree(Vector3(p[0], 0, p[1]), p[2], p[3], Color("#7A5A3E"), c[0], c[1], 6)
+	for i in 14:
+		var x := -40.0 + i * 6.0
+		round_tree(Vector3(x, 1.0, -26.0 - rng.randf() * 6.0), rng.randf_range(5.0, 7.0), 1.8, Color("#5A4A3E"), Color("#3E7A4A"), Color("#6EAA5E"), 4)
+	_picket(Vector3(-12.5, 0, -7.2), Vector3(-3.6, 0, -7.6))
+	for k in 6:
+		var p := Vector3(-3.6 - k * 0.7, 0.02, -2.0 - k * 1.05)
+		cyl(p, 0.4, 0.42, 0.08, mat(Color("#A8A098"), Color("#C8C0B8"), 0, 0.2, 0.85), 12, Vector3(0, rng.randf() * TAU, 0))
+	for p in [Vector3(-6.0, 0, -2.6), Vector3(5.8, 0, -3.4), Vector3(7.4, 0, 0.6), Vector3(-8.4, 0, 0.4), Vector3(3.2, 0, -6.2)]:
+		_shroom(p, rng.randf_range(0.6, 1.0))
+	for i in 40:
+		var p := Vector3(rng.randf_range(-12, 12), 0, rng.randf_range(-9, 3))
+		if abs(p.x) < 5.0 and p.z > -5.0:
+			continue
+		_flower(p)
+	_picnic(Vector3(6.8, 0, -4.8))
+	for i in 6:
+		rock(Vector3(rng.randf_range(-11, 11), 0, rng.randf_range(-8, -3)), rng.randf_range(0.3, 0.6), Color("#8A8A80"), Color("#B0B0A0"))
+	grass({"count": 5200, "rect": Rect2(-16, -14, 32, 20), "root": Color("#2E5A1E"), "tip": Color("#9ACB5A"),
+		"tints": [Color(1, 1, 1), Color(0.85, 1.0, 0.8), Color(1.1, 1.05, 0.8)],
+		"skip": func(x, z): return pow(x / 6.5, 2) + pow(z / 2.6, 2) < 1.0})
+
+func _cottage(at: Vector3) -> void:
+	var wall := mat(Color("#EADFC8"), Color("#FFF6E4"), 0, 4, 0.85)
+	var beam := mat(Color("#5A3E2A"), Color("#7A5A3E"), 0, 5, 0.8)
+	box(at + Vector3(0, 1.7, 0), Vector3(6.0, 3.4, 4.0), wall, Vector3(0, 0.25, 0), 0.08)
+	var b := Basis(Vector3.UP, 0.25)
+	for x in [-2.9, -1.0, 1.0, 2.9]:
+		box(at + b * Vector3(x, 1.7, 2.02), Vector3(0.2, 3.4, 0.08), beam, Vector3(0, 0.25, 0), 0.03)
+	box(at + b * Vector3(0, 3.35, 2.03), Vector3(6.0, 0.2, 0.08), beam, Vector3(0, 0.25, 0), 0.03)
+	box(at + b * Vector3(0, 1.6, 2.03), Vector3(6.0, 0.16, 0.08), beam, Vector3(0, 0.25, 0), 0.03)
+	var roof := MeshInstance3D.new()
+	var pr := PrismMesh.new()
+	pr.size = Vector3(7.2, 2.6, 4.9)
+	roof.mesh = pr
+	roof.material_override = mat(Color("#B8382E"), Color("#E0604A"), 3.4, 6.2, 0.75)
+	roof.position = at + Vector3(0, 4.7, 0)
+	roof.rotation.y = 0.25
+	add_child(roof)
+	box(at + b * Vector3(2.0, 5.3, -0.6), Vector3(0.8, 2.0, 0.8), mat(Color("#9A5A44"), Color("#B87A5E"), 4, 6.4, 0.9), Vector3(0, 0.25, 0), 0.06)
+	motes({"amount": 14, "col": Color(0.92, 0.92, 0.95), "energy": 1.0, "add": false, "size": 0.9, "box": Vector3(0.2, 0.1, 0.2), "pos": at + b * Vector3(2.0, 6.5, -0.6), "dir": Vector3(0.3, 1, 0), "spread": 12.0, "vel": 0.6, "life": 5.0, "twinkle": 0.7, "tex": soft_dot(64)})
+	box(at + b * Vector3(0, 1.05, 2.05), Vector3(1.1, 2.1, 0.1), mat(Color("#3E7A5A"), Color("#5E9A7A"), 0, 2.2, 0.7), Vector3(0, 0.25, 0), 0.05)
+	ball(at + b * Vector3(0.35, 1.05, 2.12), 0.06, mat(Color("#E8C24E")), Vector3.ONE, 6)
+	for x in [-1.9, 1.9]:
+		box(at + b * Vector3(x, 2.2, 2.05), Vector3(1.0, 0.9, 0.06), mat(Color(1.0, 0.85, 0.55), Color(1.0, 0.92, 0.7), 0, 9, 0.4, Color(1.0, 0.75, 0.4), 0.9), Vector3(0, 0.25, 0), 0.02)
+		box(at + b * Vector3(x, 1.68, 2.2), Vector3(1.2, 0.18, 0.3), mat(Color("#7A5A3E")), Vector3(0, 0.25, 0), 0.03)
+		for k in 4:
+			ball(at + b * Vector3(x - 0.45 + k * 0.3, 1.86, 2.22), 0.1, mat([Color("#FF6A8A"), Color("#FFD34A"), Color("#B87AFF")][k % 3]), Vector3.ONE, 6)
+
+func _picket(from: Vector3, to: Vector3) -> void:
+	var m := mat(Color("#E8E4DC"), Color("#FFFFFF"), 0, 1.2, 0.7)
+	var d := to - from
+	var ang := atan2(-d.z, d.x)
+	var n := int(d.length() / 0.38)
+	for i in n:
+		var p := from + d * (float(i) / n)
+		box(p + Vector3(0, 0.45, 0), Vector3(0.14, 0.9, 0.05), m, Vector3(0, ang, 0), 0.02)
+		cyl(p + Vector3(0, 0.95, 0), 0.0, 0.1, 0.16, m, 4, Vector3(0, ang + PI * 0.25, 0))
+	for y in [0.3, 0.7]:
+		box(from + d * 0.5 + Vector3(0, y, -0.04), Vector3(d.length(), 0.08, 0.04), m, Vector3(0, ang, 0), 0.02)
+
+func _shroom(at: Vector3, s: float) -> void:
+	cyl(at + Vector3(0, 0.3 * s, 0), 0.1 * s, 0.14 * s, 0.6 * s, mat(Color("#F4EEE0"), Color("#FFFFFF"), 0, 1, 0.7), 10)
+	ball(at + Vector3(0, 0.62 * s, 0), 0.42 * s, mat(Color("#D8322A"), Color("#FF5A4A"), at.y + 0.5 * s, at.y + 0.9 * s, 0.45), Vector3(1, 0.6, 1), 14)
+	for k in 6:
+		var a := TAU * k / 6.0 + rng.randf()
+		var e := rng.randf_range(0.3, 0.9)
+		ball(at + Vector3(cos(a) * 0.3 * s * e, 0.62 * s + 0.24 * s * (1.0 - e * 0.6), sin(a) * 0.3 * s * e), 0.07 * s, mat(Color("#FFFFFF")), Vector3(1, 0.5, 1), 6)
+
+func _flower(at: Vector3) -> void:
+	var cols := [Color("#FF6A8A"), Color("#FFD34A"), Color("#B87AFF"), Color("#FFFFFF"), Color("#FF8A3A")]
+	var c: Color = cols[rng.randi() % cols.size()]
+	var h := rng.randf_range(0.25, 0.5)
+	cyl(at + Vector3(0, h * 0.5, 0), 0.015, 0.02, h, mat(Color("#4E8A3A")), 4, Vector3.ZERO, false)
+	for k in 5:
+		var a := TAU * k / 5.0
+		ball(at + Vector3(cos(a) * 0.07, h, sin(a) * 0.07), 0.06, mat(c, c.lightened(0.2), 0, 1, 0.6), Vector3(1, 0.4, 1), 6, Vector3.ZERO, false)
+	ball(at + Vector3(0, h + 0.01, 0), 0.04, mat(Color("#F5C431")), Vector3.ONE, 6, Vector3.ZERO, false)
+
+func _picnic(at: Vector3) -> void:
+	var red := mat(Color("#D8423A"))
+	var white := mat(Color("#F4EEE0"))
+	for i in 4:
+		for j in 4:
+			box(at + Vector3(-0.75 + i * 0.5, 0.02, -0.75 + j * 0.5), Vector3(0.5, 0.03, 0.5), red if (i + j) % 2 == 0 else white, Vector3.ZERO, 0.01, false)
+	var wick := mat(Color("#B8864E"), Color("#D8A86A"), 0, 1, 0.9)
+	box(at + Vector3(0.2, 0.3, 0.1), Vector3(0.9, 0.55, 0.6), wick, Vector3(0, 0.3, 0), 0.08)
+	torus(at + Vector3(0.2, 0.62, 0.1), 0.34, 0.4, wick, Vector3(PI * 0.5, 0.3, 0), 14)
+	ball(at + Vector3(-0.5, 0.12, 0.4), 0.12, mat(Color("#E8443A"), Color("#FF7A6A"), 0, 0.3, 0.3), Vector3.ONE, 10)
+	cyl(at + Vector3(-0.3, 0.2, -0.4), 0.12, 0.12, 0.4, mat(Color("#8AD0FF"), Color("#C8ECFF"), 0, 0.5, 0.1), 10)
