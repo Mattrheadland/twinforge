@@ -292,7 +292,7 @@ func _spaces() -> void:
 			lily_items.append(["rings", i, lists.rings[i][0]])
 		var top := Vector3(p.x, (Terrain.WATER + 0.33 if lily else p.y + 0.07), p.z)
 		if sp.type == "star":
-			var s := top + Vector3(0, 1.45, 0)
+			var s := top + Vector3(0, 2.05, 0)   # clears a toy token (1.35) standing on the space
 			var si := _add("stars", _xf(s), Color(ph, -1, 0, 0))
 			var tw := [
 				_sprite(s, 1.6, M_PULSE, S_GLOW_GOLD, ph),
@@ -305,7 +305,7 @@ func _spaces() -> void:
 					lily_items.append(["sprites", t, lists.sprites[t][0]])
 		elif sp.type == "shop":
 			# three coins circle over the star shop, each with a glint riding along
-			var c := top + Vector3(0, 1.25, 0)
+			var c := top + Vector3(0, 1.95, 0)   # over a toy token's head, like the star
 			for k in 3:
 				var cph := ph + TAU * k / 3.0
 				_add("coins", _xf(c), Color(cph, -1, 0.62, 0.9))

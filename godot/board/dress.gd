@@ -906,7 +906,7 @@ func _rv_castle(o: Vector3) -> void:
 	for k in 4:
 		var x := -5.0 + k * 3.6
 		var bp := gp(o, x, -7.4)
-		_model("banner", bp + Vector3(0, 1.62, 0.42), 0.0, Vector3.ONE * 1.15, tcols[k % 3])
+		_model("banner", bp + Vector3(0, 1.62, 0.42), 0.0, Vector3.ONE * 1.5, tcols[k % 3])
 
 func _pl_bog_back(p: Vector3, k: int) -> void:
 	if k % 3 == 1:
