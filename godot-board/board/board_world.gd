@@ -44,8 +44,9 @@ func setup(b: Dictionary) -> void:
 	for wi in BoardData.WORLD_DEFS.size():
 		var t: Mesh = load("res://board/baked/terrain_%d.res" % wi)
 		if t:
-			Art.mesh_instance(t, Art.vmat(0.85, 0.18), self)
+			Art.mesh_instance(t, Look.ground(wi), self)
 		Art.mesh_instance(load("res://board/baked/props_%d.res" % wi), Art.vmat(0.7, 0.28), self)
+		Look.add_scatter(wi, self)
 		var g := Art.mesh_instance(load("res://board/baked/glow_%d.res" % wi), glow, self, Vector3.ZERO, false)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_clouds()
