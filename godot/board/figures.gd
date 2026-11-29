@@ -26,8 +26,12 @@ static func hero(id: String, height: float = 1.3) -> Node3D:
 		if ids.is_empty():
 			return holder
 		m = Data.toy_model(str(ids[0]))
-	var f := Fighter.new()
-	f.setup(m.glb, _tex(m.albedo), _tex(m.normal), _tex(m.emit), TFLook.opts(id))
+	var f: Fighter
+	if m.get("proc", false):   # one of the code-built four (scenes/battle/proc_fighter.gd)
+		f = ProcFighter.make_toy(str(m.model))
+	else:
+		f = Fighter.new()
+		f.setup(m.glb, _tex(m.albedo), _tex(m.normal), _tex(m.emit), TFLook.opts(id))
 	f.facing = 1.0
 	f.sway = 0.8
 	var top := 1.9

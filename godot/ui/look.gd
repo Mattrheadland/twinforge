@@ -11,6 +11,11 @@ const LOOKS := {
 	"witch": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.2, "contrast": 1.12, "emit_energy": 2.6, "rim_k": 1.1, "sat": 1.2, "rim_color": Color(1.0, 0.8, 0.45), "emit_color": Color(1.0, 0.9, 0.55), "emit_pulse": 0.55},
 	"nightwing": {"gloss_k": 1.0, "fill_k": 0.18, "rim_pow": 2.6, "contrast": 1.15, "emit_energy": 2.4, "rim_k": 1.05, "sat": 0.95, "emit_color": Color(1.0, 0.16, 0.1), "emit_pulse": 0.12, "rim_color": Color(0.8, 0.28, 0.5)},
 	"roo": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "rim_k": 1.04, "sat": 1.2},
+	# the code-built four (scenes/battle/proc_fighter.gd, shaders/proc_toy.gdshader)
+	"crookhook": {"gloss_k": 1.0, "fill_k": 0.45, "rim_pow": 2.2, "contrast": 1.1, "metal_k": 0.4, "rim_k": 1.0, "sat": 1.12, "rim_color": Color(0.6, 0.9, 1.0)},
+	"jackknife": {"gloss_k": 1.0, "fill_k": 0.4, "rim_pow": 2.4, "contrast": 1.1, "rim_k": 1.05, "sat": 1.15, "rim_color": Color(1.0, 0.7, 0.35)},
+	"wolfgang": {"gloss_k": 1.0, "fill_k": 0.45, "rim_pow": 2.2, "contrast": 1.1, "rim_k": 1.0, "sat": 1.12},
+	"payne": {"gloss_k": 1.0, "fill_k": 0.35, "rim_pow": 2.4, "contrast": 1.12, "metal_k": 0.7, "rim_k": 1.1, "sat": 1.1, "rim_color": Color(0.45, 0.95, 1.0)},
 	"bass": {"gloss_k": 1.0, "fill_k": 0.55, "rim_pow": 2.0, "contrast": 1.12, "metal_k": 0.3, "rim_k": 1.15, "sat": 1.2, "rim_color": Color(0.6, 0.9, 1.0)},
 }
 

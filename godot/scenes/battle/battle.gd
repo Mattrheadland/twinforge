@@ -235,10 +235,9 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 			f = MinionFighter.new()
 			add_child(f)
 			(f as MinionFighter).setup_minion(id)
-		else:
-			f = Fighter.new()
+		else:   # a rigged toy, or one of the code-built four (scenes/battle/proc_fighter.gd)
+			f = ProcFighter.make_toy(id)
 			add_child(f)
-			f.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
 		toys[id] = f
 		_kept["toys"] = toys
 	if f.has_meta("base_scale"):

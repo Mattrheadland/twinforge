@@ -124,9 +124,10 @@ func show_toy(id: String, def := {}) -> void:
 	var m: Dictionary = Data.toy_model(id)
 	if m.is_empty():
 		return
-	fighter = Fighter.new()
+	fighter = ProcFighter.make_toy(id)
 	add_child(fighter)
-	fighter.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
+	if fighter is ProcFighter:   # the Galactic Hunter stands taller than the stage frames
+		fighter.fit = minf(1.0, 2.0 / maxf(0.5, fighter.mesh.get_aabb().end.y))
 	fighter.facing = 1.0
 	fighter.base_x = 0.0
 	set_look(def)

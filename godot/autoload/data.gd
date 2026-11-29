@@ -42,8 +42,14 @@ func strikes(id: String) -> Array:
 # Godot-ready toy model for a character (rigged GLB + textures), or {} when the
 # toy has no Godot model yet. Model ids come from art.model in characters.js.
 func toy_model(id: String) -> Dictionary:
-	var model: String = char_def(id).get("art", {}).get("model", "")
+	var art: Dictionary = char_def(id).get("art", {})
+	var model: String = art.get("model", "")
 	if model == "":
+		# the code-built toys (Crookhook, Jack-Knife, Wolfgang, Galactic Hunter):
+		# baked from the live game's rig code (scenes/battle/proc_fighter.gd)
+		var proc := "res://models/proc/%s.glb" % str(art.get("draw", id))
+		if art.get("kind", "") == "procedural" and ResourceLoader.exists(proc):
+			return {"model": id, "glb": proc, "proc": true}
 		return {}
 	var glb := "res://models/%s.rigged.glb" % model
 	if not ResourceLoader.exists(glb):

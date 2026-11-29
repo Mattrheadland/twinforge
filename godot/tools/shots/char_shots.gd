@@ -42,10 +42,8 @@ func _ready() -> void:
 	get_tree().quit()
 
 func _toy(id: String) -> Fighter:
-	var m: Dictionary = Data.toy_model(id)
-	var f := Fighter.new()
+	var f := ProcFighter.make_toy(id)
 	add_child(f)
-	f.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
 	return f
 
 func _snap(path: String) -> void:
