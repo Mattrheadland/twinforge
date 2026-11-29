@@ -63,11 +63,15 @@ func _lineup(ids: Array, out: String) -> void:
 	add_child(g)
 	var x := 0.0
 	var toys := []
+	var maxh := 1.9
 	for id in ids:
 		var f := _toy(id)
 		f.rotation.y = deg_to_rad(-50)
+		var sz: float = TFLook.size(id)     # stand each toy at its fight size
+		f.scale = Vector3.ONE * sz
 		var bb: AABB = f.mesh.get_aabb()
-		var w: float = max(bb.size.x, bb.size.z) * 0.75 + 0.35
+		var w: float = max(bb.size.x, bb.size.z) * 0.75 * sz + 0.45
+		maxh = max(maxh, bb.end.y * sz)
 		toys.append([f, w])
 	var total := 0.0
 	for t in toys: total += t[1]
@@ -77,7 +81,9 @@ func _lineup(ids: Array, out: String) -> void:
 	cam.fov = 30.0
 	var aspect: float = float(get_window().size.x) / float(get_window().size.y)
 	var dist: float = (total / 2.0 + 0.9) / (tan(deg_to_rad(cam.fov / 2.0)) * aspect)
-	cam.look_at_from_position(Vector3(0, 1.3, dist), Vector3(0, 0.95, 0), Vector3.UP)
+	dist = max(dist, (maxh * 0.55 + 0.5) / tan(deg_to_rad(cam.fov / 2.0)))
+	var ly: float = max(0.95, maxh * 0.45)
+	cam.look_at_from_position(Vector3(0, ly + 0.35, dist), Vector3(0, ly, 0), Vector3.UP)
 	await _snap(out.path_join("lineup.png"))
 
 func _hide_geo(n: Node) -> void:
