@@ -1,0 +1,793 @@
+## The party board, played. Rolls, hops, forks, landings, events, boss arrivals,
+## battles (handed to the fight screen through battle_requested, or a stand-in),
+## rewards and evolutions. Rules live in BoardLogic/Progress; this file only plays them.
+class_name BoardGame
+extends Node3D
+
+## Asks the fight screen for a battle. req: {hero, foe, giant, boss, final, world, space}.
+## The handler must call battle_done(result) when it ends; result: {won, exchanges, boss}.
+signal battle_requested(req: Dictionary)
+signal _battle_finished(result: Dictionary)
+
+const CAM_OFFSET := Vector3(0, 7.2, 9.6)
+const CAM_LOOK := Vector3(0, 0.6, -1.6)
+
+var board: Dictionary
+var run: Dictionary
+var hero_id := "rex"
+var world: BoardWorld
+var hud: BoardHUD
+var cam: Camera3D
+var token: Node3D
+var die: Node3D
+var count3d: Label3D
+var figures := {}       # space id -> Node3D (minion figure or boss model)
+var arrows: Array = []
+var rnd := RandomNumberGenerator.new()
+var cam_mode := "follow" # follow | map | shot
+var cam_target_pos := Vector3.ZERO
+var cam_target_look := Vector3.ZERO
+var cam_look := Vector3.ZERO
+var busy := false
+var music: AudioStreamPlayer
+var voice: AudioStreamPlayer
+var sfx_pool: Array = []
+var voice_keys := {}
+var said_turn := 0
+var last_world := -1
+var minigame_turn := 0
+var trail: CPUParticles3D
+
+func _ready() -> void:
+	rnd.randomize()
+	_audio()
+	hud = BoardHUD.new()
+	add_child(hud)
+	hud.roll_pressed.connect(_on_roll)
+	hud.book_pressed.connect(_on_book)
+	hud.map_pressed.connect(_on_map)
+	hud.hero_pressed.connect(_on_heroes)
+	cam = Camera3D.new()
+	cam.fov = 52
+	cam.far = 600
+	add_child(cam)
+	cam.current = true
+	var st: Dictionary = Progress.state
+	hero_id = str(st.get("hero", "rex"))
+	if not Roster.HEROES.has(hero_id):
+		hero_id = "rex"
+	start_board(hero_id)
+
+# ------------------------------------------------------------------ setup
+
+func start_board(hero: String) -> void:
+	hero_id = hero
+	Progress.state["hero"] = hero
+	if world:
+		world.queue_free()
+		await get_tree().process_frame
+	for f in figures.values():
+		if is_instance_valid(f):
+			f.queue_free()
+	figures.clear()
+	board = BoardData.build(hero)
+	var runs: Dictionary = Progress.state.get("board_runs", {})
+	var saved = runs.get(hero, null)
+	run = saved if BoardLogic.valid(saved, board) else BoardLogic.new_run(hero)
+	world = BoardWorld.new()
+	add_child(world)
+	world.setup(board)
+	for lock in ["drawbridge", "lilies"]:
+		if run.flags.get(lock, false):
+			world.set_open(lock, true, true)
+	for k in run.flags.keys():
+		if str(k).begins_with("key_used_"):
+			world.set_open("key", true, true)
+	_place_figures()
+	_make_token()
+	_make_die()
+	var sp: Dictionary = board.spaces[run.pos]
+	token.global_position = _stand(sp.pos)
+	last_world = sp.world
+	_snap_camera()
+	_refresh_hud()
+	_play_music("board")
+	await get_tree().create_timer(0.5).timeout
+	if run.done:
+		hud.tap_card("You won the whole board!", "Pick another toy to play again.", UIStyle.GOLD)
+	_turn()
+
+func _make_token() -> void:
+	if token:
+		token.queue_free()
+	token = Figures.hero(hero_id, 1.35)
+	add_child(token)
+	Figures.set_gear(token, Progress.shown_tier(Progress.state, hero_id))
+	count3d = Label3D.new()
+	count3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	count3d.font = UIStyle.font()
+	count3d.font_size = 220
+	count3d.outline_size = 40
+	count3d.outline_modulate = UIStyle.INK
+	count3d.pixel_size = 0.005
+	count3d.position = Vector3(0, 2.6, 0)
+	count3d.no_depth_test = true
+	count3d.visible = false
+	token.add_child(count3d)
+	if trail:
+		trail.queue_free()
+	trail = CPUParticles3D.new()
+	trail.amount = 24
+	trail.lifetime = 0.8
+	trail.emitting = int(run.items.get("trail", 0)) > 0
+	var sm := SphereMesh.new()
+	sm.radius = 0.07
+	sm.height = 0.14
+	sm.radial_segments = 6
+	sm.rings = 3
+	sm.material = Art.glow_mat(Color("#FFE27A"), 3.0)
+	trail.mesh = sm
+	trail.local_coords = false
+	trail.direction = Vector3.UP
+	trail.spread = 60
+	trail.initial_velocity_min = 0.3
+	trail.initial_velocity_max = 0.8
+	trail.gravity = Vector3(0, -0.5, 0)
+	trail.color_ramp = _fade_ramp()
+	trail.position = Vector3(0, 0.3, 0)
+	token.add_child(trail)
+
+func _fade_ramp() -> Gradient:
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	return g
+
+func _make_die() -> void:
+	if die:
+		die.queue_free()
+	die = Node3D.new()
+	add_child(die)
+	die.visible = false
+
+func _build_die_mesh(golden: bool) -> void:
+	for c in die.get_children():
+		c.queue_free()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := Color("#FFC21A") if golden else Color("#FFFFFF")
+	var pipc := Color("#E8473A") if not golden else Color("#5A2E0A")
+	Art.add_bevel_box(st, Vector3.ZERO, Vector3.ONE * 0.9, 0.16, body)
+	# faces: +Z, -Z, +X, -X, +Y, -Y
+	var vals := _die_values(golden)
+	var faces := [Basis(), Basis(Vector3.UP, PI), Basis(Vector3.UP, PI / 2), Basis(Vector3.UP, -PI / 2), Basis(Vector3.RIGHT, -PI / 2), Basis(Vector3.RIGHT, PI / 2)]
+	for f in 6:
+		var b: Basis = faces[f]
+		for p in _pip_layout(vals[f]):
+			var pos: Vector3 = b * Vector3(p.x * 0.24, p.y * 0.24, 0.452)
+			Art.add_prism(st, pos, 0.085, 0.085, 0.02, 10, pipc, Color(0, 0, 0, 0), 0.0, b * Basis(Vector3.RIGHT, PI / 2))
+	var mi := Art.mesh_instance(st.commit(), Art.vmat(0.3, 0.4), die)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+func _die_values(golden: bool) -> Array:
+	return [1, 6, 2, 5, 3, 4] if golden else [1, 1, 2, 2, 3, 3]
+
+func _pip_layout(n: int) -> Array:
+	match n:
+		1: return [Vector2.ZERO]
+		2: return [Vector2(-1, 1), Vector2(1, -1)]
+		3: return [Vector2(-1, 1), Vector2.ZERO, Vector2(1, -1)]
+		4: return [Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1)]
+		5: return [Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO, Vector2(-1, -1), Vector2(1, -1)]
+		_: return [Vector2(-1, 1), Vector2(1, 1), Vector2(-1, 0), Vector2(1, 0), Vector2(-1, -1), Vector2(1, -1)]
+
+func _place_figures() -> void:
+	for sp in board.spaces:
+		if sp.foe == "" or BoardLogic.is_cleared(run, sp.id):
+			continue
+		var f: Node3D
+		if sp.type == "boss" and Roster.HEROES.has(sp.foe):
+			f = Figures.hero(sp.foe, 2.4 if sp.final else 2.0)
+		else:
+			f = Minions.build(sp.foe, sp.giant)
+		add_child(f)
+		var back := _behind(sp)
+		f.global_position = back
+		f.look_at(back + Vector3(0, 0, 1) + (cam_dir_flat() * 0.0), Vector3.UP, true)
+		figures[sp.id] = f
+
+## Where a space's figure stands: just behind the space, away from the camera.
+func _behind(sp: Dictionary) -> Vector3:
+	var big: bool = sp.type == "boss"
+	var p: Vector3 = sp.pos + Vector3(0, 0, -(1.6 if big else 1.0))
+	var g := world.ground(p.x, p.z)
+	p.y = maxf(g, sp.pos.y) + 0.02
+	if sp.pos.y < -0.3:
+		p.y = sp.pos.y + 0.08
+	return p
+
+func cam_dir_flat() -> Vector3:
+	return Vector3(0, 0, 1)
+
+func _stand(p: Vector3) -> Vector3:
+	return p + Vector3(0, 0.08, 0)
+
+# ------------------------------------------------------------------ audio and voice
+
+func _audio() -> void:
+	music = AudioStreamPlayer.new()
+	music.volume_db = -9.0
+	add_child(music)
+	voice = AudioStreamPlayer.new()
+	voice.volume_db = 0.0
+	add_child(voice)
+	for i in 5:
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -4.0
+		add_child(p)
+		sfx_pool.append(p)
+	if FileAccess.file_exists("res://assets/voice/lines.json"):
+		var j = JSON.parse_string(FileAccess.get_file_as_string("res://assets/voice/lines.json"))
+		if j is Dictionary:
+			voice_keys = j
+
+func _play_music(name: String) -> void:
+	var s: AudioStream = load("res://assets/audio/%s.mp3" % name)
+	if s == null or music.stream == s:
+		return
+	if s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = name != "victory"
+	music.stream = s
+	music.play()
+
+func sfx(name: String, pitch: float = 1.0) -> void:
+	var s: AudioStream = load("res://assets/audio/%s.mp3" % name)
+	if s == null:
+		return
+	for p in sfx_pool:
+		if not p.playing:
+			p.stream = s
+			p.pitch_scale = pitch
+			p.play()
+			return
+	sfx_pool[0].stream = s
+	sfx_pool[0].play()
+
+## Say a line: Emma's recording when there is one, and always a caption.
+func say(line: String, hold: float = 2.4) -> void:
+	hud.caption(line, hold)
+	var key: String = voice_keys.get(line, "")
+	if key != "":
+		var s: AudioStream = load("res://assets/voice/%s.mp3" % key)
+		if s:
+			voice.stream = s
+			voice.play()
+
+# ------------------------------------------------------------------ camera
+
+func _snap_camera() -> void:
+	_update_cam_target()
+	cam.global_position = cam_target_pos
+	cam_look = cam_target_look
+	cam.look_at(cam_look, Vector3.UP)
+
+func _update_cam_target() -> void:
+	if not token:
+		return
+	match cam_mode:
+		"follow":
+			var t := token.global_position
+			cam_target_pos = t + CAM_OFFSET
+			cam_target_look = t + CAM_LOOK
+		"map":
+			var w: int = board.spaces[run.pos].world
+			var o: Vector3 = BoardData.WORLD_DEFS[w].origin
+			cam_target_pos = o + Vector3(0, 24, 25)
+			cam_target_look = o + Vector3(0, 0, -1)
+
+func _process(dt: float) -> void:
+	if cam == null or token == null:
+		return
+	_update_cam_target()
+	var k := 1.0 - exp(-dt * (3.5 if cam_mode != "shot" else 2.2))
+	cam.global_position = cam.global_position.lerp(cam_target_pos, k)
+	cam_look = cam_look.lerp(cam_target_look, k)
+	cam.look_at(cam_look, Vector3.UP)
+	if world:
+		world.follow(cam)
+	for a in arrows:
+		if is_instance_valid(a):
+			a.position.y = a.get_meta("base_y") + 0.18 * sin(Time.get_ticks_msec() * 0.006)
+			a.rotation.y += dt * 2.0
+
+func _shot(pos: Vector3, look: Vector3, wait: float) -> void:
+	cam_mode = "shot"
+	cam_target_pos = pos
+	cam_target_look = look
+	await get_tree().create_timer(wait).timeout
+
+func _follow() -> void:
+	cam_mode = "follow"
+
+# ------------------------------------------------------------------ HUD
+
+func _refresh_hud() -> void:
+	var st: Dictionary = Progress.state
+	var rec := Progress.toy_rec(st, hero_id)
+	hud.set_hero(Roster.display_name(hero_id), Progress.tier_for_wins(int(rec.wins)), int(rec.wins))
+	hud.set_stars(int(st.stars))
+	hud.set_items(run.items)
+
+func _save() -> void:
+	var runs: Dictionary = Progress.state.get("board_runs", {})
+	runs[hero_id] = run
+	Progress.state["board_runs"] = runs
+	Progress.save_game()
+
+# ------------------------------------------------------------------ turn flow
+
+func _turn() -> void:
+	busy = false
+	_follow()
+	if run.done:
+		hud.show_roll(false)
+		return
+	# a fight left from last time (lost battle): fight again before rolling
+	var golden := int(run.items.get("golden_die", 0)) > 0
+	hud.show_roll(true, golden)
+	if said_turn < 2 or rnd.randf() < 0.2:
+		say("Your turn! Tap roll!")
+	said_turn += 1
+
+func _on_roll() -> void:
+	if busy:
+		return
+	busy = true
+	hud.show_roll(false)
+	sfx("press")
+	var golden := int(run.items.get("golden_die", 0)) > 0
+	var n := BoardLogic.roll(run, rnd.randf)
+	await _roll_die(n, golden)
+	_refresh_hud()
+	await _move(n)
+	await _land()
+	_save()
+	_refresh_hud()
+	_turn()
+
+func _roll_die(n: int, golden: bool) -> void:
+	_build_die_mesh(golden)
+	die.visible = true
+	var top := token.global_position + Vector3(0, 2.9, 0)
+	die.global_position = token.global_position + Vector3(0, 0.6, 0)
+	die.scale = Vector3.ONE * 0.2
+	sfx("whoosh")
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(die, "global_position", top, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(die, "scale", Vector3.ONE * 1.1, 0.35)
+	var spin_t := 0.0
+	while spin_t < 0.9:
+		var dt := get_process_delta_time()
+		spin_t += dt
+		die.rotate(Vector3(1, 0.7, 0.3).normalized(), dt * 16.0)
+		await get_tree().process_frame
+	# land on a face showing n, turned toward the camera
+	var vals := _die_values(golden)
+	var face := vals.find(n)
+	var normals := [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN]
+	var want := (cam.global_position - die.global_position).normalized()
+	var fn: Vector3 = normals[face]
+	var q := Quaternion(fn, want)
+	var tw2 := create_tween()
+	tw2.tween_property(die, "quaternion", q, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await tw2.finished
+	sfx("land", 1.2)
+	say(["", "One!", "Two!", "Three!", "Four!", "Five!", "Six!"][n], 1.2)
+	count3d.text = str(n)
+	count3d.visible = true
+	_bounce(count3d, 1.5)
+	var tw3 := create_tween()
+	tw3.tween_interval(0.45)
+	tw3.tween_property(die, "scale", Vector3.ZERO, 0.2)
+	await tw3.finished
+	die.visible = false
+
+func _bounce(n: Node3D, big: float = 1.3) -> void:
+	n.scale = Vector3.ONE * big
+	var tw := create_tween()
+	tw.tween_property(n, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _move(steps: int) -> void:
+	var left := steps
+	while left > 0:
+		var all_next: Array = board.spaces[run.pos].next
+		var opts := BoardLogic.options(board, run, run.pos)
+		if opts.is_empty():
+			break
+		var to: int = opts[0]
+		if all_next.size() > 1:
+			if opts.size() < all_next.size():
+				var locked: Array = all_next.filter(func(x): return not opts.has(x))
+				for l in locked:
+					var lk: String = board.spaces[l].lock
+					if lk == "key":
+						say("This gate is locked. A key opens it.")
+			if opts.size() > 1:
+				to = await _ask_fork(opts)
+		var used_key: bool = board.spaces[to].lock == "key" and not run.flags.get("key_used_%d" % to, false)
+		await _hop(run.pos, to)
+		BoardLogic.hop(board, run, to)
+		if used_key:
+			world.set_open("key", true)
+			say("You used your key!")
+			sfx("gem")
+			_refresh_hud()
+		left -= 1
+		count3d.text = str(left)
+		_bounce(count3d, 1.25)
+		var w: int = board.spaces[to].world
+		if w != last_world:
+			last_world = w
+			_world_banner(w)
+		if BoardLogic.is_gate(board, run, to):
+			break
+	count3d.visible = false
+
+func _world_banner(w: int) -> void:
+	var names := ["The Bedroom!", "The Castle!", "The Fishing Pier!", "The Bog Shack!", "The Haunted Forest!"]
+	hud.banner(names[w].trim_suffix("!"), UIStyle.GOLD)
+	say(names[w])
+	sfx("streak")
+
+func _hop(a: int, b: int, dur: float = 0.34, lift: float = 0.7) -> void:
+	var pts := BoardData.edge_points(board, a, b, 14)
+	var start := token.global_position
+	var end := _stand(board.spaces[b].pos)
+	var dir := end - start
+	dir.y = 0
+	var yaw := token.rotation.y
+	if dir.length() > 0.01:
+		yaw = atan2(dir.x, dir.z) # models face +Z
+	sfx("jump", 0.9 + rnd.randf() * 0.2)
+	var t := 0.0
+	while t < dur:
+		t += get_process_delta_time()
+		var u := clampf(t / dur, 0.0, 1.0)
+		var idx := u * (pts.size() - 1)
+		var i := int(floorf(idx))
+		var f := idx - i
+		var p: Vector3 = pts[mini(i, pts.size() - 1)].lerp(pts[mini(i + 1, pts.size() - 1)], f)
+		token.global_position = _stand(p) + Vector3(0, sin(u * PI) * lift, 0)
+		token.scale = Vector3(1, 1, 1) * (1.0 + 0.08 * sin(u * PI))
+		token.rotation.y = lerp_angle(token.rotation.y, yaw, minf(1.0, u * 4.0))
+		await get_tree().process_frame
+	token.global_position = end
+	sfx("step", 0.9 + rnd.randf() * 0.25)
+	token.scale = Vector3(1.15, 0.82, 1.15)
+	var tw := create_tween()
+	tw.tween_property(token, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _ask_fork(opts: Array) -> int:
+	say("Which way? Tap an arrow!")
+	var dirs: Array = []
+	for o in opts:
+		var sp: Dictionary = board.spaces[o]
+		var a := _arrow(sp.pos)
+		arrows.append(a)
+		var sp2 := cam.unproject_position(sp.pos + Vector3(0, 1.4, 0))
+		dirs.append({"id": o, "label": "This way!", "screen": sp2})
+	var pick := await hud.ask_fork(dirs)
+	for a in arrows:
+		a.queue_free()
+	arrows.clear()
+	sfx("select")
+	return pick
+
+func _arrow(p: Vector3) -> Node3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Art.add_prism(st, Vector3(0, -0.6, 0), 0.0, 0.42, 0.6, 4, UIStyle.GREEN)
+	Art.add_prism(st, Vector3(0, 0.0, 0), 0.16, 0.16, 0.55, 8, UIStyle.GREEN.lightened(0.2))
+	var n := Art.mesh_instance(st.commit(), Art.vmat(0.4, 0.5, 0.0), self)
+	n.position = p + Vector3(0, 1.5, 0)
+	n.set_meta("base_y", n.position.y)
+	return n
+
+# ------------------------------------------------------------------ landing
+
+func _land() -> void:
+	var sp: Dictionary = board.spaces[run.pos]
+	if BoardLogic.is_gate(board, run, run.pos):
+		await _boss(sp)
+		return
+	var what := BoardLogic.land(board, run)
+	match what:
+		"fight":
+			await _fight(sp)
+		"star":
+			await _star_burst(1)
+			say("You got a star!")
+		"lucky":
+			say("Lucky! Roll again!")
+			hud.banner("Lucky!", UIStyle.GREEN)
+			sfx("success")
+			await get_tree().create_timer(1.2).timeout
+			hud.show_roll(true, int(run.items.get("golden_die", 0)) > 0)
+			# wait for the extra roll, which runs a full move and landing of its own
+			busy = false
+			await hud.roll_pressed
+			await get_tree().process_frame
+			while busy:
+				await get_tree().process_frame
+			busy = true
+		"shop":
+			await _shop()
+		"minigame":
+			await _minigame()
+		"event":
+			await _event(sp)
+
+func _star_burst(n: int) -> void:
+	sfx("coin")
+	for i in n:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		Art.add_star(st, Vector3.ZERO, 0.45, 0.2, 0.16, UIStyle.GOLD)
+		var s := Art.mesh_instance(st.commit(), Art.glow_mat(UIStyle.GOLD, 1.6), self, token.global_position + Vector3(0, 1.6, 0))
+		var tw := create_tween()
+		tw.tween_property(s, "global_position", token.global_position + Vector3(0, 3.4, 0), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(s, "rotation:y", TAU * 2.0, 0.8)
+		tw.tween_property(s, "scale", Vector3.ZERO, 0.25)
+		tw.tween_callback(s.queue_free)
+		await get_tree().create_timer(0.18).timeout
+	Progress.add_stars(Progress.state, n)
+	_refresh_hud()
+	await get_tree().create_timer(0.6).timeout
+
+func _fight(sp: Dictionary) -> void:
+	var foe: String = sp.foe
+	var f: Node3D = figures.get(sp.id)
+	if f and f.has_method("face"):
+		f.face(token.global_position)
+	await _shot(token.global_position + Vector3(2.8, 3.2, 5.0), (token.global_position + _behind(sp)) * 0.5 + Vector3(0, 0.8, 0), 0.6)
+	if sp.giant:
+		say("A giant is here!")
+	else:
+		say("A wild %s wants to battle!" % Roster.display_name(foe))
+	Progress.mark_met(Progress.state, foe)
+	await get_tree().create_timer(1.6).timeout
+	var result := await _battle(sp, false)
+	await _after_battle(sp, result)
+
+func _boss(sp: Dictionary) -> void:
+	var foe: String = sp.foe
+	var f: Node3D = figures.get(sp.id)
+	_play_music("boss")
+	var base := _behind(sp)
+	await _shot(base + Vector3(0, 2.4, 7.5), base + Vector3(0, 1.5, 0), 0.7)
+	if f:
+		# the boss leaps up and slams down
+		var land_at := f.global_position
+		var tw := create_tween()
+		tw.tween_property(f, "global_position", land_at + Vector3(0, 5.0, 0), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(f, "global_position", land_at, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		sfx("whoosh-big")
+		await tw.finished
+		sfx("boom")
+		sfx("thunder", 0.9)
+		_shockwave(land_at)
+		_shake(0.5)
+	say("Boss battle!")
+	var nm := "A giant" if sp.giant else Roster.display_name(foe)
+	hud.banner(nm + "!", UIStyle.RED, 1.4)
+	await get_tree().create_timer(1.5).timeout
+	if not sp.giant:
+		say("%s is here!" % nm)
+	else:
+		say("A giant is here!")
+	Progress.mark_met(Progress.state, foe)
+	await get_tree().create_timer(1.6).timeout
+	var result := await _battle(sp, true)
+	_play_music("board")
+	await _after_battle(sp, result)
+
+func _shockwave(at: Vector3) -> void:
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.8
+	tm.outer_radius = 1.0
+	tm.rings = 24
+	tm.ring_segments = 4
+	tm.material = Art.glow_mat(Color(1.0, 0.8, 0.4, 0.7), 2.0)
+	var m := Art.mesh_instance(tm, tm.material, self, at + Vector3(0, 0.1, 0), false)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(m, "scale", Vector3(6, 1, 6), 0.6).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "transparency", 1.0, 0.6)
+	tw.chain().tween_callback(m.queue_free)
+
+func _shake(amount: float) -> void:
+	var tw := create_tween()
+	for i in 6:
+		tw.tween_property(cam, "h_offset", rnd.randf_range(-amount, amount) * 0.3, 0.04)
+		tw.parallel().tween_property(cam, "v_offset", rnd.randf_range(-amount, amount) * 0.3, 0.04)
+	tw.tween_property(cam, "h_offset", 0.0, 0.05)
+	tw.parallel().tween_property(cam, "v_offset", 0.0, 0.05)
+
+## Called by the fight screen when its battle ends.
+func battle_done(result: Dictionary) -> void:
+	_battle_finished.emit(result)
+
+func _battle(sp: Dictionary, boss: bool) -> Dictionary:
+	var req := {"hero": hero_id, "foe": sp.foe, "giant": sp.giant, "boss": boss, "final": sp.final,
+		"world": sp.world, "space": sp.id, "tier": Progress.shown_tier(Progress.state, hero_id)}
+	if battle_requested.get_connections().size() > 0:
+		battle_requested.emit(req)
+		var r: Dictionary = await _battle_finished
+		return r
+	return await StandInBattle.play(self, req)
+
+func _after_battle(sp: Dictionary, result: Dictionary) -> void:
+	_follow()
+	result["boss"] = sp.type == "boss"
+	var won: bool = result.get("won", false)
+	var out := Progress.award(Progress.state, hero_id, sp.foe, result)
+	if won:
+		BoardLogic.win_space(board, run)
+		var f: Node3D = figures.get(sp.id)
+		if f:
+			if f.has_method("poof"):
+				f.poof()
+			else:
+				var tw := create_tween()
+				tw.tween_property(f, "scale", Vector3.ZERO, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+				tw.tween_callback(f.queue_free)
+			figures.erase(sp.id)
+		say("You won!" if sp.type != "boss" else "You beat the boss!")
+		sfx("cheer")
+		var extra := 0
+		if int(run.items.get("clover", 0)) > 0:
+			run.items.clover = int(run.items.clover) - 1
+			extra = 1
+		await _star_burst(int(out.stars) + extra)
+		if out.evolved:
+			await Evolution.play(self, hero_id, int(out.tier_to))
+			Figures.set_gear(token, int(out.tier_to))
+		if run.done:
+			_play_music("victory")
+			say("You won the whole board!")
+			await hud.tap_card("You won the whole board!", "", UIStyle.GOLD)
+		elif sp.type == "boss" and not sp.giant or (sp.type == "boss" and sp.giant and _is_world_end(sp)):
+			if _is_world_end(sp):
+				say("On to the next world!")
+	else:
+		say("Good try! Let's keep going!")
+	_refresh_hud()
+
+func _is_world_end(sp: Dictionary) -> bool:
+	for n in sp.next:
+		if board.spaces[n].world != sp.world:
+			return true
+	return false
+
+func _shop() -> void:
+	say("Welcome to the star shop!")
+	sfx("gem")
+	var st: Dictionary = Progress.state
+	var pick := await hud.shop(BoardLogic.SHOP, int(st.stars), func(it): return BoardLogic.can_buy(run, it, int(Progress.state.stars)))
+	if pick == "":
+		return
+	for it in BoardLogic.SHOP:
+		if it.id == pick and Progress.spend(st, int(it.cost)):
+			BoardLogic.buy(run, it)
+			say("You bought it!")
+			sfx("reward")
+			if pick == "trail":
+				trail.emitting = true
+	_refresh_hud()
+
+func _minigame() -> void:
+	say("Minigame time!")
+	hud.banner("Minigame!", UIStyle.ORANGE)
+	await get_tree().create_timer(1.3).timeout
+	var kinds := ["star_catch", "pop_count", "cup_shuffle"]
+	var kind: String = kinds[minigame_turn % kinds.size()]
+	minigame_turn += 1
+	var mg = Minigames.create(kind, 1)
+	hud.root.add_child(mg)
+	mg.say.connect(func(line): say(line))
+	var stars: int = await mg.finished
+	mg.queue_free()
+	await _star_burst(clampi(stars, 1, 3))
+
+func _event(sp: Dictionary) -> void:
+	var ev := BoardLogic.do_event(board, run)
+	match ev.kind:
+		"train":
+			say("All aboard the toy train!")
+			world.toot()
+			sfx("streak")
+			await _ride(ev.to, 1.6, 2.5)
+		"wave":
+			say("Here comes a big wave!")
+			sfx("whoosh-big")
+			await _ride(ev.to, 0.9, 1.0)
+		"fireflies":
+			say("Follow the fireflies!")
+			sfx("gem")
+			await _ride(ev.to, 1.4, 1.8)
+		"drawbridge":
+			var lock_pos := _lock_pos("drawbridge")
+			await _shot(lock_pos + Vector3(0, 4, 7), lock_pos, 0.7)
+			world.set_open("drawbridge", true)
+			sfx("thunder", 1.4)
+			say("The drawbridge is open!")
+			await get_tree().create_timer(1.8).timeout
+		"lilies":
+			var lp := _lock_pos("lilies")
+			await _shot(lp + Vector3(0, 5, 8), lp, 0.7)
+			world.set_open("lilies", true)
+			sfx("pop")
+			say("The lily pads popped up!")
+			await get_tree().create_timer(2.2).timeout
+	_follow()
+	if ev.to >= 0 and ev.to != sp.id:
+		await _land()
+
+func _lock_pos(lock: String) -> Vector3:
+	for seg in board.segs:
+		if seg.lock == lock:
+			return board.spaces[seg.ids[0]].pos
+	return token.global_position
+
+## Fly the token (train, wave, fireflies) along the path to a space.
+func _ride(to: int, height: float, dur: float) -> void:
+	if to < 0 or to == run.pos:
+		return
+	# walk the path ids from here to `to` along first options
+	var path: Array = [run.pos]
+	var id: int = run.pos
+	for i in 40:
+		var opts := BoardLogic.options(board, run, id)
+		if opts.is_empty():
+			break
+		id = opts[0]
+		path.append(id)
+		if id == to:
+			break
+	var per := dur / maxf(1.0, path.size() - 1)
+	for i in path.size() - 1:
+		await _hop(path[i], path[i + 1], per, height * 0.4)
+		BoardLogic.hop(board, run, path[i + 1])
+		var w: int = board.spaces[path[i + 1]].world
+		if w != last_world:
+			last_world = w
+			_world_banner(w)
+
+# ------------------------------------------------------------------ buttons
+
+func _on_map() -> void:
+	sfx("select")
+	cam_mode = "map" if cam_mode == "follow" else "follow"
+
+func _on_book() -> void:
+	if busy:
+		return
+	busy = true
+	hud.show_roll(false)
+	sfx("select")
+	say("Your collection book!")
+	await Book.open(self, hud.root)
+	_turn()
+
+func _on_heroes() -> void:
+	if busy:
+		return
+	busy = true
+	hud.show_roll(false)
+	sfx("select")
+	say("Pick your toy!")
+	var pick: String = await Book.pick_hero(self, hud.root, hero_id)
+	if pick != "" and pick != hero_id:
+		_save()
+		start_board(pick)
+		return
+	_turn()

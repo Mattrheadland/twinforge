@@ -163,6 +163,16 @@ func build_world(wi: int) -> ArrayMesh:
 			var z := Z0 + j * CELL
 			hs[j * (nx + 1) + i] = height(x, z)
 			dps[j * (nx + 1) + i] = path_dist(x, z)
+	# smooth normals for the rolling tops (sculpted, not low-poly); cliffs stay carved
+	var ns := PackedVector3Array()
+	ns.resize(hs.size())
+	for j in nz + 1:
+		for i in nx + 1:
+			var hl := hs[j * (nx + 1) + maxi(i - 1, 0)]
+			var hr := hs[j * (nx + 1) + mini(i + 1, nx)]
+			var hd := hs[maxi(j - 1, 0) * (nx + 1) + i]
+			var hu := hs[mini(j + 1, nz) * (nx + 1) + i]
+			ns[j * (nx + 1) + i] = Vector3(hl - hr, 2.0 * CELL, hd - hu).normalized()
 	var pal: Dictionary = PALETTES[wi]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -193,8 +203,25 @@ func build_world(wi: int) -> ArrayMesh:
 				var cz := (a.z + b.z + c.z) / 3.0
 				var dp := (dps[idx[tr[0]]] + dps[idx[tr[1]]] + dps[idx[tr[2]]]) / 3.0
 				var col := _color(pal, n, cy, cx, cz, dp)
+				var ia: int = idx[tr[0]]
+				var ib: int = idx[tr[1]]
+				var ic: int = idx[tr[2]]
+				var smooth := n.y >= 0.62 and ns[ia].y >= 0.62 and ns[ib].y >= 0.62 and ns[ic].y >= 0.62
 				if (c - a).cross(b - a).y < 0:
-					Art.tri(st, a, c, b, col)
+					var tmp := b
+					b = c
+					c = tmp
+					var ti := ib
+					ib = ic
+					ic = ti
+				if smooth:
+					st.set_color(col)
+					st.set_normal(ns[ia])
+					st.add_vertex(a)
+					st.set_normal(ns[ib])
+					st.add_vertex(b)
+					st.set_normal(ns[ic])
+					st.add_vertex(c)
 				else:
 					Art.tri(st, a, b, c, col)
 	if not any:
