@@ -46,6 +46,9 @@ func theme() -> Dictionary:
 		# behind (an edge, not a whole flank), drop to about 40% of the energy
 		# and lose most of the saturation: a clear, tasteful gold line.
 		"rim": Color(1.0, 0.79, 0.44), "rim_e": 3.6, "rim_mul": 1.45, "rim_rot": Vector3(-10, 116, 0),
+		# the toys' own fresnel rim takes on the gold too (arena_kit _rim_fighters), so Spooky Tree's
+		# mint edge no longer washes the gold rim out
+		"rim_take": 0.7,
 		"lift": Color(0.62, 0.68, 1.0), "lift_e": 0.5,
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.6, "sat": 1.12,
 		"fog": Color("#1E1650"),

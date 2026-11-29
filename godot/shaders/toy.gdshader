@@ -15,6 +15,9 @@ uniform float emit_energy = 0.0;
 uniform float emit_pulse = 0.25;
 uniform float rim_k = 0.45;
 uniform vec3 rim_color : source_color = vec3(0.55, 0.65, 1.0);
+// the arena's rim tint (rgb) and how far it takes over the toy's own rim colour (a, 0 = off);
+// set per fighter by arena_kit.gd from the arena theme ("rim", "rim_take"), e.g. Star Bridge gold
+instance uniform vec4 arena_rim : source_color = vec4(0.0);
 uniform float flash = 0.0;
 uniform vec3 flash_color : source_color = vec3(1.0);
 uniform float gloss_k = 0.0;
@@ -44,7 +47,7 @@ void fragment() {
 	vec3 fill = c * fill_color * fill_k * (0.3 + 0.7 * clamp(wn.y * 0.5 + 0.5, 0.0, 1.0));
 	float pulse = 1.0 - emit_pulse + emit_pulse * sin(TIME * 3.1 + UV.y * 18.0);
 	EMISSION = em.r * emit_color * emit_energy * pulse
-		+ rim_color * fres * rim_k
+		+ mix(rim_color, arena_rim.rgb, arena_rim.a) * fres * rim_k * (1.0 + 0.6 * arena_rim.a)
 		+ fill
 		+ flash_color * flash * 1.6;
 }

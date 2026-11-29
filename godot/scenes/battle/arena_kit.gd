@@ -145,16 +145,22 @@ func _queue_rim() -> void:
 		get_tree().process_frame.connect(_rim_fighters, CONNECT_ONE_SHOT)
 
 ## Fighters join the rim light's layer, so the rim lights only them, never the set.
+## An arena with "rim_take" > 0 also tints the toys' own fresnel rim (toy shaders' arena_rim),
+## so a toy's built-in rim colour (Spooky Tree's mint) doesn't wash out the arena's rim (Star Bridge gold).
 func _rim_fighters() -> void:
+	var rc: Color = T.get("rim", Color(1.0, 0.86, 0.7))
+	var tint := Color(rc.r, rc.g, rc.b, float(T.get("rim_take", 0.0)))
 	for n in get_parent().get_children():
 		if n is Fighter:
-			_rim_layer(n)
+			_rim_layer(n, tint)
 
-func _rim_layer(n: Node) -> void:
+func _rim_layer(n: Node, tint: Color) -> void:
 	if n is VisualInstance3D:
 		(n as VisualInstance3D).layers |= RIM_LAYER
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).set_instance_shader_parameter("arena_rim", tint)
 	for c in n.get_children():
-		_rim_layer(c)
+		_rim_layer(c, tint)
 
 func _ground() -> void:
 	var gd: Dictionary = T.get("ground", {})
