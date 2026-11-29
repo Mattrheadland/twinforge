@@ -60,8 +60,8 @@ func _build(col: Color, accent: Color, sparkle: int) -> void:
 	for i in sparkle:
 		var gem := MeshInstance3D.new()
 		var s := SphereMesh.new()   # 4 sides, 2 rings: an octahedron, like the live gem
-		s.radius = 0.075
-		s.height = 0.22
+		s.radius = 0.09
+		s.height = 0.26
 		s.radial_segments = 4
 		s.rings = 2
 		gem.mesh = s
@@ -95,7 +95,7 @@ func _process(dt: float) -> void:
 	var top := 1.9
 	if fighter.mesh:
 		top = fighter.mesh.get_aabb().end.y
-	top = top * big + 0.28
+	top = top * big + 0.16
 	var lift := p.y - floor_y
 	for i in gems.size():
 		var a := _t * 1.43 + float(i) / gems.size() * TAU

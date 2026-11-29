@@ -33,8 +33,9 @@ func _ready() -> void:
 	add_child(back)
 	back.add_child(Backdrop.new())
 	stage = ToyStage.mount(self)
-	stage.cam.position = Vector3(0, 1.45, 6.0)
-	stage.cam.look_at(Vector3(0, 1.05, 0), Vector3.UP)
+	# toy and plinth sit high enough that the move buttons don't cover its feet
+	stage.cam.position = Vector3(0, 1.2, 6.3)
+	stage.cam.look_at(Vector3(0, 0.62, 0), Vector3.UP)
 	ui = CanvasLayer.new()
 	Glass.center_layer(ui)
 	add_child(ui)
@@ -68,7 +69,7 @@ func _ready() -> void:
 	move_box = HBoxContainer.new()
 	move_box.add_theme_constant_override("separation", 26)
 	move_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	move_box.position = Vector2(160, 830)
+	move_box.position = Vector2(160, 850)
 	move_box.size = Vector2(1600, 200)
 	ui.add_child(move_box)
 
@@ -154,8 +155,8 @@ func _arrow(icon: String, at: Vector2) -> Button:
 func _move_button(m: Dictionary) -> Button:
 	var slot := String(m.get("slot", "quick"))
 	var col: Color = Color(String(m.get("color", ""))) if m.get("color") is String else SLOT_COLOR.get(slot, Color("#F46036"))
-	var b := Glass.pill("", col.darkened(0.15), Vector2(360, 190), 10)
-	b.custom_minimum_size = Vector2(360, 190)
+	var b := Glass.pill("", col.darkened(0.15), Vector2(360, 180), 10)
+	b.custom_minimum_size = Vector2(360, 180)
 	var ic := TextureRect.new()
 	ic.texture = _icon(String(m.get("icon", "fist")))
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
