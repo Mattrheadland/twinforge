@@ -4,6 +4,17 @@ import { INK, starPath, burstPath, comicText, rr, toon, FONT, taper } from './dr
 // STYLE_GUIDE v2 effects palette
 const COLORS = ['#FFC914', '#F46036', '#D7263D', '#4EA8DE', '#2E9E44', '#6A3FA0', '#ffffff'];
 
+// Drops finished effects in place (life >= max), keeping the order. update() runs every frame, and
+// nine .filter() calls made nine new arrays a frame for the garbage collector to clear up.
+function prune(list) {
+  let n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e.life < e.max) list[n++] = e;
+  }
+  list.length = n;
+}
+
 export class FX {
   constructor() {
     this.parts = [];
@@ -121,14 +132,14 @@ export class FX {
       p.y += p.vy * s;
       p.rot += p.vr * s;
     }
-    this.parts = this.parts.filter((p) => p.life < p.max);
+    prune(this.parts);
     for (const w of this.words) w.life += dt;
-    this.words = this.words.filter((w) => w.life < w.max);
+    prune(this.words);
     for (const r of this.rings) {
       r.life += dt;
       r.x += r.vx * s;
     }
-    this.rings = this.rings.filter((r) => r.life < r.max);
+    prune(this.rings);
     for (const b of this.bodies) {
       b.life += dt;
       b.vy += 1500 * s;
@@ -147,25 +158,25 @@ export class FX {
         b.bounces++;
       }
     }
-    this.bodies = this.bodies.filter((b) => b.life < b.max);
+    prune(this.bodies);
     for (const b of this.bursts) b.life += dt;
-    this.bursts = this.bursts.filter((b) => b.life < b.max);
+    prune(this.bursts);
     for (const e of this.ents) {
       const was = e.life;
       e.life += dt;
       if (was < e.max && e.life >= e.max) { e.onDone && e.onDone(); e._done && e._done(); }
     }
-    this.ents = this.ents.filter((e) => e.life < e.max);
+    prune(this.ents);
     for (const e of this.under) {
       const was = e.life;
       e.life += dt;
       if (was < e.max && e.life >= e.max) { e.onDone && e.onDone(); e._done && e._done(); }
     }
-    this.under = this.under.filter((e) => e.life < e.max);
+    prune(this.under);
     for (const l of this.lines) l.life += dt;
-    this.lines = this.lines.filter((l) => l.life < l.max);
+    prune(this.lines);
     for (const sp of this.sprites) sp.life += dt;
-    this.sprites = this.sprites.filter((sp) => sp.life < sp.max);
+    prune(this.sprites);
   }
 
   drawSprites(ctx) {
