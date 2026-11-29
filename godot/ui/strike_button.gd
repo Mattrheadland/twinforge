@@ -60,14 +60,25 @@ func set_move(move: Dictionary, pop := true) -> void:
 		p = "res://ui/icons/fist.svg"
 	icon = load(p) if ResourceLoader.exists(p) else null
 	_icon_rect.texture = icon
+	# every button carries its move's own name (Matt, Nov 29: the move names
+	# should show); the plain word is only the fallback for a move with no name
 	var w := word
-	if (slot == "power" or slot == "quick") and move.has("name") and show_word and slot != "guard":
+	if show_word and String(move.get("name", "")) != "":
 		w = String(move.name)
 	_word_label.text = w
+	_fit_word()
 	_layout()
 	if pop:
 		_pop = 1.0
 	queue_redraw()
+
+# a long name gets a smaller font so the pill never runs far past the stone
+func _fit_word() -> void:
+	var fs := int(clamp(radius * 0.24, 22.0, 34.0))
+	_word_label.add_theme_font_size_override("font_size", fs)
+	while fs > 16 and _word_label.get_minimum_size().x > radius * 2.3:
+		fs -= 2
+		_word_label.add_theme_font_size_override("font_size", fs)
 
 func _layout() -> void:
 	var c := Vector2(size.x * 0.5, radius + 8.0)
