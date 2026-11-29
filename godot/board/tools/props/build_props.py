@@ -1914,7 +1914,9 @@ def cauldron(name):
     return p
 
 
-@model("cypress")
+# NOTE (Nov 29): assets/props/cypress.glb is now built by board/tools/props/build_cypress.gd
+# (Godot, no Blender). Rebuilding "cypress" here would bring back the old stacked-pad tree.
+@model("cypress_legacy")
 def cypress(name):
     """Swamp bald cypress: wide fluted buttress, tall bare trunk, crooked limbs carrying flat
     drooping pads (a broad umbrella, not a cone), curtains of hanging moss, and knees."""
