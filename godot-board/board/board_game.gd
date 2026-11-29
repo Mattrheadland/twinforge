@@ -37,6 +37,17 @@ var said_turn := 0
 var last_world := -1
 var minigame_turn := 0
 var trail: CPUParticles3D
+var warmed := false
+var streams := {}       # audio name -> AudioStream (music and effects, loaded once)
+var voice_streams := {} # voice key -> AudioStream (loaded once)
+var die_meshes := {}    # golden (bool) -> MeshInstance3D, both built once
+var star_mesh: Mesh
+var arrow_mesh: Mesh
+var shock_mesh: TorusMesh
+var frozen: Dictionary = {} # set while an overlay covers the board (see _freeze_board)
+var still_vp: SubViewport   # renders the board's still for _freeze_board (kept, reused)
+var still_cam: Camera3D
+static var _reserved := false
 
 func _ready() -> void:
 	rnd.randomize()
@@ -52,20 +63,29 @@ func _ready() -> void:
 	cam.far = 600
 	add_child(cam)
 	cam.current = true
+	if _is_web():
+		_fit_3d_resolution()
+		get_tree().root.size_changed.connect(_fit_3d_resolution)
 	var st: Dictionary = Progress.state
 	hero_id = str(st.get("hero", "rex"))
 	if not Roster.HEROES.has(hero_id):
 		hero_id = "rex"
 	start_board(hero_id)
 
+func _is_web() -> bool:
+	return OS.has_feature("web") or OS.get_environment("TF_WEB_TEST") != ""
+
+## Render the 3D board below native resolution on a phone's large canvas (same rule as
+## the fight scene); the UI stays sharp because it is drawn separately.
+func _fit_3d_resolution() -> void:
+	var w := float(DisplayServer.window_get_size().x)
+	get_viewport().scaling_3d_scale = clampf(1800.0 / maxf(w, 1.0), 0.5, 0.8)
+
 # ------------------------------------------------------------------ setup
 
 func start_board(hero: String) -> void:
 	hero_id = hero
 	Progress.state["hero"] = hero
-	if world:
-		world.queue_free()
-		await get_tree().process_frame
 	for f in figures.values():
 		if is_instance_valid(f):
 			f.queue_free()
@@ -74,15 +94,28 @@ func start_board(hero: String) -> void:
 	var runs: Dictionary = Progress.state.get("board_runs", {})
 	var saved = runs.get(hero, null)
 	run = saved if BoardLogic.valid(saved, board) else BoardLogic.new_run(hero)
-	world = BoardWorld.new()
-	add_child(world)
-	world.setup(board)
-	for lock in ["drawbridge", "lilies"]:
-		if run.flags.get(lock, false):
-			world.set_open(lock, true, true)
+	# The world (islands, sea, sky, gates) is the same for every toy: build it once and,
+	# on a toy switch, only set its gates to this run's state.
+	var opened := {"drawbridge": bool(run.flags.get("drawbridge", false)), "lilies": bool(run.flags.get("lilies", false)), "key": false}
 	for k in run.flags.keys():
 		if str(k).begins_with("key_used_"):
-			world.set_open("key", true, true)
+			opened["key"] = true
+	if world == null:
+		world = BoardWorld.new()
+		add_child(world)
+		world.setup(board)
+		for lock in ["drawbridge", "lilies", "key"]:
+			if opened[lock]:
+				world.set_open(lock, true, true)
+	else:
+		for lock in world.gates.keys():
+			var want: bool = opened.get(lock, false)
+			if bool(world.gates[lock].open) != want:
+				world.set_open(lock, want, true)
+				if lock == "lilies" and not want:
+					# a freshly built world keeps the sunk pads hidden
+					for n: Node3D in world.lily_nodes:
+						n.visible = false
 	_place_figures()
 	_make_token()
 	_make_die()
@@ -91,11 +124,203 @@ func start_board(hero: String) -> void:
 	last_world = sp.world
 	_snap_camera()
 	_refresh_hud()
+	if not warmed and OS.get_environment("TF_NOWARM") == "":
+		await _warm_up()
+	warmed = true
 	_play_music("board")
 	await get_tree().create_timer(0.5).timeout
 	if run.done:
 		hud.tap_card("You won the whole board!", "Pick another toy to play again.", UIStyle.GOLD)
 	_turn()
+
+# ------------------------------------------------------------------ warm-up
+
+## Compile every material, mesh and particle program the board will show, once, behind a
+## loading cover, so nothing hitches the first time it appears (a new world, a star, the
+## boss shockwave, the trail, the evolution, a minigame). Same idea as the fight scene's.
+func _warm_up() -> void:
+	if _is_web():
+		_reserve_memory()
+	var cover := CanvasLayer.new()
+	cover.layer = 100
+	add_child(cover)
+	var bg := ColorRect.new()
+	bg.color = Color(0.078, 0.067, 0.102)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	cover.add_child(bg)
+	var l := UIStyle.label("Getting the board ready...", 64, UIStyle.GOLD, 12)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cover.add_child(l)
+	await get_tree().process_frame
+	cam_mode = "shot"
+	# 1. every world, from the map view and from close by (ground, props, scatter, glow,
+	#    figures and bosses, water and sky as they look there)
+	for wi in BoardData.WORLD_DEFS.size():
+		var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
+		_warm_view(o + Vector3(0, 24, 25), o + Vector3(0, 0, -1))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_warm_view(o + Vector3(-6, 7, 13), o + Vector3(-3, 0.5, 3))
+		await get_tree().process_frame
+	# 2. everything that only appears on an event, in front of the camera at the token
+	var at := token.global_position
+	_warm_view(at + CAM_OFFSET, at + CAM_LOOK)
+	var temp: Array[Node] = []
+	die.visible = true
+	die.global_position = at + Vector3(0, 2.4, 0)
+	die.scale = Vector3.ONE
+	for g in die_meshes:
+		var dm: MeshInstance3D = die_meshes[g]
+		dm.visible = true
+		dm.position = Vector3(-0.6 if g else 0.6, 0, 0)
+	var star := Art.mesh_instance(_star_mesh(), Art.glow_mat(UIStyle.GOLD, 1.6), self, at + Vector3(1.4, 1.6, 0))
+	temp.append(star)
+	var arrow := _arrow(at + Vector3(-1.4, 0, 0))
+	temp.append(arrow)
+	_shockwave(at)
+	var trail_was := trail.emitting
+	trail.emitting = true
+	count3d.text = "0123456" # rasterise the count's digits once
+	count3d.visible = true
+	# every toy, as a board figure and with the top gear (ring, sparks, cape, crown, aura)
+	var ids: Array = Roster.HEROES.keys()
+	for i in ids.size():
+		var hf := Figures.hero(str(ids[i]), 1.35)
+		add_child(hf)
+		hf.global_position = at + Vector3((i - (ids.size() - 1) * 0.5) * 0.9, 0, 1.6)
+		temp.append(hf)
+		if str(ids[i]) == hero_id:
+			Figures.set_gear(hf, 3)
+	# a creature's poof cloud
+	var mf := Minions.build("rexlet")
+	add_child(mf)
+	mf.global_position = at + Vector3(0, 0, 1.0)
+	if mf.has_method("poof"):
+		mf.poof()
+	# the evolution scene (built here once, reused by every evolution) and the minigame
+	# stages, drawn under the cover
+	Evolution.prepare(self)
+	var stages := Minigames.prewarm(cover)
+	for n in stages:
+		if n.is_inside_tree():
+			cover.move_child(n, 0)
+	await Evolution.warm(self, hero_id, 4)
+	# 3. every book and picker portrait, rendered together, so the book never renders one
+	await Figures.prewarm_portraits(self, Roster.all_book_ids() + Roster.HEROES.keys())
+	# the board still that minigames and evolutions sit on (allocates its render target)
+	_freeze_board(true)
+	await get_tree().process_frame
+	_freeze_board(false)
+	# put it all back
+	for n in temp:
+		if is_instance_valid(n):
+			n.queue_free()
+	for n in stages:
+		if is_instance_valid(n):
+			if n.is_inside_tree():
+				n.queue_free()
+			else:
+				n.free()
+	die.visible = false
+	for g in die_meshes:
+		var dm: MeshInstance3D = die_meshes[g]
+		dm.visible = false
+		dm.position = Vector3.ZERO
+	trail.emitting = trail_was
+	count3d.visible = false
+	cam_mode = "follow"
+	_snap_camera()
+	await get_tree().process_frame
+	var tw := create_tween()
+	tw.tween_property(bg, "color:a", 0.0, 0.25)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(cover.queue_free)
+
+func _warm_view(pos: Vector3, look: Vector3) -> void:
+	cam_target_pos = pos
+	cam_target_look = look
+	cam.global_position = pos
+	cam_look = look
+	cam.look_at(look, Vector3.UP)
+	world.follow(cam)
+
+## Grow the page's memory once behind the cover (as the fight scene does): web memory
+## only grows, and growing it mid-game can stall a phone.
+func _reserve_memory() -> void:
+	if _reserved:
+		return
+	_reserved = true
+	var block := PackedByteArray()
+	block.resize(128 * 1048576)
+	block.clear()
+
+## While a full-screen overlay (minigame, evolution) covers the board, stop drawing and
+## animating the 3D board: render one still of it into a texture (no GPU readback), show
+## that under the HUD, and turn the main viewport's 3D off, all in the same frame (the
+## still's viewport is drawn before the main one, so the board is drawn once that frame
+## and never again until on=false puts it all back).
+func _freeze_board(on: bool) -> void:
+	var main := get_viewport()
+	if on:
+		if not frozen.is_empty():
+			return
+		if still_vp == null:
+			still_vp = SubViewport.new()
+			still_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			still_cam = Camera3D.new()
+			still_vp.add_child(still_cam)
+			add_child(still_vp)
+			still_vp.world_3d = main.find_world_3d()
+			still_cam.current = true
+		still_vp.size = DisplayServer.window_get_size()
+		still_vp.msaa_3d = main.msaa_3d
+		still_vp.screen_space_aa = main.screen_space_aa
+		still_vp.scaling_3d_mode = main.scaling_3d_mode
+		still_vp.scaling_3d_scale = main.scaling_3d_scale
+		still_cam.fov = cam.fov
+		still_cam.near = cam.near
+		still_cam.far = cam.far
+		still_cam.h_offset = cam.h_offset
+		still_cam.v_offset = cam.v_offset
+		still_cam.environment = cam.environment
+		still_cam.attributes = cam.attributes
+		still_cam.global_transform = cam.global_transform
+		still_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var still := TextureRect.new()
+		still.texture = still_vp.get_texture()
+		still.set_anchors_preset(Control.PRESET_FULL_RECT)
+		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		still.stretch_mode = TextureRect.STRETCH_SCALE
+		still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud.root.add_child(still)
+		hud.root.move_child(still, 0)
+		frozen = {"still": still}
+		main.disable_3d = true
+		for n in _board_nodes():
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+	else:
+		if frozen.is_empty():
+			return
+		main.disable_3d = false
+		for n in _board_nodes():
+			n.process_mode = Node.PROCESS_MODE_INHERIT
+		(frozen.still as Node).queue_free()
+		frozen = {}
+
+## The animated parts of the 3D board (world, token, creature figures).
+func _board_nodes() -> Array[Node]:
+	var out: Array[Node] = []
+	if world:
+		out.append(world)
+	if token:
+		out.append(token)
+	for f in figures.values():
+		if is_instance_valid(f):
+			out.append(f)
+	return out
 
 func _make_token() -> void:
 	if token:
@@ -145,14 +370,22 @@ func _fade_ramp() -> Gradient:
 
 func _make_die() -> void:
 	if die:
-		die.queue_free()
+		return # built once; both faces sets live under it
 	die = Node3D.new()
 	add_child(die)
 	die.visible = false
+	for golden in [false, true]:
+		var mi := _build_die_mesh(golden)
+		mi.visible = false
+		die_meshes[golden] = mi
 
-func _build_die_mesh(golden: bool) -> void:
-	for c in die.get_children():
-		c.queue_free()
+## Show the white or the golden die (both meshes are built once, in _make_die).
+func _show_die_mesh(golden: bool) -> void:
+	for g in die_meshes:
+		var mi: MeshInstance3D = die_meshes[g]
+		mi.visible = g == golden
+
+func _build_die_mesh(golden: bool) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var body := Color("#FFC21A") if golden else Color("#FFFFFF")
@@ -168,6 +401,7 @@ func _build_die_mesh(golden: bool) -> void:
 			Art.add_prism(st, pos, 0.085, 0.085, 0.02, 10, pipc, Color(0, 0, 0, 0), 0.0, b * Basis(Vector3.RIGHT, PI / 2))
 	var mi := Art.mesh_instance(st.commit(), Art.vmat(0.3, 0.4), die)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
 
 func _die_values(golden: bool) -> Array:
 	return [1, 6, 2, 5, 3, 4] if golden else [1, 1, 2, 2, 3, 3]
@@ -230,9 +464,34 @@ func _audio() -> void:
 		var j = JSON.parse_string(FileAccess.get_file_as_string("res://assets/voice/lines.json"))
 		if j is Dictionary:
 			voice_keys = j
+	# load every music track and effect once, up front (a load mid-turn stalls a phone,
+	# and the boss track used to load right at the boss reveal)
+	for f in ResourceLoader.list_directory("res://assets/audio"):
+		if f.get_extension() == "mp3":
+			_stream(f.get_basename())
+	for k in voice_keys.values():
+		_voice_stream(str(k))
+
+## A sound from assets/audio, loaded once and kept.
+func _stream(name: String) -> AudioStream:
+	if streams.has(name):
+		return streams[name]
+	var path := "res://assets/audio/%s.mp3" % name
+	var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
+	streams[name] = s
+	return s
+
+## A recorded voice line, loaded once and kept.
+func _voice_stream(key: String) -> AudioStream:
+	if voice_streams.has(key):
+		return voice_streams[key]
+	var path := "res://assets/voice/%s.mp3" % key
+	var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
+	voice_streams[key] = s
+	return s
 
 func _play_music(name: String) -> void:
-	var s: AudioStream = load("res://assets/audio/%s.mp3" % name)
+	var s: AudioStream = _stream(name)
 	if s == null or music.stream == s:
 		return
 	if s is AudioStreamMP3:
@@ -241,7 +500,7 @@ func _play_music(name: String) -> void:
 	music.play()
 
 func sfx(name: String, pitch: float = 1.0) -> void:
-	var s: AudioStream = load("res://assets/audio/%s.mp3" % name)
+	var s: AudioStream = _stream(name)
 	if s == null:
 		return
 	for p in sfx_pool:
@@ -258,7 +517,7 @@ func say(line: String, hold: float = 2.4) -> void:
 	hud.caption(line, hold)
 	var key: String = voice_keys.get(line, "")
 	if key != "":
-		var s: AudioStream = load("res://assets/voice/%s.mp3" % key)
+		var s: AudioStream = _voice_stream(key)
 		if s:
 			voice.stream = s
 			voice.play()
@@ -356,7 +615,7 @@ func _on_roll() -> void:
 	_turn()
 
 func _roll_die(n: int, golden: bool) -> void:
-	_build_die_mesh(golden)
+	_show_die_mesh(golden)
 	die.visible = true
 	var top := token.global_position + Vector3(0, 2.9, 0)
 	die.global_position = token.global_position + Vector3(0, 0.6, 0)
@@ -484,11 +743,13 @@ func _ask_fork(opts: Array) -> int:
 	return pick
 
 func _arrow(p: Vector3) -> Node3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	Art.add_prism(st, Vector3(0, -0.6, 0), 0.0, 0.42, 0.6, 4, UIStyle.GREEN)
-	Art.add_prism(st, Vector3(0, 0.0, 0), 0.16, 0.16, 0.55, 8, UIStyle.GREEN.lightened(0.2))
-	var n := Art.mesh_instance(st.commit(), Art.vmat(0.4, 0.5, 0.0), self)
+	if arrow_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		Art.add_prism(st, Vector3(0, -0.6, 0), 0.0, 0.42, 0.6, 4, UIStyle.GREEN)
+		Art.add_prism(st, Vector3(0, 0.0, 0), 0.16, 0.16, 0.55, 8, UIStyle.GREEN.lightened(0.2))
+		arrow_mesh = st.commit()
+	var n := Art.mesh_instance(arrow_mesh, Art.vmat(0.4, 0.5, 0.0), self)
 	n.position = p + Vector3(0, 1.5, 0)
 	n.set_meta("base_y", n.position.y)
 	return n
@@ -530,10 +791,7 @@ func _land() -> void:
 func _star_burst(n: int) -> void:
 	sfx("coin")
 	for i in n:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		Art.add_star(st, Vector3.ZERO, 0.45, 0.2, 0.16, UIStyle.GOLD)
-		var s := Art.mesh_instance(st.commit(), Art.glow_mat(UIStyle.GOLD, 1.6), self, token.global_position + Vector3(0, 1.6, 0))
+		var s := Art.mesh_instance(_star_mesh(), Art.glow_mat(UIStyle.GOLD, 1.6), self, token.global_position + Vector3(0, 1.6, 0))
 		var tw := create_tween()
 		tw.tween_property(s, "global_position", token.global_position + Vector3(0, 3.4, 0), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(s, "rotation:y", TAU * 2.0, 0.8)
@@ -543,6 +801,14 @@ func _star_burst(n: int) -> void:
 	Progress.add_stars(Progress.state, n)
 	_refresh_hud()
 	await get_tree().create_timer(0.6).timeout
+
+func _star_mesh() -> Mesh:
+	if star_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		Art.add_star(st, Vector3.ZERO, 0.45, 0.2, 0.16, UIStyle.GOLD)
+		star_mesh = st.commit()
+	return star_mesh
 
 func _fight(sp: Dictionary) -> void:
 	var foe: String = sp.foe
@@ -592,12 +858,14 @@ func _boss(sp: Dictionary) -> void:
 	await _after_battle(sp, result)
 
 func _shockwave(at: Vector3) -> void:
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.8
-	tm.outer_radius = 1.0
-	tm.rings = 24
-	tm.ring_segments = 4
-	tm.material = Art.glow_mat(Color(1.0, 0.8, 0.4, 0.7), 2.0)
+	if shock_mesh == null:
+		shock_mesh = TorusMesh.new()
+		shock_mesh.inner_radius = 0.8
+		shock_mesh.outer_radius = 1.0
+		shock_mesh.rings = 24
+		shock_mesh.ring_segments = 4
+		shock_mesh.material = Art.glow_mat(Color(1.0, 0.8, 0.4, 0.7), 2.0)
+	var tm := shock_mesh
 	var m := Art.mesh_instance(tm, tm.material, self, at + Vector3(0, 0.1, 0), false)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(m, "scale", Vector3(6, 1, 6), 0.6).set_ease(Tween.EASE_OUT)
@@ -649,7 +917,9 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 			extra = 1
 		await _star_burst(int(out.stars) + extra)
 		if out.evolved:
+			_freeze_board(true)
 			await Evolution.play(self, hero_id, int(out.tier_to))
+			_freeze_board(false)
 			Figures.set_gear(token, int(out.tier_to))
 		if run.done:
 			_play_music("victory")
@@ -692,10 +962,13 @@ func _minigame() -> void:
 	var kind: String = kinds[minigame_turn % kinds.size()]
 	minigame_turn += 1
 	var mg = Minigames.create(kind, 1)
+	# the minigame covers the board: show a still of it and stop drawing the 3D board
+	_freeze_board(true)
 	hud.root.add_child(mg)
 	mg.say.connect(func(line): say(line))
 	var stars: int = await mg.finished
 	mg.queue_free()
+	_freeze_board(false)
 	await _star_burst(clampi(stars, 1, 3))
 
 func _event(sp: Dictionary) -> void:

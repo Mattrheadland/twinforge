@@ -1,15 +1,28 @@
 ## The full-screen evolution moment (review item 7): the screen goes dark, the toy spins
 ## up on a beam of light, a flash, and it lands in its new form with the new gear on.
 ## Rendered in its own little world so the board keeps its state underneath.
+## The little world is built once (prepare(), from the board's warm-up) and reused: each
+## evolution only shows it, swaps in the toy and resets the animation.
 class_name Evolution
 extends RefCounted
 
 const NAMES := ["", "Spark", "Gold", "Crown"]
 const COLS := [Color.WHITE, Color("#7FE8FF"), Color("#FFD23A"), Color("#FFE27A")]
 
-static func play(game: Node, hero: String, tier: int) -> void:
+## The reusable scene: layer, root, bg, svc, vp, world, rim, beam, beam_mesh, parts,
+## part_mesh, flash, title, ok, ok_flag, figs (hero id -> Node3D), host.
+static var _rig := {}
+
+static func _web() -> bool:
+	return OS.has_feature("web")
+
+## Build the evolution scene once, hidden, under `game`. Safe to call again.
+static func prepare(game: Node) -> Dictionary:
+	if not _rig.is_empty() and is_instance_valid(_rig.get("layer")) and _rig.get("host") == game:
+		return _rig
 	var layer := CanvasLayer.new()
 	layer.layer = 20
+	layer.visible = false
 	game.add_child(layer)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -28,18 +41,19 @@ static func play(game: Node, hero: String, tier: int) -> void:
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_2X
+	# MSAA and glow cost a phone a lot on a full-screen viewport; the web build goes without
+	vp.msaa_3d = Viewport.MSAA_DISABLED if _web() else Viewport.MSAA_2X
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	svc.add_child(vp)
 	var w := Node3D.new()
 	vp.add_child(w)
-	var col: Color = COLS[tier]
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#B8C4F0")
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
+	env.glow_enabled = not _web()
 	env.glow_intensity = 1.0
 	env.glow_bloom = 0.2
 	env.glow_hdr_threshold = 1.0
@@ -52,7 +66,6 @@ static func play(game: Node, hero: String, tier: int) -> void:
 	w.add_child(key)
 	var rim := OmniLight3D.new()
 	rim.position = Vector3(0, 2.2, -2.2)
-	rim.light_color = col
 	rim.light_energy = 3.0
 	rim.omni_range = 6.0
 	w.add_child(rim)
@@ -68,14 +81,10 @@ static func play(game: Node, hero: String, tier: int) -> void:
 	bm.height = 8.0
 	bm.cap_top = false
 	bm.cap_bottom = false
-	bm.material = Art.glow_mat(Color(col.r, col.g, col.b, 0.22), 1.6)
 	beam.mesh = bm
 	beam.position.y = 4.0
 	beam.scale = Vector3(0.01, 1, 0.01)
 	w.add_child(beam)
-	var fig := Figures.hero(hero, 1.6)
-	w.add_child(fig)
-	Figures.set_gear(fig, tier - 1)
 	var parts := CPUParticles3D.new()
 	parts.amount = 90
 	parts.lifetime = 1.4
@@ -87,7 +96,6 @@ static func play(game: Node, hero: String, tier: int) -> void:
 	pm.height = 0.12
 	pm.radial_segments = 6
 	pm.rings = 3
-	pm.material = Art.glow_mat(col, 4.0)
 	parts.mesh = pm
 	parts.direction = Vector3.UP
 	parts.spread = 180
@@ -107,11 +115,108 @@ static func play(game: Node, hero: String, tier: int) -> void:
 	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(flash)
-	var title := UIStyle.label("", 96, col, 16)
+	var title := UIStyle.label("", 96, COLS[1], 16)
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	title.offset_top = 40
 	title.offset_bottom = 170
 	root.add_child(title)
+	var ok := UIStyle.button("Wow!", UIStyle.GOLD, Vector2(260, 110), 50)
+	ok.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	ok.offset_left = -130
+	ok.offset_right = 130
+	ok.offset_top = -150
+	ok.offset_bottom = -40
+	ok.visible = false
+	root.add_child(ok)
+	var ok_flag := [false]
+	ok.pressed.connect(func(): ok_flag[0] = true)
+	_rig = {"host": game, "layer": layer, "root": root, "bg": bg, "svc": svc, "vp": vp, "world": w,
+		"rim": rim, "beam": beam, "beam_mesh": bm, "parts": parts, "part_mesh": pm, "flash": flash,
+		"title": title, "ok": ok, "ok_flag": ok_flag, "figs": {}}
+	return _rig
+
+## The toy for `hero` in the evolution world (built once per toy, hidden between uses).
+static func _fig(r: Dictionary, hero: String) -> Node3D:
+	var figs: Dictionary = r.figs
+	var fig: Node3D = figs.get(hero)
+	if fig == null or not is_instance_valid(fig):
+		fig = Figures.hero(hero, 1.6)
+		(r.world as Node3D).add_child(fig)
+		figs[hero] = fig
+	for k in figs:
+		var other: Node3D = figs[k]
+		if is_instance_valid(other):
+			other.visible = other == fig
+	fig.position = Vector3.ZERO
+	fig.rotation = Vector3.ZERO
+	return fig
+
+static func _set_colour(r: Dictionary, tier: int) -> void:
+	var col: Color = COLS[tier]
+	(r.rim as OmniLight3D).light_color = col
+	(r.beam_mesh as CylinderMesh).material = Art.glow_mat(Color(col.r, col.g, col.b, 0.22), 1.6)
+	(r.part_mesh as SphereMesh).material = Art.glow_mat(col, 4.0)
+	(r.title as Label).add_theme_color_override("font_color", col)
+
+## Show the whole scene for a few frames behind the board's loading cover, so its
+## shaders, light and particles are compiled before the first real evolution.
+static func warm(game: Node, hero: String, frames: int = 3) -> void:
+	var r := prepare(game)
+	_set_colour(r, 3)
+	var fig := _fig(r, hero)
+	Figures.set_gear(fig, 3)
+	(r.layer as CanvasLayer).visible = true
+	(r.svc as Control).modulate.a = 1.0
+	(r.bg as ColorRect).color.a = 0.88
+	(r.beam as Node3D).scale = Vector3.ONE
+	(r.vp as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	(r.parts as CPUParticles3D).restart()
+	(r.title as Label).text = "Crown rank!"
+	for i in frames:
+		await game.get_tree().process_frame
+	_hide(r)
+
+static func _hide(r: Dictionary) -> void:
+	(r.layer as CanvasLayer).visible = false
+	(r.vp as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
+	(r.parts as CPUParticles3D).emitting = false
+	(r.ok as Control).visible = false
+	for k in r.figs:
+		var f: Node3D = r.figs[k]
+		if is_instance_valid(f):
+			f.visible = false
+
+static func play(game: Node, hero: String, tier: int) -> void:
+	var r := prepare(game)
+	var layer: CanvasLayer = r.layer
+	var root: Control = r.root
+	var bg: ColorRect = r.bg
+	var svc: Control = r.svc
+	var rim: OmniLight3D = r.rim
+	var beam: Node3D = r.beam
+	var parts: CPUParticles3D = r.parts
+	var flash: ColorRect = r.flash
+	var title: Label = r.title
+	var ok: Button = r.ok
+	var ok_flag: Array = r.ok_flag
+	# reset to the opening state
+	_set_colour(r, tier)
+	var fig := _fig(r, hero)
+	Figures.set_gear(fig, tier - 1)
+	root.modulate.a = 1.0
+	bg.color = Color(0.02, 0.02, 0.08, 0.0)
+	svc.modulate.a = 0.0
+	flash.color = Color(1, 1, 1, 0)
+	title.text = ""
+	title.scale = Vector2.ONE
+	title.modulate.a = 1.0
+	beam.scale = Vector3(0.01, 1, 0.01)
+	rim.light_energy = 3.0
+	parts.emitting = false
+	ok.visible = false
+	ok_flag[0] = false
+	(r.vp as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	layer.visible = true
 
 	var tree := game.get_tree()
 	var tw := game.create_tween().set_parallel(true)
@@ -140,7 +245,7 @@ static func play(game: Node, hero: String, tier: int) -> void:
 	_sfx(game, "boom")
 	Figures.set_gear(fig, tier)
 	fig.rotation.y = 0
-	parts.emitting = true
+	parts.restart()
 	title.text = "%s rank!" % NAMES[tier]
 	UIStyle.pop_in(title)
 	_say(game, "%s rank!" % NAMES[tier])
@@ -154,23 +259,15 @@ static func play(game: Node, hero: String, tier: int) -> void:
 		t2 += dt
 		fig.rotation.y = sin(t2 * 2.0) * 0.5
 		await tree.process_frame
-	var ok := UIStyle.button("Wow!", UIStyle.GOLD, Vector2(260, 110), 50)
-	ok.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	ok.offset_left = -130
-	ok.offset_right = 130
-	ok.offset_top = -150
-	ok.offset_bottom = -40
-	root.add_child(ok)
+	ok.visible = true
 	UIStyle.pop_in(ok)
-	var spin := [true]
-	ok.pressed.connect(func(): spin[0] = false)
-	while spin[0]:
+	while not ok_flag[0]:
 		fig.rotation.y += fig.get_process_delta_time() * 0.8
 		await tree.process_frame
 	var out := game.create_tween()
 	out.tween_property(root, "modulate:a", 0.0, 0.3)
 	await out.finished
-	layer.queue_free()
+	_hide(r)
 
 static func _say(game: Node, line: String) -> void:
 	if game.has_method("say"):

@@ -91,6 +91,26 @@ static func create(kind: String, level: int = 1) -> Minigames:
 	return m
 
 
+## Build each play-area stage (and the result card's) once under `parent`, with a star,
+## a balloon and a cup bound, so the first real minigame finds its shaders compiled and
+## its textures and meshes cached. Called behind the board's loading cover; the caller
+## frees the returned nodes after a couple of frames.
+static func prewarm(parent: Node) -> Array[Node]:
+	var out: Array[Node] = []
+	for m in ["night", "day", "party", "result"]:
+		var st := Stage.new()
+		parent.add_child(st)
+		st.build(m, FRAME_SIZE if m != "result" else Vector2(660, 470), 472.0)
+		for k in ["star", "balloon", "cup"]:
+			var g := Gfx.new()
+			g.kind = k
+			g.col = BALLOON_COLS[0] if k == "balloon" else STAR_GOLD
+			out.append(g)
+			st.bind(g, "table" if k == "cup" and m == "party" else "plane")
+		out.append(st)
+	return out
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -490,7 +510,10 @@ func _process_star_catch(dt: float) -> void:
 	var trail := _trail_t <= 0.0
 	if trail:
 		_trail_t = 0.07
-	for s in _falling.duplicate():
+	# walk the list in place (no per-frame copy); a star that falls off is removed here
+	var i := 0
+	while i < _falling.size():
+		var s: Gfx = _falling[i]
 		if trail:
 			_trail_spark(s.position + Vector2(_rng.randf_range(-0.4, 0.4), -0.7) * s.r)
 		s.phase += dt * s.spin
@@ -498,8 +521,10 @@ func _process_star_catch(dt: float) -> void:
 		s.position.x = s.base_x + sin(s.phase * 1.7) * 26.0
 		s.rotation = sin(s.phase * 1.2) * 0.22
 		if s.position.y > FRAME_SIZE.y + s.r + 10.0:
-			_falling.erase(s)
+			_falling.remove_at(i)
 			s.queue_free()
+			continue
+		i += 1
 
 
 func _trail_spark(at: Vector2) -> void:
@@ -1485,8 +1510,12 @@ class PlayBg extends Control:
 					_dots.append(Vector3(rng.randf_range(20, 1180), rng.randf_range(20, 380), rng.randf_range(6, 16)))
 
 	func _process(dt: float) -> void:
+		if plain:
+			# only the static gradient is drawn: nothing to animate, stop ticking
+			set_process(false)
+			return
 		_t += dt
-		if mode != "party" and not plain:
+		if mode != "party":
 			queue_redraw()
 
 	func _col_at(y: float) -> Color:
@@ -2136,7 +2165,7 @@ class Stage extends SubViewportContainer:
 		vp = SubViewport.new()
 		vp.size = Vector2i(area_size)
 		vp.own_world_3d = true
-		vp.msaa_3d = Viewport.MSAA_2X
+		vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_2X
 		vp.positional_shadow_atlas_size = 0
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)
