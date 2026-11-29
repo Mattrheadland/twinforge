@@ -16,12 +16,12 @@ func _ready() -> void:
 	var win: bool = r.get("result", "") == "win"
 	bd.glow_col = Color(0.85, 0.55, 0.15) if win else Color(0.25, 0.3, 0.6)
 	back.add_child(bd)
-	var stage := ToyStage.new()
-	add_child(stage)
+	var stage := ToyStage.mount(self)
 	stage.show_toy(r.get("hero", "rex"))
 	stage.cam.position = Vector3(0, 1.4, 7.4)
 	stage.cam.look_at(Vector3(0, 0.6, 0), Vector3.UP)
 	var ui := CanvasLayer.new()
+	Glass.center_layer(ui)
 	add_child(ui)
 	var head := Glass.label("YOU WIN!" if win else "NAP TIME!", 150, Glass.GOLD if win else Color("#9FB4FF"), 34)
 	head.position = Vector2(0, 40)
@@ -53,7 +53,6 @@ func _ready() -> void:
 		_xp_bar(ui)
 	else:
 		var sub := Glass.label("TRY AGAIN?", 70, Color.WHITE, 16)
-		sub.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		sub.position = Vector2(0, 240)
 		sub.size = Vector2(1920, 100)
 		ui.add_child(sub)

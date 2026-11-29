@@ -9,10 +9,12 @@ func setup(args: Dictionary) -> void:
 
 func _ready() -> void:
 	var cl := CanvasLayer.new()
+	Glass.center_layer(cl)
 	add_child(cl)
 	var bg := ColorRect.new()
 	bg.color = Color(0.078, 0.067, 0.102)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.position = Vector2(-1500, -1000)
+	bg.size = Vector2(4920, 3080)  # covers any screen shape around the centred page
 	cl.add_child(bg)
 	var hero: String = opts.get("hero", "rex")
 	var foe: String = opts.get("foe", "tree")

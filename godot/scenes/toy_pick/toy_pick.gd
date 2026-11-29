@@ -13,15 +13,14 @@ func _ready() -> void:
 	back.layer = -1
 	add_child(back)
 	back.add_child(Backdrop.new())
-	stage = ToyStage.new()
-	add_child(stage)
+	stage = ToyStage.mount(self)
 	# shift the plinth into the left half of the screen
 	stage.cam.position = Vector3(2.35, 1.55, 6.6)
 	stage.cam.look_at(Vector3(2.35, 1.0, 0), Vector3.UP)
 	var ui := CanvasLayer.new()
+	Glass.center_layer(ui)
 	add_child(ui)
 	var head := Glass.label("Pick your toy!", 80, Glass.GOLD, 20)
-	head.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	head.position = Vector2(0, 26)
 	head.size = Vector2(1920, 110)
 	ui.add_child(head)

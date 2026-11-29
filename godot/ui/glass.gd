@@ -97,3 +97,16 @@ static func hold_gate(ctrl: Control, seconds: float, on_done: Callable, on_progr
 			state.t = -1.0
 			on_done.call()
 	ctrl.set_meta("hold_tick", tick)
+
+## Menus are laid out on a 1920x1080 page. On wider (phone) or taller (iPad)
+## screens the page is kept centred in what is visible.
+static func center_layer(layer: CanvasLayer) -> void:
+	var fit := func():
+		if not is_instance_valid(layer) or not layer.is_inside_tree():
+			return
+		var vis := layer.get_viewport().get_visible_rect()
+		layer.offset = Vector2(vis.position.x + (vis.size.x - 1920.0) * 0.5, vis.position.y + (vis.size.y - 1080.0) * 0.5)
+	layer.tree_entered.connect(func():
+		fit.call()
+		if not layer.get_tree().root.size_changed.is_connected(fit):
+			layer.get_tree().root.size_changed.connect(fit), CONNECT_ONE_SHOT)

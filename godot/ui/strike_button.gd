@@ -82,8 +82,10 @@ func _layout() -> void:
 	_break_label.position = Vector2(c.x - radius * 1.5, c.y - radius - radius * 0.62)
 
 func _gui_input(e: InputEvent) -> void:
-	# 400 ms tap guard like the web onTap: a bouncy double tap never fires twice
-	if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
+	# 400 ms tap guard like the web onTap: a bouncy double tap never fires twice.
+	# Only the mouse event: a phone tap arrives as a touch AND a copied mouse
+	# press, and guarding both made the second one swallow the real press.
+	if e is InputEventMouseButton and e.pressed:
 		var now := Time.get_ticks_msec()
 		if now - _last_tap < 400:
 			accept_event()

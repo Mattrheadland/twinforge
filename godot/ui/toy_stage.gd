@@ -14,12 +14,32 @@ var _hop := 0.0
 var env: Environment
 var focus := Vector3(0, 1.0, 0)
 
+## Put a ToyStage on screen between the menu backdrop (layer -1) and the menu
+## buttons (layer 1): its own transparent viewport on canvas layer 0.
+static func mount(parent: Node) -> ToyStage:
+	var cl := CanvasLayer.new()
+	cl.layer = 0
+	parent.add_child(cl)
+	var box := SubViewportContainer.new()
+	box.stretch = true
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cl.add_child(box)
+	var vp := SubViewport.new()
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_2X
+	box.add_child(vp)
+	var st := ToyStage.new()
+	vp.add_child(st)
+	return st
+
 func _ready() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
-	# the menu's 2D backdrop (a CanvasLayer at layer -1) shows behind the toy
-	env.background_mode = Environment.BG_CANVAS
-	env.background_canvas_max_layer = -1
+	# drawn into a see-through viewport (see mount) so the menu's 2D backdrop
+	# shows behind the toy; works the same on the web renderer
+	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.55, 0.5, 0.8)
 	env.ambient_light_energy = 0.6
@@ -109,7 +129,8 @@ func _process(dt: float) -> void:
 	if not fighter:
 		return
 	if spin:
-		_yaw += dt * 0.45
+		# sway around a front three-quarter view so the face stays toward the kid
+		_yaw = -0.95 + sin(_t * 0.55) * 0.5
 	_hop = move_toward(_hop, 0.0, dt * 2.2)
 	var h := sin(_hop * PI) * 0.35
 	fighter.offset = Vector3(0, h, 0)

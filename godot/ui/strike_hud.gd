@@ -24,10 +24,16 @@ var actions_root: Control
 var _hand_target := ""
 var _t := 0.0
 var fps_label: Label
+var _left: Control        # hero side
+var right_root: Control   # foe side, kept at the screen's right edge
+var mid_root: Control     # banner and pause, kept centred
 
 func build(hero_def: Dictionary, foe_def: Dictionary, slots: Array, p_pathway: String) -> void:
 	pathway = p_pathway
 	layer = 5
+	_left = _root()
+	right_root = _root()
+	mid_root = _root()
 	for side in ["hero", "foe"]:
 		_panel(side, hero_def if side == "hero" else foe_def)
 	# combo chip under the hero's bar
@@ -37,14 +43,14 @@ func build(hero_def: Dictionary, foe_def: Dictionary, slots: Array, p_pathway: S
 	combo_chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	combo_chip.visible = false
 	combo_chip.pivot_offset = Vector2(80, 28)
-	add_child(combo_chip)
+	_left.add_child(combo_chip)
 	# foe charge meter under the foe's bar: flames light as wrong taps add up
 	meter_row = HBoxContainer.new()
 	meter_row.alignment = BoxContainer.ALIGNMENT_END
 	meter_row.add_theme_constant_override("separation", 10)
 	meter_row.position = Vector2(1920 - 48 - 400, 168)
 	meter_row.size = Vector2(400, 60)
-	add_child(meter_row)
+	right_root.add_child(meter_row)
 	# buttons
 	actions_root = Control.new()
 	actions_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -86,7 +92,7 @@ func build(hero_def: Dictionary, foe_def: Dictionary, slots: Array, p_pathway: S
 	banner.pivot_offset = Vector2(960, 80)
 	banner.modulate.a = 0.0
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(banner)
+	mid_root.add_child(banner)
 	# pause
 	var pause := TextureButton.new()
 	var pp := "res://ui/icons/pause.svg"
@@ -97,11 +103,21 @@ func build(hero_def: Dictionary, foe_def: Dictionary, slots: Array, p_pathway: S
 	pause.size = Vector2(96, 96)
 	pause.position = Vector2(960 - 48, 30)
 	pause.pressed.connect(func(): pause_pressed.emit())
-	add_child(pause)
+	mid_root.add_child(pause)
+
+func _root() -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.size = Vector2(1920, 1080)
+	add_child(c)
+	return c
 
 func _place_buttons() -> void:
 	# keep the buttons at the screen's bottom corners on wide phones too
 	var vis := get_viewport().get_visible_rect()
+	_left.position = vis.position
+	right_root.position = Vector2(vis.end.x - 1920.0, vis.position.y)
+	mid_root.position = Vector2(vis.position.x + (vis.size.x - 1920.0) * 0.5, vis.position.y)
 	var L := vis.position.x + 40.0
 	var R := vis.end.x - 40.0
 	var B := vis.end.y - 30.0
@@ -117,6 +133,7 @@ func _place_buttons() -> void:
 		b.set_meta("base_y", b.position.y)
 
 func _panel(side: String, def: Dictionary) -> void:
+	var host: Control = right_root if side == "foe" else _left
 	var x := 40.0 if side == "hero" else 1920.0 - 40.0 - BAR_W - 20.0
 	var frame := Panel.new()
 	var sb := StyleBoxFlat.new()
@@ -129,7 +146,7 @@ func _panel(side: String, def: Dictionary) -> void:
 	frame.add_theme_stylebox_override("panel", sb)
 	frame.position = Vector2(x, 36)
 	frame.size = Vector2(BAR_W + 20, 56)
-	add_child(frame)
+	host.add_child(frame)
 	var lag := Panel.new()  # the white chunk that drains after a hit
 	var ls := StyleBoxFlat.new()
 	ls.bg_color = Color(1, 1, 1, 0.85)
@@ -137,7 +154,7 @@ func _panel(side: String, def: Dictionary) -> void:
 	lag.add_theme_stylebox_override("panel", ls)
 	lag.position = Vector2(x + 10, 46)
 	lag.size = Vector2(BAR_W, 36)
-	add_child(lag)
+	host.add_child(lag)
 	var fill := Panel.new()
 	var fs := StyleBoxFlat.new()
 	fs.bg_color = Color(0.36, 0.9, 0.4)
@@ -147,18 +164,18 @@ func _panel(side: String, def: Dictionary) -> void:
 	fill.add_theme_stylebox_override("panel", fs)
 	fill.position = Vector2(x + 10, 46)
 	fill.size = Vector2(BAR_W, 36)
-	add_child(fill)
+	host.add_child(fill)
 	var name := Glass.label(String(def.get("name", "")).to_upper(), 46, Glass.GOLD, 16)
 	name.position = Vector2(x + (0.0 if side == "hero" else BAR_W + 20 - 600), 98)
 	name.size = Vector2(600, 64)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side == "hero" else HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(name)
+	host.add_child(name)
 	var st := HBoxContainer.new()
 	st.add_theme_constant_override("separation", 8)
 	st.position = Vector2(x + (360.0 if side == "hero" else 0.0), 100)
 	st.size = Vector2(360, 60)
 	st.alignment = BoxContainer.ALIGNMENT_BEGIN if side == "hero" else BoxContainer.ALIGNMENT_END
-	add_child(st)
+	host.add_child(st)
 	status_rows[side] = st
 	bars[side] = {"fill": fill, "lag": lag, "style": fs, "x": x + 10, "side": side}
 

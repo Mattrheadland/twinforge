@@ -17,7 +17,8 @@ varying vec3 wpos;
 varying float ring;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float d = length(w.xz * vec2(0.55, 1.0));
+	// the camera side (+z) stays flat longer so close shots never sit inside a hill
+	float d = length(vec2(w.x * 0.55, w.z > 0.0 ? w.z * 0.42 : w.z));
 	ring = smoothstep(4.5, 9.0, d);
 	float n = texture(noise_tex, w.xz * 0.035).r;
 	VERTEX.y += (n - 0.35) * hill * ring + ring * ring * 1.2;

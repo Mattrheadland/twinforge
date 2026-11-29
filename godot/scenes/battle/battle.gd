@@ -209,6 +209,9 @@ func _make_view(path: String) -> Control:
 		return null
 	var v: Control = sc.new()
 	qlayer.add_child(v)
+	# the view covers the whole screen; its own buttons catch taps, the empty
+	# space must let taps fall through to the move buttons underneath
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return v
 
 func _exit_tree() -> void:
@@ -1289,10 +1292,12 @@ func _pause() -> void:
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 50
 	_pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	Glass.center_layer(_pause_layer)
 	add_child(_pause_layer)
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.03, 0.1, 0.7)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.position = Vector2(-1500, -1000)
+	dim.size = Vector2(4920, 3080)
 	_pause_layer.add_child(dim)
 	var head := Glass.label("PAUSED", 120, Glass.GOLD, 28)
 	head.position = Vector2(0, 260)
