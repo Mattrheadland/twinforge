@@ -32,6 +32,8 @@ var boats: Array = []
 var fish: Node3D
 var fish_t := 0.0
 var cam_x := 0.0
+var cam_y := 0.0
+var far_fx: Array = []  # [particles, world x] for the drifting effects (see _rest_far_fx)
 
 func setup(b: Dictionary) -> void:
 	board = b
@@ -45,7 +47,7 @@ func setup(b: Dictionary) -> void:
 		var t: Mesh = load("res://board/baked/terrain_%d.res" % wi)
 		if t:
 			Art.mesh_instance(t, Look.ground(wi), self)
-		Art.mesh_instance(load("res://board/baked/props_%d.res" % wi), Look.prop_mat(), self)
+		PropTiles.attach(wi, Look.prop_mat(), self)
 		Look.add_scatter(wi, self)
 		var g := Art.mesh_instance(load("res://board/baked/glow_%d.res" % wi), glow, self, Vector3.ZERO, false)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -57,6 +59,9 @@ func setup(b: Dictionary) -> void:
 	_boats_and_fish()
 	_particles()
 	MapFx.attach(self, board)
+	for c in get_children():
+		if c is CPUParticles3D:
+			far_fx.append([c, (c as CPUParticles3D).global_position.x])
 
 ## Ground height from the baked shore map (cheap; good to a couple of centimetres).
 func ground(x: float, z: float) -> float:
@@ -805,7 +810,21 @@ func _glow_dot(r: float, col: Color) -> Mesh:
 ## The camera tells the world where it is, so sky and light can shift world to world.
 func follow(cam: Camera3D) -> void:
 	cam_x = cam.global_position.x
+	cam_y = cam.global_position.y
 	sky_dome.global_position = cam.global_position
+	_rest_far_fx()
+
+## Dust, fireflies, mist and bubbles on islands two or more away from the camera are
+## specks at the horizon: hold them still (no per-frame update) until the camera comes
+## near again. From the map view (camera high up) every island's effects run.
+func _rest_far_fx() -> void:
+	var map_view := cam_y > 20.0
+	for e in far_fx:
+		var p: CPUParticles3D = e[0]
+		var run := map_view or absf(float(e[1]) - cam_x) < BoardData.WORLD_GAP * 1.5
+		var want := Node.PROCESS_MODE_INHERIT if run else Node.PROCESS_MODE_DISABLED
+		if p.process_mode != want:
+			p.process_mode = want
 
 func _process(dt: float) -> void:
 	var w := clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0)

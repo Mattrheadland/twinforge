@@ -28,7 +28,7 @@ func _initialize() -> void:
 		var pack_b := Resource.new()
 		pack_b.set_meta("list", cover_b)
 		ResourceSaver.save(pack_b, "res://board/look/baked/scatter_b_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
-		ResourceSaver.save(d.paint, "res://board/baked/props_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
+		PropTiles.save(d.paint, wi)   # props as ground tiles with LODs (board/prop_tiles.gd)
 		ResourceSaver.save(d.glow, "res://board/baked/glow_%d.res" % wi, ResourceSaver.FLAG_COMPRESS)
 		tris += d.paint.surface_get_array_len(0) / 3 + d.glow.surface_get_array_len(0) / 3
 		print("world %d baked, total tris so far %d (%d ms)" % [wi, tris, Time.get_ticks_msec() - t0])
