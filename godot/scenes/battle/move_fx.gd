@@ -71,8 +71,8 @@ static func _face(mi: Node3D, cam: Camera3D, roll := 0.0) -> void:
 	mi.basis = Basis.looking_at(-to, Vector3.UP) * Basis(Vector3.BACK, roll)
 
 ## Sweep a swoosh material's head along the ribbon, then fade it out.
-static func _sweep(fx: Fx, m: ShaderMaterial, dur: float, delay := 0.0, hold := 0.05, fade := 0.18) -> void:
-	var tw := fx.create_tween()
+static func _sweep(owner: Node, m: ShaderMaterial, dur: float, delay := 0.0, hold := 0.05, fade := 0.18) -> void:
+	var tw := owner.create_tween()
 	if delay > 0.0:
 		tw.tween_interval(delay)
 	tw.tween_method(func(v): m.set_shader_parameter("head", v), 0.0, 1.0 + float(m.get_shader_parameter("tail")), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -168,7 +168,7 @@ static func _slash(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float, n: 
 		var m := _swoosh_mat(fx, col, 5.0, 0.5)
 		var mi := _node(fx, _arc(1.15 * s, 2.4, -0.7, 0.46 * s), m, at + Vector3(0, 0.1 * i, 0.15), 0.6)
 		_face(mi, cam, randf_range(-0.6, 0.6) + i * 0.5)
-		_sweep(fx, m, 0.16, 0.035 * i, 0.06, 0.22)
+		_sweep(mi, m, 0.16, 0.035 * i, 0.06, 0.22)
 
 static func _bite(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> void:
 	var root := Node3D.new()
@@ -201,7 +201,7 @@ static func _bite(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> v
 			tooth.position = d * 0.8 * s
 			tooth.basis = Basis(Quaternion(Vector3.UP, -d)).scaled(Vector3(0.7, 0.45 * s, 0.7))
 			jaw.add_child(tooth)
-		var tw := fx.create_tween()
+		var tw := jaw.create_tween()
 		tw.tween_property(jaw, "position:y", 0.1 * s if up else -0.1 * s, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 		tw.tween_interval(0.12)
 		tw.tween_method(func(v): m.set_shader_parameter("alpha", v), 1.0, 0.0, 0.22)
@@ -217,7 +217,7 @@ static func _quake(fx: Fx, foot: Vector3, at: Vector3, col: Color, s: float) -> 
 	m.set_shader_parameter("col", col)
 	var mi := _node(fx, q, m, Vector3(foot.x, 0.04, foot.z + 0.2), 1.6)
 	mi.rotation.y = randf() * TAU
-	var tw := fx.create_tween()
+	var tw := mi.create_tween()
 	tw.tween_method(func(v): m.set_shader_parameter("grow", v), 0.0, 1.0, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.5)
 	tw.tween_method(func(v): m.set_shader_parameter("alpha", v), 1.0, 0.0, 0.6)
@@ -235,7 +235,7 @@ static func _quake(fx: Fx, foot: Vector3, at: Vector3, col: Color, s: float) -> 
 		var y0 := r.position.y
 		var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), 0)
 		var rot0 := r.rotation
-		var hop := fx.create_tween()
+		var hop := r.create_tween()
 		hop.tween_interval(randf_range(0.0, 0.12))
 		hop.tween_method(func(t):
 			if is_instance_valid(r):
@@ -252,21 +252,21 @@ static func _nova(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> v
 	bm.set_shader_parameter("alpha", 0.8)
 	var ball := _node(fx, sp, bm, at, 0.7)
 	ball.scale = Vector3.ONE * 0.2
-	var tw := fx.create_tween().set_parallel(true)
+	var tw := ball.create_tween().set_parallel(true)
 	tw.tween_property(ball, "scale", Vector3.ONE * 1.5 * s, 0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(v): bm.set_shader_parameter("alpha", v), 0.8, 0.0, 0.45)
 	var hm := _swoosh_mat(fx, col.lightened(0.3), 4.0, 2.0)
 	var halo := _node(fx, _arc(1.0, 0.0, TAU, 0.18, 48), hm, at, 0.7)
 	_face(halo, cam)
 	halo.scale = Vector3.ONE * 0.4
-	tw.tween_property(halo, "scale", Vector3.ONE * 2.6 * s, 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_sweep(fx, hm, 0.12, 0.0, 0.1, 0.3)
+	halo.create_tween().tween_property(halo, "scale", Vector3.ONE * 2.6 * s, 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_sweep(halo, hm, 0.12, 0.0, 0.1, 0.3)
 	for i in 10:
 		var rm := _swoosh_mat(fx, Color(1, 1, 1).lerp(col, 0.4), 5.0, 0.7)
 		var ray := _node(fx, _streak(2.6 * s, 0.14), rm, at, 0.6)
 		_face(ray, cam, TAU * i / 10.0 + randf_range(-0.15, 0.15))
 		ray.basis = ray.basis * Basis(Vector3.BACK, PI)
-		_sweep(fx, rm, 0.22, 0.0, 0.02, 0.2)
+		_sweep(ray, rm, 0.22, 0.0, 0.02, 0.2)
 
 static func _rain(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> void:
 	for i in 8:
@@ -275,7 +275,7 @@ static func _rain(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> v
 		var mi := _node(fx, _streak(4.5, 0.2 * s), m, p, 0.7)
 		var to := cam.global_position - p
 		mi.basis = Basis.looking_at(Vector3(-to.x, 0, -to.z), Vector3.UP)
-		_sweep(fx, m, 0.2, 0.04 * i, 0.02, 0.18)
+		_sweep(mi, m, 0.2, 0.04 * i, 0.02, 0.18)
 
 static func _spikes(fx: Fx, foot: Vector3, facing: float, col: Color, s: float) -> void:
 	var bm := fx.beam_mat(col, 1.7)
@@ -286,7 +286,7 @@ static func _spikes(fx: Fx, foot: Vector3, facing: float, col: Color, s: float) 
 		var tilt := Vector3(randf_range(-0.2, 0.2), randf() * TAU, (x - foot.x) * -0.18)
 		mi.rotation = tilt
 		mi.scale = Vector3(1.0, 0.01, 1.0) * s
-		var tw := fx.create_tween()
+		var tw := mi.create_tween()
 		tw.tween_interval(0.025 * absf(i - 3))
 		tw.tween_property(mi, "scale", Vector3(s, h, s), 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(mi, "position:y", h * 0.5, 0.1)
@@ -299,6 +299,6 @@ static func _spiral(fx: Fx, foot: Vector3, col: Color, s: float) -> void:
 		var m := _swoosh_mat(fx, col if k == 0 else col.lightened(0.35), 4.5, 0.5)
 		var mi := _node(fx, _helix(1.0 * s, 3.2 * s, 2.25, 0.3 * s), m, Vector3(foot.x, 0.05, foot.z), 1.0)
 		mi.rotation.y = PI * k
-		var tw := fx.create_tween().set_parallel(true)
+		var tw := mi.create_tween().set_parallel(true)
 		tw.tween_property(mi, "rotation:y", mi.rotation.y + TAU * 0.6, 0.8)
-		_sweep(fx, m, 0.5, 0.06 * k, 0.05, 0.25)
+		_sweep(mi, m, 0.5, 0.06 * k, 0.05, 0.25)
