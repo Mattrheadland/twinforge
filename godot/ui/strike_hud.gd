@@ -1,7 +1,7 @@
 # HUD for the answer-is-the-attack fight (src/ui/strike-hud.js): health panels
 # with carved names, the foe's charge meter, the combo chip, and the round glass
-# move buttons. Early (3-5): Attack, Guard, Special with big icons and no words.
-# Growing and Older add Jab and show the words.
+# move buttons, each with its move's own name under the icon (Early, 3-5, gets bigger stones).
+# Growing and Older add Jab.
 class_name StrikeHud
 extends CanvasLayer
 
@@ -63,7 +63,7 @@ func build(hero_def: Dictionary, foe_def: Dictionary, slots: Array, p_pathway: S
 	var radius := {"power": 150.0 if early else 128.0, "special": 128.0 if early else 112.0, "guard": 128.0 if early else 112.0, "quick": 96.0}
 	for s in ["power", "quick", "guard", "special"]:
 		var b := StrikeButton.new()
-		b.setup(s, moves.get(s, {"icon": "fist", "color": "#FFC914"}), radius[s] * 0.9, WORD[s], not early)
+		b.setup(s, moves.get(s, {"icon": "fist", "color": "#FFC914"}), radius[s] * 0.9, WORD[s], true)
 		b.pressed.connect(func(): action.emit(s))
 		b.visible = s in slots
 		actions_root.add_child(b)
