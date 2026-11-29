@@ -16,6 +16,11 @@
 # shadows (no more drawn crackle lines); ghost pumpkins get the full smooth
 # lathe and soft crevices; more, paler clods and brighter straw; a bigger
 # scarecrow.
+# Round 7: the lane is a trodden dirt path (cart-wheel ruts, boot prints,
+# pebbles, damp patches, stray straw, clods and fallen leaves, a short grassy
+# fringe at the beds) and stays calm in the middle; vine leaves are shaped
+# (cupped blade, arched lobes over raised veins, curled tips showing a pale
+# underside, a few yellowing) with curly spring tendrils.
 extends ArenaKit
 
 const GLOW_SH := preload("res://shaders/arenas/pumpkin_patch_glow.gdshader")
@@ -103,8 +108,10 @@ var _warm: Array = []   # Vector4(x, y, z, radius): warm lights the prop shader 
 var _pa := {}   # hay bales and the burlap head: one vertex-coloured mesh (pumpkin_patch_prop)
 var _gh := {}   # round 6: the pale ghost pumpkins, same shader, their own shadowless mesh
 static var _fn: FastNoiseLite
+var _lr := RandomNumberGenerator.new()   # round 7: leaf, tendril and lane detail (keeps the main rng sequence)
 
 func dress() -> void:
+	_lr.seed = 7707
 	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_pa = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "u2": PackedVector2Array(), "i": PackedInt32Array()}
 	_gh = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "u2": PackedVector2Array(), "i": PackedInt32Array()}
@@ -149,6 +156,7 @@ func dress() -> void:
 	_tree(Vector3(13.0, 0, -8.0))
 	_barn(Vector3(-12.5, 0, -23.0))
 	_clods()
+	_lane_dress()
 	var fm := MeshInstance3D.new()
 	fm.mesh = faces.commit()
 	var gm := ShaderMaterial.new()
@@ -492,42 +500,67 @@ func _vine_row(zl: float, side: float) -> void:
 			var ps := rng.randf_range(0.45, 0.62) if side < 0 else rng.randf_range(0.38, 0.5)
 			_pumpkin(Vector3(px, 0, zl + side * 0.55), ps, false)
 
-## A big pumpkin leaf: five lobes with toothed edges round a notch at the
-## stalk, cupped and curling up at the rim, wavy, creased along the veins,
-## some older ones yellowing at the edges. Built into the faces mesh (no
-## shadow casting, so it costs no draw); veins are drawn by its shader.
-func _leaf(at: Vector3, s: float, _m: ShaderMaterial = null) -> void:
+## A big pumpkin leaf (round 7): five rounded lobes with soft toothed edges
+## round a notch at the stalk. The blade is a real shape now, not a flat
+## cutout: the whole leaf cups up from the stalk, each lobe arches over its
+## raised main vein and dips into the sinus beside it, and one or two lobe
+## tips curl up and over so the paler underside shows. Colour drifts from
+## deep green to a few tired yellowing leaves. Built into the faces mesh (no
+## shadow casting, so it costs no draw); veins are embossed by its shader.
+## The six main-rng draws are kept so everything placed after stays put.
+func _leaf(at: Vector3, s: float, _m: ShaderMaterial = null, autumn := false) -> void:
 	var ry := rng.randf() * TAU
 	var b := Basis(Vector3.UP, ry) * Basis(Vector3.RIGHT, rng.randf_range(-0.22, 0.12))
 	var L := 0.42 * s
 	var lift := 0.1 * s
-	var A := 20
-	var FR := [0.0, 0.38, 0.72, 1.0]
-	var dark: Color = [Color("#24481E"), Color("#2C5424"), Color("#33602A")][rng.randi() % 3]
-	var lite_c := Color("#6E9E46")
+	var A := 40
+	var FR := [0.0, 0.16, 0.36, 0.58, 0.8, 1.0]
+	var dark: Color = [Color("#22461C"), Color("#2A5222"), Color("#335E28"), Color("#3A6A2C")][rng.randi() % 3 + _lr.randi() % 2]
+	var lite_c := Color("#78A84C").lerp(Color("#8CB454"), _lr.randf())
 	var old := rng.randf() < 0.3
 	var curl := rng.randf_range(0.05, 0.22)
 	var sd := rng.randf() * 30.0
+	var yellow := autumn or _lr.randf() < 0.14
+	if autumn:
+		L *= 0.45
+		lift *= 0.2
+		curl *= 0.6
+	# per-lobe tip curl: most lie open, one or two roll up and over
+	var lc := PackedFloat32Array()
+	for k in 5:
+		lc.append(_lr.randf_range(0.0, 0.12) if _lr.randf() < 0.65 else _lr.randf_range(0.2, 0.38))
+	var cup := _lr.randf_range(0.16, 0.26)
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U2 := PackedVector2Array()
 	var cols := A + 1
 	for k in FR.size():
 		var f: float = FR[k]
 		for j in cols:
 			var u := float(j) / A
-			var th := lerpf(-PI + 0.28, PI - 0.28, u) + PI * 0.5
-			var lf := absf(fmod(u * 5.0, 1.0) - 0.5) * 2.0   # 0 at a lobe's centre line, 1 in the sinus
-			var R := L * (1.0 - 0.38 * pow(lf, 1.3)) * (1.0 + 0.045 * sin(u * 5.0 * TAU * 3.0) * f)
-			var r := R * f
-			var y := lift * (1.0 - f) * 0.6 + 0.15 * L * f * f + curl * L * pow(f, 3.0)
-			y += 0.05 * L * f * sin(u * 5.0 * TAU + sd)
-			y -= 0.03 * L * f * (1.0 - smoothstep(0.0, 0.3, 1.0 - lf)) * 0.0
-			y -= 0.028 * L * f * (1.0 - smoothstep(0.0, 0.35, lf))   # crease along the main vein
+			var th := lerpf(-PI + 0.3, PI - 0.3, u) + PI * 0.5
+			var lw := u * 5.0
+			var li := clampi(int(lw), 0, 4)
+			var lf := absf(fmod(lw, 1.0) - 0.5) * 2.0   # 0 at a lobe's centre line, 1 in the sinus
+			var tooth := 0.03 * absf(sin(lw * PI * 3.0)) * smoothstep(0.6, 1.0, f)
+			var R := L * (1.0 - 0.3 * pow(smoothstep(0.0, 1.0, lf), 1.6)) * (1.0 + tooth - 0.015)
+			var tipc: float = lc[li] * (1.0 - lf * 0.7)
+			var rc := smoothstep(0.62, 1.0, f)
+			var r := R * f * (1.0 - 0.16 * tipc * rc * rc)
+			var y := lift * (1.0 - f) * 0.6
+			y += cup * L * f * f + curl * L * pow(f, 3.0)                  # the whole blade cups up
+			y += 0.075 * L * sin(PI * minf(f * 1.15, 1.0)) * pow(1.0 - lf, 2.0)   # lobe arches over its vein
+			y -= 0.05 * L * f * lf * lf                                    # and dips into the sinus
+			y += 0.03 * L * f * sin(u * 5.0 * TAU + sd)                    # a gentle wave
+			y += tipc * L * rc * rc * 0.9                                  # tip curls up and over
 			P.append(at + b * Vector3(cos(th) * r, y, sin(th) * r))
-			var col := dark.lerp(lite_c, clampf(0.15 + 0.45 * f + 0.25 * _nz(Vector3(u * 6.0, f * 3.0, sd)), 0.0, 1.0))
+			var col := dark.lerp(lite_c, clampf(0.12 + 0.42 * f + 0.28 * _nz(Vector3(u * 6.0, f * 3.0, sd)) + 0.12 * (1.0 - lf), 0.0, 1.0))
 			if old:
-				col = col.lerp(Color("#A8963E"), smoothstep(0.7, 1.0, f) * (0.5 + 0.5 * _nz(Vector3(u * 9.0, sd, 0))))
-				col = col.lerp(Color("#5A4426"), smoothstep(0.72, 0.8, _nz(Vector3(u * 14.0, f * 6.0, sd))) * 0.7)
-			C.append(_lin(col, lerpf(0.6, 1.0, f) * lerpf(1.0, 0.75, lf * f)))
+				col = col.lerp(Color("#B0A040"), smoothstep(0.7, 1.0, f) * (0.5 + 0.5 * _nz(Vector3(u * 9.0, sd, 0))))
+				col = col.lerp(Color("#5A4426"), smoothstep(0.74, 0.82, _nz(Vector3(u * 14.0, f * 6.0, sd))) * 0.6)
+			if yellow:
+				var yc: Color = Color("#C8B040") if not autumn else [Color("#D89A30"), Color("#C8A040"), Color("#A86A2A")][int(sd) % 3]
+				col = col.lerp(yc, clampf(0.55 + 0.35 * f + 0.2 * (_nz(Vector3(u * 5.0, f * 4.0, sd + 3.0)) - 0.5), 0.0, 0.92))
+				col = col.lerp(Color("#6A4A24"), smoothstep(0.7, 0.8, _nz(Vector3(u * 12.0, f * 5.0, sd))) * 0.5)
+			C.append(_lin(col, lerpf(0.62, 1.0, f) * lerpf(1.0, 0.82, lf * f)))
 			U2.append(Vector2(u, f))
 	var ix := PackedInt32Array()
 	for r in FR.size() - 1:
@@ -535,6 +568,8 @@ func _leaf(at: Vector3, s: float, _m: ShaderMaterial = null) -> void:
 			var a0 := r * cols + j
 			ix.append_array(PackedInt32Array([a0, a0 + 1, a0 + cols, a0 + 1, a0 + 1 + cols, a0 + cols]))
 	_face_mesh(P, C, U2, ix, Vector3.UP)
+	if autumn:
+		return
 	# stalk down to the vine
 	P = PackedVector3Array(); C = PackedColorArray(); U2 = PackedVector2Array()
 	var c0 := at + b * Vector3(0, lift * 0.6, 0)
@@ -546,7 +581,7 @@ func _leaf(at: Vector3, s: float, _m: ShaderMaterial = null) -> void:
 			var a := TAU * j / 4.0
 			P.append(c + Vector3(cos(a), 0, sin(a)) * 0.014 * s)
 			C.append(_lin(Color("#5A8A3A"), 0.9))
-			U2.append(Vector2(0.1, 0.5))
+			U2.append(Vector2(0.1, 0.0))
 	ix = PackedInt32Array()
 	for r in 2:
 		for j in 4:
@@ -739,16 +774,176 @@ func _prop_commit() -> void:
 		gi.set_meta("keep", true)
 		add_child(gi)
 
+## Round 7: a curly tendril, a light yellow-green wire that runs out from the
+## vine and winds into a tapering spring, in the faces mesh (leaf branch, no
+## draw). One main-rng draw as before so the placement after it is unchanged.
 func _tendril(at: Vector3, side: float) -> void:
-	var pts := []
-	var rad := []
 	var a0 := rng.randf() * TAU
-	for k in 12:
-		var a := a0 + k * 0.75
-		var rr := 0.12 - k * 0.007
-		pts.append(Vector3(cos(a) * rr + k * 0.02, 0.04 + k * 0.012, sin(a) * rr + side * k * 0.015))
-		rad.append(0.009)
-	tube(at, pts, rad, mat(Color("#4A6A2A"), Color("#7A9A3A"), 0, 0.3, 0.8), 4, false)
+	var d := Vector3(cos(a0), 0.0, sin(a0) * 0.5 + side * 0.6).normalized()
+	var nx := d.cross(Vector3.UP).normalized()
+	var pts := PackedVector3Array(); var rad := PackedFloat32Array()
+	var o := at + Vector3(0, 0.03, 0)
+	var run := _lr.randf_range(0.14, 0.24)
+	for k in 6:
+		var t := float(k) / 5.0
+		pts.append(o + d * run * t + Vector3.UP * (0.09 * sin(t * PI * 0.6)) + nx * 0.03 * sin(t * PI))
+		rad.append(0.012)
+	var ax := (d * 0.75 + Vector3.UP * 0.35).normalized()
+	var e1 := ax.cross(Vector3.UP).normalized()
+	if e1.length_squared() < 0.01:
+		e1 = nx
+	var e2 := ax.cross(e1).normalized()
+	var turns := _lr.randf_range(2.5, 3.8)
+	var hs := pts[pts.size() - 1]
+	var r0 := _lr.randf_range(0.05, 0.07)
+	var dirn := 1.0 if _lr.randf() < 0.5 else -1.0
+	var M := 40
+	for k in range(1, M + 1):
+		var t := float(k) / M
+		var a := dirn * t * turns * TAU
+		var rr := r0 * (1.0 - 0.55 * t)
+		var ctr := hs + ax * (0.11 * t) + e1 * r0
+		pts.append(ctr - e1 * cos(a) * rr + e2 * sin(a) * rr)
+		rad.append(lerpf(0.011, 0.006, t))
+	_ftube(pts, rad, 5, Color("#6E9A36"), Color("#A8C858"))
+
+## A tube in the faces mesh (leaf material), shaded c0 -> c1 along it.
+func _ftube(pts: PackedVector3Array, rad: PackedFloat32Array, sides: int, c0: Color, c1: Color) -> void:
+	var n := pts.size()
+	var nx := Vector3.ZERO
+	var ring := []
+	for i in n:
+		var tg := (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		if i == 0:
+			nx = tg.cross(Vector3.UP if absf(tg.y) < 0.9 else Vector3.RIGHT).normalized()
+		else:
+			nx = (nx - tg * nx.dot(tg)).normalized()
+		var ny := tg.cross(nx).normalized()
+		var rr := []
+		for j in sides:
+			var a := TAU * j / sides
+			var dd := nx * cos(a) + ny * sin(a)
+			rr.append([pts[i] + dd * rad[i], dd])
+		ring.append(rr)
+	for i in n - 1:
+		var t0 := float(i) / (n - 1)
+		var t1 := float(i + 1) / (n - 1)
+		for j in sides:
+			var j2 := (j + 1) % sides
+			for q in [[i, j, t0], [i, j2, t0], [i + 1, j, t1], [i, j2, t0], [i + 1, j2, t1], [i + 1, j, t1]]:
+				var v: Array = ring[q[0]][q[1]]
+				faces.set_color(_lin(c0.lerp(c1, q[2]), 1.0))
+				faces.set_uv(Vector2(0.0, 1.0))
+				faces.set_uv2(Vector2(0.1, 0.0))
+				faces.set_normal(v[1])
+				faces.add_vertex(v[0])
+
+## Round 7: the trodden path. The ruts, prints, pebbles and damp patches are
+## painted in the soil shader; this adds the loose stuff that sits on top:
+## small clods and pebbles, stray straw and a few fallen leaves, all kept to
+## the lane's margins so the middle under the fighters stays calm. Everything
+## goes in the prop and faces meshes (no draws) and uses its own rng.
+func _lane_dress() -> void:
+	var keep := rng
+	rng = _lr
+	# clods and pebbles, thicker toward the edges
+	var placed := 0
+	var tries := 0
+	while placed < 46 and tries < 2000:
+		tries += 1
+		var x := rng.randf_range(-7.2, 7.2)
+		var lz := rng.randf_range(-1.75, 1.75)
+		var a := absf(lz)
+		if a < 0.5 or rng.randf() > smoothstep(0.45, 1.5, a):
+			continue
+		var z := 0.2 + lz
+		placed += 1
+		var y := ground_y(x, z)
+		var peb := rng.randf() < 0.45
+		var r := rng.randf_range(0.022, 0.05) if peb else rng.randf_range(0.03, 0.07)
+		var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3(1.25, 0.55 if peb else 0.62, 1.0)), Vector3(x, y + r * 0.18, z))
+		if peb:
+			var c := Color("#8A8478").lerp(Color("#B0A890"), rng.randf())
+			_pkit(_sphere(r, 4), xf, c.darkened(0.35), c, y, y + r * 0.6, 6.0)
+		else:
+			var c := Color("#5E4430").lerp(Color("#8A6A4A"), rng.randf())
+			_pkit(lumpy(_sphere(r, 4), r * 0.35, 1.2, rng.randi() % 6), xf, c.darkened(0.3), c, y, y + r, 3.0)
+	# stray straw: two to four strands, lying flat, along the margins
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
+	var ix := PackedInt32Array()
+	placed = 0
+	tries = 0
+	while placed < 26 and tries < 2000:
+		tries += 1
+		var x := rng.randf_range(-7.0, 7.0)
+		var lz := rng.randf_range(-1.7, 1.7)
+		if absf(lz) < 0.6:
+			continue
+		placed += 1
+		var a0 := rng.randf() * TAU
+		for k in rng.randi_range(2, 4):
+			var a := a0 + rng.randf_range(-0.9, 0.9)
+			var d := Vector3(cos(a), rng.randf_range(0.0, 0.06), sin(a)).normalized()
+			var ln := rng.randf_range(0.08, 0.18)
+			var px := x + rng.randf_range(-0.08, 0.08)
+			var pz := 0.2 + lz + rng.randf_range(-0.06, 0.06)
+			var p0 := Vector3(px, ground_y(px, pz) + 0.01, pz)
+			var p1 := p0 + d * ln
+			var wv := d.cross(Vector3.UP).normalized() * rng.randf_range(0.005, 0.0075)
+			var i0 := P.size()
+			var col := Color("#E2D29A").lerp(Color("#BCA870"), rng.randf())
+			for q in [p0 - wv, p0 + wv, p1 + wv * 0.4, p1 - wv * 0.4]:
+				P.append(q)
+				N.append(Vector3.UP)
+				C.append(_lin(col, rng.randf_range(0.8, 1.0)))
+				U.append(Vector2(10.0, 0))
+				U2.append(Vector2.ZERO)
+			ix.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]))
+	_padd(P, N, C, U, U2, ix)
+	# a soft fringe of short grass and weeds where the path meets the beds:
+	# low clumps of blades in the faces mesh, thick at the bed side, thinning
+	# out onto the path
+	placed = 0
+	tries = 0
+	while placed < 230 and tries < 4000:
+		tries += 1
+		var x := rng.randf_range(-7.6, 7.6)
+		var sd := -1.0 if rng.randf() < 0.5 else 1.0
+		var e := rng.randf_range(1.15, 2.05) + 0.1 * sin(x * 1.7 + sd)
+		if rng.randf() > smoothstep(1.1, 1.75, e):
+			continue
+		if absf(x) > 6.2 and rng.randf() < 0.5:
+			continue
+		placed += 1
+		var z := 0.2 + sd * e
+		var y := ground_y(x, z)
+		var hk := rng.randf_range(0.6, 1.0) * smoothstep(1.0, 1.8, e)
+		for k in rng.randi_range(4, 7):
+			var a := rng.randf() * TAU
+			var bx := x + cos(a) * rng.randf_range(0.0, 0.05)
+			var bz := z + sin(a) * rng.randf_range(0.0, 0.05)
+			var h := rng.randf_range(0.06, 0.15) * hk + 0.03
+			var lean := Vector3(cos(a), 0, sin(a)) * h * rng.randf_range(0.2, 0.55)
+			var w := Vector3(-sin(a), 0, cos(a)) * rng.randf_range(0.007, 0.011)
+			var b0 := Vector3(bx, y - 0.01, bz)
+			var tip := b0 + Vector3(0, h, 0) + lean
+			var mid := b0 + Vector3(0, h * 0.55, 0) + lean * 0.3
+			var root_c := _lin(Color("#2A3A1E"), 0.7)
+			var mid_c := _lin(Color("#4E6A2E").lerp(Color("#6A7A34"), rng.randf()), 0.9)
+			var tip_c := _lin(Color("#8AA048").lerp(Color("#B0A85A"), rng.randf()), 1.0)
+			var nrm := (Vector3.UP * 0.7 - lean.normalized() * 0.3).normalized()
+			for v in [[b0 - w, root_c], [b0 + w, root_c], [mid + w * 0.7, mid_c], [b0 - w, root_c], [mid + w * 0.7, mid_c], [mid - w * 0.7, mid_c], [mid - w * 0.7, mid_c], [mid + w * 0.7, mid_c], [tip, tip_c]]:
+				faces.set_color(v[1])
+				faces.set_uv(Vector2(0.0, 1.0))
+				faces.set_uv2(Vector2(0.1, 0.0))
+				faces.set_normal(nrm)
+				faces.add_vertex(v[0])
+	# a few fallen, yellowing leaves blown onto the path
+	for q in [[-6.2, -1.25], [-3.9, 1.35], [-1.4, -1.45], [0.9, 1.5], [2.6, -1.2], [4.8, 1.3], [6.4, -1.4], [-5.0, 1.55], [3.7, 1.62]]:
+		var x: float = q[0] + rng.randf_range(-0.3, 0.3)
+		var z: float = 0.2 + q[1]
+		_leaf(Vector3(x, ground_y(x, z) + 0.012, z), rng.randf_range(0.55, 0.8), null, true)
+	rng = keep
 
 # ---- farm ------------------------------------------------------------------------
 func _bales(at: Vector3) -> void:

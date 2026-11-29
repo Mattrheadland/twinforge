@@ -30,7 +30,15 @@ void fragment() {
 		alb *= 0.9 + 0.18 * pp_n(q * vec2(30.0, 8.0)) * pp_aa(q.x * 30.0);
 		alb = mix(alb, alb * vec3(1.5, 1.55, 1.05) + vec3(0.015, 0.025, 0.0), clamp(main_v + side_v, 0.0, 1.0) * 0.85);
 		alb *= mix(0.5, 1.0, COLOR.a);
-		if (!FRONT_FACING) alb *= vec3(0.72, 0.82, 0.7);
+		// round 7: the underside is paler and silvery where a lobe curls over,
+		// and the veins stand proud: a lit ridge with a thin shade beside it
+		float vs = fract(q.x * 5.0) - 0.5;
+		float ridge_sh = smoothstep(0.03, 0.05, vs) * (1.0 - smoothstep(0.05, 0.085, vs)) * smoothstep(0.08, 0.2, q.y) * (1.0 - smoothstep(0.8, 0.97, q.y));
+		alb *= 1.0 - 0.28 * ridge_sh * pp_aa(q.x * 5.0);
+		if (!FRONT_FACING) {
+			float lum = dot(alb, vec3(0.3, 0.55, 0.15));
+			alb = mix(alb, vec3(lum) * vec3(0.95, 1.12, 0.85) * 1.45 + vec3(0.02, 0.03, 0.015), 0.6);
+		}
 		ALBEDO = stage_light(alb, wpos);
 		ROUGHNESS = 0.66;
 		SPECULAR = 0.35;

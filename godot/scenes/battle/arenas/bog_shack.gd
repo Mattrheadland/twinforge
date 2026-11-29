@@ -7,16 +7,23 @@
 # reflected fireflies, soft wet-mud banks; moss kept out of the HUD band at the
 # top of the frame (it hangs from low side branches instead); a weathered,
 # cluttered shack with algae lines, moss clumps, patches and porch junk.
+# Round 7: the lane is wet bog mud (sky-glow puddles, moss cushions, damp
+# hollows, a dark wet bank at the edges, patchy marsh grass, half-buried
+# roots, stepping stones and old boards), calmer in the middle; the sunken
+# rowboat reads: cream gunwale with a wet sheen, teal top strakes over an
+# algae waterline, ribs standing out of the bilge.
 extends ArenaKit
 
 const POOL_SHADER := preload("res://shaders/arenas/bog_shack_pool.gdshader")
 const MOSS_SHADER := preload("res://shaders/arenas/bog_shack_moss.gdshader")
 const BARK_SHADER := preload("res://shaders/arenas/bog_shack_bark.gdshader")
+const GROUND_SHADER := preload("res://shaders/arenas/bog_shack_ground.gdshader")
 
 # pools: centre x, z, radius x, radius z (off the lane, never under the fighters)
 const POOLS := [[-6.6, -3.1, 2.7, 1.4], [5.6, -4.3, 2.5, 1.3], [-1.2, -4.9, 1.9, 0.85], [-2.4, 3.65, 1.55, 0.85], [2.55, 3.75, 1.7, 0.9], [-10.0, 0.6, 1.6, 1.4]]
 
 var _moss_st: SurfaceTool
+var _lrng := RandomNumberGenerator.new()   # round 7: lane dressing (keeps the main rng sequence)
 
 func theme() -> Dictionary:
 	return {
@@ -43,8 +50,25 @@ func theme() -> Dictionary:
 		"mist": {"col": Color(0.8, 0.88, 0.84), "alpha": 0.1, "amount": 50, "y": 0.0},
 	}
 
+## Round 7: the kit floor with the bog ground swapped in (same lift and island
+## sink, so ground_y still matches): the lane becomes wet mud with sky-glow
+## puddles, moss cushions, damp hollows and drier humps.
+func _ground() -> void:
+	super._ground()
+	ground_mat.shader = GROUND_SHADER
+	ground_mat.set_shader_parameter("noise_tex", noise_tex)
+	for k in T.ground:
+		ground_mat.set_shader_parameter(k, T.ground[k])
+	var sk: Dictionary = T.get("sky", {})
+	ground_mat.set_shader_parameter("sky_zen", sk.get("zenith", Color("#25465A")))
+	ground_mat.set_shader_parameter("sky_hor", sk.get("horizon", Color("#F2B070")))
+	ground_mat.set_shader_parameter("mist", T.get("fog", Color("#8AA296")))
+	ground_mat.set_shader_parameter("sun_dir", sk.get("sun_dir", Vector3(-0.35, 0.1, -0.93)))
+	_stage(ground_mat)
+
 func dress() -> void:
 	_krng.seed = 4242
+	_lrng.seed = 7171
 	_moss_st = SurfaceTool.new()
 	_moss_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_pools()
@@ -115,8 +139,17 @@ func dress() -> void:
 		"skip": func(x, z): return (z > -5.6 and absf(x) < 8.5) or z > 2.0 or _in_pool(x, z, 1.3)})
 	grass({"count": 420, "rect": Rect2(-9, 2.0, 18, 4), "root": Color("#1A2412"), "tip": Color("#4E5E2A"), "smin": 0.5, "smax": 0.95, "wind": 0.5,
 		"skip": func(x, z): return z < 2.4 or _in_pool(x, z, 1.3)})
-	grass({"count": 1500, "rect": Rect2(-9, -5.8, 18, 8.1), "root": Color("#2A2E18"), "tip": Color("#6E7434"), "smin": 0.28, "smax": 0.5, "wind": 0.3,
-		"skip": pool_skip})
+	# round 7: the ankle-high marsh grass grows in clumps and patches with
+	# open mud between them, thinner in the fighters' band than at the edges
+	grass({"count": 1300, "rect": Rect2(-9, -5.8, 18, 8.1), "root": Color("#2A2E18"), "tip": Color("#7A8238"), "smin": 0.3, "smax": 0.58, "wind": 0.3,
+		"skip": func(x, z):
+			if _in_pool(x, z, 1.3):
+				return true
+			var pn := sin(x * 1.3 + cos(z * 0.9) * 2.0) * 0.5 + sin(z * 2.1 - x * 0.7 + 1.3) * 0.35 + sin(x * 3.7 + z * 2.9) * 0.15
+			var e := absf(z - 0.2)
+			var th := 0.05 if e > 1.2 or absf(x) > 6.0 else lerpf(0.55, 0.2, smoothstep(0.4, 1.2, e))
+			return pn < th})
+	_lane_bog()
 	litter({"count": 26, "rect": Rect2(-10, -5.5, 20, 9), "kinds": ["leaf", "pebble", "leaf"], "cols": [Color("#5A4A2A"), Color("#6A6A34"), Color("#3A4A2A")], "skip": func(x, z): return (absf(z - 0.1) < 1.3 and absf(x) < 4.2) or _in_pool(x, z, 1.25)})
 	_flush_moss()
 	_flush_bark()
@@ -141,9 +174,8 @@ func _pools() -> void:
 	for i in POOLS.size():
 		var pl: Array = POOLS[i]
 		_pool_mesh(st, Vector2(pl[0], pl[1]), pl[2], pl[3], i)
-	# wet glossy mud along both edges of the trampled lane
-	_mud_band(st, -7.5, 7.5, -1.95, 0.75)
-	_mud_band(st, -7.0, 7.0, 2.05, 0.6)
+	# round 7: the wet mud along the lane edges is now part of the bog ground
+	# shader (the old decal bands sat over the roots and stones there)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
@@ -345,7 +377,7 @@ func _bk_place(g: Array, xf: Transform3D) -> void:
 	_bk_grid(Q, g[1], g[2], g[3], g[4])
 
 ## A bark tube (root or branch) along pts with radii, into the bark mesh.
-func _bk_tube(pts: Array, radii: Array, sides := 8, knee := 1.0) -> void:
+func _bk_tube(pts: Array, radii: Array, sides := 8, knee := 1.0, paint := -1.0) -> void:
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array()
 	var along := 0.0
 	for i in pts.size():
@@ -360,7 +392,7 @@ func _bk_tube(pts: Array, radii: Array, sides := 8, knee := 1.0) -> void:
 			var a := TAU * k / sides
 			var rd := 0.5 + 0.5 * sin(a * 3.0 + along * 2.0)
 			P.append(p + (side * cos(a) + up * sin(a)) * rr * (1.0 + 0.08 * (rd - 0.5)))
-			C.append(Color(rd, knee, 0.0, 1.0))
+			C.append(Color(rd, knee, 0.0, 1.0) if paint < 0.0 else Color(paint, 0.0, 0.3, 1.0))
 			U.append(Vector2(a * rr, along))
 	_bk_grid(P, C, U, pts.size(), sides + 1)
 
@@ -840,46 +872,149 @@ func _toadstool(at: Vector3, s: float) -> void:
 	cyl(at + Vector3(0, 0.2 * s, 0), 0.07 * s, 0.1 * s, 0.4 * s, mat(Color("#D8D0BC")), 8)
 	ball(at + Vector3(0, 0.42 * s, 0), 0.26 * s, mat(Color("#B8722E"), Color("#E09A4A"), at.y + 0.3 * s, at.y + 0.6 * s, 0.6), Vector3(1, 0.55, 1), 10)
 
-## Half-sunk rowboat: lofted planked hull, a seat and an oar, water inside.
+## Round 7: lane dressing that sits on the new bog ground. Exposed cypress
+## roots snake half-buried across the lane edges (bark mesh, no draw), a few
+## flat stepping stones and two old boards lie in the mud at the margins (kit
+## mesh, merged). Nothing in the fighters' band. Own rng.
+func _lane_bog() -> void:
+	var r := _lrng
+	# roots: arch out of the mud and dive back in, thinning toward the tip
+	# (kept clear of the pool banks: their decal would cover anything this low)
+	for spec in [[Vector3(-2.9, 0, -1.3), Vector3(-0.6, 0, -1.1), 0.085], [Vector3(5.4, 0, -1.35), Vector3(2.6, 0, -1.1), 0.1],
+			[Vector3(-4.4, 0, 1.35), Vector3(-2.0, 0, 1.2), 0.095], [Vector3(4.4, 0, 1.55), Vector3(3.0, 0, 1.3), 0.075]]:
+		var a: Vector3 = spec[0]
+		var b: Vector3 = spec[1]
+		var r0: float = spec[2]
+		var pts := []
+		var rad := []
+		var n := 12
+		var side := (b - a).cross(Vector3.UP).normalized()
+		var ph := r.randf() * TAU
+		for k in n + 1:
+			var t := float(k) / n
+			var q := a.lerp(b, t) + side * (0.18 * sin(t * 5.0 + ph) + 0.06 * sin(t * 13.0 + ph * 2.0))
+			var rr := r0 * lerpf(1.0, 0.35, t)
+			# humps: the root rises out of the mud and sinks back in
+			var hump := 0.5 + 0.5 * sin(t * 9.0 + ph)
+			var y := ground_y(q.x, q.z) - rr * lerpf(0.5, -0.3, hump) - 0.015 * t
+			pts.append(Vector3(q.x, y, q.z))
+			rad.append(rr)
+		_bk_tube(pts, rad, 8, 0.15)
+		# a side rootlet
+		var m := int(n * r.randf_range(0.3, 0.6))
+		var o: Vector3 = pts[m]
+		var dd := (side * (1.0 if r.randf() < 0.5 else -1.0) + (b - a).normalized() * 0.6).normalized()
+		var sp := []
+		var sr := []
+		for k in 5:
+			var t := float(k) / 4.0
+			var q := o + dd * 0.55 * t
+			sp.append(Vector3(q.x, ground_y(q.x, q.z) - r0 * 0.25 * (1.0 - t) - 0.015 * t, q.z))
+			sr.append(r0 * lerpf(0.45, 0.15, t))
+		_bk_tube(sp, sr, 5, 0.15)
+	# flat stepping stones, wet and mossy at the edges
+	var stone := mat(Color("#3E403A"), Color("#7E806E"), -0.1, 0.08, 0.35)
+	var stones := [[-3.55, 1.62, 0.22], [-2.9, 1.82, 0.19], [3.6, -1.5, 0.24], [4.3, -1.68, 0.2], [5.0, -1.5, 0.26]]
+	for st in stones:
+		var x: float = st[0]
+		var z: float = st[1]
+		var rr: float = st[2]
+		var y := ground_y(x, z)
+		_place(lumpy(_sphere(rr, 10), rr * 0.18, 2.4 / rr * 0.15, r.randi() % 6), stone, Vector3(x, y - rr * 0.08, z), Vector3(r.randf_range(-0.06, 0.06), r.randf() * TAU, r.randf_range(-0.06, 0.06)), Vector3(1.25, 0.22, 1.0), false)
+	# two old boards laid over the soft mud, one cracked short
+	var wood := mat(Color("#4A3A2A"), Color("#8A7456"), -0.05, 0.08, 0.55)
+	box(Vector3(3.15, ground_y(3.15, 1.78) + 0.014, 1.78), Vector3(1.1, 0.045, 0.24), wood, Vector3(0.02, 0.28, 0.015), 0.012, false)
+	box(Vector3(3.95, ground_y(3.95, 1.98) + 0.012, 1.98), Vector3(0.62, 0.04, 0.22), wood, Vector3(-0.015, -0.22, 0.03), 0.012, false)
+
+## Half-sunk rowboat (round 7: readable). It sits higher in the water with a
+## gentler list, so a band of teal-painted hull shows above a dark algae
+## waterline stain and a pale meniscus ring on the pool. A cream gunwale rail
+## with a wet highlight traces the rim, light weathered planks line the inside
+## and dark ribs stand up out of the murky water in the bilge.
 func _rowboat(at: Vector3, rot: float) -> void:
 	var n := Node3D.new()
-	n.position = at
-	n.rotation = Vector3(0.22, rot, -0.12)
+	n.position = at + Vector3(0, 0.17, 0)
+	n.rotation = Vector3(0.13, rot, -0.07)
 	add_child(n)
-	var strakes := [mat(Color("#4E8A80"), Color("#86BAA8"), -0.4, 0.6, 0.8), mat(Color("#427A72"), Color("#76A898"), -0.4, 0.6, 0.8), mat(Color("#5A4632"), Color("#7A6046"), -0.4, 0.6, 0.85)]
 	var L := 2.7
 	var W := 0.78
 	var D := 0.5
-	for i in 4:
-		var v0 := i / 4.0 + 0.01
-		var v1 := (i + 1) / 4.0
-		_hull_strip(n, L, W, D, v0, v1, strakes[i % 2] if i < 3 else strakes[2], 1.0)
-	_hull_strip(n, L * 0.97, W * 0.93, D * 0.94, 0.02, 1.0, strakes[2], -1.0)
-	var rim := mat(Color("#8A6A4A"), Color("#B8946A"), -0.2, 0.6, 0.8)
-	for side in [-1.0, 1.0]:
+	var low := mat(Color("#1E3A34"), Color("#2A4A40"), -0.6, 0.0, 0.8)
+	var stain := mat(Color("#2A3220"), Color("#4A5A2C"), -0.15, 0.15, 0.35)
+	var paint := mat(Color("#2E8078"), Color("#7CC4B2"), -0.05, 0.3, 0.6)
+	var paint2 := mat(Color("#2A7068"), Color("#6AB0A0"), -0.05, 0.3, 0.65)
+	_hull_strip(n, L, W, D, 0.01, 0.5, low, 1.0)
+	_hull_strip(n, L, W, D, 0.5, 0.66, stain, 1.0)
+	_hull_strip(n, L, W, D, 0.66, 0.83, paint, 1.0)
+	_hull_strip(n, L, W, D, 0.83, 1.0, paint2, 1.0)
+	var inner := mat(Color("#5A4834"), Color("#B09470"), -0.25, 0.25, 0.75)
+	_hull_strip(n, L * 0.97, W * 0.93, D * 0.94, 0.02, 1.0, inner, -1.0)
+	# the gunwale: one closed loop of fat cream rail, painted, flaking and wet
+	# and glossy on top; it goes in the bark mesh (its painted-wood pass) so
+	# the kit grime can't muddy it, at no extra draw
+	var bxf := Transform3D(Basis.from_euler(n.rotation), n.position)
+	var loop := []
+	var lr := []
+	for side in [1.0, -1.0]:
+		for k in 15:
+			var t := -0.995 + 1.99 * k / 14.0
+			if side < 0.0:
+				t = -t
+			loop.append(bxf * (_hull_pt(t, 1.0, side, L, W, D) * Vector3(1.0, 1.0, 0.985) + Vector3(0, 0.03, 0)))
+			lr.append(0.05)
+	loop.append(loop[0])
+	lr.append(lr[0])
+	_bk_tube(loop, lr, 8, 0.0, 0.0)
+	# the top strakes in bright teal paint (same painted pass): one closed
+	# band round the hull, wet and algae-dark where it meets the water
+	var vs := [0.56, 0.68, 0.8, 0.91, 1.0]
+	var HP := PackedVector3Array(); var HC := PackedColorArray(); var HU := PackedVector2Array()
+	var cols := 0
+	for vi in vs.size():
+		cols = 0
+		for side in [1.0, -1.0]:
+			for k in 17:
+				var t := -0.995 + 1.99 * k / 16.0
+				if side < 0.0:
+					t = -t
+				HP.append(bxf * (_hull_pt(t, vs[vi], side, L * 1.004, W * 1.012, D * 1.004)))
+				HC.append(Color(1.0, 0.0, 0.3, 1.0))
+				HU.append(Vector2(float(vi) * 0.12, t * L * 0.5 + side * 3.0))
+				cols += 1
+		HP.append(HP[HP.size() - cols])
+		HC.append(HC[HC.size() - cols])
+		HU.append(HU[HU.size() - cols] + Vector2(0, 6.0))
+		cols += 1
+	_bk_grid(HP, HC, HU, vs.size(), cols)
+	# ribs: dark frames rising out of the bilge water up to the rail
+	var rib := mat(Color("#3A2A1E"), Color("#9A7A56"), -0.25, 0.2, 0.7)
+	for t in [-0.66, -0.42, -0.18, 0.06, 0.3, 0.54]:
 		var pts := PackedVector3Array()
 		var rad := PackedFloat32Array()
-		for k in 9:
-			var t := -1.0 + 2.0 * k / 8.0
-			pts.append(_hull_pt(t, 1.0, side, L, W, D) + Vector3(0, 0.02, 0))
-			rad.append(0.04)
-		var tb := MeshInstance3D.new()
-		tb.mesh = _tube(pts, rad, 6)
-		tb.material_override = rim
-		n.add_child(tb)
+		for k in 11:
+			var u := -1.0 + 2.0 * k / 10.0
+			var v := clampf(absf(u), 0.0, 1.0)
+			v = 0.22 + 0.78 * v
+			var q := _hull_pt(t, v, signf(u) if u != 0.0 else 1.0, L * 0.94, W * 0.83, D * 0.85)
+			pts.append(q + Vector3(0, 0.0, 0))
+			rad.append(0.036)
+		var rb := MeshInstance3D.new()
+		rb.mesh = _tube(pts, rad, 5)
+		rb.material_override = rib
+		n.add_child(rb)
 	var seat := MeshInstance3D.new()
-	seat.mesh = rbox_mesh(Vector3(0.22, 0.06, W * 1.7), 0.02)
-	seat.material_override = rim
-	seat.position = Vector3(0.1, 0.18, 0)
+	seat.mesh = rbox_mesh(Vector3(0.22, 0.06, W * 1.6), 0.02)
+	seat.material_override = rib
+	seat.position = Vector3(0.1, 0.0, 0)
 	n.add_child(seat)
-	# murky water filling the hull
+	# murky bilge water low in the hull, glossy so it picks up the sky
 	var wat := MeshInstance3D.new()
 	var ws := SphereMesh.new()
 	ws.radius = 1.0; ws.height = 0.04; ws.radial_segments = 18; ws.rings = 2
 	wat.mesh = ws
-	wat.material_override = mat(Color("#141E18"), Color("#1E2A20"), -1, 1, 0.05)
-	wat.scale = Vector3(L * 0.42, 1, W * 0.82)
-	wat.position = Vector3(0, 0.02, 0)
+	wat.material_override = mat(Color("#24342C"), Color("#3E5246"), -1, 1, 0.04)
+	wat.scale = Vector3(1.08, 1, 0.55)
+	wat.position = Vector3(0, -0.2, 0)
 	n.add_child(wat)
 	# nested meshes don't reach the web merge; bring them up to the arena root
 	for c in n.get_children():
@@ -888,6 +1023,14 @@ func _rowboat(at: Vector3, rot: float) -> void:
 		add_child(c)
 		c.transform = xf
 	n.queue_free()
+	# a pale meniscus ring on the pool where the hull meets the water
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.97
+	ring.outer_radius = 1.07
+	ring.rings = 36
+	ring.ring_segments = 4
+	var wy := ground_y(at.x, at.z) + 0.035
+	_place(ring, mat(Color("#8EA294"), Color("#C8D4BC"), wy - 0.01, wy + 0.02, 0.1), Vector3(at.x, wy, at.z), Vector3(0, rot, 0), Vector3(1.22, 0.25, 0.7), false)
 
 func _hull_pt(t: float, v: float, side: float, L: float, W: float, D: float) -> Vector3:
 	var w := W * pow(maxf(0.0, 1.0 - t * t), 0.55) * (1.0 if t < 0.0 else lerpf(1.0, 0.7, t))
