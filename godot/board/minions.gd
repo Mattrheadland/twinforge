@@ -21,6 +21,17 @@ static var _q := 1.0
 static var _cur := ""       # figure being built, for the shared mesh cache
 static var _part_i := 0
 static var _cache := {}
+## Surface texture per minion (board/minion_skin.gdshader): kind, repeats per metre,
+## body bump depth, colour-variation strength and, optionally, body roughness and metalness. Jitterbones keeps its plain blocky look.
+const SKIN := {
+	"rexlet": ["scales", 6.0, 0.0026, 0.8], "squirrel": ["fur", 5.0, 0.0032, 1.0],
+	"squire": ["tin", 4.0, 0.0011, 0.7, 0.3, 0.35], "minnow": ["scales", 6.5, 0.0026, 0.8],
+	"crab": ["shell", 5.0, 0.0028, 0.9], "frog": ["pebble", 6.0, 0.0026, 0.9],
+	"sprout": ["bark", 3.6, 0.007, 1.0], "imp": ["velvet", 5.0, 0.002, 1.0],
+}
+static var _skin_id := ""
+static var _skin_col := Color.GRAY
+static var _skin_mats := {}
 
 ## One part's mesh: a painted surface plus optional glowing surfaces.
 class Kit:
@@ -58,7 +69,10 @@ class Kit:
 
 	func _build() -> ArrayMesh:
 		var m := ArrayMesh.new()
-		_commit(m, st, main_mat if main_mat != null else Art.vmat(rough, rim))
+		var mm := main_mat
+		if mm == null:
+			mm = Minions.skin_mat(rough, rim) if Minions.SKIN.has(Minions._skin_id) else Art.vmat(rough, rim)
+		_commit(m, st, mm)
 		for key in glows:
 			var e: Array = glows[key]
 			var c: Color = e[0]
@@ -97,6 +111,8 @@ static func build(id: String, giant: bool = false) -> Node3D:
 	var a: Color = d.accent
 	_q = 1.0 if id == "bones" else DETAIL
 	_cur = id
+	_skin_id = id
+	_skin_col = c
 	_part_i = 0
 	match id:
 		"rexlet": _rexlet(f, c, a)
@@ -115,8 +131,30 @@ static func build(id: String, giant: bool = false) -> Node3D:
 		f.scale = Vector3.ONE * 2.6
 	_q = 1.0
 	_cur = ""
+	_skin_id = ""
 	f.set_rest()
 	return f
+
+## The textured paint for a minion's parts (one cached material per minion, roughness and rim).
+static func skin_mat(rough: float, rim: float) -> Material:
+	var key := "%s_%.2f_%.2f" % [_skin_id, rough, rim]
+	if _skin_mats.has(key):
+		return _skin_mats[key]
+	var sk: Array = SKIN[_skin_id]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://board/minion_skin.gdshader")
+	m.set_shader_parameter("detail_tex", load("res://board/minion_tex/%s.png" % sk[0]))
+	m.set_shader_parameter("main_col", Vector3(_skin_col.r, _skin_col.g, _skin_col.b))
+	m.set_shader_parameter("tiles", sk[1])
+	m.set_shader_parameter("bump_body", sk[2])
+	m.set_shader_parameter("colour_k", sk[3])
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("rim_amt", rim)
+	if sk.size() > 4:
+		m.set_shader_parameter("rough_body", sk[4])
+		m.set_shader_parameter("metal_body", sk[5])
+	_skin_mats[key] = m
+	return m
 
 ## Count of meshes and triangles in a built figure (for budgets and tools).
 static func stats(n: Node) -> Vector2i:
