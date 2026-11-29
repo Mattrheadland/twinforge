@@ -39,6 +39,10 @@ var _objects: Node2D
 var _fx: Node2D
 var _hud: Control
 var _top_fx: Node2D
+var _stage: Stage
+var _res_stage: Stage
+var _res_holder: Control
+var _trail_t := 0.0
 var _round_dots: Gfx
 var _round_vals: Array[int] = []
 var _round := 0
@@ -143,6 +147,11 @@ func _build() -> void:
 			_area.table_y = _table_y
 			_area.setup("party")
 	_frame.add_child(_area)
+	_area.plain = true
+	_area.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	_stage = Stage.new()
+	_area.add_child(_stage)
+	_stage.build(_area.mode, FRAME_SIZE, _table_y)
 	_under = Node2D.new()
 	_area.add_child(_under)
 	_objects = Node2D.new()
@@ -259,12 +268,17 @@ func _intro_icon() -> void:
 			icon.col = UIStyle.RED
 			icon.r = 105
 		_:
-			icon.kind = "cup"
-			icon.col = UIStyle.RED
-			icon.r = 115
+			# "Watch the star": the star hovers over the cups it will hide under
+			icon.kind = "star"
+			icon.col = STAR_GOLD
+			icon.face = true
+			icon.r = 100
 	icon.position = FRAME_SIZE * 0.5 + Vector2(0, -10)
+	if kind == "cup_shuffle":
+		icon.position.y -= 95.0
 	icon.scale = Vector2(0.1, 0.1)
 	_top_fx.add_child(icon)
+	_stage.bind(icon, "near")
 	var tw := icon.create_tween()
 	tw.tween_property(icon, "scale", Vector2(1.15, 0.85), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(icon, "scale", Vector2(0.92, 1.1), 0.12)
@@ -457,6 +471,7 @@ func _spawn_star() -> void:
 	s.phase = _rng.randf() * TAU
 	s.spin = _rng.randf_range(0.8, 1.4)
 	_objects.add_child(s)
+	_stage.bind(s, "plane")
 	_falling.append(s)
 	_spawned += 1
 
@@ -471,7 +486,13 @@ func _process_star_catch(dt: float) -> void:
 	else:
 		_end_star_catch()
 		return
+	_trail_t -= dt
+	var trail := _trail_t <= 0.0
+	if trail:
+		_trail_t = 0.07
 	for s in _falling.duplicate():
+		if trail:
+			_trail_spark(s.position + Vector2(_rng.randf_range(-0.4, 0.4), -0.7) * s.r)
 		s.phase += dt * s.spin
 		s.position.y += s.vel.y * dt
 		s.position.x = s.base_x + sin(s.phase * 1.7) * 26.0
@@ -479,6 +500,21 @@ func _process_star_catch(dt: float) -> void:
 		if s.position.y > FRAME_SIZE.y + s.r + 10.0:
 			_falling.erase(s)
 			s.queue_free()
+
+
+func _trail_spark(at: Vector2) -> void:
+	var p := Gfx.new()
+	p.kind = "spark" if _rng.randf() < 0.6 else "dot"
+	p.col = Color("#FFF2A8") if _rng.randf() < 0.6 else UIStyle.WHITE
+	p.r = _rng.randf_range(6.0, 12.0)
+	p.position = at
+	p.rotation = _rng.randf() * TAU
+	_fx.add_child(p)
+	var tw := p.create_tween().set_parallel(true)
+	tw.tween_property(p, "position", at + Vector2(_rng.randf_range(-14, 14), _rng.randf_range(-30, -8)), 0.55)
+	tw.tween_property(p, "scale", Vector2(0.1, 0.1), 0.55)
+	tw.tween_property(p, "modulate:a", 0.0, 0.55)
+	tw.chain().tween_callback(p.queue_free)
 
 
 func _tap_star(a: Vector2) -> void:
@@ -621,6 +657,7 @@ func _pop_round() -> void:
 		bl.phase = _rng.randf() * TAU
 		bl.position = Vector2(homes[i].x + _rng.randf_range(-60, 60), FRAME_SIZE.y + r * 2.0 + i * 30.0)
 		_objects.add_child(bl)
+		_stage.bind(bl, "plane")
 		_balloons.append(bl)
 		var tw := bl.create_tween()
 		tw.tween_interval(i * 0.07)
@@ -659,6 +696,27 @@ func _show_number_buttons() -> void:
 		var b := UIStyle.button("", tints[i], sz, 40)
 		b.size = sz
 		b.position = Vector2(FRAME_SIZE.x * 0.5 + (i - 1) * 280.0 - sz.x * 0.5, FRAME_SIZE.y - sz.y - 22.0)
+		# thicker glass so the 3D fence behind never muddies the number
+		var tint: Color = tints[i]
+		b.add_theme_stylebox_override("normal", UIStyle.glass(tint, 0.9))
+		b.add_theme_stylebox_override("hover", UIStyle.glass(tint.lightened(0.12), 0.93))
+		var pr := UIStyle.glass(tint.darkened(0.15), 0.96)
+		pr.shadow_size = 3
+		pr.shadow_offset = Vector2(0, 1)
+		b.add_theme_stylebox_override("pressed", pr)
+		b.add_theme_stylebox_override("disabled", UIStyle.glass(tint.lerp(Color(0.62, 0.64, 0.72), 0.55), 0.85))
+		var gloss := Panel.new()
+		var gsb := StyleBoxFlat.new()
+		gsb.bg_color = Color(1, 1, 1, 0.16)
+		gsb.set_corner_radius_all(22)
+		gsb.corner_radius_bottom_left = 60
+		gsb.corner_radius_bottom_right = 60
+		gsb.anti_aliasing = true
+		gloss.add_theme_stylebox_override("panel", gsb)
+		gloss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gloss.position = Vector2(10, 8)
+		gloss.size = Vector2(sz.x - 20, sz.y * 0.42)
+		b.add_child(gloss)
 		var lab := UIStyle.label(str(opts[i]), 110, UIStyle.WHITE, 16)
 		lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lab.size = Vector2(sz.x, sz.y - (44.0 if level == 1 else 0.0))
@@ -781,11 +839,13 @@ func _build_cups() -> void:
 	_star.r = 54
 	_star.visible = false
 	_objects.add_child(_star)
+	_stage.bind(_star, "table")
 	for i in n:
 		var sh := Gfx.new()
 		sh.kind = "shadow"
 		sh.r = CUP_R * 1.05
 		sh.position = Vector2(_slot_x(i, n), _table_y + 4.0)
+		sh.visible = false  # the 3D light casts real shadows
 		_under.add_child(sh)
 		_shadows.append(sh)
 		var c := Gfx.new()
@@ -794,6 +854,7 @@ func _build_cups() -> void:
 		c.r = CUP_R
 		c.position = Vector2(_slot_x(i, n), _cup_y - 420.0)
 		_objects.add_child(c)
+		_stage.bind(c, "table")
 		_cups.append(c)
 		var tw := c.create_tween()
 		tw.tween_interval(0.35 + i * 0.12)
@@ -905,17 +966,17 @@ func _swap(ca: Gfx, cb: Gfx, dur: float) -> void:
 	var step := func(t: float) -> void:
 		var e := (1.0 - cos(PI * t)) * 0.5
 		var s := sin(PI * t)
-		ca.position = Vector2(lerpf(xa, xb, e), by - s * 50.0)
-		ca.scale = Vector2.ONE * (1.0 - s * 0.09)
-		cb.position = Vector2(lerpf(xb, xa, e), by + s * 18.0)
-		cb.scale = Vector2.ONE * (1.0 + s * 0.06)
+		ca.position = Vector2(lerpf(xa, xb, e), by - s * 14.0)
+		ca.depth = -s
+		cb.position = Vector2(lerpf(xb, xa, e), by)
+		cb.depth = s * 0.7
 	var tw := create_tween()
 	tw.tween_method(step, 0.0, 1.0, dur)
 	await tw.finished
 	ca.position = Vector2(xb, by)
 	cb.position = Vector2(xa, by)
-	ca.scale = Vector2.ONE
-	cb.scale = Vector2.ONE
+	ca.depth = 0.0
+	cb.depth = 0.0
 
 
 func _tap_cup(a: Vector2) -> void:
@@ -998,6 +1059,10 @@ func _process(dt: float) -> void:
 					bl.rotation = sin(t * 1.6 + bl.phase) * 0.07
 		"cup_shuffle":
 			_process_cups(dt)
+	if _stage != null:
+		_stage.sync(dt, _area)
+	if _res_stage != null and is_instance_valid(_res_holder):
+		_res_stage.sync(dt, _res_holder)
 
 
 # ---------------------------------------------------------------- result card
@@ -1060,6 +1125,11 @@ func _show_result(stars: int) -> void:
 		slot.rotation = tilts[i]
 		holder.add_child(slot)
 		slots.append(slot)
+	# the earned stars are the same puffy 3D stars as in play, in a small see-through viewport
+	_res_stage = Stage.new()
+	holder.add_child(_res_stage)
+	_res_stage.build("result", card_size, 0.0)
+	_res_holder = holder
 	var btn := UIStyle.button("Done", UIStyle.GREEN, Vector2(280, 116), 54)
 	btn.size = Vector2(280, 116)
 	btn.position = Vector2((card_size.x - 280) * 0.5, card_size.y - 116 - 34)
@@ -1079,12 +1149,14 @@ func _show_result(stars: int) -> void:
 		s.scale = Vector2(2.4, 2.4)
 		s.modulate.a = 0.0
 		holder.add_child(s)
+		_res_stage.bind(s, "plane")
 		fx.move_to_front()
 		var tw := s.create_tween().set_parallel(true)
 		tw.tween_property(s, "scale", Vector2.ONE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(s, "rotation", float(tilts[i]), 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(s, "modulate:a", 1.0, 0.12)
 		await _wait(0.3)
+		slots[i].visible = false  # the 3D star now fills its slot
 		_burst(fx, spots[i], 18, [STAR_GOLD, UIStyle.WHITE, Color("#FFF2A8")], "spark", 200.0, 15.0)
 		_ring(fx, spots[i], Color("#FFF2A8"), float(sizes[i]), 2.0)
 		var gt := s.create_tween()
@@ -1174,6 +1246,10 @@ class Gfx extends Node2D:
 	var base_x := 0.0
 	var home := Vector2.ZERO
 	var bob := false
+	## True when a 3D twin on the Stage draws this object (2D body is skipped).
+	var use3d := false
+	## Front/back offset used by the cup swap (3D only).
+	var depth := 0.0
 	var _t := 0.0
 
 	func _process(dt: float) -> void:
@@ -1182,6 +1258,8 @@ class Gfx extends Node2D:
 			queue_redraw()
 
 	func _draw() -> void:
+		if use3d:
+			return
 		if glow > 0.01:
 			for i in 6:
 				draw_circle(Vector2.ZERO, r * (1.1 + 0.16 * i), Color(1.0, 0.93, 0.55, glow * (0.2 - 0.03 * i)))
@@ -1232,7 +1310,7 @@ class Gfx extends Node2D:
 		draw_circle(Vector2(-rr * 0.2, -rr * 0.42), rr * 0.07, Color(1, 1, 1, 0.85))
 		if with_face:
 			var ink := UIStyle.INK
-			for sx in [-1.0, 1.0]:
+			for sx: float in [-1.0, 1.0]:
 				var e := Vector2(sx * rr * 0.2, -rr * 0.02)
 				draw_circle(e, rr * 0.085, ink)
 				draw_circle(e + Vector2(-rr * 0.025, -rr * 0.03), rr * 0.03, Color.WHITE)
@@ -1373,6 +1451,8 @@ class Gfx extends Node2D:
 ## The play-area background: night sky, daytime sky, or a party table. Rounded, gradient, drawn in code.
 class PlayBg extends Control:
 	var mode := "night"
+	## Plain: only the rounded gradient (used as the clip shape under the 3D stage).
+	var plain := false
 	var top := Color("#1E2C6E")
 	var bottom := Color("#6A3FA0")
 	var table_y := 470.0
@@ -1406,7 +1486,7 @@ class PlayBg extends Control:
 
 	func _process(dt: float) -> void:
 		_t += dt
-		if mode != "party":
+		if mode != "party" and not plain:
 			queue_redraw()
 
 	func _col_at(y: float) -> Color:
@@ -1445,6 +1525,8 @@ class PlayBg extends Control:
 		for p in pts:
 			cols.append(_col_at(p.y))
 		draw_polygon(pts, cols)
+		if plain:
+			return
 		if _ground_size != size:
 			_build_ground()
 		match mode:
@@ -1513,3 +1595,1031 @@ class PlayBg extends Control:
 			draw_colored_polygon(p, Color("#B8692F"))
 		draw_line(Vector2(0, table_y - 34.0), Vector2(size.x, table_y - 34.0), Color(1, 1, 1, 0.45), 3.0, true)
 		draw_line(Vector2(0, front_y), Vector2(size.x, front_y), Color(1, 0.85, 0.6, 0.6), 3.0, true)
+
+
+# ---------------------------------------------------------------- 3D stage
+# Each minigame plays over its own small lit 3D set (SubViewport with its own world).
+# Gameplay stays in 2D: every Gfx that is "bound" here gets a 3D twin placed where the
+# 2D object is on screen, so taps, tweens and timing are unchanged.
+
+const SH_TOY := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float rough = 0.45;
+uniform float spec = 0.5;
+uniform float glow = 0.0;
+uniform float emit = 0.0;
+uniform float rim = 0.3;
+uniform float sway = 0.0;
+uniform float gloss = 0.0;
+void vertex() {
+	if (sway > 0.0) {
+		float w = sin(TIME * 1.6 + NODE_POSITION_WORLD.x * 0.7 + VERTEX.x * 0.5);
+		VERTEX.z += w * sway * max(0.0, -VERTEX.y);
+		VERTEX.x += w * sway * 0.4 * max(0.0, -VERTEX.y);
+	}
+}
+void fragment() {
+	if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
+	vec3 c = pow(COLOR.rgb, vec3(2.2)) * tint;
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	// painted-on toy highlight, independent of the lights (reads as glossy plastic)
+	float spot = smoothstep(0.955, 0.99, dot(NORMAL, normalize(vec3(-0.42, 0.55, 0.72))));
+	EMISSION = c * (emit + glow) * COLOR.a + mix(c, vec3(1.0), 0.2) * f * rim * COLOR.a + vec3(1.0) * spot * gloss * COLOR.a;
+}
+"""
+
+const SH_TEX := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform sampler2D tex_a : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float uv_scale = 0.25;
+uniform float bump = 1.0;
+uniform float contrast = 1.0;
+uniform float emit = 0.0;
+uniform float rough_mul = 1.0;
+uniform float use_vc = 0.0;
+void fragment() {
+	if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
+	vec2 uv = UV * uv_scale;
+	vec4 a = texture(tex_a, uv);
+	vec3 d = clamp(mix(vec3(1.0), a.rgb / 0.46, contrast), 0.0, 2.2);
+	vec3 c = tint * d * mix(vec3(1.0), pow(COLOR.rgb, vec3(2.2)), use_vc);
+	ALBEDO = c;
+	ROUGHNESS = clamp(a.a * rough_mul, 0.05, 1.0);
+	NORMAL_MAP = texture(tex_n, uv).rgb;
+	NORMAL_MAP_DEPTH = bump;
+	EMISSION = c * emit;
+}
+"""
+
+const SH_SKY := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
+uniform vec3 top_col : source_color = vec3(0.1, 0.1, 0.3);
+uniform vec3 mid_col : source_color = vec3(0.3, 0.2, 0.5);
+uniform vec3 bottom_col : source_color = vec3(0.5, 0.3, 0.6);
+uniform float stars = 0.0;
+uniform float bokeh = 0.0;
+uniform vec2 sun_pos = vec2(-1.0, -1.0);
+uniform vec3 sun_col : source_color = vec3(1.0, 0.9, 0.6);
+uniform float bright = 1.0;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void fragment() {
+	vec2 uv = UV;
+	vec3 c = mix(top_col, mid_col, smoothstep(0.0, 0.55, uv.y));
+	c = mix(c, bottom_col, smoothstep(0.5, 1.0, uv.y));
+	if (stars > 0.0) {
+		for (int L = 0; L < 2; L++) {
+			vec2 g = uv * vec2(110.0, 42.0) * (1.0 + float(L) * 0.7);
+			vec2 id = floor(g);
+			vec2 f = fract(g) - 0.5;
+			float r = h21(id + float(L) * 17.0);
+			if (r > 0.82) {
+				vec2 o = vec2(h21(id + 3.1), h21(id + 7.7)) - 0.5;
+				float d = length(f - o * 0.6);
+				float tw = 0.55 + 0.45 * sin(TIME * (1.2 + r * 3.0) + r * 40.0);
+				vec3 sc = mix(vec3(1.0, 0.92, 0.75), vec3(0.75, 0.85, 1.0), h21(id + 1.7));
+				c += sc * (smoothstep(0.16, 0.0, d) * 1.6 + smoothstep(0.5, 0.0, d) * 0.15) * tw * stars * (r - 0.8) * 5.0 * (1.0 - uv.y * 0.6);
+			}
+		}
+		// soft milky band
+		float band = exp(-pow((uv.y - 0.18 - uv.x * 0.25) * 6.0, 2.0));
+		c += vec3(0.25, 0.2, 0.45) * band * 0.35 * stars;
+	}
+	if (bokeh > 0.0) {
+		for (int L = 0; L < 2; L++) {
+			vec2 g = uv * vec2(16.0, 6.0) * (1.0 + float(L) * 0.6) + vec2(float(L) * 0.37, 0.0);
+			vec2 id = floor(g);
+			vec2 f = fract(g) - 0.5;
+			float r = h21(id + float(L) * 9.3);
+			vec2 o = vec2(h21(id + 1.3), h21(id + 5.1)) - 0.5;
+			float d = length(f - o * 0.45);
+			float rad = 0.12 + 0.22 * r;
+			vec3 bc = mix(vec3(1.0, 0.72, 0.4), vec3(1.0, 0.45, 0.8), h21(id + 9.0));
+			c += bc * smoothstep(rad, rad - 0.06, d) * bokeh * (0.25 + 0.75 * r) * (0.8 + 0.2 * sin(TIME * 0.8 + r * 20.0)) * (1.0 - uv.y * 0.5);
+		}
+	}
+	if (sun_pos.x >= 0.0) {
+		vec2 dv = (uv - sun_pos) * vec2(2.4, 1.0);
+		float d = length(dv);
+		c += sun_col * (smoothstep(0.55, 0.0, d) * 0.45 + smoothstep(0.075, 0.06, d) * 1.6);
+	}
+	ALBEDO = c * bright;
+}
+"""
+
+const SH_POOL := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 col : source_color = vec3(1.0, 0.85, 0.6);
+uniform float strength = 0.35;
+void fragment() {
+	float d = length(UV - 0.5) * 2.0;
+	float a = smoothstep(1.0, 0.0, d);
+	ALBEDO = col * a * a * strength;
+}
+"""
+
+
+class Stage extends SubViewportContainer:
+	var vp: SubViewport
+	var world: Node3D
+	var cam: Camera3D
+	var binds: Array = []
+	var anims: Array = []
+	var table_px := 472.0
+	var plane_depth := 14.0
+	var cam_base := Vector3.ZERO
+	var cam_look := Vector3.ZERO
+	var mode := "night"
+	var t := 0.0
+	static var _shaders := {}
+	static var _meshes := {}
+	static var _mats := {}
+	static var _texs := {}
+
+	## The shared detail maps ship without mipmaps; far tiles shimmer without them, so build
+	## a 512 px mipmapped copy once per session.
+	static func tex_res(path: String, normal: bool) -> Texture2D:
+		if _texs.has(path):
+			return _texs[path]
+		var src := load(path) as Texture2D
+		var out: Texture2D = src
+		if src != null:
+			var img := src.get_image()
+			if img != null:
+				if img.is_compressed():
+					img.decompress()
+				if img.get_width() > 512:
+					img.resize(512, 512, Image.INTERPOLATE_BILINEAR)
+				img.generate_mipmaps(normal)
+				out = ImageTexture.create_from_image(img)
+		_texs[path] = out
+		return out
+
+	# ------------------------------------------------------------ materials
+
+	static func shader(code_key: String) -> Shader:
+		if _shaders.has(code_key):
+			return _shaders[code_key]
+		var s := Shader.new()
+		match code_key:
+			"toy":
+				s.code = Minigames.SH_TOY
+			"tex":
+				s.code = Minigames.SH_TEX
+			"sky":
+				s.code = Minigames.SH_SKY
+			_:
+				s.code = Minigames.SH_POOL
+		_shaders[code_key] = s
+		return s
+
+	static func toy(tint: Color = Color.WHITE, rough: float = 0.45, emit: float = 0.0, rim: float = 0.3, spec: float = 0.5, sway: float = 0.0, gloss: float = 0.0) -> ShaderMaterial:
+		var key := "toy%s_%.2f_%.2f_%.2f_%.2f_%.2f_%.2f" % [tint.to_html(), rough, emit, rim, spec, sway, gloss]
+		if _mats.has(key):
+			return _mats[key]
+		var m := ShaderMaterial.new()
+		m.shader = shader("toy")
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("rough", rough)
+		m.set_shader_parameter("emit", emit)
+		m.set_shader_parameter("rim", rim)
+		m.set_shader_parameter("spec", spec)
+		m.set_shader_parameter("sway", sway)
+		m.set_shader_parameter("gloss", gloss)
+		_mats[key] = m
+		return m
+
+	static func tex(name: String, tint: Color, uv_scale: float = 0.25, bump: float = 1.0, contrast: float = 1.0, emit: float = 0.0, use_vc: bool = false, rough_mul: float = 1.4) -> ShaderMaterial:
+		var key := "tex%s%s_%.2f_%.2f_%.2f_%.2f_%s_%.2f" % [name, tint.to_html(), uv_scale, bump, contrast, emit, use_vc, rough_mul]
+		if _mats.has(key):
+			return _mats[key]
+		var m := ShaderMaterial.new()
+		m.shader = shader("tex")
+		m.set_shader_parameter("tex_a", tex_res("res://assets/tex/%s_a.png" % name, false))
+		m.set_shader_parameter("tex_n", tex_res("res://assets/tex/%s_n.png" % name, true))
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("uv_scale", uv_scale)
+		m.set_shader_parameter("bump", bump)
+		m.set_shader_parameter("contrast", contrast)
+		m.set_shader_parameter("emit", emit)
+		m.set_shader_parameter("use_vc", 1.0 if use_vc else 0.0)
+		m.set_shader_parameter("rough_mul", rough_mul)
+		_mats[key] = m
+		return m
+
+	# ------------------------------------------------------------ mesh helpers
+
+	static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+		st.set_color(col)
+		st.add_vertex(a)
+		st.add_vertex(b)
+		st.add_vertex(c)
+
+	static func tri3(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+		st.set_color(ca)
+		st.add_vertex(a)
+		st.set_color(cb)
+		st.add_vertex(b)
+		st.set_color(cc)
+		st.add_vertex(c)
+
+	static func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+		tri(st, a, b, c, col)
+		tri(st, a, c, d, col)
+
+	static func sphere(st: SurfaceTool, c: Vector3, r: Vector3, col: Color, seg: int = 12, rings: int = 7) -> void:
+		for j in rings:
+			var v0 := PI * float(j) / rings
+			var v1 := PI * float(j + 1) / rings
+			for i in seg:
+				var u0 := TAU * float(i) / seg
+				var u1 := TAU * float(i + 1) / seg
+				var p00 := c + Vector3(sin(v0) * cos(u0) * r.x, cos(v0) * r.y, sin(v0) * sin(u0) * r.z)
+				var p10 := c + Vector3(sin(v0) * cos(u1) * r.x, cos(v0) * r.y, sin(v0) * sin(u1) * r.z)
+				var p01 := c + Vector3(sin(v1) * cos(u0) * r.x, cos(v1) * r.y, sin(v1) * sin(u0) * r.z)
+				var p11 := c + Vector3(sin(v1) * cos(u1) * r.x, cos(v1) * r.y, sin(v1) * sin(u1) * r.z)
+				if j > 0:
+					tri(st, p00, p10, p11, col)
+				if j < rings - 1:
+					tri(st, p00, p11, p01, col)
+
+	## Revolve a (radius, y) profile around Y. cols: one colour per profile point (band from point j to j+1 uses cols[j]).
+	static func lathe(st: SurfaceTool, prof: PackedVector2Array, cols: Array, seg: int, off: Vector3 = Vector3.ZERO) -> void:
+		for j in prof.size() - 1:
+			var a := prof[j]
+			var b := prof[j + 1]
+			var col: Color = cols[mini(j, cols.size() - 1)]
+			for i in seg:
+				var u0 := TAU * float(i) / seg
+				var u1 := TAU * float(i + 1) / seg
+				var p00 := off + Vector3(cos(u0) * a.x, a.y, sin(u0) * a.x)
+				var p10 := off + Vector3(cos(u1) * a.x, a.y, sin(u1) * a.x)
+				var p01 := off + Vector3(cos(u0) * b.x, b.y, sin(u0) * b.x)
+				var p11 := off + Vector3(cos(u1) * b.x, b.y, sin(u1) * b.x)
+				tri(st, p00, p10, p11, col)
+				tri(st, p00, p11, p01, col)
+
+	static func tube(st: SurfaceTool, pts: PackedVector3Array, r: float, col: Color, sides: int = 5) -> void:
+		for k in pts.size() - 1:
+			var a := pts[k]
+			var b := pts[k + 1]
+			var dirv := (b - a).normalized()
+			var side := dirv.cross(Vector3.FORWARD)
+			if side.length() < 0.01:
+				side = dirv.cross(Vector3.RIGHT)
+			side = side.normalized()
+			var up := side.cross(dirv).normalized()
+			for i in sides:
+				var a0 := TAU * float(i) / sides
+				var a1 := TAU * float(i + 1) / sides
+				var o0 := (side * cos(a0) + up * sin(a0)) * r
+				var o1 := (side * cos(a1) + up * sin(a1)) * r
+				quad(st, a + o0, a + o1, b + o1, b + o0, col)
+
+	static func smooth(st: SurfaceTool) -> ArrayMesh:
+		st.index()
+		st.generate_normals()
+		return st.commit()
+
+	## Box with world-scale UVs on every face (for the textured shader).
+	static func box_uv(st: SurfaceTool, c: Vector3, s: Vector3, col: Color = Color.WHITE) -> void:
+		var h := s * 0.5
+		var faces := [
+			[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+			[Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+			[Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
+			[Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+			[Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
+			[Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)]]
+		for f in faces:
+			var nrm: Vector3 = f[0]
+			var u: Vector3 = f[1]
+			var v: Vector3 = f[2]
+			var center := c + nrm * h
+			var hu := absf(u.dot(h))
+			var hv := absf(v.dot(h))
+			var corners := [center - u * hu - v * hv, center + u * hu - v * hv, center + u * hu + v * hv, center - u * hu + v * hv]
+			var uvs := []
+			for p: Vector3 in corners:
+				uvs.append(Vector2(p.dot(u), -p.dot(v)))
+			var idx := [0, 2, 1, 0, 3, 2]
+			for k: int in idx:
+				st.set_color(col)
+				st.set_normal(nrm)
+				st.set_uv(uvs[k])
+				st.add_vertex(corners[k])
+
+	static func mi(mesh: Mesh, mat: Material, parent: Node3D, pos: Vector3 = Vector3.ZERO, shadows: bool = true) -> MeshInstance3D:
+		var m := MeshInstance3D.new()
+		m.mesh = mesh
+		m.material_override = mat
+		m.position = pos
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(m)
+		return m
+
+	# ------------------------------------------------------------ game meshes (built once, cached)
+
+	## Puffy pillow star with a face, outer radius about 1, facing +Z.
+	static func mesh_star() -> ArrayMesh:
+		if _meshes.has("star"):
+			return _meshes["star"]
+		var base := Minigames.star_points(0.86, 0.45)
+		var outline: PackedVector2Array = Geometry2D.offset_polygon(base, 0.14, Geometry2D.JOIN_ROUND)[0]
+		var n := outline.size()
+		var rings := 7
+		var depth := 0.36
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var gold := Color("#FFB81C")
+		var hi := Color("#FFE27A")
+		for side: float in [1.0, -1.0]:
+			for k in rings:
+				var t0 := 1.0 - float(k) / rings
+				var t1 := 1.0 - float(k + 1) / rings
+				var z0: float = side * depth * sqrt(maxf(0.0, 1.0 - t0 * t0))
+				var z1: float = side * depth * sqrt(maxf(0.0, 1.0 - t1 * t1))
+				var c0 := gold.lerp(hi, clampf((1.0 - t0) * 1.2, 0.0, 1.0))
+				var c1 := gold.lerp(hi, clampf((1.0 - t1) * 1.2, 0.0, 1.0))
+				for i in n:
+					var a := outline[i]
+					var b := outline[(i + 1) % n]
+					var p00 := Vector3(a.x * t0, -a.y * t0, z0)
+					var p10 := Vector3(b.x * t0, -b.y * t0, z0)
+					var p01 := Vector3(a.x * t1, -a.y * t1, z1)
+					var p11 := Vector3(b.x * t1, -b.y * t1, z1)
+					if side > 0.0:
+						tri3(st, p00, p10, p11, c0, c0, c1)
+						if k < rings - 1:
+							tri3(st, p00, p11, p01, c0, c1, c1)
+					else:
+						tri3(st, p00, p11, p10, c0, c1, c0)
+						if k < rings - 1:
+							tri3(st, p00, p01, p11, c0, c1, c1)
+		# face (alpha 0 = no glow)
+		var ink := Color(0.1, 0.12, 0.24, 0.0)
+		var fz := depth * 0.93
+		for sx: float in [-1.0, 1.0]:
+			sphere(st, Vector3(sx * 0.2, 0.0, fz), Vector3(0.088, 0.105, 0.05), ink, 10, 6)
+			sphere(st, Vector3(sx * 0.2 - 0.03, 0.04, fz + 0.04), Vector3(0.03, 0.03, 0.02), Color(1, 1, 1, 0.0), 8, 4)
+			sphere(st, Vector3(sx * 0.37, -0.14, depth * 0.72), Vector3(0.08, 0.06, 0.03), Color(1.0, 0.5, 0.55, 0.0), 10, 5)
+		var smile := PackedVector3Array()
+		for i in 12:
+			var a := lerpf(0.35, PI - 0.35, float(i) / 11.0)
+			smile.append(Vector3(cos(a) * 0.15, -0.07 - sin(a) * 0.14, fz - 0.005 + sin(a) * 0.01))
+		tube(st, smile, 0.03, ink, 6)
+		var m := smooth(st)
+		_meshes["star"] = m
+		return m
+
+	static func mesh_balloon() -> ArrayMesh:
+		if _meshes.has("balloon"):
+			return _meshes["balloon"]
+		var prof := PackedVector2Array()
+		for j in 25:
+			var a := -PI * 0.5 + PI * float(j) / 24.0
+			var s := sin(a)
+			var r := cos(a) * 0.84
+			if s > 0.0:
+				r *= 1.0 - 0.2 * s * s
+			prof.append(Vector2(maxf(r, 0.0), -s * (1.0 + 0.08 * maxf(s, 0.0))))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		lathe(st, prof, [Color.WHITE], 28)
+		var knot := PackedVector2Array([Vector2(0.0, -1.04), Vector2(0.09, -1.1), Vector2(0.13, -1.17), Vector2(0.07, -1.2), Vector2(0.0, -1.19)])
+		lathe(st, knot, [Color(0.78, 0.78, 0.78)], 12)
+		var m := smooth(st)
+		_meshes["balloon"] = m
+		return m
+
+	static func mesh_string() -> ArrayMesh:
+		if _meshes.has("string"):
+			return _meshes["string"]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var pts := PackedVector3Array()
+		for i in 12:
+			var t := float(i) / 11.0
+			pts.append(Vector3(sin(t * PI * 2.2) * 0.09, -t * 1.35, cos(t * 5.0) * 0.03))
+		tube(st, pts, 0.018, Color(1, 1, 1, 0.4), 5)
+		var m := smooth(st)
+		_meshes["string"] = m
+		return m
+
+	## Upside-down toy cup, height 1, base on y = 0, with rim lip, white band and dots.
+	static func mesh_cup() -> ArrayMesh:
+		if _meshes.has("cup"):
+			return _meshes["cup"]
+		var red := Color("#E8473A")
+		var dark := Color("#D63C31")
+		var inner := Color("#6E1A16")
+		var white := Color("#FFF8F0")
+		var prof := PackedVector2Array([
+			Vector2(0.0, 1.0), Vector2(0.24, 1.0), Vector2(0.3, 0.99), Vector2(0.33, 0.965), Vector2(0.34, 0.93),
+			Vector2(0.395, 0.5), Vector2(0.405, 0.42), Vector2(0.405, 0.42), Vector2(0.42, 0.3), Vector2(0.42, 0.3),
+			Vector2(0.44, 0.12), Vector2(0.455, 0.11), Vector2(0.468, 0.085), Vector2(0.47, 0.05), Vector2(0.46, 0.008),
+			Vector2(0.44, 0.0), Vector2(0.42, 0.03), Vector2(0.3, 0.92), Vector2(0.0, 0.93)])
+		var cols := [red, red, red, red, red, red, red, white, white, red, dark, dark, dark, dark, dark, inner, inner, inner]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		lathe(st, prof, cols, 40)
+		# polka dots sitting on the wall
+		for row in 2:
+			var y := 0.62 + row * 0.18
+			var rr := lerpf(0.405, 0.34, (y - 0.42) / 0.51) + 0.005
+			for i in 7:
+				var a := TAU * float(i) / 7.0 + row * 0.45
+				var dirv := Vector3(cos(a), 0.0, sin(a))
+				var c := dirv * rr + Vector3(0, y, 0)
+				var bas := Basis.looking_at(dirv, Vector3.UP)
+				_disc(st, c, bas, 0.045, white)
+		var m := smooth(st)
+		_meshes["cup"] = m
+		return m
+
+	static func _disc(st: SurfaceTool, c: Vector3, bas: Basis, r: float, col: Color) -> void:
+		var nrm := -bas.z
+		var u := bas.x
+		var v := bas.y
+		var center := c + nrm * 0.006
+		for i in 12:
+			var a0 := TAU * float(i) / 12.0
+			var a1 := TAU * float(i + 1) / 12.0
+			tri(st, center + nrm * 0.004, center + (u * cos(a0) + v * sin(a0)) * r, center + (u * cos(a1) + v * sin(a1)) * r, col)
+
+	static func mesh_pine() -> ArrayMesh:
+		if _meshes.has("pine"):
+			return _meshes["pine"]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		lathe(st, PackedVector2Array([Vector2(0.12, 0.0), Vector2(0.12, 0.5), Vector2(0.0, 0.5)]), [Color("#6B4A2E")], 7)
+		for i in 3:
+			var y := 0.4 + i * 0.55
+			var w := 0.85 - i * 0.2
+			lathe(st, PackedVector2Array([Vector2(0.0, y - 0.05), Vector2(w, y), Vector2(w * 0.5, y + 0.5), Vector2(0.0, y + 0.95)]), [Color("#2E7D4A"), Color("#3C9A5A"), Color("#4DB06A")], 9)
+		var m := smooth(st)
+		_meshes["pine"] = m
+		return m
+
+	## Small flower: stem, five petals (tinted by the material) and a glowing centre.
+	static func mesh_flower() -> ArrayMesh:
+		if _meshes.has("flower"):
+			return _meshes["flower"]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tube(st, PackedVector3Array([Vector3(0, 0, 0), Vector3(0.04, 0.3, 0), Vector3(0, 0.55, 0.02)]), 0.025, Color(0.35, 0.75, 0.4, 0.0), 4)
+		for i in 5:
+			var a := TAU * float(i) / 5.0
+			sphere(st, Vector3(cos(a) * 0.1, 0.56, sin(a) * 0.1 + 0.03), Vector3(0.085, 0.03, 0.085), Color(1, 1, 1, 0.5), 8, 4)
+		sphere(st, Vector3(0, 0.59, 0.03), Vector3(0.055, 0.04, 0.055), Color(1.0, 0.95, 0.6, 1.0), 8, 4)
+		var m := smooth(st)
+		_meshes["flower"] = m
+		return m
+
+	static func mesh_cloud() -> ArrayMesh:
+		if _meshes.has("cloud"):
+			return _meshes["cloud"]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var puffs := [[Vector3(-1.1, 0.0, 0), 0.75], [Vector3(-0.3, 0.35, 0.1), 1.0], [Vector3(0.6, 0.15, 0), 0.85], [Vector3(1.35, -0.1, 0), 0.6], [Vector3(0.1, -0.25, 0.3), 0.8]]
+		for p in puffs:
+			var rr: float = p[1]
+			sphere(st, p[0], Vector3(rr, rr * 0.85, rr * 0.8), Color.WHITE, 14, 8)
+		var m := smooth(st)
+		_meshes["cloud"] = m
+		return m
+
+	## Rolling hill ridge: heightfield strip with world UVs. f(x) gives the ridge height.
+	static func mesh_ridge(x0: float, x1: float, z_back: float, z_front: float, ground: float, heights: PackedFloat32Array) -> ArrayMesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var cols := heights.size()
+		var rows := 7
+		for i in cols - 1:
+			for j in rows:
+				var p := []
+				for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]:
+					var ci: int = q[0]
+					var rj: int = q[1]
+					var u := float(rj) / rows
+					var x := lerpf(x0, x1, float(ci) / (cols - 1))
+					var y := lerpf(heights[ci], ground, u * u)
+					var z := lerpf(z_back, z_front, u)
+					p.append(Vector3(x, y, z))
+				for k: int in [0, 1, 2, 0, 2, 3]:
+					var v: Vector3 = p[k]
+					st.set_uv(Vector2(v.x, v.z - v.y))
+					st.set_color(Color.WHITE)
+					st.add_vertex(v)
+		st.index()
+		st.generate_normals()
+		st.generate_tangents()
+		return st.commit()
+
+	# ------------------------------------------------------------ build
+
+	func build(m: String, area_size: Vector2, table_y_px: float) -> void:
+		mode = m
+		table_px = table_y_px
+		size = area_size
+		stretch = true
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vp = SubViewport.new()
+		vp.size = Vector2i(area_size)
+		vp.own_world_3d = true
+		vp.msaa_3d = Viewport.MSAA_2X
+		vp.positional_shadow_atlas_size = 0
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)
+		world = Node3D.new()
+		vp.add_child(world)
+		cam = Camera3D.new()
+		cam.fov = 40.0
+		cam.near = 0.3
+		cam.far = 200.0
+		world.add_child(cam)
+		var env := Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 1.0
+		env.tonemap_white = 6.0
+		env.glow_enabled = true
+		env.glow_intensity = 0.7
+		env.glow_strength = 1.0
+		env.glow_bloom = 0.03
+		env.glow_hdr_threshold = 1.0
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+		env.adjustment_enabled = true
+		env.adjustment_saturation = 1.12
+		env.adjustment_contrast = 1.05
+		env.fog_enabled = true
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_begin = 20.0
+		env.fog_depth_end = 80.0
+		env.fog_depth_curve = 1.2
+		env.fog_density = 0.55
+		env.fog_sky_affect = 0.0
+		cam.environment = env
+		match m:
+			"result":
+				vp.transparent_bg = true
+				env.background_mode = Environment.BG_CLEAR_COLOR
+				env.glow_enabled = false
+				env.fog_enabled = false
+				env.ambient_light_color = Color("#b0a8e0")
+				env.ambient_light_energy = 0.7
+				cam_base = Vector3(0, 0, 14)
+				cam_look = Vector3.ZERO
+				_light(Vector3(-4, 6, 9), Color("#fff2dc"), 1.4, false)
+				_light(Vector3(5, 2, -8), Color("#c8b0ff"), 1.0, false)
+			"night":
+				_build_night(env)
+			"day":
+				_build_day(env)
+			_:
+				_build_party(env)
+		cam.position = cam_base
+		cam.look_at(cam_look)
+
+	func _light(dir_from: Vector3, col: Color, energy: float, shadows: bool) -> DirectionalLight3D:
+		var l := DirectionalLight3D.new()
+		l.light_color = col
+		l.light_energy = energy
+		l.shadow_enabled = shadows
+		if shadows:
+			l.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			l.directional_shadow_max_distance = 40.0
+			l.shadow_blur = 1.6
+			l.shadow_bias = 0.04
+			l.shadow_normal_bias = 1.2
+		world.add_child(l)
+		l.look_at_from_position(dir_from, Vector3.ZERO, Vector3.UP)
+		return l
+
+	func _backdrop(z: float, w: float, h: float, cy: float, top: Color, mid: Color, bottom: Color) -> ShaderMaterial:
+		var q := QuadMesh.new()
+		q.size = Vector2(w, h)
+		var mat := ShaderMaterial.new()
+		mat.shader = shader("sky")
+		mat.set_shader_parameter("top_col", top)
+		mat.set_shader_parameter("mid_col", mid)
+		mat.set_shader_parameter("bottom_col", bottom)
+		mi(q, mat, world, Vector3(0, cy, z), false)
+		return mat
+
+	static func _heights(n: int, base: float, amp: float, seed_v: float, freq: float = 1.0) -> PackedFloat32Array:
+		var hs := PackedFloat32Array()
+		for i in n:
+			var x := float(i) / (n - 1)
+			hs.append(base + amp * (0.55 * sin(x * 5.0 * freq + seed_v) + 0.3 * sin(x * 11.0 * freq + seed_v * 2.3) + 0.15 * sin(x * 23.0 * freq + seed_v * 4.1)))
+		return hs
+
+	static func _h_at(hs: PackedFloat32Array, x0: float, x1: float, x: float) -> float:
+		var f := clampf((x - x0) / (x1 - x0), 0.0, 1.0) * (hs.size() - 1)
+		var i := mini(int(f), hs.size() - 2)
+		return lerpf(hs[i], hs[i + 1], f - i)
+
+	func _build_night(env: Environment) -> void:
+		cam_base = Vector3(0, 0.5, 14.0)
+		cam_look = Vector3(0, 0.2, 0)
+		plane_depth = 14.0
+		env.background_color = Color("#141a4a")
+		env.ambient_light_color = Color("#4a4f9a")
+		env.ambient_light_energy = 0.65
+		env.fog_light_color = Color("#3a3780")
+		var sky := _backdrop(-70.0, 230.0, 80.0, 10.0, Color("#0b1240"), Color("#2a2a7a"), Color("#7a4aa8"))
+		sky.set_shader_parameter("stars", 1.0)
+		_light(Vector3(4, 7, 9), Color("#c9d4ff"), 1.25, true)
+		_light(Vector3(-6, 2, -8), Color("#c08cff"), 1.1, false)
+		# moon: rock detail, glowing
+		var moon := SphereMesh.new()
+		moon.radius = 3.2
+		moon.height = 6.4
+		moon.radial_segments = 32
+		moon.rings = 16
+		mi(moon, tex("rock", Color("#ffeec4"), 0.7, 0.5, 0.55, 1.3), world, Vector3(19, 14, -48), false)
+		var halo := QuadMesh.new()
+		halo.size = Vector2(26, 26)
+		var hm := ShaderMaterial.new()
+		hm.shader = shader("pool")
+		hm.set_shader_parameter("col", Color("#ffe9b0"))
+		hm.set_shader_parameter("strength", 0.35)
+		mi(halo, hm, world, Vector3(19, 14, -49), false)
+		# three hill layers + foreground meadow
+		var layers := [[-40.0, -30.0, -6.5, 3.2, Color("#2b2d6b"), 0.3, 1.0], [-24.0, -16.0, -5.6, 2.2, Color("#2f4a7a"), 1.7, 1.4], [-11.0, -5.0, -5.2, 1.3, Color("#1f4a56"), 3.1, 1.9]]
+		var trees := mesh_pine()
+		for L in layers:
+			var zb: float = L[0]
+			var zf: float = L[1]
+			var hs := _heights(48, float(L[2]) + 3.4, float(L[3]), float(L[5]), float(L[6]))
+			var w := absf(zb) * 1.25 + 14.0
+			mi(mesh_ridge(-w, w, zb, zf, -9.0, hs), tex("grass", L[4], 0.18, 0.8, 0.9), world, Vector3.ZERO, false)
+			if zb > -30.0:
+				var rng := RandomNumberGenerator.new()
+				rng.seed = int(absf(zb) * 13.0)
+				for k in 9:
+					var x := rng.randf_range(-w * 0.8, w * 0.8)
+					var s := rng.randf_range(0.9, 1.6) * (1.0 if zb < -20.0 else 1.2)
+					var tr := mi(trees, toy(Color("#7fa0c8") if zb < -20.0 else Color("#a8c8c0"), 0.7, 0.0, 0.25), world, Vector3(x, _h_at(hs, -w, w, x) - 0.3, zb + 0.6), zb > -20.0)
+					tr.scale = Vector3.ONE * s
+		var hs2 := _heights(60, -4.2, 0.35, 5.0, 2.0)
+		mi(mesh_ridge(-18, 18, -2.5, 6.0, -6.0, hs2), tex("grass", Color("#1f5544"), 0.3, 0.8, 0.8, 0.0, false, 1.8), world, Vector3.ZERO, false)
+		# little glowing flowers on the meadow
+		var fl := mesh_flower()
+		var rngf := RandomNumberGenerator.new()
+		rngf.seed = 3
+		var fcols := [Color("#ff9ad8"), Color("#fff07a"), Color("#9ad8ff"), Color("#ffffff")]
+		for i in 26:
+			var x := rngf.randf_range(-11.0, 11.0)
+			var z := rngf.randf_range(-1.5, 3.5)
+			var u := clampf((z + 2.5) / 8.5, 0.0, 1.0)
+			var y := lerpf(_h_at(hs2, -18, 18, x), -6.0, u * u)
+			var f := mi(fl, toy(fcols[i % fcols.size()], 0.5, 1.2, 0.3, 0.5, 0.0, 0.0), world, Vector3(x, y - 0.05, z), false)
+			f.scale = Vector3.ONE * rngf.randf_range(0.7, 1.1)
+			f.rotation.y = rngf.randf() * TAU
+		# fireflies
+		var ff := SphereMesh.new()
+		ff.radius = 0.06
+		ff.height = 0.12
+		ff.radial_segments = 8
+		ff.rings = 4
+		var fmat := toy(Color("#fff59a"), 0.5, 6.0, 0.0)
+		var rng2 := RandomNumberGenerator.new()
+		rng2.seed = 11
+		for i in 14:
+			var f := mi(ff, fmat, world, Vector3.ZERO, false)
+			var home := Vector3(rng2.randf_range(-9, 9), rng2.randf_range(-3.6, -1.0), rng2.randf_range(-6, 3))
+			anims.append({"n": f, "k": "fly", "home": home, "ph": rng2.randf() * TAU})
+
+	func _build_day(env: Environment) -> void:
+		cam_base = Vector3(0, 0.5, 14.0)
+		cam_look = Vector3(0, 0.2, 0)
+		plane_depth = 14.0
+		env.background_color = Color("#7cc4f5")
+		env.tonemap_exposure = 0.92
+		env.ambient_light_color = Color("#a9c9ef")
+		env.ambient_light_energy = 0.75
+		env.fog_light_color = Color("#bfe2ff")
+		env.fog_density = 0.45
+		var sky := _backdrop(-70.0, 230.0, 80.0, 10.0, Color("#3d9be9"), Color("#86c8f6"), Color("#e2f3ff"))
+		sky.set_shader_parameter("sun_pos", Vector2(0.27, 0.22))
+		sky.set_shader_parameter("sun_col", Color("#fff1b8"))
+		_light(Vector3(-5, 8, 9), Color("#fff1dc"), 1.45, true)
+		_light(Vector3(6, 3, -8), Color("#dff0ff"), 0.8, false)
+		# far hills
+		var hsf := _heights(48, -2.2, 1.6, 2.0, 1.2)
+		mi(mesh_ridge(-60, 60, -42, -34, -9.0, hsf), tex("grass", Color("#7cc48a"), 0.12, 0.6, 0.8), world, Vector3.ZERO, false)
+		# ferris wheel (turns slowly)
+		var wheel := Node3D.new()
+		wheel.position = Vector3(-15, 2.5, -24)
+		world.add_child(wheel)
+		var torus := TorusMesh.new()
+		torus.inner_radius = 5.6
+		torus.outer_radius = 6.0
+		torus.rings = 48
+		torus.ring_segments = 8
+		var rim := mi(torus, toy(Color("#f4f0ff"), 0.4, 0.0, 0.3), wheel, Vector3.ZERO, false)
+		rim.rotation.x = PI * 0.5
+		var spin := Node3D.new()
+		wheel.add_child(spin)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var cab_cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#FFD23A"), Color("#3DBA5A"), Color("#8E54D8"), Color("#F39A1E"), Color("#FF6FB5"), Color("#3E7FE0")]
+		for i in 8:
+			var a := TAU * float(i) / 8.0
+			tube(st, PackedVector3Array([Vector3.ZERO, Vector3(cos(a), sin(a), 0) * 5.8]), 0.07, Color("#e8e4f8"), 5)
+		var spokes := smooth(st)
+		mi(spokes, toy(Color.WHITE, 0.5, 0.0, 0.2), spin, Vector3.ZERO, false)
+		var hub := SphereMesh.new()
+		hub.radius = 0.5
+		hub.height = 1.0
+		mi(hub, toy(Color("#E8473A"), 0.4), wheel, Vector3.ZERO, false)
+		var cab := BoxMesh.new()
+		cab.size = Vector3(1.0, 0.9, 0.8)
+		var cabins: Array = []
+		for i in 8:
+			var a := TAU * float(i) / 8.0
+			var c := mi(cab, StandardMaterial3D.new(), spin, Vector3(cos(a), sin(a), 0) * 6.0, false)
+			var sm := c.material_override as StandardMaterial3D
+			sm.albedo_color = cab_cols[i]
+			sm.roughness = 0.5
+			sm.rim_enabled = true
+			sm.rim = 0.3
+			cabins.append(c)
+		# legs
+		var lst := SurfaceTool.new()
+		lst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for sx: float in [-1.0, 1.0]:
+			tube(lst, PackedVector3Array([Vector3(0, 0, 0.3), Vector3(sx * 3.4, -8.5, 0.6)]), 0.18, Color("#d8d2ee"), 6)
+		mi(smooth(lst), toy(Color.WHITE, 0.5), wheel, Vector3.ZERO, false)
+		anims.append({"n": spin, "k": "wheel", "cabins": cabins})
+		# striped tents
+		for tdef in [[Vector3(13, -3.5, -18), 1.0, Color("#E8473A")], [Vector3(20, -3.6, -26), 0.9, Color("#3E7FE0")], [Vector3(-4, -3.4, -30), 0.8, Color("#8E54D8")]]:
+			_tent(tdef[0], tdef[1], tdef[2])
+		# clouds
+		var cm := mesh_cloud()
+		var cmat := toy(Color.WHITE, 0.9, 0.35, 0.5, 0.2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		for i in 6:
+			var c := mi(cm, cmat, world, Vector3(rng.randf_range(-40, 40), rng.randf_range(9, 15), rng.randf_range(-52, -40)), false)
+			c.scale = Vector3.ONE * rng.randf_range(2.0, 3.2)
+			anims.append({"n": c, "k": "cloud", "speed": rng.randf_range(0.4, 0.8)})
+		# fence + meadow
+		var fst := SurfaceTool.new()
+		fst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 33:
+			var x := -16.0 + i * 1.0
+			box_uv(fst, Vector3(x, -3.0, -4.0), Vector3(0.45, 1.6, 0.12))
+			# pointy top
+		box_uv(fst, Vector3(0, -2.65, -4.08), Vector3(33.0, 0.22, 0.08))
+		box_uv(fst, Vector3(0, -3.35, -4.08), Vector3(33.0, 0.22, 0.08))
+		fst.generate_tangents()
+		mi(fst.commit(), tex("planks", Color("#fff6ea"), 0.9, 0.7, 0.6), world, Vector3.ZERO, true)
+		var hsm := _heights(60, -3.7, 0.3, 1.0, 1.6)
+		mi(mesh_ridge(-24, 24, -9.0, 6.0, -5.5, hsm), tex("grass", Color("#55b44a"), 0.3, 1.0, 1.0), world, Vector3.ZERO, false)
+		# bunting across the top
+		_bunting(Vector3(-12, 6.6, -3.0), Vector3(12, 6.6, -3.0), 1.2, 17)
+		_bunting(Vector3(-15, 6.2, -9.0), Vector3(15, 6.4, -9.0), 1.8, 19)
+
+	func _tent(pos: Vector3, s: float, c: Color) -> void:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var seg := 16
+		for i in seg:
+			var u0 := TAU * float(i) / seg
+			var u1 := TAU * float(i + 1) / seg
+			var col := c if i % 2 == 0 else Color("#FFF8EE")
+			var r0 := 2.6
+			var b0 := Vector3(cos(u0) * r0, 0, sin(u0) * r0)
+			var b1 := Vector3(cos(u1) * r0, 0, sin(u1) * r0)
+			quad(st, b0, b1, b1 + Vector3(0, 2.4, 0), b0 + Vector3(0, 2.4, 0), col)
+			var e0 := Vector3(cos(u0) * 3.0, 2.3, sin(u0) * 3.0)
+			var e1 := Vector3(cos(u1) * 3.0, 2.3, sin(u1) * 3.0)
+			tri(st, e0, e1, Vector3(0, 4.6, 0), col)
+		var m := smooth(st)
+		var n := mi(m, toy(Color.WHITE, 0.6, 0.0, 0.25), world, pos, false)
+		n.scale = Vector3.ONE * s
+		var fl := SurfaceTool.new()
+		fl.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tube(fl, PackedVector3Array([Vector3(0, 4.5, 0), Vector3(0, 5.6, 0)]), 0.05, Color("#dddddd"), 4)
+		tri(fl, Vector3(0, 5.6, 0), Vector3(1.0, 5.35, 0), Vector3(0, 5.1, 0), Color("#FFD23A"))
+		mi(smooth(fl), toy(Color.WHITE, 0.6, 0.0, 0.2, 0.5, 0.0), n, Vector3.ZERO, false)
+
+	func _bunting(a: Vector3, b: Vector3, sag: float, count: int) -> void:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var pts := PackedVector3Array()
+		for i in 25:
+			var t2 := float(i) / 24.0
+			pts.append(a.lerp(b, t2) - Vector3(0, sag * 4.0 * t2 * (1.0 - t2), 0))
+		tube(st, pts, 0.03, Color("#f4f0e6"), 4)
+		var cols := [Color("#E8473A"), Color("#FFD23A"), Color("#3E7FE0"), Color("#3DBA5A"), Color("#FF6FB5"), Color("#8E54D8"), Color("#F39A1E")]
+		for i in count:
+			var t0 := (float(i) + 0.15) / count
+			var t1 := (float(i) + 0.85) / count
+			var p0 := a.lerp(b, t0) - Vector3(0, sag * 4.0 * t0 * (1.0 - t0), 0)
+			var p1 := a.lerp(b, t1) - Vector3(0, sag * 4.0 * t1 * (1.0 - t1), 0)
+			var tip := (p0 + p1) * 0.5 + Vector3(0, -0.85, 0.05)
+			var col: Color = cols[i % cols.size()]
+			tri(st, p0, p1, tip, col)
+		mi(smooth(st), tex("fabric", Color.WHITE, 1.0, 0.6, 0.6, 0.0, true), world, Vector3.ZERO, false)
+
+	func _build_party(env: Environment) -> void:
+		cam_base = Vector3(0, 7.6, 15.0)
+		cam_look = Vector3(0, 0.6, 0)
+		cam.fov = 31.0
+		env.background_color = Color("#3a2a7a")
+		env.ambient_light_color = Color("#9c8cc4")
+		env.ambient_light_energy = 0.6
+		env.fog_enabled = false
+		var wall := _backdrop(-14.0, 90.0, 40.0, 6.0, Color("#2a1f6e"), Color("#5a3aa8"), Color("#b25ab8"))
+		wall.set_shader_parameter("bokeh", 0.6)
+		_light(Vector3(3, 10, 7), Color("#fff0dc"), 1.3, true)
+		_light(Vector3(-5, 4, -9), Color("#ffb0e0"), 0.8, false)
+		# table with plank top and a chunky front edge
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		box_uv(st, Vector3(0, -0.35, -1.0), Vector3(30.0, 0.7, 13.0))
+		st.generate_tangents()
+		mi(st.commit(), tex("planks", Color("#c7854c"), 0.3, 1.0, 1.1), world, Vector3.ZERO, false)
+		var st2 := SurfaceTool.new()
+		st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+		box_uv(st2, Vector3(0, -0.9, 5.6), Vector3(30.2, 1.2, 0.5))
+		st2.generate_tangents()
+		mi(st2.commit(), tex("planks", Color("#9c5a2c"), 0.5, 1.0, 1.0), world, Vector3.ZERO, false)
+		# warm pool of light on the table
+		var pool := PlaneMesh.new()
+		pool.size = Vector2(17, 8)
+		var pm := ShaderMaterial.new()
+		pm.shader = shader("pool")
+		pm.set_shader_parameter("col", Color("#ffd8a0"))
+		pm.set_shader_parameter("strength", 0.12)
+		mi(pool, pm, world, Vector3(0, 0.01, 0.2), false)
+		# velvet curtains at the sides and a valance on top
+		for sx: float in [-1.0, 1.0]:
+			var cst := SurfaceTool.new()
+			cst.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var cols := 28
+			var rows := 6
+			for i in cols:
+				for j in rows:
+					var q := []
+					for d in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]:
+						var u := float(d[0]) / cols
+						var v := float(d[1]) / rows
+						var x := sx * (8.0 + u * 6.0)
+						var y := 11.0 - v * 13.0
+						var z := -5.0 + sin(u * TAU * 4.0) * 0.35 + v * 0.6
+						q.append(Vector3(x, y, z))
+					for k: int in [0, 1, 2, 0, 2, 3]:
+						var vv: Vector3 = q[k]
+						cst.set_uv(Vector2(vv.x * 0.5, -vv.y * 0.5))
+						cst.add_vertex(vv)
+			cst.index()
+			cst.generate_normals()
+			cst.generate_tangents()
+			mi(cst.commit(), tex("fabric", Color("#a51c36"), 0.22, 0.5, 0.25), world, Vector3.ZERO, false)
+		var vst := SurfaceTool.new()
+		vst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 40:
+			for j in 2:
+				var q := []
+				for d in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]:
+					var u := float(d[0]) / 40.0
+					var v := float(d[1]) / 2.0
+					var x := -16.0 + u * 32.0
+					var y := 9.6 - v * (1.6 + 0.5 * absf(sin(u * PI * 9.0)))
+					var z := -4.6 + sin(u * TAU * 9.0) * 0.2
+					q.append(Vector3(x, y, z))
+				for k: int in [0, 1, 2, 0, 2, 3]:
+					var vv: Vector3 = q[k]
+					vst.set_uv(Vector2(vv.x * 0.5, -vv.y * 0.5))
+					vst.add_vertex(vv)
+		vst.index()
+		vst.generate_normals()
+		vst.generate_tangents()
+		mi(vst.commit(), tex("fabric", Color("#b72540"), 0.22, 0.5, 0.25), world, Vector3.ZERO, false)
+		_bunting(Vector3(-9, 8.2, -4.2), Vector3(9, 8.2, -4.2), 1.3, 13)
+
+	# ------------------------------------------------------------ binding 2D <-> 3D
+
+	## Give a 2D Gfx a 3D twin. how: "plane" (faces the camera) or "table" (stands on the table).
+	func bind(g: Gfx, how: String) -> void:
+		var pivot := Node3D.new()
+		world.add_child(pivot)
+		var mat: ShaderMaterial = null
+		var unit := 1.0
+		var anchor := 0.0
+		var extra: Node3D = null
+		match g.kind:
+			"star":
+				mat = (toy(Color.WHITE, 0.28, 0.12, 0.45, 0.7, 0.0, 0.7)).duplicate() as ShaderMaterial
+				mi(mesh_star(), mat, pivot, Vector3.ZERO, mode != "night")
+				if how == "table":
+					unit = 1.3
+			"balloon":
+				mat = (toy(g.col, 0.18, 0.0, 0.3, 0.7, 0.0, 1.3)).duplicate() as ShaderMaterial
+				mi(mesh_balloon(), mat, pivot)
+				var sp := Node3D.new()
+				sp.position = Vector3(0, -1.16, 0)
+				pivot.add_child(sp)
+				mi(mesh_string(), toy(Color.WHITE, 0.8, 0.0, 0.2), sp, Vector3.ZERO, true)
+				extra = sp
+			"cup":
+				mat = (toy(Color.WHITE, 0.25, 0.0, 0.25, 0.7, 0.0, 0.7)).duplicate() as ShaderMaterial
+				unit = 2.0
+				if how == "table":
+					unit = 1.62
+					anchor = g.r
+					mi(mesh_cup(), mat, pivot)
+				else:
+					mi(mesh_cup(), mat, pivot, Vector3(0, -0.5, 0))
+		g.use3d = true
+		g.queue_redraw()
+		binds.append({"g": g, "n": pivot, "how": how, "mat": mat, "unit": unit, "anchor": anchor, "extra": extra, "ph": randf() * TAU})
+
+	func _table_hit(px: Vector2) -> Vector3:
+		var o := cam.project_ray_origin(px)
+		var d := cam.project_ray_normal(px)
+		if absf(d.y) < 0.0001:
+			return o
+		return o + d * (-o.y / d.y)
+
+	func sync(dt: float, area: Control) -> void:
+		t += dt
+		cam.position = cam_base + Vector3(sin(t * 0.31) * 0.18, sin(t * 0.23) * 0.08, 0)
+		cam.look_at(cam_look)
+		var vh := float(vp.size.y)
+		var tanh := tan(deg_to_rad(cam.fov * 0.5))
+		var inv := area.get_global_transform().affine_inverse()
+		var cb := cam.global_transform.basis
+		var pitch := asin(clampf(-cb.z.y, -1.0, 1.0))
+		for i in range(binds.size() - 1, -1, -1):
+			var b: Dictionary = binds[i]
+			var node: Node3D = b["n"]
+			if not is_instance_valid(b["g"]):
+				node.queue_free()
+				binds.remove_at(i)
+				continue
+			var g: Gfx = b["g"]
+			var vis := g.is_visible_in_tree() and g.modulate.a > (0.9 if g.kind == "balloon" else 0.05)
+			node.visible = vis
+			if not vis:
+				continue
+			var p: Vector2 = inv * g.global_position
+			var s2 := g.scale * clampf(g.modulate.a * 1.3, 0.0, 1.0)
+			var unit: float = b["unit"]
+			var roll := Basis(Vector3(0, 0, 1), -g.rotation)
+			if b["how"] != "table":
+				var dep := plane_depth if b["how"] == "plane" else 9.0
+				var w := cam.project_position(p, dep)
+				var k := 2.0 * dep * tanh / vh
+				var sz := g.r * k * unit
+				var yaw := Basis.IDENTITY
+				if g.kind == "star":
+					yaw = Basis(Vector3.UP, sin(t * 1.7 + float(b["ph"])) * 0.32)
+				node.global_transform = Transform3D((cb * roll * yaw).scaled(Vector3(s2.x, s2.y, (s2.x + s2.y) * 0.5) * sz), w)
+			else:
+				var anchor_px := p + Vector2(0, float(b["anchor"]))
+				var hit := _table_hit(Vector2(anchor_px.x, table_px))
+				var k := 2.0 * cam.global_position.distance_to(hit) * tanh / vh
+				var pos := hit + Vector3(0, (table_px - anchor_px.y) * k / cos(pitch * 0.5), g.depth * 1.4)
+				var sz := g.r * k * unit
+				var tilt := Basis.IDENTITY
+				if g.kind == "star":
+					tilt = Basis(Vector3.RIGHT, pitch * 0.55) * Basis(Vector3.UP, sin(t * 1.3) * 0.25)
+				node.global_transform = Transform3D((roll * tilt).scaled(Vector3(s2.x, s2.y, (s2.x + s2.y) * 0.5) * sz), pos)
+			var mat: ShaderMaterial = b["mat"]
+			if mat != null and g.kind == "star":
+				mat.set_shader_parameter("glow", g.glow * 1.6)
+			var ex: Node3D = b["extra"]
+			if ex != null:
+				ex.rotation.z = sin(t * 2.1 + float(b["ph"])) * 0.16
+				ex.rotation.x = sin(t * 1.5 + float(b["ph"])) * 0.1
+		for a: Dictionary in anims:
+			var n: Node3D = a["n"]
+			match a["k"]:
+				"fly":
+					var h: Vector3 = a["home"]
+					var ph: float = a["ph"]
+					n.position = h + Vector3(sin(t * 0.5 + ph) * 1.2, sin(t * 0.8 + ph * 2.0) * 0.5, cos(t * 0.4 + ph) * 0.8)
+					n.scale = Vector3.ONE * (0.6 + 0.6 * (0.5 + 0.5 * sin(t * 3.0 + ph * 5.0)))
+				"wheel":
+					n.rotation.z = t * 0.12
+					for c: Node3D in a["cabins"]:
+						c.rotation.z = -n.rotation.z
+				"cloud":
+					n.position.x += dt * float(a["speed"])
+					if n.position.x > 48.0:
+						n.position.x = -48.0
