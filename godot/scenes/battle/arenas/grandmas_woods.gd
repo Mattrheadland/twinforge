@@ -6,18 +6,18 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
-		"shafts": {"count": 6, "col": Color(1.0, 0.92, 0.7), "alpha": 0.1, "x": Vector2(-10.0, 10.0), "z": Vector2(-11.0, -4.0), "w": Vector2(0.8, 2.0), "len": 18.0},
+		"exposure": 0.93,
 		"fog_amt": 0.55, "fog_begin": 15.0, "fog_end": 55.0,
 		"grime_col": Color(0.28, 0.25, 0.18),
 		"grime": 0.35,
-		"stage": {"c": Vector3(0, 0, -1), "r": Vector2(7.0, 20.0), "dark": 0.3, "tint": Color(0.85, 0.95, 0.85)},
-		"contrast": 1.07,
+		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(5.0, 14.0), "dark": 0.55, "tint": Color(0.72, 0.7, 0.68)},
+		"contrast": 1.12,
 		"fog_hd": 0.15,
 		"fog_h": 0.6,
 		"sky": {"halo": 0.7, "zenith": Color("#4A90E8"), "horizon": Color("#F4E6C8"), "below": Color("#A8D0A0"), "sun_dir": Vector3(-0.4, 0.4, -0.8),
 			"sun_col": Color(1.0, 0.9, 0.7), "clouds": 0.5, "cloud_shade": Color("#CCDDEE")},
-		"amb": Color("#C8E0C8"), "amb_e": 0.38,
-		"sun": Color(1.0, 0.88, 0.68), "sun_e": 1.75, "sun_rot": Vector3(-28, -40, 0),
+		"amb": Color("#C8E0C8"), "amb_e": 0.28,
+		"sun": Color(1.0, 0.88, 0.68), "sun_e": 2.0, "sun_rot": Vector3(-28, -40, 0),
 		"fill": Color("#B0C8FF"), "fill_e": 0.3,
 		"fog": Color("#E8E2C8"), "fog_d": 0.013,
 		"ground": {"dust": Color("#9A8A60"), "wear": 0.4, "pattern": 0, "hill": 1.8, "c1": Color("#3E7A2C"), "c2": Color("#5E9638"), "c3": Color("#A8865A"), "c4": Color("#FFF2F4"), "glow_col": Color(1.0, 0.8, 0.5)},
@@ -29,6 +29,8 @@ func theme() -> Dictionary:
 
 func dress() -> void:
 	_cottage(Vector3(-7.5, 0, -10.0))
+	_ivy(Vector3(-7.5, 0, -10.0), Basis(Vector3.UP, 0.25), -2.6, 3.2)
+	_ivy(Vector3(-7.5, 0, -10.0), Basis(Vector3.UP, 0.25), 2.7, 2.6)
 	for p in [[-12.0, -5.0, 4.5, 1.3], [11.0, -6.0, 5.0, 1.4], [6.0, -12.0, 5.5, 1.5], [14.5, -12.5, 5.0, 1.4], [-2.0, -16.0, 6.0, 1.6], [-15.0, -14.0, 5.5, 1.5], [9.5, -1.0, 4.0, 1.1]]:
 		var cols := [[Color("#3E8E3E"), Color("#8ACB5A")], [Color("#4E9A3A"), Color("#A8D860")], [Color("#5EA03E"), Color("#C8E070")]]
 		var c: Array = cols[rng.randi() % cols.size()]
@@ -54,33 +56,80 @@ func dress() -> void:
 		"tints": [Color(1, 1, 1), Color(0.85, 1.0, 0.8), Color(1.1, 1.05, 0.8)],
 		"skip": func(x, z): return pow(x / 6.5, 2) + pow(z / 2.6, 2) < 1.0})
 	litter({"count": 30, "rect": Rect2(-12, -7, 24, 10.5), "kinds": ["leaf", "leaf", "twig", "pebble"], "cols": [Color("#C8902E"), Color("#A85A2E"), Color("#8A7A5A"), Color("#E8C040")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	clutter(["root", "rock", "leaves", "leaves"], 10, Rect2(-12, -7, 24, 10))
+	skyline(-42.0, 0.0, 9.0, Color("#3E6A44"), "trees", 11)
+	skyline(-60.0, 0.0, 13.0, Color("#7A9A80"), "trees", 12)
 
 func _cottage(at: Vector3) -> void:
-	var wall := mat(Color("#EADFC8"), Color("#FFF6E4"), 0, 4, 0.85)
+	var wall := hero_mat(Color("#DCCFB4"), Color("#FFF4DE"), at.y, at.y + 3.6, 0.9, {"crack": 0.25, "crack_scale": 1.6, "wet_y": at.y + 0.2, "grain": 0.25})
 	var beam := mat(Color("#5A3E2A"), Color("#7A5A3E"), 0, 5, 0.8)
-	box(at + Vector3(0, 1.7, 0), Vector3(6.0, 3.4, 4.0), wall, Vector3(0, 0.25, 0), 0.08)
+	var body := box(at + Vector3(0, 1.7, 0), Vector3(6.0, 3.4, 4.0), wall, Vector3(0, 0.25, 0), 0.08)
+	body.set_meta("keep", true)
 	var b := Basis(Vector3.UP, 0.25)
+	# fieldstone footing with moss
+	var stone := hero_mat(Color("#7A7268"), Color("#A89E90"), at.y, at.y + 0.8, 0.9, {"crack": 0.4, "moss": 0.8, "moss_col": Color("#4E7A34"), "wet_y": at.y + 0.1})
+	for side in 4:
+		var ln := 6.2 if side % 2 == 0 else 4.2
+		var n := int(ln / 0.55)
+		for k in n:
+			var u := -ln * 0.5 + (k + 0.5) * ln / n
+			var lp := Vector3(u, 0.25, 2.08) if side == 0 else (Vector3(u, 0.25, -2.08) if side == 2 else Vector3(3.08 if side == 1 else -3.08, 0.25, u))
+			var st := _place(lumpy(_sphere(0.3, 8), 0.07, 3.0, k % 6), stone, at + b * lp, Vector3(0, rng.randf() * TAU, 0), Vector3(1.0, 0.8, 0.8) * rng.randf_range(0.9, 1.15))
+			st.set_meta("keep", true)
 	for x in [-2.9, -1.0, 1.0, 2.9]:
 		box(at + b * Vector3(x, 1.7, 2.02), Vector3(0.2, 3.4, 0.08), beam, Vector3(0, 0.25, 0), 0.03)
 	box(at + b * Vector3(0, 3.35, 2.03), Vector3(6.0, 0.2, 0.08), beam, Vector3(0, 0.25, 0), 0.03)
 	box(at + b * Vector3(0, 1.6, 2.03), Vector3(6.0, 0.16, 0.08), beam, Vector3(0, 0.25, 0), 0.03)
 	var roof := MeshInstance3D.new()
 	var pr := PrismMesh.new()
-	pr.size = Vector3(7.2, 2.6, 4.9)
+	pr.size = Vector3(7.0, 2.5, 4.8)
 	roof.mesh = pr
-	roof.material_override = mat(Color("#B8382E"), Color("#E0604A"), 3.4, 6.2, 0.75)
-	roof.position = at + Vector3(0, 4.7, 0)
+	roof.material_override = mat(Color("#5A2420"), Color("#7A3A2E"), 3.4, 6.2, 0.9)
+	roof.position = at + Vector3(0, 4.65, 0)
 	roof.rotation.y = 0.25
 	add_child(roof)
-	box(at + b * Vector3(2.0, 5.3, -0.6), Vector3(0.8, 2.0, 0.8), mat(Color("#9A5A44"), Color("#B87A5E"), 4, 6.4, 0.9), Vector3(0, 0.25, 0), 0.06)
+	# clay tiles in overlapping rows, each a little off, some mossy
+	var slope := atan2(2.6, 2.45)
+	var tiles := [mat(Color("#A8342A"), Color("#D85A44"), 3.4, 6.2, 0.75), mat(Color("#983026"), Color("#C24E3C"), 3.4, 6.2, 0.8), mat(Color("#B8462E"), Color("#E0704E"), 3.4, 6.2, 0.7)]
+	var mossy := mat(Color("#5A6A34"), Color("#7A8A44"), 3.4, 6.2, 0.95)
+	for sd in [-1.0, 1.0]:
+		for row in 8:
+			var t := (row + 0.5) / 8.0
+			var z: float = sd * 2.5 * (1.0 - t) + sd * 0.02
+			var y := 3.45 + 2.6 * t + 0.06
+			var off := 0.45 if row % 2 == 1 else 0.0
+			for k in 8:
+				var x := -3.6 + off + k * 0.9
+				if x > 3.7:
+					continue
+				var m: Material = mossy if rng.randf() < 0.07 else tiles[rng.randi() % 3]
+				box(at + b * Vector3(x, y, z), Vector3(0.86, 0.07, 0.56), m, Vector3(-sd * slope + rng.randf_range(-0.04, 0.04), 0.25 + rng.randf_range(-0.03, 0.03), 0), 0.02)
+	box(at + b * Vector3(0, 6.1, 0), Vector3(7.4, 0.22, 0.32), tiles[1], Vector3(0, 0.25, 0), 0.08)
+	box(at + b * Vector3(2.0, 5.3, -0.6), Vector3(0.8, 2.0, 0.8), mat(Color("#7A4434"), Color("#9A5A44"), 4, 6.4, 0.9), Vector3(0, 0.25, 0), 0.06)
+	for row in 7:
+		for k in 2:
+			var bc: Color = [Color("#A85A44"), Color("#B86A4E"), Color("#8E4A38")][rng.randi() % 3]
+			box(at + b * Vector3(2.0 - 0.2 + k * 0.4 + (0.1 if row % 2 == 1 else -0.1) * 0.0, 4.45 + row * 0.27, -0.6 + 0.42), Vector3(0.36, 0.22, 0.05), mat(bc, bc.lightened(0.1), 0, 9, 0.9), Vector3(0, 0.25, 0), 0.02)
+	box(at + b * Vector3(2.0, 6.35, -0.6), Vector3(0.95, 0.14, 0.95), mat(Color("#6A6058"), Color("#8A8078"), 0, 9, 0.9), Vector3(0, 0.25, 0), 0.04)
 	motes({"amount": 14, "col": Color(0.92, 0.92, 0.95), "energy": 1.0, "add": false, "size": 0.9, "box": Vector3(0.2, 0.1, 0.2), "pos": at + b * Vector3(2.0, 6.5, -0.6), "dir": Vector3(0.3, 1, 0), "spread": 12.0, "vel": 0.6, "life": 5.0, "twinkle": 0.7, "tex": soft_dot(64)})
 	box(at + b * Vector3(0, 1.05, 2.05), Vector3(1.1, 2.1, 0.1), mat(Color("#3E7A5A"), Color("#5E9A7A"), 0, 2.2, 0.7), Vector3(0, 0.25, 0), 0.05)
 	ball(at + b * Vector3(0.35, 1.05, 2.12), 0.06, mat(Color("#E8C24E")), Vector3.ONE, 6)
 	for x in [-1.9, 1.9]:
 		box(at + b * Vector3(x, 2.2, 2.05), Vector3(1.0, 0.9, 0.06), mat(Color(1.0, 0.85, 0.55), Color(1.0, 0.92, 0.7), 0, 9, 0.4, Color(1.0, 0.75, 0.4), 0.9), Vector3(0, 0.25, 0), 0.02)
 		box(at + b * Vector3(x, 1.68, 2.2), Vector3(1.2, 0.18, 0.3), mat(Color("#7A5A3E")), Vector3(0, 0.25, 0), 0.03)
+		for fr in [[0.0, 2.68, 1.2, 0.1], [0.0, 1.73, 1.2, 0.1], [-0.55, 2.2, 0.1, 1.05], [0.55, 2.2, 0.1, 1.05], [0.0, 2.2, 0.06, 0.9], [0.0, 2.2, 1.0, 0.06]]:
+			box(at + b * Vector3(x + fr[0], fr[1], 2.1), Vector3(fr[2], fr[3], 0.08), beam, Vector3(0, 0.25, 0), 0.01)
+		for sh in [-1.0, 1.0]:
+			box(at + b * Vector3(x + sh * 0.85, 2.2, 2.08), Vector3(0.45, 1.05, 0.06), mat(Color("#3E7A5A"), Color("#5E9A7A"), 1.6, 2.8, 0.75), Vector3(0, 0.25 + sh * 0.12, 0), 0.02)
 		for k in 4:
 			ball(at + b * Vector3(x - 0.45 + k * 0.3, 1.86, 2.22), 0.1, mat([Color("#FF6A8A"), Color("#FFD34A"), Color("#B87AFF")][k % 3]), Vector3.ONE, 6)
+
+func _ivy(at: Vector3, b: Basis, x: float, h: float) -> void:
+	var lm := mat(Color("#2E5A2A"), Color("#5E8A3E"), 0, 4, 0.8)
+	for i in 26:
+		var t := rng.randf()
+		var p := at + b * Vector3(x + rng.randf_range(-0.6, 0.6) * (1.0 - t * 0.5), t * h, 2.06)
+		ball(p, rng.randf_range(0.12, 0.22), lm, Vector3(1, 1, 0.45), 6)
 
 func _picket(from: Vector3, to: Vector3) -> void:
 	var m := mat(Color("#E8E4DC"), Color("#FFFFFF"), 0, 1.2, 0.7)

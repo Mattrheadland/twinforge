@@ -9,11 +9,11 @@ func theme() -> Dictionary:
 		"fog_amt": 0.85, "fog_begin": 12.0, "fog_end": 42.0,
 		"grime_col": Color(0.18, 0.22, 0.13),
 		"grime": 0.7,
-		"stage": {"c": Vector3(0, 0, -1), "r": Vector2(6.0, 18.0), "dark": 0.5, "tint": Color(0.85, 0.9, 0.95)},
-		"contrast": 1.08,
+		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(5.5, 15.0), "dark": 0.55, "tint": Color(0.75, 0.82, 0.9)},
+		"contrast": 1.1,
 		"sky": {"zenith": Color("#3B3C78"), "horizon": Color("#E09A7A"), "below": Color("#6A6A70"), "sun_dir": Vector3(-0.3, 0.1, -0.95),
 			"sun_col": Color(1.0, 0.7, 0.45), "halo": 0.8, "clouds": 0.4, "cloud_col": Color("#E8A890"), "cloud_shade": Color("#6E5A88")},
-		"amb": Color("#A6A0C8"), "amb_e": 0.36,
+		"amb": Color("#A6A0C8"), "amb_e": 0.3,
 		"sun": Color(1.0, 0.8, 0.6), "sun_e": 1.35, "sun_rot": Vector3(-14, -50, 0),
 		"fill": Color("#8FA6E8"), "fill_e": 0.38,
 		"exposure": 1.0, "glow_th": 0.95, "glow": 0.5,
@@ -58,6 +58,8 @@ func dress() -> void:
 	grass({"count": 1800, "rect": Rect2(-14, -12, 28, 16), "root": Color("#2E3E1E"), "tip": Color("#8A9A4A"), "smin": 0.9, "smax": 1.8, "wind": 0.6,
 		"skip": func(x, z): return pow(x / 6.0, 2) + pow(z / 2.4, 2) < 1.0})
 	litter({"count": 30, "rect": Rect2(-10, -5.5, 20, 9), "kinds": ["twig", "twig", "leaf", "pebble"], "cols": [Color("#4A3A2A"), Color("#5A5A30"), Color("#3A4A2A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	clutter(["root", "root", "rock", "leaves"], 8, Rect2(-10, -5.5, 20, 9))
+	skyline(-40.0, -0.3, 8.0, Color("#5A4A60"), "spiky", 31)
 
 func _cypress(at: Vector3, s: float, shadow := true) -> void:
 	var bark := mat(Color("#4A3A30"), Color("#6E5A48"), at.y, at.y + 6 * s, 0.9)

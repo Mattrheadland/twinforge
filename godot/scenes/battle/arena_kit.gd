@@ -10,6 +10,7 @@ class_name ArenaKit
 extends Arena
 
 const KIT := preload("res://shaders/kit/kit.gdshader")
+const KIT_HERO := preload("res://shaders/kit/kit_hero.gdshader")
 const KIT_BAKED := preload("res://shaders/kit/kit_baked.gdshader")
 
 var id := ""
@@ -161,6 +162,39 @@ func _backdrop() -> void:
 	_sun_shafts()
 	for n in swaying + spinning + bobbing:
 		_compact(n[0])
+	_join_heroes()
+
+## Hero props keep their own material (never baked), but every piece that
+## shares one is joined into a single mesh, so a carved wall costs one draw.
+func _join_heroes() -> void:
+	var anim := {}
+	for n in swaying + spinning + bobbing:
+		anim[n[0]] = true
+	var groups := {}
+	for c in get_children():
+		if c is MeshInstance3D and not anim.has(c) and c.get_child_count() == 0 and c.material_override is ShaderMaterial and c.material_override.shader == KIT_HERO:
+			var k := str(c.material_override.get_instance_id()) + ":" + str(c.cast_shadow)
+			if not groups.has(k):
+				groups[k] = []
+			groups[k].append(c)
+	for k in groups:
+		var list: Array = groups[k]
+		if list.size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for c in list:
+			for si in c.mesh.get_surface_count():
+				st.append_from(c.mesh, si, c.transform)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = list[0].material_override
+		mi.cast_shadow = list[0].cast_shadow
+		mi.set_meta("keep", true)
+		add_child(mi)
+		for c in list:
+			remove_child(c)
+			c.queue_free()
 
 ## Animated groups (a palm crown, a bobbing boat) keep moving as one node, but
 ## their plain child meshes are joined per material so each costs one draw.
@@ -480,8 +514,173 @@ func bob(n: Node3D, amount: float, speed: float) -> Node3D:
 
 # ---- composites shared by several arenas -----------------------------------------
 func rock(at: Vector3, s: float, base: Color, top := Color(-1, 0, 0)) -> MeshInstance3D:
-	var mi := ball(at + Vector3(0, 0.12 * s, 0), 0.6 * s, mat(base, top, at.y - 0.2, at.y + 0.7 * s, 0.85), Vector3(1.0, rng.randf_range(0.55, 0.8), rng.randf_range(0.8, 1.1)), 10, Vector3(rng.randf() * 0.4, rng.randf() * TAU, rng.randf() * 0.3))
+	var mi := _place(lumpy(_sphere(0.6 * s, 12), 0.16 * s, 1.4 / s, rng.randi() % 6), mat(base, top, at.y - 0.2, at.y + 0.7 * s, 0.85), at + Vector3(0, 0.12 * s, 0), Vector3(rng.randf() * 0.4, rng.randf() * TAU, rng.randf() * 0.3), Vector3(1.0, rng.randf_range(0.55, 0.8), rng.randf_range(0.8, 1.1)))
 	return mi
+
+# ---- sculpting ----------------------------------------------------------------------
+static var _lumpy_cache := {}
+static var _noise: FastNoiseLite
+func _sphere(r: float, seg: int) -> SphereMesh:
+	var sp := SphereMesh.new()
+	sp.radius = r
+	sp.height = r * 2.0
+	sp.radial_segments = seg
+	sp.rings = max(4, seg / 2)
+	return sp
+
+## A primitive pushed in and out by noise along its normals: rocks, leafy
+## canopies, carved stone. Cached by shape, so each costs one bake per page.
+func lumpy(mesh: Mesh, amp: float, freq: float, variant := 0) -> ArrayMesh:
+	var key := "%s|%.3f|%.3f|%d" % [str(mesh.get_rid()) if not (mesh is PrimitiveMesh) else _prim_key(mesh), amp, freq, variant]
+	if _lumpy_cache.has(key):
+		return _lumpy_cache[key]
+	if _noise == null:
+		_noise = FastNoiseLite.new()
+		_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_noise.fractal_octaves = 3
+		_noise.frequency = 1.0
+	var arr: Array = mesh.get_mesh_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var off := Vector3(variant * 17.3, variant * 5.1, variant * 9.7)
+	for i in v.size():
+		var p := v[i] * freq + off
+		var d := _noise.get_noise_3dv(p) * amp
+		v[i] += n[i] * d
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = null
+	arr[Mesh.ARRAY_TANGENT] = null
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var st := SurfaceTool.new()
+	st.create_from(am, 0)
+	st.generate_normals()
+	var out := st.commit()
+	_lumpy_cache[key] = out
+	return out
+
+func _prim_key(m: PrimitiveMesh) -> String:
+	if m is SphereMesh:
+		return "sph%.3f_%.3f_%d_%d" % [m.radius, m.height, m.radial_segments, m.rings]
+	if m is CylinderMesh:
+		return "cyl%.3f_%.3f_%.3f_%d_%d" % [m.top_radius, m.bottom_radius, m.height, m.radial_segments, m.rings]
+	if m is BoxMesh:
+		return "box%s_%d_%d_%d" % [str(m.size), m.subdivide_width, m.subdivide_height, m.subdivide_depth]
+	return str(m.get_rid())
+
+## Hero-prop material: carved cracks, moss on top, wet base. o: crack,
+## crack_scale, moss, moss_col, wet_y, strata. Never merged.
+func hero_mat(base: Color, top: Color, y0: float, y1: float, rough := 0.85, o := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = KIT_HERO
+	m.set_shader_parameter("base", base)
+	m.set_shader_parameter("top", top)
+	m.set_shader_parameter("y0", y0)
+	m.set_shader_parameter("y1", y1)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("grain", o.get("grain", 0.18))
+	for k in ["crack", "crack_scale", "moss", "moss_col", "wet_y", "strata"]:
+		if o.has(k):
+			m.set_shader_parameter(k, o[k])
+	_stage(m, true)
+	return m
+
+## Silhouette ridge far behind the arena: a strip with a noisy top edge that
+## the depth fog turns into layered hills, treelines or islands.
+## kind: "hills", "trees" (bumpy crowns), "spiky" (dead trees), "islands".
+func skyline(z: float, y0: float, h: float, col: Color, kind := "hills", seed := 1, width := 200.0) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	var segs := 160
+	var ph := [r.randf() * 10.0, r.randf() * 10.0, r.randf() * 10.0]
+	var tops: Array[float] = []
+	for i in segs + 1:
+		var x := -width * 0.5 + width * i / segs
+		var t: float
+		match kind:
+			"trees":
+				t = 0.55 + 0.25 * sin(x * 0.05 + ph[0]) + 0.2 * absf(sin(x * 0.9 + ph[1])) + 0.08 * sin(x * 2.3)
+			"spiky":
+				t = 0.5 + 0.2 * sin(x * 0.07 + ph[0]) + (0.5 if r.randf() < 0.18 else 0.0) * r.randf()
+			"islands":
+				var u := sin(x * 0.045 + ph[0]) * 0.6 + sin(x * 0.11 + ph[1]) * 0.4
+				t = maxf(0.0, u) * (0.8 + 0.2 * sin(x * 0.7))
+			_:
+				t = 0.5 + 0.3 * sin(x * 0.03 + ph[0]) + 0.15 * sin(x * 0.09 + ph[1]) + 0.05 * sin(x * 0.4 + ph[2])
+		tops.append(y0 + h * t)
+	for i in segs:
+		var x0 := -width * 0.5 + width * i / segs
+		var x1 := -width * 0.5 + width * (i + 1) / segs
+		var q := [Vector3(x0, y0 - 6.0, z), Vector3(x1, y0 - 6.0, z), Vector3(x0, tops[i], z), Vector3(x1, tops[i + 1], z)]
+		for k in [0, 2, 1, 1, 2, 3]:
+			st.set_normal(Vector3(0, 0.3, 1).normalized())
+			st.add_vertex(q[k])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat(col.darkened(0.15), col, y0, y0 + h, 0.95)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+# ---- mid-size clutter -------------------------------------------------------------
+func rope_coil(at: Vector3, s := 1.0, col := Color("#C8A878")) -> void:
+	var m := mat(col.darkened(0.25), col, at.y, at.y + 0.4 * s, 0.9)
+	for k in 3:
+		torus(at + Vector3(0, 0.07 * s + k * 0.1 * s, 0), 0.26 * s - k * 0.03 * s, 0.4 * s - k * 0.03 * s, m, Vector3(0, rng.randf() * TAU, 0), 14)
+	tube(at, [Vector3(0.38 * s, 0.05, 0), Vector3(0.7 * s, 0.03, 0.25 * s), Vector3(1.1 * s, 0.03, 0.1 * s)], [0.06 * s, 0.06 * s, 0.05 * s], m, 6)
+
+func net_pile(at: Vector3, s := 1.0) -> void:
+	var nm := mat(Color("#2E3A2A"), Color("#5A6A48"), at.y, at.y + 0.6 * s, 0.95)
+	_place(lumpy(_sphere(0.7 * s, 12), 0.18 * s, 2.0 / s, 2), nm, at + Vector3(0, 0.12 * s, 0), Vector3(0, rng.randf() * TAU, 0), Vector3(1.4, 0.45, 1.0))
+	for k in 4:
+		var a := rng.randf() * TAU
+		ball(at + Vector3(cos(a) * 0.7 * s, 0.2 * s, sin(a) * 0.45 * s), 0.12 * s, mat(Color("#E8582E"), Color("#FF8A4A"), 0, 1, 0.4), Vector3.ONE, 8)
+
+func tide_pool(at: Vector3, s := 1.0) -> void:
+	cyl(at + Vector3(0, 0.02, 0), 0.9 * s, 0.9 * s, 0.03, mat(Color("#1E4A5A"), Color("#2E6A7A"), 0, 1, 0.04), 20, Vector3.ZERO, false)
+	for k in 9:
+		var a := TAU * k / 9.0 + rng.randf() * 0.3
+		rock(at + Vector3(cos(a) * 1.0 * s, -0.05, sin(a) * 0.75 * s), rng.randf_range(0.35, 0.6) * s, Color("#5E564E"), Color("#8A8076"))
+
+func root(at: Vector3, dir_y: float, ln: float, s := 1.0, col := Color("#5A4232")) -> void:
+	var b := Basis(Vector3.UP, dir_y)
+	var m := mat(col.darkened(0.2), col, at.y, at.y + 0.5, 0.9)
+	tube(at, [Vector3.ZERO, b * Vector3(ln * 0.3, 0.18 * s, 0), b * Vector3(ln * 0.65, 0.12 * s, 0.1), b * Vector3(ln, -0.05, 0.05)], [0.16 * s, 0.13 * s, 0.09 * s, 0.04 * s], m, 7)
+
+func hay_clump(at: Vector3, s := 1.0) -> void:
+	var hm := mat(Color("#7A5E2A"), Color("#B8964A"), at.y, at.y + 0.6 * s, 0.95)
+	_place(lumpy(_sphere(0.6 * s, 12), 0.2 * s, 2.6 / s, 3), hm, at + Vector3(0, 0.15 * s, 0), Vector3(0, rng.randf() * TAU, 0), Vector3(1.3, 0.55, 1.0))
+	litter({"count": 6, "rect": Rect2(at.x - 1.0 * s, at.z - 0.8 * s, 2.0 * s, 1.6 * s), "kinds": ["straw"], "cols": [Color("#D8B860")]})
+
+func leaf_clump(at: Vector3, s := 1.0, cols := [Color("#C8702E"), Color("#A84A2A"), Color("#D8A83A")]) -> void:
+	litter({"count": 16, "rect": Rect2(at.x - 0.7 * s, at.z - 0.5 * s, 1.4 * s, 1.0 * s), "kinds": ["leaf"], "scale": 1.5 * s, "cols": cols})
+
+## Mid-size clutter scattered round the fight floor (never on it).
+func clutter(kinds: Array, n: int, rect := Rect2(-11, -6, 22, 10), s := 1.0) -> void:
+	var placed := 0
+	var tries := 0
+	while placed < n and tries < n * 8:
+		tries += 1
+		var x := rect.position.x + rng.randf() * rect.size.x
+		var z := rect.position.y + rng.randf() * rect.size.y
+		if absf(z - 0.1) < 1.6 and absf(x) < 5.0:
+			continue
+		placed += 1
+		var p := Vector3(x, ground_y(x, z), z)
+		var k: String = kinds[rng.randi() % kinds.size()]
+		var ss := s * rng.randf_range(0.8, 1.2)
+		match k:
+			"rope": rope_coil(p, ss)
+			"net": net_pile(p, ss)
+			"pool": tide_pool(p, ss)
+			"root": root(p, rng.randf() * TAU, rng.randf_range(1.2, 2.2) * ss, ss)
+			"hay": hay_clump(p, ss)
+			"leaves": leaf_clump(p, ss)
+			"rock": rock(p, rng.randf_range(0.5, 0.9) * ss, Color("#6E665C"), Color("#9A9084"))
+			"crate": crate(p, rng.randf_range(0.6, 0.85) * ss, Color("#9A6E46"), rng.randf() * TAU)
+			"barrel": barrel(p, rng.randf_range(0.7, 0.9) * ss, Color("#7A5232"))
+
 
 func round_tree(at: Vector3, h: float, s: float, trunk: Color, leaf: Color, leaf_top: Color, puffs := 5) -> void:
 	var tm := mat(trunk.darkened(0.2), trunk, at.y, at.y + h, 0.85)
@@ -491,8 +690,8 @@ func round_tree(at: Vector3, h: float, s: float, trunk: Color, leaf: Color, leaf
 		var a := TAU * i / puffs + rng.randf() * 0.6
 		var rr := rng.randf_range(0.75, 1.05) * s
 		var o := Vector3(cos(a) * 0.7 * s, rng.randf_range(-0.1, 0.6) * s, sin(a) * 0.5 * s)
-		ball(at + Vector3(0, h + 0.3 * s, 0) + o, rr, lm, Vector3(1, 0.85, 1), 12)
-	ball(at + Vector3(0, h + 0.95 * s, 0), 0.9 * s, lm, Vector3(1, 0.85, 1), 12)
+		_place(lumpy(_sphere(rr, 12), 0.2 * rr, 2.2 / rr, i % 5), lm, at + Vector3(0, h + 0.3 * s, 0) + o, Vector3(0, rng.randf() * TAU, 0), Vector3(1, 0.85, 1))
+	_place(lumpy(_sphere(0.9 * s, 12), 0.18 * s, 2.0 / s, 5), lm, at + Vector3(0, h + 0.95 * s, 0), Vector3.ZERO, Vector3(1, 0.85, 1))
 
 func pine(at: Vector3, h: float, s: float, col: Color, top: Color, shadow := true) -> void:
 	var m := mat(col, top, at.y, at.y + h, 0.85)

@@ -5,17 +5,18 @@ extends ArenaKit
 
 func theme() -> Dictionary:
 	return {
+		"exposure": 0.92,
 		"fog_amt": 0.45, "fog_begin": 18.0, "fog_end": 80.0,
 		"grime_col": Color(0.3, 0.24, 0.17),
 		"grime": 0.4,
-		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(8.0, 24.0), "dark": 0.18, "tint": Color(0.9, 0.95, 1.0)},
-		"contrast": 1.08,
+		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(5.5, 15.0), "dark": 0.42, "tint": Color(0.7, 0.85, 0.95)},
+		"contrast": 1.12,
 		"fog_hd": 0.1,
 		"fog_h": 0.0,
 		"sky": {"zenith": Color("#2C7BE0"), "horizon": Color("#BCEBFF"), "below": Color("#8CD8E8"), "sun_dir": Vector3(0.4, 0.6, -0.7),
 			"sun_col": Color(1.0, 0.96, 0.85), "clouds": 0.4, "cloud_shade": Color("#C8DCEE")},
-		"amb": Color("#BFE0F0"), "amb_e": 0.34,
-		"sun": Color(1.0, 0.95, 0.82), "sun_e": 1.9, "sun_rot": Vector3(-38, -28, 0),
+		"amb": Color("#BFE0F0"), "amb_e": 0.27,
+		"sun": Color(1.0, 0.95, 0.82), "sun_e": 2.15, "sun_rot": Vector3(-38, -28, 0),
 		"fill": Color("#9FD0FF"), "fill_e": 0.32,
 		"fog": Color("#CFF0FF"), "fog_d": 0.01,
 		"ground": {"dust": Color("#C2A87A"), "shore_wet": 1.0, "wear": 0.45, "pattern": 3, "hill": 0.4, "c1": Color("#E8CF98"), "c2": Color("#F4E2B4"), "c3": Color("#B89A68"), "c4": Color("#FFF2E6"),
@@ -48,23 +49,39 @@ func dress() -> void:
 	for i in 4:
 		ball(Vector3(-30.0 + i * 20.0, -5.0, -55.0), 10.0, mat(Color("#3E8E5E"), Color("#6EB86E"), -2, 6, 0.95), Vector3(1.4, 0.6, 1), 16, Vector3.ZERO, false)
 	litter({"count": 34, "rect": Rect2(-11, -5.5, 22, 10), "kinds": ["shell", "shell", "pebble", "twig"], "cols": [Color("#F4E8DA"), Color("#E8A8A0"), Color("#C8B090"), Color("#8A6A4A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
-	litter({"count": 12, "rect": Rect2(-11, -5.5, 22, 10), "kinds": ["leaf"], "scale": 1.6, "cols": [Color("#3A6A3A"), Color("#2A5A3A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	clutter(["pool", "rock", "rope", "pool"], 7, Rect2(-11, -5.5, 22, 10))
+	skyline(-45.0, -0.4, 7.0, Color("#3E7A6A"), "islands", 7)
+	skyline(-65.0, -0.4, 11.0, Color("#7AA8B8"), "islands", 8)
 
 func _skull_rock(at: Vector3) -> void:
-	var rk := mat(Color("#9A8A7E"), Color("#D2C4B4"), at.y, at.y + 9, 0.9)
-	var dark := mat(Color("#1E1A22"))
-	ball(at + Vector3(0, 4.8, 0), 4.6, rk, Vector3(1.1, 1.0, 0.9), 24)
-	box(at + Vector3(0, 1.4, 0.8), Vector3(5.2, 2.8, 3.6), rk, Vector3.ZERO, 1.2)
+	# carved sea-worn rock: big noisy shapes, cracks, moss on top, a wet base
+	var rk := hero_mat(Color("#7E7064"), Color("#C8B8A6"), at.y, at.y + 9.5, 0.9,
+		{"crack": 0.6, "crack_scale": 0.7, "moss": 0.7, "moss_col": Color("#4E7A3A"), "wet_y": at.y + 0.9, "strata": 0.7})
+	var dark := hero_mat(Color("#0E0C12"), Color("#1E1A24"), at.y, at.y + 9, 0.95, {})
+	var head := _place(lumpy(_sphere(4.6, 44), 0.3, 0.5, 1), rk, at + Vector3(0, 4.9, 0), Vector3(0, 0.1, 0), Vector3(1.12, 1.0, 0.92))
+	head.set_meta("keep", true)
+	var brow := _place(lumpy(_sphere(1.0, 20), 0.18, 1.3, 2), rk, at + Vector3(0, 6.1, 3.7), Vector3.ZERO, Vector3(3.8, 0.75, 0.9))
+	brow.set_meta("keep", true)
 	for sx in [-1.0, 1.0]:
-		ball(at + Vector3(sx * 1.7, 5.0, 3.2), 1.25, dark, Vector3(1, 1.1, 0.6), 16)
-		ball(at + Vector3(sx * 1.7, 5.0, 3.55), 0.25, glowmat(Color(0.4, 1.0, 0.9), 2.5), Vector3(1, 1, 0.4), 8)
-	ball(at + Vector3(0, 3.4, 3.7), 0.55, dark, Vector3(0.8, 1.0, 0.6), 10)
-	box(at + Vector3(0, 1.3, 2.6), Vector3(2.8, 1.8, 0.4), dark, Vector3.ZERO, 0.5)
-	for k in 5:
-		box(at + Vector3(-1.2 + k * 0.6, 2.05, 2.75), Vector3(0.45, 0.5, 0.35), mat(Color("#E8DCCB"), Color("#FFF6EA"), 0, 9, 0.6), Vector3.ZERO, 0.1)
-	for i in 6:
-		rock(at + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-2, 3)), rng.randf_range(1.2, 2.2), Color("#8A7A6E"), Color("#B8A898"))
-	lamp(at + Vector3(0, 1.5, 3.8), Color(0.4, 1.0, 0.9), 2.0, 5.0)
+		var cheek := _place(lumpy(_sphere(1.2, 18), 0.22, 1.2, 3 + int(sx)), rk, at + Vector3(sx * 2.6, 3.7, 3.2), Vector3.ZERO, Vector3(1.0, 0.8, 0.9))
+		cheek.set_meta("keep", true)
+		var sock := _place(lumpy(_sphere(1.25, 18), 0.15, 1.6, 4), dark, at + Vector3(sx * 1.65, 4.95, 3.95), Vector3.ZERO, Vector3(1, 1.15, 0.6))
+		sock.set_meta("keep", true)
+		ball(at + Vector3(sx * 1.65, 4.85, 4.55), 0.3, glowmat(Color(0.4, 1.0, 0.9), 3.0), Vector3(1, 1, 0.4), 8)
+	var nose := _place(lumpy(_sphere(0.6, 12), 0.1, 2.0, 5), dark, at + Vector3(0, 3.55, 4.3), Vector3.ZERO, Vector3(0.8, 1.1, 0.5))
+	nose.set_meta("keep", true)
+	var jaw := _place(lumpy(_sphere(1.0, 20), 0.2, 1.1, 6), rk, at + Vector3(0, 1.7, 2.4), Vector3.ZERO, Vector3(3.0, 1.45, 2.0))
+	jaw.set_meta("keep", true)
+	var mouth := _place(lumpy(_sphere(1.0, 16), 0.1, 1.5, 7), dark, at + Vector3(0, 1.85, 4.05), Vector3.ZERO, Vector3(1.9, 0.7, 0.5))
+	mouth.set_meta("keep", true)
+	var tooth := hero_mat(Color("#C8BCA8"), Color("#F0E6D4"), at.y + 1, at.y + 3, 0.7, {"crack": 0.5, "crack_scale": 3.0, "wet_y": at.y + 0.8})
+	for k in 6:
+		var t := _place(lumpy(_sphere(0.28, 10), 0.06, 4.0, k), tooth, at + Vector3(-1.45 + k * 0.58, 2.35 - absf(k - 2.5) * 0.06, 4.3), Vector3(0, 0, rng.randf_range(-0.15, 0.15)), Vector3(0.9, 1.3, 0.8))
+		t.set_meta("keep", true)
+	# fallen boulders, barnacles and kelp round the base
+	for i in 7:
+		rock(at + Vector3(rng.randf_range(-6.5, 6.5), 0, rng.randf_range(-2, 3.5)), rng.randf_range(1.2, 2.4), Color("#6E6258"), Color("#A89888"))
+	lamp(at + Vector3(0, 1.5, 4.8), Color(0.4, 1.0, 0.9), 2.0, 5.0)
 
 func _palm(at: Vector3, h: float, lean: float) -> void:
 	var bark := mat(Color("#8A6A48"), Color("#B8946A"), at.y, at.y + h, 0.85)

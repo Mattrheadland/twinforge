@@ -9,12 +9,12 @@ func theme() -> Dictionary:
 		"fog_amt": 0.75, "fog_begin": 13.0, "fog_end": 48.0,
 		"grime_col": Color(0.25, 0.2, 0.15),
 		"grime": 0.5,
-		"stage": {"c": Vector3(0, 0, -1), "r": Vector2(6.0, 18.0), "dark": 0.45, "tint": Color(0.8, 0.85, 1.1)},
-		"contrast": 1.08,
+		"stage": {"c": Vector3(0, 0, -0.5), "r": Vector2(5.0, 14.0), "dark": 0.6, "tint": Color(0.6, 0.65, 1.0)},
+		"contrast": 1.12,
 		"sky": {"zenith": Color("#141A48"), "horizon": Color("#3E3A88"), "below": Color("#2A2858"), "sun_dir": Vector3(0.35, 0.28, -0.9),
 			"sun_col": Color(1.0, 0.78, 0.45), "sun_size": 0.9965, "halo": 0.9, "clouds": 0.3, "cloud_col": Color("#5A5AA0"), "cloud_shade": Color("#2A2A60"), "stars": 1.0},
-		"amb": Color("#7A80C8"), "amb_e": 0.42,
-		"sun": Color(0.75, 0.82, 1.0), "sun_e": 1.25, "sun_rot": Vector3(-42, -35, 0),
+		"amb": Color("#7A80C8"), "amb_e": 0.3,
+		"sun": Color(0.75, 0.82, 1.0), "sun_e": 1.45, "sun_rot": Vector3(-42, -35, 0),
 		"fill": Color(1.0, 0.7, 0.45), "fill_e": 0.3, "fill_rot": Vector3(-20, 170, 0),
 		"exposure": 1.05, "glow_th": 0.85, "glow": 0.55, "sat": 1.12,
 		"fog": Color("#3A3E80"), "fog_d": 0.02, "fog_h": 0.3, "fog_hd": 0.2,
@@ -66,6 +66,9 @@ func dress() -> void:
 	grass({"count": 1600, "rect": Rect2(-16, -10.5, 32, 15), "root": Color("#4A4A22"), "tip": Color("#C8B060"), "smin": 0.8, "smax": 1.5,
 		"skip": func(x, z): return absf(x) < 9.0 and z > -9.0})
 	litter({"count": 40, "rect": Rect2(-12, -8, 24, 11.5), "kinds": ["straw", "straw", "leaf", "twig"], "cols": [Color("#C8A04A"), Color("#B8702E"), Color("#5A3A2A")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
+	clutter(["hay", "hay", "leaves", "crate"], 9, Rect2(-12, -8, 24, 11))
+	skyline(-40.0, 0.5, 7.0, Color("#1E2050"), "trees", 21)
+	skyline(-58.0, 0.5, 11.0, Color("#2E2E6A"), "hills", 22)
 
 func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 	var col := Color("#F07A1E") if rng.randf() > 0.2 else Color("#E8A030")
