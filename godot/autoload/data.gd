@@ -53,6 +53,27 @@ func toy_model(id: String) -> Dictionary:
 		"normal": "res://tex/%s_normal.png" % model,
 		"emit": "res://tex/%s_emit.png" % model}
 
+# Load every toy's model and textures once, a piece per frame, while the first
+# screens are up, and keep them, so no fight or toy pick has to read a model
+# from disk at the moment it's needed (the fight thread's audit).
+var _held: Array = []
+var _preloading := false
+
+func preload_toys() -> void:
+	if _preloading:
+		return
+	_preloading = true
+	for id in playable_ids():
+		var m := toy_model(id)
+		for k in ["glb", "albedo", "normal", "emit"]:
+			var path: String = m.get(k, "")
+			if path != "" and ResourceLoader.exists(path):
+				# never during a fight once it's on screen (only behind its warm-up cover)
+				while Game.current_name == "battle" and Game.warmed:
+					await get_tree().create_timer(0.5).timeout
+				_held.append(load(path))
+				await get_tree().process_frame
+
 func playable_ids() -> Array:
 	var out := []
 	for id in roster:

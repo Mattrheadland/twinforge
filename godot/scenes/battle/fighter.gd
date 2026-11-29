@@ -51,6 +51,29 @@ func setup(path: String, albedo: Texture2D, normal: Texture2D, emit: Texture2D, 
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for b in ["tail", "arm_front", "arm_back", "head", "lean"]:
 		_spring[b] = {"x": 0.0, "v": 0.0}
+	for k in POSE_KEYS:
+		_home[k] = get(k)
+	_home["children"] = get_children()
+
+# Toys are kept between fights (battle.gd), so each one goes back to how it
+# was first built: its starting pose, settled springs, no flash, and nothing
+# left attached that a fight added.
+const POSE_KEYS := ["lean", "squash", "jaw", "head", "arm_f", "arm_b", "tail", "sway", "offset", "tilt", "flash", "hit_kick"]
+var _home := {}
+
+func reset() -> void:
+	for k in POSE_KEYS:
+		set(k, _home[k])
+	for b in _spring:
+		_spring[b] = {"x": 0.0, "v": 0.0}
+	_t = 0.0
+	scale = Vector3.ONE
+	rotation = Vector3.ZERO
+	mat.set_shader_parameter("flash", 0.0)
+	var keep: Array = _home.get("children", [])
+	for c in get_children():
+		if c != blob and not keep.has(c):
+			c.queue_free()
 
 func _find(n: Node, cls: String) -> Node:
 	if n.is_class(cls):

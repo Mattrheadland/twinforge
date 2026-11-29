@@ -49,6 +49,8 @@ func goto(name: String, args := {}) -> void:
 	if scene.has_method("setup"):
 		scene.setup(args)
 	if current and is_instance_valid(current):
+		if current.has_method("release"):
+			current.release()   # the battle keeps its forest and toys for the next fight
 		current.queue_free()
 	current = scene
 	current_name = name

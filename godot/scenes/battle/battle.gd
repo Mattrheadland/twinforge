@@ -130,14 +130,8 @@ func _ready() -> void:
 	s = TFBattle.create_battle({"heroId": hero_id, "foeId": foe_id, "chars": chars, "arenaId": opts.get("arena", "haunted-forest"),
 		"boss": opts.get("boss", false), "pathway": pathway, "startEnergy": start_energy, "guided": opts.get("guided", false), "strike": true})
 	xp_start = int(Save.data.get("player", {}).get("xp", 0))
-	var we := WorldEnvironment.new()
-	add_child(we)
-	arena = Arena.new()
-	add_child(arena)
-	arena.build(we)
-	fx = Fx.new()
-	add_child(fx)
-	fx.setup(arena)
+	var build_us := Time.get_ticks_usec()
+	var reused := _take_world(String(s.get("arenaId", "haunted-forest")))
 	cam = Camera3D.new()
 	cam.near = 0.05
 	cam.far = 200.0
@@ -166,6 +160,9 @@ func _ready() -> void:
 	_add_fighter("foe", foe_id, FOE_X, -1.0)
 	if opts.get("boss", false):
 		F.foe.set_meta("base_scale", 1.3)
+	if Game.query.contains("auto"):
+		print("BATTLE_BUILD world=%s ms=%.1f nodes=%d" % ["kept" if reused else "built", (Time.get_ticks_usec() - build_us) / 1000.0,
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	word_layer = CanvasLayer.new()
 	word_layer.layer = 4
 	add_child(word_layer)
@@ -221,10 +218,21 @@ func _exit_tree() -> void:
 		get_tree().paused = false
 
 func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
-	var m: Dictionary = Data.toy_model(id)
-	var f := Fighter.new()
-	add_child(f)
-	f.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
+	var toys: Dictionary = _kept.get("toys", {})
+	var f: Fighter = toys.get(id)
+	if is_instance_valid(f):
+		f.reparent(self, false)
+		f.reset()
+	else:
+		var m: Dictionary = Data.toy_model(id)
+		f = Fighter.new()
+		add_child(f)
+		f.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
+		toys[id] = f
+		_kept["toys"] = toys
+	if f.has_meta("base_scale"):
+		f.remove_meta("base_scale")
+	f.visible = true
 	f.base_x = x
 	f.facing = facing
 	var aabb: AABB = f.mesh.get_aabb() if f.mesh else AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1.9, 1))
@@ -232,11 +240,79 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 	var mz: Array = chars[id].get("art", {}).get("anchors", {}).get("muzzle", [])
 	var muzzle := Vector3(mz[0], mz[1], mz[2]) / 100.0 if mz.size() == 3 else Vector3(aabb.end.x * 0.6, h * 0.72, 0)
 	info[side] = {"id": id, "height": h, "muzzle": muzzle, "front": max(0.4, aabb.end.x)}
-	if arena.tier != "forward_plus":
+	if arena.tier != "forward_plus" and f.blob == null:
 		f.add_blob(clamp(aabb.size.x * 0.55, 0.7, 1.3), arena.soft_dot(128))
 	F[side] = f
 	D[side] = {"strike": 0.0, "dash": 0.0, "hop": 0.0, "recoil": 0.0, "roar": 0.0, "guard": 0.0, "charge": 0.0,
 		"ko": 0.0, "spin": 0.0, "dizzy": 0.0, "cheer": 0.0, "dash_to": 1.7}
+
+# ---------------------------------------------------------------- kept world
+# The forest, its sky and lights, the effect nodes and every toy are built once
+# per page load and kept between fights. Building them again for each fight
+# threw away and remade hundreds of meshes, textures and materials, which is
+# what stalled a phone for seconds (the fight thread's iPhone tests). Between
+# fights they wait, hidden, under one node off the root, so their own timers
+# and fades finish normally; the next fight takes them back and resets them.
+static var _auto_runs := 0
+static var _kept := {}   # arena_id, we, arena, fx, toys {id: Fighter}
+static var _hold: Node3D
+var world_env: WorldEnvironment
+var _released := false
+
+func _take_world(arena_id: String) -> bool:
+	if _kept.get("arena_id", "") == arena_id and is_instance_valid(_kept.get("arena")) and is_instance_valid(_kept.get("fx")):
+		world_env = _kept.we
+		add_child(world_env)
+		arena = _kept.arena
+		fx = _kept.fx
+		arena.reparent(self, false)
+		fx.reparent(self, false)
+		arena.visible = true
+		fx.visible = true
+		fx.reset_slots()
+		for c in fx.get_children():
+			if not c.has_meta("pooled"):
+				c.queue_free()   # one-off nodes from the last fight
+		return true
+	# first fight, or a different arena: build it (an old arena is let go)
+	for k in ["we", "arena", "fx"]:
+		var old = _kept.get(k)
+		if is_instance_valid(old):
+			old.queue_free()
+	world_env = WorldEnvironment.new()
+	add_child(world_env)
+	arena = Arena.new()
+	add_child(arena)
+	arena.build(world_env)
+	fx = Fx.new()
+	add_child(fx)
+	fx.setup(arena)
+	_kept["arena_id"] = arena_id
+	_kept["we"] = world_env
+	_kept["arena"] = arena
+	_kept["fx"] = fx
+	return false
+
+# Game.goto calls this just before the battle is freed: hand the world and the
+# toys back to the holder so they outlive this scene.
+func release() -> void:
+	if _released:
+		return
+	_released = true
+	if not is_instance_valid(_hold):
+		_hold = Node3D.new()
+		_hold.name = "KeptBattleWorld"
+		_hold.visible = false
+		get_tree().root.add_child.call_deferred(_hold)   # goto may run mid-frame
+	if is_instance_valid(world_env) and world_env.get_parent() == self:
+		remove_child(world_env)   # only one environment may be live; the next screen may have its own
+	for n in [arena, fx]:
+		if is_instance_valid(n) and n.get_parent() == self:
+			n.reparent(_hold, false)
+	for side in F:
+		var f: Fighter = F[side]
+		if is_instance_valid(f) and f.get_parent() == self:
+			f.reparent(_hold, false)
 
 func _fit_3d_resolution() -> void:
 	var w := float(DisplayServer.window_get_size().x)
@@ -543,6 +619,14 @@ func _end() -> void:
 	_victory(winner)
 	await wait(2.4)
 	if gone: return
+	# test hook: ?auto&again plays three fights back to back, then quits
+	if auto and Game.query.contains("again"):
+		_auto_runs += 1
+		if _auto_runs < 3:
+			Game.start_battle(opts.merged({"vs": false}, true))
+		else:
+			get_tree().quit()
+		return
 	var p0 := TFProgression.xp_progress(xp_start)
 	var p1 := TFProgression.xp_progress(int(Save.data.get("player", {}).get("xp", 0)))
 	Game.finish_battle({"result": s.result, "hero": info.hero.id, "foe": info.foe.id, "stars": stars, "xp": xp_gained,

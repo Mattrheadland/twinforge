@@ -15,6 +15,7 @@ func _ready() -> void:
 	cl.add_child(l)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	Data.preload_toys()   # runs a piece per frame in the background
 	var jump := _query_value("scene")
 	if jump != "":
 		if jump == "battle":
