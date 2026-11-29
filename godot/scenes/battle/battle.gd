@@ -165,7 +165,7 @@ func _ready() -> void:
 	_add_fighter("hero", hero_id, HERO_X, 1.0)
 	_add_fighter("foe", foe_id, FOE_X, -1.0)
 	if opts.get("boss", false):
-		F.foe.base_scale = 1.3
+		F.foe.set_meta("base_scale", 1.3)
 	word_layer = CanvasLayer.new()
 	word_layer.layer = 4
 	add_child(word_layer)

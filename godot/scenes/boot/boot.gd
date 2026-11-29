@@ -18,7 +18,7 @@ func _ready() -> void:
 	var jump := _query_value("scene")
 	if jump != "":
 		if jump == "battle":
-			Game.start_battle({"hero": _query_value("hero", "rex"), "foe": _query_value("foe", "tree"), "arena": "haunted-forest", "from": "menu", "vs": false})
+			Game.start_battle({"hero": _query_value("hero", "rex"), "foe": _query_value("foe", "tree"), "arena": "haunted-forest", "from": "menu", "vs": false, "boss": "boss" in Game.query})
 		else:
 			Game.goto(jump)
 	elif Game.is_first_session():
