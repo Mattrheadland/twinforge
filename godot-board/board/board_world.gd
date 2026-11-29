@@ -46,6 +46,7 @@ func setup(b: Dictionary) -> void:
 		if t:
 			Art.mesh_instance(t, terrain_mat(wi), self)
 		Art.mesh_instance(load("res://board/baked/props_%d.res" % wi), Art.vmat(0.7, 0.28), self)
+		Look.add_scatter(wi, self)
 		var g := Art.mesh_instance(load("res://board/baked/glow_%d.res" % wi), glow, self, Vector3.ZERO, false)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_clouds()
@@ -112,6 +113,7 @@ func _environment() -> void:
 	fill.light_color = Color("#B8C8FF")
 	fill.light_energy = 0.28
 	add_child(fill)
+	LightRig.attach(self, env, sun, fill, func(): return clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0))
 
 func _sky() -> void:
 	sky_mat = ShaderMaterial.new()
