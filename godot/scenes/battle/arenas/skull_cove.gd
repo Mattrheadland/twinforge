@@ -11,6 +11,7 @@ const FROND_SHADER := preload("res://shaders/arenas/skull_cove_frond.gdshader")
 const FALLS_SHADER := preload("res://shaders/arenas/skull_cove_falls.gdshader")
 const GLINT_SHADER := preload("res://shaders/arenas/skull_cove_glint.gdshader")
 const ROCK_SHADER := preload("res://shaders/arenas/skull_cove_rock.gdshader")
+const DIG_SHADER := preload("res://shaders/arenas/skull_cove_dig.gdshader")
 
 var _fronds: SurfaceTool
 
@@ -339,7 +340,9 @@ func _rock_p(d: Vector3, seed: int, base_y := -0.42) -> Vector3:
 		n1.fractal_gain = 0.45
 		_rock_noise[seed] = n1
 	var nz: FastNoiseLite = _rock_noise[seed]
-	var r := 1.0 + nz.get_noise_3dv(d * 0.9) * 0.34 + nz.get_noise_3dv(d * 2.2 + Vector3(5, 1, 3)) * 0.09 + nz.get_noise_3dv(d * 5.0 + Vector3(2, 7, 1)) * 0.018
+	# round 5: more mid and fine relief (ridged knobs, pitting) so it reads as stone
+	var rdg := 1.0 - absf(nz.get_noise_3dv(d * 3.4 + Vector3(9, 3, 4))) * 2.0
+	var r := 1.0 + nz.get_noise_3dv(d * 0.9) * 0.34 + nz.get_noise_3dv(d * 2.2 + Vector3(5, 1, 3)) * 0.1 + nz.get_noise_3dv(d * 5.5 + Vector3(2, 7, 1)) * 0.025 + rdg * 0.03
 	var p := d * r
 	p.y *= 0.82
 	# broad sea-worn faces: soft plane cuts whose edges round off over ~0.15 m,
@@ -382,17 +385,16 @@ func _boulder(at: Vector3) -> void:
 	mi.material_override = m
 	mi.set_meta("keep", true)
 	add_child(mi)
-	# barnacle and limpet crust round the wet foot, weed hanging off the sea side
-	var barn := mat(Color("#B4AC9C"), Color("#E8E2D4"), at.y, at.y + 0.6, 0.8)
-	var limpet := mat(Color("#6A6C70"), Color("#A4A6A8"), at.y, at.y + 0.6, 0.6)
+	# round 5: the barnacles are in the rock shader now, in a band above the wet
+	# foot; the old cylinder crust read as white dot rows and pale chips. Burn the
+	# rng exactly as before so every prop after this stays put.
 	for k in 22:
-		var hit := _on_rock(big, 4417, rng.randf() * TAU, rng.randf_range(-0.42, -0.2))
-		var p: Vector3 = hit[0]
-		var rot := Basis(Quaternion(Vector3.UP, hit[1])).get_euler()
-		if k % 3 == 0:
-			cyl(p, 0.0, rng.randf_range(0.05, 0.08), 0.05, limpet, 7, rot, false)
-		else:
-			cyl(p, 0.025, rng.randf_range(0.05, 0.085), rng.randf_range(0.05, 0.09), barn, 6, rot, false)
+		rng.randf()
+		rng.randf_range(-0.42, -0.2)
+		rng.randf_range(0.05, 0.08)
+		if k % 3 != 0:
+			rng.randf_range(0.05, 0.09)
+	# weed hanging off the sea side
 	var weed := mat(Color("#2E4A1E"), Color("#6A7E2E"), at.y, at.y + 0.8, 0.5)
 	for k in 6:
 		var hit := _on_rock(big, 4417, rng.randf_range(-2.5, -0.7), -0.05)
@@ -575,17 +577,95 @@ func _cannon(at: Vector3, rot: float) -> void:
 	ball(shot + Vector3(0, 0.33, 0), 0.13, iron, Vector3.ONE, 10)
 
 func _x_marks(at: Vector3) -> void:
-	var dug := mat(Color("#A8301E"), Color("#D04A2E"), -0.1, 0.1, 0.9)
-	for a in [0.75, -0.75]:
-		_place(_pbox(Vector3(1.2, 0.06, 0.2)), dug, Vector3(at.x, ground_y(at.x, at.z) + 0.03, at.z), Vector3(0, a, 0), Vector3.ONE, false)
-	# little spoil heaps and a shovel stuck in the sand
-	var sand := mat(Color("#D8BC88"), Color("#EED6A6"), -0.1, 0.3, 0.95)
-	for k in 3:
-		ball(at + Vector3(-0.9 + k * 0.25, 0.02, -0.5 + k * 0.1), 0.24, sand, Vector3(1.3, 0.4, 1.0), 10)
+	# round 5: no more red plank X. The X is dug into the sand: two shallow
+	# crossing trenches with damp dark floors and fresh spoil lips, a spoil
+	# mound beside it and the shovel stuck in the mound (skull_cove_dig.gdshader).
+	var arms := [Vector2(cos(0.75), -sin(0.75)), Vector2(cos(-0.75), -sin(-0.75))]
+	var mound := Vector2(-0.78, -0.5)
+	var dn := FastNoiseLite.new()
+	dn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	dn.seed = 77
+	dn.frequency = 6.0
+	var x0 := -1.3; var x1 := 1.0; var z0 := -1.0; var z1 := 0.9
+	var step := 0.035
+	var nx := int(ceil((x1 - x0) / step)) + 1
+	var nzc := int(ceil((z1 - z0) / step)) + 1
+	var H := PackedFloat32Array(); H.resize(nx * nzc)
+	var A := PackedFloat32Array(); A.resize(nx * nzc)
+	var D := PackedFloat32Array(); D.resize(nx * nzc)
+	for j in nzc:
+		for i in nx:
+			var q := Vector2(x0 + i * step, z0 + j * step)
+			var dx := 9.0
+			for ar in arms:
+				var dir: Vector2 = ar
+				var t := clampf(q.dot(dir), -0.62, 0.62)
+				dx = minf(dx, (q - dir * t).length())
+			var n1 := dn.get_noise_2d(q.x, q.y)
+			var n2 := dn.get_noise_2d(q.x * 2.7 + 5.0, q.y * 2.7)
+			dx += n1 * 0.025
+			var lip := 0.07 * (0.75 + 0.45 * n2)
+			var h: float
+			if dx < 0.2:
+				h = lerpf(0.012 + 0.004 * n2, lip, smoothstep(0.1, 0.2, dx))
+			else:
+				h = lip * (1.0 - smoothstep(0.2, 0.42, dx))
+			var md := (q - mound).length() + n1 * 0.05
+			var mh := 0.17 * (1.0 - smoothstep(0.0, 0.4, md)) * (1.0 - 0.25 * smoothstep(0.0, 0.4, md))
+			mh += 0.015 * n2 * (1.0 - smoothstep(0.2, 0.42, md))
+			h = maxf(h, mh)
+			var al := maxf(1.0 - smoothstep(0.3, 0.44, dx), 1.0 - smoothstep(0.32, 0.46, md))
+			H[j * nx + i] = h
+			A[j * nx + i] = al
+			D[j * nx + i] = 1.0 - smoothstep(0.1, 0.19, dx)
+	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array()
+	var dry := Color("#EADCC0"); var spoil := Color("#D6C29E"); var wetc := Color("#94805E")
+	for j in nzc:
+		for i in nx:
+			var k := j * nx + i
+			var wx := at.x + x0 + i * step
+			var wz := at.z + z0 + j * step
+			P.append(Vector3(wx, ground_y(wx, wz) + 0.012 + H[k], wz))
+			var hl := H[k - 1] if i > 0 else H[k]
+			var hr := H[k + 1] if i < nx - 1 else H[k]
+			var hd := H[k - nx] if j > 0 else H[k]
+			var hu := H[k + nx] if j < nzc - 1 else H[k]
+			N.append(Vector3(hl - hr, 2.0 * step, hd - hu).normalized())
+			var col := dry.lerp(spoil, smoothstep(0.015, 0.05, H[k]) * (1.0 - D[k])).lerp(wetc, D[k])
+			var lc := col.srgb_to_linear()
+			C.append(Color(lc.r, lc.g, lc.b, A[k]))
+			# wall shade: strongest at the foot of the trench walls
+			var wall := smoothstep(0.0, 0.5, D[k]) * (1.0 - smoothstep(0.55, 1.0, D[k])) * 2.0
+			U.append(Vector2(D[k], clampf(wall, 0.0, 1.0)))
+	var ix := PackedInt32Array()
+	for j in nzc - 1:
+		for i in nx - 1:
+			var k := j * nx + i
+			if A[k] + A[k + 1] + A[k + nx] + A[k + nx + 1] <= 0.001:
+				continue
+			ix.append_array(PackedInt32Array([k, k + 1, k + nx, k + 1, k + nx + 1, k + nx]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = P
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_COLOR] = C
+	arr[Mesh.ARRAY_TEX_UV] = U
+	arr[Mesh.ARRAY_INDEX] = ix
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := ShaderMaterial.new()
+	m.shader = DIG_SHADER
+	_stage(m)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	add_child(mi)
 	var hw := mat(Color("#8A6440"), Color("#B88A5A"), 0, 1.4, 0.8)
 	var steel := mat(Color("#5A5E64"), Color("#9AA0A8"), 0, 1.4, 0.3)
-	var sb := Basis.from_euler(Vector3(0.35, 0.4, -0.25))
-	var base := at + Vector3(-0.85, 0.05, -0.2)
+	var sb := Basis.from_euler(Vector3(0.3, 0.4, -0.28))
+	var base := at + Vector3(-0.8, ground_y(at.x - 0.8, at.z - 0.45) + 0.1, -0.45)
 	var sh := MeshInstance3D.new()
 	var sc := CylinderMesh.new()
 	sc.top_radius = 0.03; sc.bottom_radius = 0.035; sc.height = 1.2; sc.radial_segments = 8; sc.rings = 1

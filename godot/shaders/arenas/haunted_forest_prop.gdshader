@@ -51,28 +51,66 @@ void fragment() {
 	float m = hf_n(wpos * 2.7) * 0.6 + hf_n(wpos * 7.9) * 0.4;
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	if (id < 0.5) {
-		// stone: grain bump, broad mottle, thin strata lines in world height that
-		// fade with distance, pale lichen rosettes, dark crack lines (q.x)
+		// stone (round 5): real rough rock. Multi-scale bump (pits and knobs
+		// that read at camera distance, finer grain up close), strata lines in
+		// world height, moss over the tops per pixel, lichen rosettes on the
+		// sides, deep cavity darkening, a pale worn edge on the convex ridges
+		// (UV.y), and a dead matte surface: high roughness, almost no specular.
 		float fw = length(fwidth(wpos));
-		float fine = 1.0 - smoothstep(0.004, 0.02, fw);
-		float e = 0.035;
-		float g0 = hf_n(wpos * 11.0);
-		vec3 gb = vec3(hf_n(wpos * 11.0 + vec3(e, 0.0, 0.0)) - g0, hf_n(wpos * 11.0 + vec3(0.0, e, 0.0)) - g0, hf_n(wpos * 11.0 + vec3(0.0, 0.0, e)) - g0) / e;
-		NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(gb, 0.0)).xyz * 0.018 * fine);
-		alb *= 0.82 + 0.42 * m;
+		float fine = 1.0 - smoothstep(0.006, 0.03, fw);
+		float wfine = 1.0 - smoothstep(0.02, 0.08, fw);
+		vec3 wn0 = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		float e = 0.04;
+		vec3 p1 = wpos * 4.2;
+		vec3 p2 = wpos * 12.0 + 7.0;
+		float h1 = hf_n(p1), h2 = hf_n(p2);
+		vec3 g1 = vec3(hf_n(p1 + vec3(e, 0, 0)) - h1, hf_n(p1 + vec3(0, e, 0)) - h1, hf_n(p1 + vec3(0, 0, e)) - h1) / e * 4.2;
+		vec3 g2 = vec3(hf_n(p2 + vec3(e, 0, 0)) - h2, hf_n(p2 + vec3(0, e, 0)) - h2, hf_n(p2 + vec3(0, 0, e)) - h2) / e * 12.0;
+		vec3 gw = g1 * 0.03 * wfine + g2 * 0.009 * fine;
+		gw -= wn0 * dot(gw, wn0);
+		// moss: up-facing tops, broken into patches, thick and fuzzy
+		float mn = hf_n(wpos * 2.3 + 11.0);
+		float moss = smoothstep(0.55, 0.8, wn0.y + (mn - 0.5) * 0.9 + (h1 - 0.5) * 0.3);
+		moss *= smoothstep(0.38, 0.6, hf_n(wpos * 1.1 + 3.0));
+		// moss creeps down into the cracks and bedding grooves too
+		moss = max(moss, (1.0 - cav) * smoothstep(0.45, 0.7, mn) * smoothstep(-0.3, 0.2, wn0.y) * 0.8);
+		float fuzz = hf_n(wpos * 34.0) * fine;
+		gw = mix(gw, gw * 0.4 + (vec3(fuzz) - 0.5) * 0.02, moss);
+		NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(gw, 0.0)).xyz);
+		// stone colour: mottle, pits, strata
+		alb *= 0.78 + 0.4 * m;
+		float pit = smoothstep(0.62, 0.78, h2) * fine;
+		alb *= 1.0 - 0.35 * pit;
+		alb *= 0.85 + 0.3 * h1;
 		float sl = wpos.y * 7.0 + hf_n(wpos * 1.3) * 3.0;
-		alb *= 1.0 - 0.3 * smoothstep(0.62, 1.0, sin(sl * 3.14159)) * hf_aa(sl);
-		alb *= 1.0 + 0.2 * smoothstep(0.6, 1.0, sin(sl * 3.14159 + 1.6)) * hf_aa(sl);
-		float lich = smoothstep(0.68, 0.76, hf_n(wpos * 6.5 + 3.0)) * cav * hf_aa(wpos.x * 6.5);
+		alb *= 1.0 - 0.28 * smoothstep(0.62, 1.0, sin(sl * 3.14159)) * hf_aa(sl);
+		alb *= 1.0 + 0.16 * smoothstep(0.6, 1.0, sin(sl * 3.14159 + 1.6)) * hf_aa(sl);
+		// lichen: pale grey-green rosettes with a darker ring, a few ochre spots
+		float ln = hf_n(wpos * 5.5 + 3.0);
+		float lich = smoothstep(0.66, 0.7, ln) * (1.0 - moss) * hf_aa(wpos.x * 5.5);
+		float lring = (smoothstep(0.62, 0.66, ln) - smoothstep(0.66, 0.7, ln)) * (1.0 - moss);
+		float ochre = smoothstep(0.76, 0.8, hf_n(wpos * 9.0 + 21.0)) * cav * (1.0 - moss) * wfine;
 		float speck = smoothstep(0.8, 0.86, hf_n(wpos * 23.0 + 9.0)) * fine * cav;
-		alb = mix(alb, vec3(0.6, 0.66, 0.52), lich * 0.55);
-		alb = mix(alb, vec3(0.78, 0.8, 0.7), speck * 0.5);
-		alb *= mix(0.35, 1.0, cav);
-		alb *= 1.0 - 0.8 * q.x;
-		rough = mix(0.92, 0.6, cav * (1.0 - lich));
+		alb = mix(alb, vec3(0.5, 0.56, 0.44), lich * 0.7);
+		alb *= 1.0 - 0.25 * lring;
+		alb = mix(alb, vec3(0.56, 0.46, 0.22), ochre * 0.3);
+		alb = mix(alb, vec3(0.7, 0.72, 0.64), speck * 0.4);
+		// worn pale edges on the ridges
+		float edge = clamp(UV.y, 0.0, 1.0);
+		alb = mix(alb, alb * 1.6 + vec3(0.05), edge * (1.0 - moss));
+		// moss colour: deep green in the shade, bright where it tufts up
+		vec3 mc = mix(vec3(0.08, 0.2, 0.09), vec3(0.24, 0.46, 0.18), hf_n(wpos * 7.0) * 0.6 + fuzz * 0.4);
+		alb = mix(alb, mc, moss * 0.92);
+		// moonlit tops a little paler than the shaded flanks
+		alb *= 1.0 + 0.3 * smoothstep(0.3, 0.85, wn0.y) * (1.0 - moss);
+		// cavity: crevices go properly dark
+		alb *= mix(0.3, 1.0, cav * cav) * 1.45 * vec3(1.1, 1.0, 0.86);
+		alb *= 1.0 - 0.85 * q.x;
+		rough = mix(0.97, 0.88, cav * (1.0 - moss));
+		spec = 0.12 * cav * (1.0 - moss);
 		// faint cool moonlit edge, and the cyan glow thrown by the mushrooms
-		em = vec3(0.22, 0.28, 0.55) * (fr * 0.45 + 0.03) * cav;
-		em += glow_a * q.y * (0.22 + 0.8 * fr) * mix(0.5, 1.0, cav) * 0.7;
+		em = vec3(0.16, 0.2, 0.42) * (fr * 0.7 + 0.03) * cav * (1.0 - moss * 0.6);
+		em += glow_a * q.y * (0.2 + 0.7 * fr) * mix(0.4, 1.0, cav) * 0.65;
 	} else if (id < 1.5 || (id > 3.5 && id < 4.5)) {
 		// cap: soft spots (painted ones only on the small caps), a darker band
 		// toward the rim, a glowing rim lip and a cyan fresnel edge
@@ -87,12 +125,28 @@ void fragment() {
 		float st = hf_n(vec3(q.x * 60.0, q.y * 4.0, seed)) * hf_aa(q.x * 60.0);
 		alb *= mix(0.62, 1.06, smoothstep(0.0, 0.7, q.y)) * (0.92 + 0.12 * st);
 		alb = mix(alb, vec3(0.86, 0.94, 0.98), spot);
-		float rim = 1.0 - smoothstep(0.0, 0.09, q.y);
+		// round 5: soft mottled flesh with faint radial veins, a velvety matte
+		// skin rather than plastic, and the rolled-under margin (q.y < 0.125)
+		// is a ring of glowing gill ribs that shows from above
+		float mot = hf_n(vec3(q.x * 14.0, q.y * 5.0, seed)) * 0.6 + hf_n(vec3(q.x * 38.0, q.y * 12.0, seed + 3.0)) * 0.4 * hf_aa(q.x * 38.0);
+		alb *= 0.82 + 0.3 * mot;
+		float vein = smoothstep(0.75, 0.95, abs(sin(q.x * 3.14159 * 22.0 + hf_n(vec3(q.y * 6.0, seed, 1.0)) * 4.0))) * smoothstep(0.15, 0.5, q.y) * (1.0 - smoothstep(0.7, 0.95, q.y)) * hf_aa(q.x * 22.0);
+		alb *= 1.0 - 0.2 * vein;
+		float rq = q.x * 72.0;
+		float rib = smoothstep(0.15, 0.85, abs(sin(rq * 3.14159))) * hf_aa(rq);
+		float gring = 1.0 - smoothstep(0.1, 0.13, q.y);
+		float lip = (smoothstep(0.1, 0.13, q.y) - smoothstep(0.14, 0.2, q.y));
+		alb = mix(alb, gc * 0.35 * (0.6 + 0.4 * rib), gring);
 		alb *= mix(0.6, 1.0, cav);
 		float f2 = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-		em = gc * (cap_e * (0.35 + 1.1 * f2) + rim * 2.0) + vec3(0.75, 0.92, 1.0) * spot * 0.45;
-		rough = 0.4;
-		spec = 0.55;
+		em = gc * (cap_e * (0.3 + 0.9 * f2) + lip * 0.9) + vec3(0.75, 0.92, 1.0) * spot * 0.45;
+		em += gc * gill_e * 1.1 * gring * mix(0.45, 1.0, rib);
+		// a soft bumpy skin
+		vec3 sp = vec3(q.x * 40.0, q.y * 14.0, seed);
+		float sb = hf_n(sp) - 0.5;
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(vec3(sb, sb * 0.5, -sb) * 0.12 * hf_aa(q.x * 40.0), 0.0)).xyz);
+		rough = mix(0.68, 0.5, gring);
+		spec = 0.28;
 	} else if (id < 2.5) {
 		// gills: fine radial ribs glowing from inside, brightest at the rim
 		float rq = q.x * 64.0;
@@ -112,9 +166,11 @@ void fragment() {
 	} else if (id < 5.5) {
 		// raised spot dome: pale, a touch glossy, lit faintly from inside
 		alb = vec3(0.82, 0.9, 0.95) * (0.9 + 0.1 * m);
-		em = vec3(0.7, 0.92, 1.0) * (0.4 + 0.5 * smoothstep(1.0, 0.0, q.y)) + gc * fr * 0.6;
-		rough = 0.35;
-		spec = 0.6;
+		float dn = hf_n(wpos * 40.0);
+		alb *= 0.85 + 0.2 * dn;
+		em = vec3(0.7, 0.92, 1.0) * (0.3 + 0.45 * smoothstep(1.0, 0.0, q.y)) * (0.8 + 0.3 * dn) + gc * fr * 0.5;
+		rough = 0.55;
+		spec = 0.35;
 		soil = 0.0;
 	} else if (id < 6.5) {
 		// spore: a soft glowing dot
