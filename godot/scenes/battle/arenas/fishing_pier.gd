@@ -835,7 +835,7 @@ func _boat(at: Vector3, ry: float) -> void:
 	var hb := func(s: float) -> float:
 		if s < 0.42:
 			return W * 0.5 * lerpf(0.8, 1.0, sin(s / 0.42 * PI * 0.5))
-		return W * 0.5 * pow(cos((s - 0.42) / 0.58 * PI * 0.5), 0.75)
+		return W * 0.5 * pow(maxf(cos((s - 0.42) / 0.58 * PI * 0.5), 0.0), 0.75)   # max: at the bow cos dips a hair below 0 and pow gave NaN
 	var sheer := func(s: float) -> float: return 1.12 + 0.5 * pow(s, 2.4) + 0.1 * pow(1.0 - s, 3.0)
 	var keel := func(s: float) -> float: return -0.8 + 0.62 * smoothstep(0.76, 1.0, s) + 0.12 * smoothstep(0.12, 0.0, s)
 	var NS := 16
