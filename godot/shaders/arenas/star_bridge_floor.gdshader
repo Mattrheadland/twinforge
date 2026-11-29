@@ -10,6 +10,10 @@
 //   dimmer seams and a lighter, warmer lavender haze, so dark fighters separate.
 // Round 4: seam light down about 30%, and the calm zone shifted from lavender
 // toward a cooler blue, so lavender fighters (Spooky Tree) separate from it.
+// Round 5: that 30% did not read in the render (the seams sit near white after
+// tonemap and glow), so seam light is cut to under half of round 4 (gain 0.3)
+// and further still in the calm zone, and a darker, cooler value band runs
+// across the deck right behind the lane so lavender fighters stand off it.
 // Lamp pools as the kit floor.
 shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
@@ -24,7 +28,8 @@ uniform vec3 haze_col : source_color = vec3(0.34, 0.37, 0.62);
 uniform float haze_em = 0.17;
 // Round 4: the seams were the brightest thing in the lane; all seam light
 // (line, lip, halo and the travelling pulse) is scaled by this.
-uniform float seam_gain = 0.68;
+uniform float seam_gain = 0.3;
+uniform float band_dark = 0.6;
 uniform vec3 lant[10];
 uniform int lant_n = 0;
 uniform vec3 edge_gold : source_color = vec3(1.0, 0.72, 0.3);
@@ -110,16 +115,20 @@ void fragment() {
 	float ph = fract(wpos.z * 0.09 + TIME * 0.32 + hash(vec2(gi.x, 0.0)) * 0.15);
 	float pulse = smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.04, 0.22, ph));
 	vec3 sc = mix(seam_col, vec3(1.0), 0.3);
-	float seam_k = mix(1.0, 0.32, calm) * seam_gain;
+	float seam_k = mix(1.0, 0.26, calm) * seam_gain;
+	// the dark band: deck just behind the lane, fading out to the sides
+	float band = smoothstep(-0.6, -1.7, wpos.z) * (1.0 - smoothstep(-3.6, -4.6, wpos.z) * 0.4) * (1.0 - smoothstep(6.5, 9.8, abs(wpos.x))) * band_dark;
 	// ---- compose ----
 	vec3 alb = mix(glass, frost, 0.1 * id + smudge * 0.3);
 	alb = mix(alb, haze_col * 0.65, calm * 0.5);
+	alb = mix(alb, glass * 0.5, band);
 	vec3 em = space * (1.0 - fres * 0.6) * mix(1.0, 0.45, calm) * (1.0 - seam) * (1.0 - smudge * 0.35);
-	em += haze_col * calm * haze_em;
+	em += haze_col * calm * haze_em * (1.0 - band);
+	em *= 1.0 - band * 0.45;
 	em += refl * fres * 1.25;
 	em += castle_col * lr * 0.7 * mix(1.0, 0.5, calm) * (1.0 - smudge * 0.4);
 	em += sky_col * streak * 0.32 * (1.0 - calm * 0.7) * (1.0 - smudge * 0.5);
-	em += sc * (seam * (1.1 + 2.6 * pulse) + lip * (0.18 + 0.7 * pulse) + halo * 0.06) * seam_k;
+	em += sc * (seam * (1.1 + 2.0 * pulse) + lip * (0.14 + 0.5 * pulse) + halo * 0.05) * seam_k * (1.0 - band * 0.5);
 	em += vec3(0.75, 0.8, 1.0) * scr * 0.08;
 	float rim = length((wpos.xz - deck_c) / deck);
 	em += edge_gold * smoothstep(0.82, 1.0, rim) * 0.35;
