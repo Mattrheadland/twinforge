@@ -34,13 +34,19 @@ static func hero(id: String, height: float = 1.3) -> Node3D:
 		f.setup(m.glb, _tex(m.albedo), _tex(m.normal), _tex(m.emit), TFLook.opts(id))
 	f.facing = 1.0
 	f.sway = 0.8
+	# the same size as in a fight: the model's own height times its fight size
+	# (ui/look.gd SIZE), on the 1.9 standard, so the board, the toy box and a
+	# fight all agree (Remy dog-sized, Czernobog towering)
 	var top := 1.9
 	if f.mesh:
 		top = maxf(0.5, f.mesh.get_aabb().end.y)
+	var k := height / 1.9 * TFLook.size(id)
+	h = top * k
+	holder.set_meta("height", h)
 	var pivot := TOY_FIGURE.new()
 	pivot.name = "Toy"
 	pivot.fighter = f
-	pivot.scale = Vector3.ONE * (h / top)
+	pivot.scale = Vector3.ONE * k
 	pivot.add_child(f)
 	holder.add_child(pivot)
 	return holder
