@@ -20,10 +20,10 @@ const LOOKS := {
 }
 
 # How big each toy stands in a fight, against the 1.9 m standard (Matt, Nov 29:
-# Czernobog gigantic, Remy a real 40-50 lb dog, William Bassford a bit smaller;
+# Czernobog gigantic, Remy a real 40-50 lb dog; Matt, 15:18: "Remi should be a realistic dog size and the fish should be a little bit more realistic sized... but he can be a little bigger because a tiny fish would be hard to see";
 # Wanda up a touch so she reads at fight distance, from the art review).
 # Jack-Knife up a touch too: a lanky skeleton reads thin at fight distance (art review, newer four).
-const SIZE := {"nightwing": 1.75, "roo": 0.6, "bass": 0.85, "witch": 1.12, "jackknife": 1.1}
+const SIZE := {"nightwing": 1.75, "roo": 0.45, "bass": 0.5, "witch": 1.12, "jackknife": 1.1}
 
 static func size(id: String) -> float:
 	return float(SIZE.get(id, 1.0))
