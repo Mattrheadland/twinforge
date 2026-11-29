@@ -86,10 +86,11 @@ func _on_battle(req: Dictionary) -> void:
 	Game.start_battle({"hero": hero, "foe": board_foe(String(req.get("foe", ""))), "arena": arena_of(req.get("world", 0)),
 		"boss": bool(req.get("boss", false)), "from": "board"})
 
-## The fight's foe for a board foe. Bosses are game toys; a minion fights as the toy it
-## serves until the game has minion fighters of its own.
+## The fight's foe for a board foe. Bosses are game toys and minions fight as
+## themselves (scenes/battle/minion_fighter.gd); an unknown minion falls back to
+## the toy it serves.
 static func board_foe(foe: String) -> String:
-	if not Data.toy_model(foe).is_empty():
+	if not Data.toy_model(foe).is_empty() or Data.minions.has(foe):
 		return foe
 	var m: Dictionary = Roster.MINIONS.get(foe, {})
 	var boss := String(m.get("boss", ""))
