@@ -203,8 +203,9 @@ func _fetch_pack() -> String:
 		return p if p != "" and FileAccess.file_exists(p) else ""
 	var url := str(JavaScriptBridge.eval("new URL('%s', location.href).href" % PACK, true))
 	var dest := "/tmp/" + PACK
+	DirAccess.make_dir_recursive_absolute("/tmp")
 	_req = HTTPRequest.new()
-	_req.download_file = dest
+	# the web build's HTTPRequest leaves download_file empty, so take the body and write it
 	_req.download_chunk_size = 1 << 20
 	_req.timeout = 120.0
 	add_child(_req)
@@ -213,7 +214,14 @@ func _fetch_pack() -> String:
 	var res: Array = await _req.request_completed
 	_req.queue_free()
 	_req = null
-	return dest if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) == 200 else ""
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS or int(res[1]) != 200:
+		return ""
+	var f := FileAccess.open(dest, FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_buffer(res[3])
+	f.close()
+	return dest
 
 func _show_cover() -> void:
 	_cover = CanvasLayer.new()
