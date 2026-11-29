@@ -74,7 +74,7 @@ func _home() -> void:
 	if game.get("busy"):
 		return
 	Sound.sfx("select")
-	Game.goto("title")
+	Game.goto("modes")
 
 # ---------------------------------------------------------------- fights
 
@@ -191,7 +191,7 @@ func _mount() -> bool:
 	_note.text = "The board didn't load. Check the connection and try again."
 	var back := Glass.pill("BACK", Color("#3E7FE0"), Vector2(360, 120), 56)
 	back.position = Vector2(960 - 180, 760)
-	back.pressed.connect(func(): Game.goto("title"))
+	back.pressed.connect(func(): Game.goto("modes"))
 	_cover.add_child(back)
 	return false
 
