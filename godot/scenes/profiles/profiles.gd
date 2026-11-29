@@ -155,8 +155,8 @@ func _face(id: String, sz: Vector2) -> Control:
 	var cam := Camera3D.new()
 	cam.fov = 30
 	vp.add_child(cam)
-	cam.position = Vector3(0, h * 0.74, h * 1.55)
-	cam.look_at(Vector3(0, h * 0.7, 0), Vector3.UP)
+	# the card isn't in the tree yet, so aim the camera by transform (look_at errors here)
+	cam.transform = Transform3D(Basis(), Vector3(0, h * 0.74, h * 1.55)).looking_at(Vector3(0, h * 0.7, 0), Vector3.UP)
 	cam.current = true
 	var frames := {"n": 0}
 	var freeze := func():

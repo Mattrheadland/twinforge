@@ -54,6 +54,7 @@ func _ready() -> void:
 
 	var copy := Glass.pill("COPY AS TEXT", Color("#4E5BD8"), Vector2(380, 110), 36)
 	copy.position = Vector2(960 - 420, 1080 - 145)
+	copy.button_down.connect(_arm_copy)
 	copy.pressed.connect(_copy)
 	ui.add_child(copy)
 	var done := Glass.pill("DONE", Color("#2E9E44"), Vector2(300, 110), 48)
@@ -168,7 +169,7 @@ func _chip(label: String, x: Dictionary) -> Control:
 	p.add_child(v)
 	var n := Glass.label(TFQRng.jstr(x.n), 48, Color.WHITE, 8)
 	v.add_child(n)
-	var s := Glass.label("%s · %s first try" % [label, _pct(x.firstTry)], 24, Color(1, 1, 1, 0.7), 4, false)
+	var s := Glass.label(label if x.firstTry == null else "%s · %s first try" % [label, _pct(x.firstTry)], 24, Color(1, 1, 1, 0.7), 4, false)
 	v.add_child(s)
 	return p
 
@@ -259,29 +260,48 @@ func _set_on(on: bool, kind: String) -> void:
 	_render.call_deferred()
 
 var _copy_cb: JavaScriptObject
+var _copy_state := ""   # "", "armed", or the answer: "copied" / "shared" / "no"
 
-func _copy() -> void:
-	var text := TFLearningLog.report_text(build())
-	Sound.sfx("select")
+# iPhone Safari only copies (or opens the share sheet) from inside the tap itself,
+# and the game hears about a tap a frame later. So when the finger goes down, the
+# report text is handed to the page and the copy runs in the page's own
+# touchend / click handler, which is still inside the tap. Nov 29 QA.
+func _arm_copy() -> void:
 	if not OS.has_feature("web"):
-		DisplayServer.clipboard_set(text)
-		copied.text = "Copied"
 		return
-	# On a phone the browser can refuse the copy (it isn't inside the tap itself), so only
-	# say "Copied" once it worked; otherwise offer the phone's share sheet instead.
-	copied.text = "Copying..."
+	_copy_state = "armed"
 	_copy_cb = JavaScriptBridge.create_callback(func(a: Array):
-		var r := str(a[0]) if a.size() > 0 else ""
-		copied.text = {"copied": "Copied", "shared": "Shared"}.get(r, "Couldn't copy here"))
+		_copy_state = str(a[0]) if a.size() > 0 else "no"
+		if is_instance_valid(copied):
+			copied.text = {"copied": "Copied", "shared": "Shared"}.get(_copy_state, "Couldn't copy here"))
 	var win = JavaScriptBridge.get_interface("window")
 	win.tfCopyDone = _copy_cb
-	win.tfCopyText = text
+	win.tfCopyText = TFLearningLog.report_text(build())
 	JavaScriptBridge.eval("""(() => {
-		const t = window.tfCopyText, done = (r) => window.tfCopyDone(r);
-		const share = () => (navigator.share ? navigator.share({ title: 'TwinForge report', text: t }).then(() => done('shared'), () => done('no')) : done('no'));
-		if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => done('copied'), share);
-		else share();
+		const evs = ['touchend', 'pointerup', 'mouseup', 'click'];
+		const run = () => {
+			evs.forEach((e) => document.removeEventListener(e, run, true));
+			const t = window.tfCopyText, done = (r) => window.tfCopyDone(r);
+			const share = () => (navigator.share ? navigator.share({ title: 'TwinForge report', text: t }).then(() => done('shared'), () => done('no')) : done('no'));
+			try {
+				if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => done('copied'), share);
+				else share();
+			} catch (e) { share(); }
+		};
+		evs.forEach((e) => document.addEventListener(e, run, true));
 	})()""", true)
+
+func _copy() -> void:
+	Sound.sfx("select")
+	if not OS.has_feature("web"):
+		DisplayServer.clipboard_set(TFLearningLog.report_text(build()))
+		copied.text = "Copied"
+		return
+	if _copy_state == "":
+		_arm_copy()   # pressed without a finger going down first (keyboard): best try
+		JavaScriptBridge.eval("document.dispatchEvent(new Event('click'))", true)
+	if _copy_state == "armed":
+		copied.text = "Copying..."
 
 static func _pct(p: Variant) -> String:
 	return "–" if p == null else "%s%%" % TFQRng.jstr(p)
