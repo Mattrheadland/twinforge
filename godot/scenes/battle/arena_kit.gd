@@ -123,6 +123,13 @@ func _lights() -> void:
 			rim.rotation_degrees = rr if k == 0 else Vector3(rr.x, 360.0 - rr.y, rr.z)
 			rim.light_cull_mask = RIM_LAYER
 			add_child(rim)
+		_queue_rim()
+		# the battle keeps this arena between fights and reparents it back in;
+		# new toys then need the rim layer too
+		tree_entered.connect(_queue_rim)
+
+func _queue_rim() -> void:
+	if is_inside_tree() and not get_tree().process_frame.is_connected(_rim_fighters):
 		get_tree().process_frame.connect(_rim_fighters, CONNECT_ONE_SHOT)
 
 ## Fighters join the rim light's layer, so the rim lights only them, never the set.
