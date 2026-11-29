@@ -10,7 +10,9 @@ const DECK_SH := preload("res://shaders/arenas/fishing_pier_deck.gdshader")
 const WATER_SH := preload("res://shaders/arenas/fishing_pier_water.gdshader")
 const FLOAT_SH := preload("res://shaders/arenas/fishing_pier_float.gdshader")
 const BEAM_SH := preload("res://shaders/arenas/fishing_pier_beam.gdshader")
+const FAR_SH := preload("res://shaders/arenas/fishing_pier_far.gdshader")
 const SUN := Vector3(0.52, 0.035, -0.86)
+const WY := -0.6   # sea level (round 5: a little lower, so the pilings show their wet line and slime)
 
 func theme() -> Dictionary:
 	return {
@@ -30,11 +32,10 @@ func theme() -> Dictionary:
 		"fog": Color("#EE9C84"),
 		"ground": {"pattern": 1, "hill": 0.0, "c1": Color("#3A2A20"), "c2": Color("#3A2A20"), "c3": Color("#1A1410"),
 			"island": Vector2(0.5, 0.5), "island_c": Vector2(0.0, 0.0), "island_sink": 4.0},
-		"water": {"y": -0.45},
+		"water": {"y": WY},
 		"motes": [{"amount": 24, "col": Color(1.0, 0.85, 0.6), "energy": 2.2, "size": 0.035, "box": Vector3(14, 1.5, 8), "pos": Vector3(0, 1.2, -6), "turb_max": 0.03}],
 	}
 
-var wet_wood: ShaderMaterial
 var floats := SurfaceTool.new()
 var foam_pts := PackedVector4Array()
 var dirt_pts := PackedVector4Array()   # grime rings on the deck round prop feet
@@ -46,30 +47,33 @@ func dress() -> void:
 		if c is MeshInstance3D and c.material_override == ground_mat:
 			c.visible = false
 	_sea()
-	wet_wood = hero_mat(Color("#3E3428"), Color("#7A6450"), -1.2, 1.0, 0.85, {"crack": 0.55, "crack_scale": 2.6, "wet_y": -0.25, "grain": 0.3, "moss": 0.25, "moss_col": Color("#4A5A2E")})
 	floats.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_deck()
 	_front_edge()
 	_back_rail()
 	_hut(Vector3(-1.0, 0, -15.6))
 	_deck_props()
-	_boat(Vector3(8.8, -0.45, -10.5), 0.35)
-	_rowboat(Vector3(-8.2, -0.45, -8.4), 0.9)
-	for p in [Vector3(-5.6, -0.45, -11.5), Vector3(4.6, -0.45, -14.0), Vector3(12.5, -0.45, -6.2)]:
+	_boat(Vector3(8.8, WY, -10.5), 0.35)
+	_rowboat(Vector3(-8.2, WY, -8.4), 0.9)
+	for p in [Vector3(-5.6, WY, -11.5), Vector3(4.6, WY, -14.0), Vector3(12.5, WY, -6.2)]:
 		_buoy(p)
 	var fm := MeshInstance3D.new()
 	fm.mesh = floats.commit()
 	var fsm := ShaderMaterial.new()
 	fsm.shader = FLOAT_SH
 	_stage(fsm, true)
+	fsm.set_shader_parameter("water_y", WY)
 	fm.material_override = fsm
 	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fm.set_meta("keep", true)
 	add_child(fm)
+	# round 5: the whole backdrop goes into one hand-lit, hazed mesh
+	var n0 := get_child_count()
 	_lighthouse(Vector3(-22.0, 0, -55.0))
 	_town()
-	_cliffs(-88.0, 13.0, Color("#A86A84"), 5)
-	skyline(-66.0, -0.6, 4.5, Color("#7A4E66"), "islands", 3)
+	_absorb(n0)
+	_ridges()
+	_far_commit()
 	deck_mat.set_shader_parameter("dirt_pts", dirt_pts)
 	deck_mat.set_shader_parameter("dirt_count", mini(dirt_pts.size(), 24))
 	water_mat.set_shader_parameter("foam_pts", foam_pts)
@@ -254,39 +258,183 @@ func _deck() -> void:
 	for sx in [-2.75, 0.75]:
 		box(Vector3(sx, -0.2, -10.0), Vector3(0.14, 0.26, 8.6), dark, Vector3.ZERO, 0.03)
 		for i in 4:
-			_piling(Vector3(sx, 0, -6.8 - i * 2.3), 0.2, 0.75 if i % 2 == 0 else -0.04, 4)
+			_piling(Vector3(sx, 0, -6.8 - i * 2.3), 0.2, 0.75 if i % 2 == 0 else -0.04, 0, Vector2(-9, -9), 12)
 
-## A round piling from the sea bed up to top_y, with barnacles at the waterline.
-func _piling(at: Vector3, r: float, top_y: float, barn := 8) -> void:
-	var h := top_y + 2.2
-	cyl(Vector3(at.x, top_y - h * 0.5, at.z), r * 0.96, r, h, wet_wood, 12)
-	if top_y > 0.0:
-		cyl(Vector3(at.x, top_y + 0.01, at.z), r * 0.8, r * 0.96, 0.04, mat(Color("#6E5E4E"), Color("#9A8A78"), 0, 1, 0.9), 12)
-	var bm := mat(Color("#B8B2A2"), Color("#ECE6D8"), -0.6, 0.0, 0.9)
-	for k in barn:
-		var a := rng.randf() * TAU
-		var y := rng.randf_range(-0.55, -0.1)
-		var s := rng.randf_range(0.035, 0.07)
-		cyl(Vector3(at.x + cos(a) * r, y, at.z + sin(a) * r), s * 0.5, s, s * 0.9, bm, 7, Vector3(sin(a) * 1.2, 0, -cos(a) * 1.2), false)
+## Round 5: pilings, cross-beams and the rim board are built into the floats
+## mesh (fishing_pier_float.gdshader picks the surface from COLOR.a): one draw
+## for every timber under the deck, and none of it casts a shadow.
+func _fv(p: Vector3, n: Vector3, c: Color, uv: Vector2) -> void:
+	floats.set_color(c)
+	floats.set_uv(uv)
+	floats.set_uv2(Vector2.ZERO)
+	floats.set_normal(n)
+	floats.add_vertex(p)
+
+## One triangle, wound so its front faces along nh (Godot fronts are clockwise).
+func _ftri(a: Array, b: Array, c: Array, nh: Vector3) -> void:
+	if ((b[0] as Vector3) - (a[0] as Vector3)).cross((c[0] as Vector3) - (a[0] as Vector3)).dot(nh) > 0.0:
+		var t := b
+		b = c
+		c = t
+	for v in [a, b, c]:
+		_fv(v[0], v[1], v[2], v[3])
+
+## A rows x cols grid of [pos, normal, colour, uv] (row-major, open) as quads.
+func _fgrid(G: Array, rows: int, cols: int) -> void:
+	for i in rows - 1:
+		for j in cols - 1:
+			var a: Array = G[i * cols + j]
+			var b: Array = G[i * cols + j + 1]
+			var c: Array = G[(i + 1) * cols + j]
+			var d: Array = G[(i + 1) * cols + j + 1]
+			var nh: Vector3 = (a[1] as Vector3) + (d[1] as Vector3)
+			_ftri(a, b, c, nh)
+			_ftri(b, d, c, nh)
+
+## A round, slightly out-of-true piling from below the sea up to top_y: grain
+## ridges and a couple of deep checks in the geometry, a weathered end-grain
+## top, barnacle clusters round the waterline and an optional rope-worn band.
+func _piling(at: Vector3, r: float, top_y: float, barn := 8, rope := Vector2(-9.0, -9.0), sides := 16) -> void:
+	var ys: Array[float] = [WY - 0.9, WY - 0.1, WY, WY + 0.08, WY + 0.18, WY + 0.3, WY + 0.45]
+	var y := WY + 0.68
+	while y < top_y - 0.05:
+		ys.append(y)
+		y += 0.3
+	ys.append(top_y - 0.03)
+	ys.append(top_y)
+	var seed := rng.randf() * 10.0
+	var tone := rng.randf()
+	var checks := []
+	for k in 2:
+		checks.append([rng.randf() * TAU, rng.randf_range(WY - 0.2, top_y - 0.5), rng.randf_range(0.4, 1.4)])
+	var rows := ys.size()
+	var cols := sides + 1
+	var P := []
+	for i in rows:
+		var yy: float = ys[i]
+		for j in cols:
+			var a := TAU * j / sides
+			var ridge := pow(absf(sin(a * 6.0 + 0.4 * sin(yy * 1.3 + seed) + seed)), 0.5) * 0.7 + 0.3 * pow(absf(sin(a * 15.0 + seed * 2.0)), 0.5)
+			var rr := r * (1.0 + 0.035 * sin(3.0 * a + seed) + 0.02 * sin(5.0 * a + seed * 1.7)) * (1.0 + 0.035 * (ridge - 0.6))
+			var ck := 0.0
+			for c in checks:
+				var da := absf(wrapf(a - float(c[0]), -PI, PI))
+				ck = maxf(ck, exp(-pow(da / 0.05, 2.0)) * smoothstep(0.15, 0.0, absf(yy - float(c[1])) - float(c[2]) * 0.5))
+			rr *= 1.0 - 0.09 * ck
+			if yy > top_y - 0.05:
+				rr *= 0.95
+			var rw := smoothstep(rope.x - 0.05, rope.x + 0.04, yy) * (1.0 - smoothstep(rope.y - 0.04, rope.y + 0.05, yy))
+			P.append([at + Vector3(cos(a) * rr, yy, sin(a) * rr), Vector3(cos(a), 0, sin(a)), Color(ridge * (1.0 - ck), rw, tone, 0.0), Vector2(a * r, yy)])
+	# smooth normals from the grid itself
+	for i in rows:
+		for j in cols:
+			var jl := j - 1 if j > 0 else sides - 1
+			var jr := j + 1 if j < sides else 1
+			var ta: Vector3 = (P[i * cols + jr][0] as Vector3) - (P[i * cols + jl][0] as Vector3)
+			var ty: Vector3 = (P[mini(i + 1, rows - 1) * cols + j][0] as Vector3) - (P[maxi(i - 1, 0) * cols + j][0] as Vector3)
+			var n := ta.cross(ty).normalized()
+			if n.dot(P[i * cols + j][1]) < 0.0:
+				n = -n
+			P[i * cols + j][1] = n
+	_fgrid(P, rows, cols)
+	# end-grain top, gently domed
+	if top_y > WY:
+		var ctr := [at + Vector3(0, top_y + 0.012, 0), Vector3.UP, Color(0, 0, 0, 0.125), Vector2.ZERO]
+		for j in sides:
+			var p0: Vector3 = P[(rows - 1) * cols + j][0]
+			var p1: Vector3 = P[(rows - 1) * cols + j + 1][0]
+			_ftri(ctr, [p0, Vector3.UP, Color(0, 0, 0, 0.125), Vector2(p0.x - at.x, p0.z - at.z)], [p1, Vector3.UP, Color(0, 0, 0, 0.125), Vector2(p1.x - at.x, p1.z - at.z)], Vector3.UP)
+	# barnacle clusters round the waterline, mostly on the side the camera sees
+	for cl in barn / 3:
+		var a0 := PI * 0.5 + rng.randf_range(-1.5, 1.5)
+		var y0 := WY + rng.randf_range(-0.02, 0.24)
+		for k in rng.randi_range(5, 11):
+			var a := a0 + rng.randf_range(-0.35, 0.35)
+			var yy := y0 + rng.randf_range(-0.09, 0.09)
+			var n := Vector3(cos(a), 0, sin(a))
+			_barnacle(at + n * r * 0.98 + Vector3(0, yy, 0), n, rng.randf_range(0.016, 0.034) * (1.0 + r))
 	if at.z > 0.0:
-		_foam(at.x, at.z, r, 0.28)
+		_foam(at.x, at.z, r, 0.12)
+
+## A barnacle: a squat chalky cone with a sunken opening (kind 0.25).
+func _barnacle(c: Vector3, n: Vector3, s: float) -> void:
+	var t1 := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+	var t2 := n.cross(t1)
+	var sides := 6
+	var prof := [[1.0, -0.15, 1.0], [0.5, 0.58, 0.45], [0.0, 0.4, 0.0]]
+	var G := []
+	for pr in prof:
+		for j in sides + 1:
+			var a := TAU * j / sides
+			var rad: Vector3 = t1 * cos(a) + t2 * sin(a)
+			var nn: Vector3 = (rad * (1.0 - float(pr[2]) * 0.0 + 0.6) + n).normalized() if pr[0] > 0.0 else n
+			G.append([c + rad * float(pr[0]) * s + n * float(pr[1]) * s, nn, Color(0, 0, 0, 0.25), Vector2(float(pr[2]), 0.0)])
+	_fgrid(G, prof.size(), sides + 1)
+
+## A squared timber from a to b: w along up, d across; flat faces, end grain caps.
+func _beam(a: Vector3, b: Vector3, w: float, d: float, up: Vector3, tone := 0.5) -> void:
+	var ax := (b - a).normalized()
+	var v1 := (up - ax * up.dot(ax)).normalized()
+	var v2 := ax.cross(v1).normalized()
+	var L := a.distance_to(b)
+	var hw := v1 * w * 0.5
+	var hd := v2 * d * 0.5
+	var faces := [[hw, hd, v1, d], [-hw, -hd, -v1, d], [hd, -hw, v2, w], [-hd, hw, -v2, w]]
+	for f in faces:
+		var o: Vector3 = f[0]
+		var e: Vector3 = f[1]
+		var nn: Vector3 = f[2]
+		var sz: float = f[3]
+		var col := Color(0.85, 0.0, tone, 0.0)
+		var p00 := [a + o - e, nn, col, Vector2(0, 0)]
+		var p01 := [a + o + e, nn, col, Vector2(sz, 0)]
+		var p10 := [b + o - e, nn, col, Vector2(0, L)]
+		var p11 := [b + o + e, nn, col, Vector2(sz, L)]
+		_ftri(p00, p01, p10, nn)
+		_ftri(p01, p11, p10, nn)
+	for end in [[a, -ax], [b, ax]]:
+		var c: Vector3 = end[0]
+		var nn: Vector3 = end[1]
+		var q := []
+		for k in [[1, 1], [1, -1], [-1, -1], [-1, 1]]:
+			var off: Vector3 = hw * k[0] + hd * k[1]
+			q.append([c + off, nn, Color(0, 0, 0, 0.125), Vector2(off.dot(v1), off.dot(v2))])
+		_ftri(q[0], q[1], q[2], nn)
+		_ftri(q[0], q[2], q[3], nn)
 
 # ---- front edge, pilings and corner framing --------------------------------------------
+## Round 5: the flat fascia and black band are gone. Plank ends sit on a rim
+## board, a heavy bearer runs behind the pilings in the shade under the deck,
+## X-braces drop from the deck edge into the sea between the pilings, and a
+## second row of pilings stands in the dark behind.
 func _front_edge() -> void:
-	var fascia := mat(Color("#4A3E30"), Color("#7A6448"), -0.5, 0.0, 0.85)
-	box(Vector3(0, -0.12, 3.36), Vector3(26.0, 0.26, 0.12), fascia, Vector3.ZERO, 0.03)
-	box(Vector3(0, -0.36, 3.3), Vector3(26.0, 0.2, 0.18), mat(Color("#28241E"), Color("#3E3A2E"), -0.6, -0.2, 0.9), Vector3.ZERO, 0.03)
+	_beam(Vector3(-13.0, -0.175, 3.41), Vector3(13.0, -0.175, 3.41), 0.2, 0.06, Vector3.UP, 0.7)
+	_beam(Vector3(-13.0, -0.37, 3.2), Vector3(13.0, -0.37, 3.2), 0.18, 0.14, Vector3.UP, 0.35)
+	var xs := [-8.4, -6.2, -3.95, -1.3, 1.3, 3.95, 6.2, 8.4]
 	for x in [-8.4, -6.2, -1.3, 1.3, 6.2, 8.4]:
-		_piling(Vector3(x, 0, 3.5), 0.26, -0.05, 6)
+		_piling(Vector3(x, 0, 3.5), 0.26, -0.05, 9, Vector2(-9, -9), 18)
+	for i in xs.size() - 1:
+		var x0: float = xs[i]
+		var x1: float = xs[i + 1]
+		var zb := 3.79
+		_beam(Vector3(x0 + 0.18, -0.26, zb), Vector3(x1 - 0.18, 2.0 * WY + 0.3, zb), 0.12, 0.06, Vector3(0, 0, 1).cross(Vector3(x1 - x0, 2.0 * WY + 0.56, 0).normalized()), 0.3 + 0.1 * i)
+		_beam(Vector3(x1 - 0.18, -0.26, zb + 0.07), Vector3(x0 + 0.18, 2.0 * WY + 0.3, zb + 0.06), 0.12, 0.06, Vector3(0, 0, 1).cross(Vector3(x0 - x1, 2.0 * WY + 0.56, 0).normalized()), 0.6 - 0.05 * i)
+	# second row in the shade under the deck, and the dark beyond it
+	for x in [-9.6, -7.3, -5.0, -2.6, 0.0, 2.6, 5.0, 7.3, 9.6]:
+		_piling(Vector3(x, 0, 2.72), 0.22, -0.08, 0, Vector2(-9, -9), 8)
+	var vq := [[Vector3(-13, -0.08, 2.35), Vector2(0, 0)], [Vector3(13, -0.08, 2.35), Vector2(0, 0)], [Vector3(13, WY - 0.05, 2.35), Vector2(0, 1)], [Vector3(-13, WY - 0.05, 2.35), Vector2(0, 1)]]
+	var vc := Color(0, 0, 0, 0.375)
+	_ftri([vq[0][0], Vector3.BACK, vc, vq[0][1]], [vq[1][0], Vector3.BACK, vc, vq[1][1]], [vq[2][0], Vector3.BACK, vc, vq[2][1]], Vector3.BACK)
+	_ftri([vq[0][0], Vector3.BACK, vc, vq[0][1]], [vq[2][0], Vector3.BACK, vc, vq[2][1]], [vq[3][0], Vector3.BACK, vc, vq[3][1]], Vector3.BACK)
 	# the two framing pilings at the bottom corners, rope-wrapped, weedy
-	var kelp := mat(Color("#3A5A22"), Color("#7A8A3A"), -0.6, 0.0, 0.6)
+	var kelp := mat(Color("#2E5A1A"), Color("#7A9A36"), WY - 0.05, WY + 0.35, 0.4)
 	for sx in [-1.0, 1.0]:
 		var p := Vector3(sx * 3.95, 0, 3.6)
-		_piling(p, 0.36, 0.5, 18)
+		_piling(p, 0.36, 0.5, 21, Vector2(0.06, 0.36) if sx < 0 else Vector2(0.18, 0.3), 24)
 		for k in 7:
-			var a := rng.randf() * TAU
-			var o := Vector3(cos(a) * 0.36, rng.randf_range(-0.42, -0.1), sin(a) * 0.36)
-			_place(lumpy(_sphere(0.12, 8), 0.04, 9.0, k % 4), kelp, p + o, Vector3(0, -a, 0), Vector3(0.35, 1.6, 1.0), false)
+			var a := PI * 0.5 + rng.randf_range(-1.6, 1.6)
+			var o := Vector3(cos(a) * 0.37, WY + rng.randf_range(0.0, 0.22), sin(a) * 0.37)
+			_place(lumpy(_sphere(0.1, 8), 0.035, 9.0, k % 4), kelp, p + o, Vector3(0, -a, 0), Vector3(0.3, 1.5, 0.9), false)
 		if sx < 0:
 			var rope := mat(Color("#8A7050"), Color("#D8C49A"), -0.2, 0.6, 0.95)
 			for k in 3:
@@ -302,7 +450,7 @@ func _back_rail() -> void:
 	var rope := mat(Color("#A88A60"), Color("#E0C8A0"), 0.2, 1.4, 0.95)
 	var xs := [-12.4, -9.6, -6.8, -4.0, 2.0, 4.8, 7.6, 10.4, 13.2]
 	for x: float in xs:
-		_piling(Vector3(x, 0, -5.85), 0.2, 1.1, 4)
+		_piling(Vector3(x, 0, -5.85), 0.2, 1.1, 0, Vector2(0.55, 1.06), 10)
 		_dirt(x, -5.7, 0.35, 0.7)
 	for i in xs.size() - 1:
 		var a: float = xs[i]
@@ -650,8 +798,16 @@ func _lighthouse(at: Vector3) -> void:
 		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 		for i in idx:
 			st.set_uv(uv[i])
+			st.set_uv2(Vector2.ZERO)
 			st.set_normal(xf.basis * n[i])
 			st.add_vertex(xf * v[i])
+	# round 5: a soft glow round the lamp, one camera-facing quad (UV2 = corner)
+	for k in [0, 1, 2, 0, 2, 3]:
+		var q: Vector2 = [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1)][k]
+		st.set_uv(Vector2.ZERO)
+		st.set_uv2(q)
+		st.set_normal(Vector3(0, 0, 1))
+		st.add_vertex(Vector3.ZERO)
 	var beam := MeshInstance3D.new()
 	beam.mesh = st.commit()
 	beam.material_override = bm
@@ -703,38 +859,66 @@ func _town() -> void:
 		_bx(Vector3(bx, -0.15, -43.6), Vector3(1.8, 0.4, 0.7), mat([Color("#E8E2D8"), Color("#3A6AB0"), Color("#C84A3A")][k % 3]))
 		cyl(Vector3(bx + 0.2, 1.2, -43.6), 0.03, 0.04, 2.6, mat(Color("#5A4A3A")), 4, Vector3.ZERO, false)
 
-const TOWN_WALLS := ["#F2E6D0", "#E8B898", "#A8C4D8", "#F0D490", "#C4DCB4", "#F4ECE2", "#E8A0A0", "#D8C4E0", "#9CC8C0"]
-const TOWN_ROOFS := ["#A8402E", "#B85A36", "#4A5A72", "#6A4A3E", "#3E6A64", "#8A3A36"]
+const TOWN_WALLS := ["#F2E6D0", "#E8B898", "#9CBCD8", "#F0D080", "#B8D8A4", "#F4ECE2", "#E89090", "#D0B8E0", "#8CC8BC", "#F4B870", "#E0E4EC", "#C89878"]
+const TOWN_ROOFS := ["#A8402E", "#B85A36", "#3E4E68", "#6A4A3E", "#2E5E58", "#8A3A36", "#5A5A62", "#C87848"]
 
-## One far town house facing the sea: storeys of lit and dark windows with
-## sills, a door on the quay, a gable, ridged or hipped roof with an overhang,
-## and maybe a chimney. Plain boxes (12 triangles) since it sits 50 m away.
+## One far town house facing the sea (round 5: more variety). Storeys of
+## windows in a style of its own, each house with its own share of lit and dark
+## panes in mixed warm tints (some half-curtained, the odd blue TV glow),
+## shutters on some, a door on the quay, and one of six roofs: front gable,
+## side gable, hip, flat with a parapet, a tall narrow gable or a gable with a
+## dormer. Plain boxes, since it sits 50 m away.
 func _house(at: Vector3, w: float, floors: int, quay: bool) -> void:
-	var fh := 1.35
+	var fh := rng.randf_range(1.2, 1.45)
 	var h := floors * fh + 0.3
 	var d := rng.randf_range(1.8, 2.4)
 	var wc := Color(TOWN_WALLS[rng.randi() % TOWN_WALLS.size()])
-	var wall := mat(wc.darkened(0.3), wc, at.y, at.y + h, 0.85, wc, 0.42)
+	wc = Color.from_hsv(wc.h + rng.randf_range(-0.02, 0.02), clampf(wc.s * rng.randf_range(0.9, 1.3), 0.0, 1.0), clampf(wc.v * rng.randf_range(0.9, 1.05), 0.0, 1.0))
+	var wall := mat(wc.darkened(0.12), wc, at.y, at.y + h, 0.85)
 	_bx(at + Vector3(0, h * 0.5, 0), Vector3(w, h, d), wall)
-	# a darker plinth and a pale string course between storeys
-	_bx(at + Vector3(0, 0.15, 0.02), Vector3(w + 0.04, 0.3, d + 0.04), mat(wc.darkened(0.45), wc.darkened(0.3), at.y, at.y + 0.3, 0.9))
+	# a darker plinth, and a pale string course between storeys on some
+	_bx(at + Vector3(0, 0.15, 0.02), Vector3(w + 0.04, 0.3, d + 0.04), mat(wc.darkened(0.45)))
 	if floors > 1 and rng.randf() < 0.6:
 		_bx(at + Vector3(0, fh + 0.18, d * 0.5 + 0.02), Vector3(w + 0.04, 0.08, 0.06), mat(wc.lightened(0.25)))
 	var rc := Color(TOWN_ROOFS[rng.randi() % TOWN_ROOFS.size()])
-	var kind := rng.randi() % 3
+	var kind := rng.randi() % 6
 	var rh := rng.randf_range(0.8, 1.3)
-	_roof(at + Vector3(0, h + rh * 0.5, 0), Vector3(w + 0.3, rh, d + 0.3), rc, kind == 0, kind == 2)
-	if rng.randf() < 0.6:
+	match kind:
+		0, 5:
+			_roof(at + Vector3(0, h + rh * 0.5, 0), Vector3(w + 0.3, rh, d + 0.3), rc, false)
+		1:
+			_roof(at + Vector3(0, h + rh * 0.5, 0), Vector3(w + 0.3, rh, d + 0.3), rc, true)
+		2:
+			_roof(at + Vector3(0, h + rh * 0.5, 0), Vector3(w + 0.3, rh, d + 0.3), rc, false, true)
+		3:
+			rh = 0.25
+			_bx(at + Vector3(0, h + 0.12, 0), Vector3(w + 0.1, 0.24, d + 0.1), mat(wc.lightened(0.2)))
+			_bx(at + Vector3(rng.randf_range(-w, w) * 0.25, h + 0.4, -d * 0.2), Vector3(0.7, 0.5, 0.6), mat(wc.darkened(0.2)))
+		4:
+			rh *= 1.8
+			_roof(at + Vector3(0, h + rh * 0.5, 0), Vector3(w + 0.2, rh, d + 0.3), rc, true)
+	if kind == 5:
+		# a dormer window poking out of the front slope
+		var dz := d * 0.3
+		_bx(at + Vector3(0, h + rh * 0.3, dz), Vector3(0.6, 0.55, 0.5), wall)
+		_roof(at + Vector3(0, h + rh * 0.3 + 0.42, dz), Vector3(0.8, 0.3, 0.65), rc, true)
+		_bx(at + Vector3(0, h + rh * 0.3, dz + 0.26), Vector3(0.3, 0.32, 0.03), glowmat(Color(1.0, 0.8, 0.5), 2.6) if rng.randf() < 0.5 else mat(Color("#2A3448")))
+	if kind != 3 and rng.randf() < 0.6:
 		var cx := rng.randf_range(-w * 0.3, w * 0.3)
 		var cc := Color("#8A5A48") if rng.randf() < 0.5 else wc.darkened(0.2)
-		_bx(at + Vector3(cx, h + rh * 0.6, -d * 0.15), Vector3(0.3, rh + 0.5, 0.3), mat(cc.darkened(0.2), cc, at.y + h, at.y + h + rh + 0.5, 0.9))
+		_bx(at + Vector3(cx, h + rh * 0.6, -d * 0.15), Vector3(0.3, rh + 0.5, 0.3), mat(cc))
 		_bx(at + Vector3(cx, h + rh * 1.1 + 0.25, -d * 0.15), Vector3(0.4, 0.08, 0.4), mat(Color("#3A3434")))
-	# windows: warm lit panes or dark blue glass, each with a pale sill
-	var lit := glowmat(Color(1.0, 0.74, 0.4), 3.0 if quay else 2.4)
-	var dark := mat(Color("#2A3448"), Color("#3A4A62"), 0, 1, 0.2)
-	var sill := mat(wc.lightened(0.35))
-	var n := maxi(1, int(w / 0.75))
+	# windows: this house's own style, and how many of its rooms are lit tonight
+	var ww := rng.randf_range(0.26, 0.42)
+	var wh := rng.randf_range(0.36, 0.62)
+	var lit_p := rng.randf_range(0.15, 0.85)
+	var tints := [Color(1.0, 0.76, 0.4), Color(1.0, 0.62, 0.3), Color(1.0, 0.88, 0.62), Color(1.0, 0.7, 0.45)]
+	var dark := mat(Color("#232C3E"))
+	var shut := rng.randf() < 0.35
+	var sc := Color(["#2E5A7A", "#3E6A3A", "#7A2E2E", "#F2EEE4"][rng.randi() % 4])
+	var n := maxi(1, int(w / rng.randf_range(0.6, 0.9)))
 	var sp := w / n
+	var fz := at.z + d * 0.5
 	for f in floors:
 		var wy := at.y + f * fh + 0.85
 		for k in n:
@@ -742,19 +926,33 @@ func _house(at: Vector3, w: float, floors: int, quay: bool) -> void:
 			if f == 0 and quay and k == n / 2:
 				# door with a little lit fanlight
 				var dc := Color(["#3A5A8A", "#7A3A2E", "#2E5A46", "#5A3E2A"][rng.randi() % 4])
-				_bx(Vector3(wx, at.y + 0.55, at.z + d * 0.5 + 0.03), Vector3(0.42, 0.9, 0.04), mat(dc))
-				_bx(Vector3(wx, at.y + 1.08, at.z + d * 0.5 + 0.03), Vector3(0.42, 0.12, 0.04), lit)
+				_bx(Vector3(wx, at.y + 0.55, fz + 0.03), Vector3(0.42, 0.9, 0.04), mat(dc))
+				_bx(Vector3(wx, at.y + 1.08, fz + 0.03), Vector3(0.42, 0.12, 0.04), glowmat(Color(1.0, 0.74, 0.4), 2.4))
 				continue
-			_bx(Vector3(wx, wy, at.z + d * 0.5 + 0.02), Vector3(0.34, 0.46, 0.04), lit if rng.randf() < 0.55 else dark)
-			_bx(Vector3(wx, wy - 0.27, at.z + d * 0.5 + 0.05), Vector3(0.44, 0.06, 0.1), sill)
-	# shutters or a striped awning on some quay fronts
+			if rng.randf() < lit_p:
+				var tc: Color = tints[rng.randi() % tints.size()]
+				if rng.randf() < 0.06:
+					tc = Color(0.62, 0.78, 1.0)
+				var gm := glowmat(tc, snappedf(rng.randf_range(1.8, 3.4), 0.4))
+				if rng.randf() < 0.3:
+					# a curtain drawn over the top half
+					_bx(Vector3(wx, wy - wh * 0.22, fz + 0.02), Vector3(ww, wh * 0.56, 0.04), gm)
+					_bx(Vector3(wx, wy + wh * 0.28, fz + 0.02), Vector3(ww, wh * 0.44, 0.04), mat(tc.darkened(0.5)))
+				else:
+					_bx(Vector3(wx, wy, fz + 0.02), Vector3(ww, wh, 0.04), gm)
+			else:
+				_bx(Vector3(wx, wy, fz + 0.02), Vector3(ww, wh, 0.04), dark)
+			if shut:
+				for sd in [-1.0, 1.0]:
+					_bx(Vector3(wx + sd * (ww * 0.5 + 0.08), wy, fz + 0.04), Vector3(0.13, wh, 0.03), mat(sc))
+	# a striped awning on some quay fronts
 	if quay and rng.randf() < 0.35:
 		var ac := Color(["#E8443A", "#3A7AC8", "#F0C040"][rng.randi() % 3])
-		_bx(at + Vector3(0, fh - 0.05, d * 0.5 + 0.35), Vector3(w * 0.8, 0.06, 0.7), mat(ac.darkened(0.15), ac), Vector3(0.35, 0, 0))
+		_bx(at + Vector3(0, fh - 0.05, d * 0.5 + 0.35), Vector3(w * 0.8, 0.06, 0.7), mat(ac), Vector3(0.35, 0, 0))
 
 ## A roof block: gable (ridge toward the sea), ridge along the front, or hipped.
 func _roof(c: Vector3, size: Vector3, col: Color, gable_front: bool, hip := false) -> void:
-	var m := mat(col.darkened(0.35), col.lightened(0.05), c.y - size.y * 0.5, c.y + size.y * 0.5, 0.7, col, 0.34)
+	var m := mat(col.darkened(0.2), col.lightened(0.08), c.y - size.y * 0.5, c.y + size.y * 0.5, 0.7)
 	var mi := MeshInstance3D.new()
 	if hip:
 		mi.mesh = _hip_mesh(size)
@@ -796,31 +994,126 @@ func _bx(pos: Vector3, size: Vector3, m: Material, rot := Vector3.ZERO) -> MeshI
 	bm.size = size
 	return _place(bm, m, pos, rot, Vector3.ONE, false)
 
-## Distant cliff line: flat-topped headlands with steep faces.
-func _cliffs(z: float, h: float, col: Color, seed: int) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var r := RandomNumberGenerator.new()
-	r.seed = seed
-	var width := 260.0
-	var segs := 220
-	var tops: Array[float] = []
-	var level := 0.5
-	for i in segs + 1:
-		if r.randf() < 0.07:
-			level = r.randf_range(0.15, 1.0)
-		var x := -width * 0.5 + width * i / segs
-		var dip := 0.25 if absf(x - 8.0) < 18.0 else 1.0
-		tops.append(-0.5 + h * level * dip * (0.92 + 0.08 * sin(x * 1.3)))
-	for i in segs:
-		var x0 := -width * 0.5 + width * i / segs
-		var x1 := -width * 0.5 + width * (i + 1) / segs
-		var q := [Vector3(x0, -6.0, z), Vector3(x1, -6.0, z), Vector3(x0, tops[i], z), Vector3(x1, tops[i + 1], z)]
-		for k in [0, 2, 1, 1, 2, 3]:
-			st.set_normal(Vector3(0, 0.3, 1).normalized())
-			st.add_vertex(q[k])
+# ---- backdrop mesh (round 5) --------------------------------------------------------
+var _fv_v := PackedVector3Array()
+var _fv_n := PackedVector3Array()
+var _fv_c := PackedColorArray()
+var _fv_u2 := PackedVector2Array()
+var _fv_i := PackedInt32Array()
+
+## Move every kit-material mesh added since child index `from` into the
+## backdrop mesh: colour from the material's height gradient (as the kit bake
+## does), glow from its emission. The lighthouse beam keeps its own material.
+func _absorb(from: int) -> void:
+	var take := []
+	for i in range(from, get_child_count()):
+		var c := get_child(i)
+		if c is MeshInstance3D and c.mesh and c.material_override is ShaderMaterial and c.material_override.shader == KIT:
+			take.append(c)
+	for c: MeshInstance3D in take:
+		var m: ShaderMaterial = c.material_override
+		var base: Color = (m.get_shader_parameter("base") as Color).srgb_to_linear()
+		var top: Color = (m.get_shader_parameter("top") as Color).srgb_to_linear()
+		var y0: float = m.get_shader_parameter("y0")
+		var y1: float = m.get_shader_parameter("y1")
+		var ge: float = m.get_shader_parameter("glow_energy")
+		var g := clampf(ge / 8.0, 0.0, 1.0) if ge >= 1.0 else 0.0
+		var xf: Transform3D = c.transform
+		var nb: Basis = xf.basis.inverse().transposed()
+		for si in c.mesh.get_surface_count():
+			var arr: Array = c.mesh.surface_get_arrays(si)
+			var sv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var sn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var off := _fv_v.size()
+			for k in sv.size():
+				var w := xf * sv[k]
+				var t := clampf((w.y - y0) / maxf(0.001, y1 - y0), 0.0, 1.0)
+				var col := base.lerp(top, t)
+				col.a = g
+				_fv_v.append(w)
+				_fv_n.append((nb * (sn[k] if k < sn.size() else Vector3.UP)).normalized())
+				_fv_c.append(col)
+				_fv_u2.append(Vector2.ZERO)
+			var ix = arr[Mesh.ARRAY_INDEX]
+			if ix == null or (ix as PackedInt32Array).is_empty():
+				for k in sv.size():
+					_fv_i.append(off + k)
+			else:
+				for k in (ix as PackedInt32Array):
+					_fv_i.append(off + k)
+		remove_child(c)
+		c.queue_free()
+
+## Four ranges of headlands behind the harbour, each paler and pinker than the
+## one in front; low where the sea opens out in the middle and where the sun
+## sets on the right; a warm rim where the sun catches the slopes facing it.
+func _ridges() -> void:
+	var fn := FastNoiseLite.new()
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.fractal_octaves = 3
+	fn.frequency = 0.02
+	var sunc := Color("#FFC890")
+	var mist := Color("#F4B090")
+	# z, height, colour, seed, crag, sea-gap centre x, gap half-width
+	var L := [[-64.0, 6.0, Color("#5E3E58"), 3, 1.0, 8.0, 16.0], [-80.0, 9.0, Color("#7A4E6C"), 5, 0.8, 6.0, 20.0],
+		[-98.0, 13.0, Color("#946482"), 7, 0.6, 2.0, 18.0], [-122.0, 17.0, Color("#B07E96"), 11, 0.4, 0.0, 12.0]]
+	for li in L.size():
+		var l: Array = L[li]
+		var z: float = l[0]
+		var D := 8.5 - z
+		var half := D * 0.72 + 8.0
+		var segs := 110
+		fn.seed = l[3]
+		var tops := PackedFloat32Array()
+		var sx := 0.6 * D
+		for i in segs + 1:
+			var x := -half + half * 2.0 * i / segs
+			var u := fn.get_noise_1d(x) * 0.5 + 0.5
+			var hh: float = float(l[1]) * (0.35 + 0.65 * u)
+			hh += float(l[4]) * 1.2 * pow(1.0 - absf(fn.get_noise_1d(x * 2.3 + 30.0)), 4.0)
+			hh *= lerpf(0.12, 1.0, smoothstep(0.0, 1.0, absf(x - float(l[5])) / float(l[6])))
+			hh *= lerpf(0.3, 1.0, smoothstep(6.0, 26.0, absf(x - sx)))
+			tops.append(hh - 0.6)
+		var off := _fv_v.size()
+		var hz := float(li) / 3.0
+		for i in segs + 1:
+			var x := -half + half * 2.0 * i / segs
+			var t := tops[i]
+			var slope := (tops[mini(i + 1, segs)] - tops[maxi(i - 1, 0)]) * segs / (half * 4.0)
+			var lit := clampf(slope * 1.4, 0.0, 1.0) * (0.4 + 0.6 * smoothstep(-40.0, 60.0, x))
+			var body: Color = l[2]
+			var ridge := body.lerp(sunc, 0.12 + 0.4 * lit)
+			var foot := body.lerp(mist, 0.45 + hz * 0.2)
+			for r in [[t, ridge], [t - 0.4, body.lerp(sunc, 0.12 * lit)], [lerpf(t, -1.5, 0.5), body.lerp(foot, 0.4)], [-1.5, foot]]:
+				_fv_v.append(Vector3(x, r[0], z))
+				_fv_n.append(Vector3(0, 0, 1))
+				var cc: Color = (r[1] as Color).srgb_to_linear()
+				cc.a = 0.0
+				_fv_c.append(cc)
+				_fv_u2.append(Vector2(1, 0))
+		for i in segs:
+			for r in 3:
+				var a := off + i * 4 + r
+				_fv_i.append_array(PackedInt32Array([a, a + 4, a + 1, a + 1, a + 4, a + 5]))
+
+func _far_commit() -> void:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _fv_v
+	arr[Mesh.ARRAY_NORMAL] = _fv_n
+	arr[Mesh.ARRAY_COLOR] = _fv_c
+	arr[Mesh.ARRAY_TEX_UV2] = _fv_u2
+	arr[Mesh.ARRAY_INDEX] = _fv_i
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := ShaderMaterial.new()
+	m.shader = FAR_SH
+	m.set_shader_parameter("noise_tex", noise_tex)
+	m.set_shader_parameter("sun_dir", SUN)
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = mat(col.darkened(0.2), col, -0.5, h, 0.95)
+	mi.mesh = am
+	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
 	add_child(mi)
