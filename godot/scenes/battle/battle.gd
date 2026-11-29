@@ -370,6 +370,7 @@ func _warm_up() -> void:
 		wl.modulate.a = 0.01
 		word_layer.add_child(wl)
 		temp.append(wl)
+	MoveFx.warm(self)
 	for side in F:
 		F[side].flash = 1.0
 		F[side].pose(0.016)
@@ -907,6 +908,7 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 		Sound.sfx("bigHit")
 	else:
 		Sound.sfx("hit")
+	MoveFx.play(self, side, at, col, power, move)
 	var sig := String(move.get("sig", ""))
 	match sig:
 		"quake":
