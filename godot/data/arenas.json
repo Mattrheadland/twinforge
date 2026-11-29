@@ -1,0 +1,660 @@
+{
+ "arenas": {
+  "bedroom": {
+   "id": "bedroom",
+   "name": "Bedroom Block Fortress",
+   "built": true
+  },
+  "castle": {
+   "id": "castle",
+   "name": "Castle Courtyard",
+   "horizon": 0.66,
+   "floorTile": 190,
+   "tint": 15921919,
+   "props": [
+    [
+     1,
+     "backL",
+     230
+    ],
+    [
+     2,
+     "backR",
+     210
+    ],
+    [
+     4,
+     "backL2",
+     70
+    ],
+    [
+     6,
+     "backR2",
+     100
+    ],
+    [
+     3,
+     "frontL",
+     110
+    ],
+    [
+     5,
+     "frontR",
+     125
+    ]
+   ]
+  },
+  "fishing-pier": {
+   "id": "fishing-pier",
+   "name": "Fishing Pier",
+   "horizon": 0.645,
+   "floorTile": 200,
+   "tint": 16777215,
+   "props": [
+    [
+     1,
+     "backL",
+     150
+    ],
+    [
+     4,
+     "backR",
+     105
+    ],
+    [
+     5,
+     "backL2",
+     85
+    ],
+    [
+     3,
+     "backR2",
+     95
+    ],
+    [
+     2,
+     "frontL",
+     100
+    ],
+    [
+     6,
+     "frontR",
+     105
+    ]
+   ]
+  },
+  "haunted-forest": {
+   "id": "haunted-forest",
+   "name": "Haunted Forest",
+   "horizon": 0.62,
+   "floorTile": 180,
+   "tint": 15130879,
+   "props": [
+    [
+     1,
+     "backL",
+     270
+    ],
+    [
+     2,
+     "backR",
+     240
+    ],
+    [
+     4,
+     "backL2",
+     75
+    ],
+    [
+     5,
+     "backR2",
+     115
+    ],
+    [
+     3,
+     "frontL",
+     90
+    ],
+    [
+     6,
+     "frontR",
+     80
+    ]
+   ]
+  },
+  "bog-shack": {
+   "id": "bog-shack",
+   "name": "Bog Shack",
+   "horizon": 0.667,
+   "floorTile": 200,
+   "tint": 16777215,
+   "props": [
+    [
+     1,
+     "backL",
+     175
+    ],
+    [
+     4,
+     "backR",
+     145
+    ],
+    [
+     5,
+     "backL2",
+     72
+    ],
+    [
+     6,
+     "backR2",
+     85
+    ],
+    [
+     2,
+     "frontR",
+     105
+    ]
+   ]
+  },
+  "skull-cove": {
+   "id": "skull-cove",
+   "name": "Skull Cove",
+   "horizon": 0.62,
+   "floorTile": 200,
+   "tint": 15132927,
+   "props": [
+    [
+     4,
+     "backL",
+     260
+    ],
+    [
+     5,
+     "backR",
+     190
+    ],
+    [
+     3,
+     "backL2",
+     95
+    ],
+    [
+     6,
+     "backR2",
+     110
+    ],
+    [
+     1,
+     "frontL",
+     80
+    ],
+    [
+     2,
+     "frontR",
+     85
+    ]
+   ],
+   "look": {
+    "rim": 16769952,
+    "rimK": 0.55,
+    "tint": 14477055,
+    "mist": 10274032,
+    "mistK": 0.3,
+    "fireflies": {
+     "count": 36,
+     "colors": [
+      "#FFC15A",
+      "#FFE3A0",
+      "#CFEFFF"
+     ],
+     "size": 28
+    },
+    "pools": [
+     {
+      "slot": "backR",
+      "color": 16754746,
+      "r": 160,
+      "k": 0.55
+     },
+     {
+      "slot": "frontR",
+      "color": 16756810,
+      "r": 110,
+      "k": 0.4
+     },
+     {
+      "slot": "frontL",
+      "color": 16765562,
+      "r": 100,
+      "k": 0.35
+     }
+    ],
+    "sway": {
+     "4": 0.04,
+     "5": 0.025,
+     "6": 0.01
+    }
+   }
+  },
+  "pumpkin-patch": {
+   "id": "pumpkin-patch",
+   "name": "Midnight Pumpkin Patch",
+   "horizon": 0.62,
+   "floorTile": 180,
+   "tint": 15130879,
+   "props": [
+    [
+     4,
+     "backL",
+     90
+    ],
+    [
+     6,
+     "backR",
+     180
+    ],
+    [
+     2,
+     "backL2",
+     80
+    ],
+    [
+     3,
+     "backR2",
+     130
+    ],
+    [
+     1,
+     "frontL",
+     85
+    ],
+    [
+     5,
+     "frontR",
+     95
+    ]
+   ],
+   "look": {
+    "rim": 11861882,
+    "rimK": 0.7,
+    "tint": 15394047,
+    "mist": 12098815,
+    "mistK": 0.42,
+    "fireflies": {
+     "count": 44,
+     "colors": [
+      "#D6FF6A",
+      "#FFC15A",
+      "#A6FF8A"
+     ],
+     "size": 34
+    },
+    "pools": [
+     {
+      "slot": "backR",
+      "color": 8257370,
+      "r": 170,
+      "k": 0.6
+     },
+     {
+      "slot": "frontR",
+      "color": 16751162,
+      "r": 120,
+      "k": 0.5
+     },
+     {
+      "slot": "frontL",
+      "color": 16747050,
+      "r": 110,
+      "k": 0.45
+     }
+    ],
+    "sway": {
+     "3": 0.02,
+     "6": 0.05
+    }
+   }
+  },
+  "grandmas-woods": {
+   "id": "grandmas-woods",
+   "name": "Grandma's Woods",
+   "horizon": 0.64,
+   "floorTile": 190,
+   "tint": 16777215,
+   "props": [
+    [
+     5,
+     "backL",
+     280
+    ],
+    [
+     3,
+     "backR",
+     150
+    ],
+    [
+     4,
+     "backL2",
+     60
+    ],
+    [
+     6,
+     "backR2",
+     55
+    ],
+    [
+     1,
+     "frontL",
+     70
+    ],
+    [
+     2,
+     "frontR",
+     80
+    ]
+   ]
+  },
+  "star-bridge": {
+   "id": "star-bridge",
+   "name": "Star Fortress Bridge",
+   "horizon": 0.6,
+   "floorTile": 160,
+   "tint": 15791359,
+   "props": [
+    [
+     3,
+     "backL",
+     230
+    ],
+    [
+     1,
+     "backR",
+     150
+    ],
+    [
+     6,
+     "backL2",
+     80
+    ],
+    [
+     2,
+     "backR2",
+     110
+    ],
+    [
+     4,
+     "frontL",
+     55
+    ],
+    [
+     5,
+     "frontR",
+     80
+    ]
+   ]
+  }
+ },
+ "slice": {
+  "grove": {
+   "id": "grove",
+   "name": "Moonlit Grove",
+   "built": "grove",
+   "look": {
+    "rim": 10479871,
+    "rimK": 0.42,
+    "tint": 15657215
+   }
+  }
+ },
+ "ready_new": [
+  "skull-cove",
+  "pumpkin-patch",
+  "grandmas-woods",
+  "star-bridge"
+ ],
+ "new_arenas": {
+  "skull-cove": {
+   "id": "skull-cove",
+   "name": "Skull Cove",
+   "horizon": 0.62,
+   "floorTile": 200,
+   "tint": 15132927,
+   "props": [
+    [
+     4,
+     "backL",
+     260
+    ],
+    [
+     5,
+     "backR",
+     190
+    ],
+    [
+     3,
+     "backL2",
+     95
+    ],
+    [
+     6,
+     "backR2",
+     110
+    ],
+    [
+     1,
+     "frontL",
+     80
+    ],
+    [
+     2,
+     "frontR",
+     85
+    ]
+   ],
+   "look": {
+    "rim": 16769952,
+    "rimK": 0.55,
+    "tint": 14477055,
+    "mist": 10274032,
+    "mistK": 0.3,
+    "fireflies": {
+     "count": 36,
+     "colors": [
+      "#FFC15A",
+      "#FFE3A0",
+      "#CFEFFF"
+     ],
+     "size": 28
+    },
+    "pools": [
+     {
+      "slot": "backR",
+      "color": 16754746,
+      "r": 160,
+      "k": 0.55
+     },
+     {
+      "slot": "frontR",
+      "color": 16756810,
+      "r": 110,
+      "k": 0.4
+     },
+     {
+      "slot": "frontL",
+      "color": 16765562,
+      "r": 100,
+      "k": 0.35
+     }
+    ],
+    "sway": {
+     "4": 0.04,
+     "5": 0.025,
+     "6": 0.01
+    }
+   }
+  },
+  "pumpkin-patch": {
+   "id": "pumpkin-patch",
+   "name": "Midnight Pumpkin Patch",
+   "horizon": 0.62,
+   "floorTile": 180,
+   "tint": 15130879,
+   "props": [
+    [
+     4,
+     "backL",
+     90
+    ],
+    [
+     6,
+     "backR",
+     180
+    ],
+    [
+     2,
+     "backL2",
+     80
+    ],
+    [
+     3,
+     "backR2",
+     130
+    ],
+    [
+     1,
+     "frontL",
+     85
+    ],
+    [
+     5,
+     "frontR",
+     95
+    ]
+   ],
+   "look": {
+    "rim": 11861882,
+    "rimK": 0.7,
+    "tint": 15394047,
+    "mist": 12098815,
+    "mistK": 0.42,
+    "fireflies": {
+     "count": 44,
+     "colors": [
+      "#D6FF6A",
+      "#FFC15A",
+      "#A6FF8A"
+     ],
+     "size": 34
+    },
+    "pools": [
+     {
+      "slot": "backR",
+      "color": 8257370,
+      "r": 170,
+      "k": 0.6
+     },
+     {
+      "slot": "frontR",
+      "color": 16751162,
+      "r": 120,
+      "k": 0.5
+     },
+     {
+      "slot": "frontL",
+      "color": 16747050,
+      "r": 110,
+      "k": 0.45
+     }
+    ],
+    "sway": {
+     "3": 0.02,
+     "6": 0.05
+    }
+   }
+  },
+  "grandmas-woods": {
+   "id": "grandmas-woods",
+   "name": "Grandma's Woods",
+   "horizon": 0.64,
+   "floorTile": 190,
+   "tint": 16777215,
+   "props": [
+    [
+     5,
+     "backL",
+     280
+    ],
+    [
+     3,
+     "backR",
+     150
+    ],
+    [
+     4,
+     "backL2",
+     60
+    ],
+    [
+     6,
+     "backR2",
+     55
+    ],
+    [
+     1,
+     "frontL",
+     70
+    ],
+    [
+     2,
+     "frontR",
+     80
+    ]
+   ]
+  },
+  "star-bridge": {
+   "id": "star-bridge",
+   "name": "Star Fortress Bridge",
+   "horizon": 0.6,
+   "floorTile": 160,
+   "tint": 15791359,
+   "props": [
+    [
+     3,
+     "backL",
+     230
+    ],
+    [
+     1,
+     "backR",
+     150
+    ],
+    [
+     6,
+     "backL2",
+     80
+    ],
+    [
+     2,
+     "backR2",
+     110
+    ],
+    [
+     4,
+     "frontL",
+     55
+    ],
+    [
+     5,
+     "frontR",
+     80
+    ]
+   ]
+  }
+ },
+ "new_home": {
+  "crookhook": "skull-cove",
+  "jackknife": "pumpkin-patch",
+  "wolfgang": "grandmas-woods",
+  "payne": "star-bridge"
+ }
+}

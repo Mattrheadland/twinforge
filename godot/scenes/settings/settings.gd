@@ -1,0 +1,119 @@
+# Grown-up settings (behind the 1.5 s gear hold): learning pathway, learning on
+# or off, how learning-off plays, voice and volumes, calm motion, the fps readout,
+# and a reset that needs its own hold. Every change saves at once.
+extends Node
+
+var box: VBoxContainer
+
+const PATHWAY_NAMES := {"early": "Early (3-5)", "growing": "Growing (6-7)", "older": "Older (8-10)"}
+
+func _ready() -> void:
+	var back := CanvasLayer.new()
+	back.layer = -1
+	add_child(back)
+	var bd := Backdrop.new()
+	bd.glow_col = Color(0.2, 0.25, 0.5)
+	back.add_child(bd)
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	var title := Glass.label("Grown-up settings", 72, Glass.GOLD, 18)
+	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	title.position = Vector2(0, 30)
+	title.size = Vector2(1920, 100)
+	ui.add_child(title)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Glass.panel())
+	panel.position = Vector2(260, 150)
+	panel.size = Vector2(1400, 760)
+	ui.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	box = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 22)
+	scroll.add_child(box)
+	_choice("Learning level", "pathway", ["early", "growing", "older"], PATHWAY_NAMES)
+	_toggle("Learning questions", "learning", true, "Off: a fair battle with a cheer or timing tap instead of questions")
+	_toggle("Timing ring when learning is off (6+)", "offTiming", true, "")
+	_toggle("Read questions aloud", "readAloud", true, "")
+	_toggle("Slower voice", "voiceSlow", false, "")
+	_slider("Music", "music", 0.6)
+	_slider("Sound effects", "sfx", 0.9)
+	_slider("Voice", "voice", 1.0)
+	_toggle("Calm motion (less shake and flash)", "reducedMotion", false, "")
+	_toggle("Show frame rate", "showFps", false, "")
+	_reset_row()
+	var done := Glass.pill("DONE", Color("#2E9E44"), Vector2(360, 120), 56)
+	done.position = Vector2(960 - 180, 1080 - 150)
+	done.pressed.connect(func(): Sound.sfx("select"); Game.goto("title"))
+	ui.add_child(done)
+
+func _row(text: String) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 24)
+	var l := Glass.label(text, 40, Color.WHITE, 8, false)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.custom_minimum_size = Vector2(620, 80)
+	r.add_child(l)
+	box.add_child(r)
+	return r
+
+func _choice(text: String, key: String, values: Array, names: Dictionary) -> void:
+	var r := _row(text)
+	var group := ButtonGroup.new()
+	for v in values:
+		var b := Glass.pill(names.get(v, v), Color("#4E5BD8"), Vector2(240, 80), 30)
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = Save.setting(key, values[0]) == v
+		var on := b.get_theme_stylebox("pressed").duplicate() as StyleBoxFlat
+		on.bg_color = Glass.GOLD.darkened(0.1)
+		b.add_theme_stylebox_override("pressed", on)
+		b.toggled.connect(func(p): if p: Save.set_setting(key, v); Sound.sfx("select"))
+		r.add_child(b)
+
+func _toggle(text: String, key: String, def: bool, note: String) -> void:
+	var r := _row(text)
+	var c := CheckButton.new()
+	c.button_pressed = bool(Save.setting(key, def))
+	c.scale = Vector2(2, 2)
+	c.custom_minimum_size = Vector2(120, 80)
+	c.toggled.connect(func(p): Save.set_setting(key, p); Sound.sfx("select"))
+	r.add_child(c)
+	if note != "":
+		var n := Glass.label(note, 24, Color(1, 1, 1, 0.65), 4, false)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		n.custom_minimum_size = Vector2(500, 60)
+		r.add_child(n)
+
+func _slider(text: String, key: String, def: float) -> void:
+	var r := _row(text)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = float(Save.setting(key, def))
+	s.custom_minimum_size = Vector2(600, 80)
+	s.value_changed.connect(func(v): Save.set_setting(key, v); Sound.apply_volumes())
+	s.drag_ended.connect(func(_c): Sound.sfx("select"))
+	r.add_child(s)
+
+func _reset_row() -> void:
+	var r := _row("Start over (hold 2 s)")
+	var b := Glass.pill("RESET", Color("#D7263D"), Vector2(260, 80), 34)
+	r.add_child(b)
+	var tick: Callable
+	var p := {"v": 0.0}
+	Glass.hold_gate(b, 2.0, func():
+		Save.reset()
+		Sound.sfx("blockDrop")
+		b.text = "DONE", func(v): p.v = v; b.modulate = Color.WHITE.lerp(Color(1, 0.6, 0.6), v))
+	tick = b.get_meta("hold_tick")
+	b.set_process(true)
+	set_meta("reset_tick", tick)
+
+func _process(dt: float) -> void:
+	if has_meta("reset_tick"):
+		get_meta("reset_tick").call(dt)

@@ -1,0 +1,99 @@
+# The carved glass look Matt locked in (Nov 28: "Love the attack icons/buttons...
+# and the new glassy format look"): gem-cut discs in each move's colour, a thick
+# ink rim, a white highlight, a drop below, and a name pill. Matches
+# src/styles.css .smove / .smove-stone. Drawn in code so it stays sharp at any size.
+class_name Glass
+extends RefCounted
+
+const INK := Color("#14111A")
+const CARVE_LIGHT := Color("#FFF6E3")
+const GOLD := Color("#FFC914")
+static var _font: FontVariation
+static var _font_heavy: FontVariation
+
+static func font(heavy := false) -> Font:
+	if _font == null:
+		_font = FontVariation.new()
+		_font.base_font = ThemeDB.fallback_font
+		_font.variation_embolden = 0.6
+		_font_heavy = FontVariation.new()
+		_font_heavy.base_font = ThemeDB.fallback_font
+		_font_heavy.variation_embolden = 1.0
+	return _font_heavy if heavy else _font
+
+static func label(text: String, size := 48, col := Color.WHITE, outline := 12, heavy := true) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font(heavy))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", outline)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+# A big rounded pill button (menus): coloured face, ink rim, drop shadow, press squash.
+static func pill(text: String, col: Color, size := Vector2(420, 130), font_size := 56) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = size
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_override("font", font(true))
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_outline_color", INK)
+	b.add_theme_constant_override("outline_size", 14)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		var c := col
+		if st == "hover" or st == "focus": c = col.lightened(0.08)
+		if st == "pressed": c = col.darkened(0.12)
+		if st == "disabled": c = col.lerp(Color(0.4, 0.4, 0.45), 0.7)
+		sb.bg_color = c
+		sb.border_color = INK
+		sb.set_border_width_all(7)
+		sb.set_corner_radius_all(int(size.y * 0.5))
+		sb.shadow_color = Color(0.03, 0.02, 0.09, 0.55)
+		sb.shadow_size = 0
+		sb.shadow_offset = Vector2(0, 10 if st != "pressed" else 3)
+		sb.expand_margin_bottom = 0
+		if st == "focus":
+			sb.draw_center = false
+			sb.border_color = Color.WHITE
+			sb.set_border_width_all(5)
+			sb.expand_margin_left = 6; sb.expand_margin_right = 6; sb.expand_margin_top = 6; sb.expand_margin_bottom = 6
+		b.add_theme_stylebox_override(st, sb)
+	return b
+
+static func panel(col := Color(0.08, 0.06, 0.13, 0.88), radius := 36, border := GOLD) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.border_color = border
+	sb.set_border_width_all(6)
+	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 14
+	sb.content_margin_left = 40; sb.content_margin_right = 40; sb.content_margin_top = 30; sb.content_margin_bottom = 30
+	return sb
+
+# Press-and-hold helper for grown-up gates (1.5 s, like the three.js gear).
+static func hold_gate(ctrl: Control, seconds: float, on_done: Callable, on_progress := Callable()) -> void:
+	var state := {"t": -1.0}
+	ctrl.gui_input.connect(func(e):
+		if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
+			state.t = 0.0
+		elif (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed:
+			state.t = -1.0
+			if on_progress.is_valid(): on_progress.call(0.0))
+	var tick := func(dt):
+		if state.t < 0.0:
+			return
+		state.t += dt
+		if on_progress.is_valid(): on_progress.call(clamp(state.t / seconds, 0.0, 1.0))
+		if state.t >= seconds:
+			state.t = -1.0
+			on_done.call()
+	ctrl.set_meta("hold_tick", tick)

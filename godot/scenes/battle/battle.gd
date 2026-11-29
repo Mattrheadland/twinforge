@@ -1,0 +1,1313 @@
+# The answer-is-the-attack fight, interactive (src/game/battle-controller.js in
+# strike mode, played in the Haunted Forest with the fight sample's look).
+# The rules live in core/battle.gd (TFBattle); this scene only stages them:
+# camera shots, toy swings, effects, the glass buttons and the question gems.
+#
+# Smoothness rules for Matt's iPhone (see PORT_PLAN.md): every effect and shader
+# is compiled once behind a cover before the first fight of a session, scenery
+# is merged, no full-screen copies, 3D drawn at ~1800 px across at most.
+extends Node3D
+
+const HERO_X := -2.4
+const FOE_X := 2.4
+const CALLS := {"fight": "Ready? Fight!", "boss": "Boss battle! You can do it!", "special": "Super move!",
+	"hangOn": "Hang on!", "win": "You win!", "lose": "Nice try! Let's go again!"}
+# Which character move sound plays at which beat (timings from the sounds
+# task's sheet). charge = special charge-up, fire = special release, each = every
+# shot that lands, end = last hit, attack = plain strike, roar = intro/victory.
+const CUES := {
+	"rex": {"charge": "rexRoar", "fire": "rexCannon", "roar": "rexRoar"},
+	"tree": {"charge": "hauntedForest"},
+	"rockfish": {"charge": "tidalRage", "each": "splashSmall", "end": "splash"},
+	"arthur": {"charge": "stoneRumble", "fire": "swordDraw"},
+	"witch": {"charge": "potionStorm", "each": "glassPop"},
+	"nightwing": {"charge": "midnightStorm"},
+	"roo": {"charge": "powerPaws", "each": "pawStamp"},
+	"bass": {"charge": "freshBatteries", "attack": "plaqueSwing"},
+	"crookhook": {"charge": "squawk", "attack": "hookShing", "each": "cannonShot", "end": "splash"},
+	"jackknife": {"charge": "giggle", "fire": "slideWhistle", "each": "pumpkinThonk", "attack": "snikt", "roar": "boneRattle"},
+	"wolfgang": {"charge": "huffPuff", "attack": "pawThud", "roar": "howl"},
+	"payne": {"charge": "orbitalStrike", "attack": "halberdHum", "guard": "shieldZap", "roar": "servoStep"},
+}
+const HIT_WORDS := ["WHAP!", "BAM!", "POW!", "BONK!"]
+
+static var warmed := false
+
+var opts := {}
+var s := {}
+var chars := {}
+var pathway := "early"
+var learning := true
+var arena: Arena
+var fx: Fx
+var cam: Camera3D
+var cam_attr: CameraAttributesPractical
+var F := {}        # side -> Fighter
+var D := {}        # side -> pose drivers (floats the director tweens)
+var info := {}     # side -> {height, muzzle(local), id}
+var hud: StrikeHud
+var qlayer: CanvasLayer
+var cview: Control
+var sview: Control
+var rng: TFQRng
+var phase := "intro"
+var locked := true
+var gone := false
+var off_n := 0
+var foe_n := 0
+var pressed_move := {}
+var coached := ""
+var xp_start := 0
+var xp_gained := 0
+var shields := {}
+var brace_mi: MeshInstance3D
+var dizzy_t := 0.0
+
+# camera
+var shot_name := "intro"
+var shot_side := "hero"
+var shot_t := 0.0
+var cam_pos := Vector3(0, 6.5, 16.0)
+var cam_look := Vector3(0, 1.5, -2.0)
+var cam_fov := 46.0
+var shake := 0.0
+var fov_kick := 0.0
+var hitstop := 0
+var slowmo := 1.0
+var calm := false
+var frame := 0
+var t := 0.0
+# Phantom Camera (MIT, addons/phantom_camera): one PhantomCamera3D per shot and
+# side; the host on the real camera blends between them with each shot's tween,
+# and a noise emitter gives the hit shake. ?nopcam falls back to the hand-rolled
+# camera below.
+const SHOT_TWEEN := {"intro": [0.0, 1], "wide": [0.6, 1], "question": [0.45, 1], "attack": [0.35, 7], "react": [0.22, 7],
+	"charge": [0.4, 1], "fire": [0.14, 7], "close": [0.45, 1], "ko": [0.3, 1], "victory": [0.8, 1]}
+var use_pcam := true
+var pcams := {}
+var pcam_n := 0
+var active_pcam: Node3D
+var prev_pcam: Node3D
+var shaker: Node3D
+var shake_noise: Resource
+var _last_shake := 0.0
+
+# words pinned to the world, laid out on the HUD
+var words: Array = []
+var word_layer: CanvasLayer
+var fps_label: Label
+var _fps_acc := 0.0
+var _fps_n := 0
+var _fps_worst := 0.0
+var _pause_layer: CanvasLayer
+var snap_dir := OS.get_environment("TF_SNAP")   # dev: save a frame every 0.5 s
+var _snap_t := 0.0
+var auto := false   # ?auto plays itself (headless tests and the perf run)
+
+func setup(args: Dictionary) -> void:
+	opts = args
+
+func is_web() -> bool:
+	return OS.has_feature("web") or OS.get_environment("TF_WEB_TEST") != ""
+
+# ---------------------------------------------------------------- build
+func _ready() -> void:
+	chars = Data.characters
+	pathway = Game.pathway()
+	learning = bool(Save.setting("learning", true))
+	calm = bool(Save.setting("reducedMotion", false))
+	rng = TFQRng.new()
+	var ids: Array = Data.playable_ids()
+	var hero_id: String = opts.get("hero", "rex")
+	if not ids.has(hero_id):
+		hero_id = "rex"
+	var foe_id: String = opts.get("foe", "")
+	if not ids.has(foe_id) or foe_id == hero_id:
+		foe_id = Game.opponent_for(hero_id)
+	var start_energy := 0
+	if opts.get("retry", false):
+		start_energy = TFOutcome.retry_hand(Save.data.get("progress", {}), foe_id)
+	s = TFBattle.create_battle({"heroId": hero_id, "foeId": foe_id, "chars": chars, "arenaId": opts.get("arena", "haunted-forest"),
+		"boss": opts.get("boss", false), "pathway": pathway, "startEnergy": start_energy, "guided": opts.get("guided", false), "strike": true})
+	xp_start = int(Save.data.get("player", {}).get("xp", 0))
+	var we := WorldEnvironment.new()
+	add_child(we)
+	arena = Arena.new()
+	add_child(arena)
+	arena.build(we)
+	fx = Fx.new()
+	add_child(fx)
+	fx.setup(arena)
+	cam = Camera3D.new()
+	cam.near = 0.05
+	cam.far = 200.0
+	cam_attr = CameraAttributesPractical.new()
+	cam_attr.dof_blur_far_enabled = false
+	cam.attributes = cam_attr
+	add_child(cam)
+	cam.make_current()
+	use_pcam = not Game.query.contains("nopcam")
+	if use_pcam:
+		var host := PhantomCameraHost.new()
+		cam.add_child(host)
+		shake_noise = PhantomCameraNoise3D.new()
+		shake_noise.amplitude = 6.0
+		shake_noise.frequency = 1.6
+		shake_noise.positional_noise = true
+		shaker = PhantomCameraNoiseEmitter3D.new()
+		shaker.noise = shake_noise
+		shaker.noise_emitter_layer = 1
+		shaker.growth_time = 0.0
+		shaker.duration = 0.08
+		shaker.decay_time = 0.3
+		add_child(shaker)
+	Sound.load_fighters([hero_id, foe_id])
+	_add_fighter("hero", hero_id, HERO_X, 1.0)
+	_add_fighter("foe", foe_id, FOE_X, -1.0)
+	if opts.get("boss", false):
+		F.foe.base_scale = 1.3
+	word_layer = CanvasLayer.new()
+	word_layer.layer = 4
+	add_child(word_layer)
+	hud = StrikeHud.new()
+	add_child(hud)
+	hud.build(chars[hero_id], chars[foe_id], TFBattle.strike_slots(s), pathway)
+	hud.action.connect(_on_action)
+	hud.pause_pressed.connect(_pause)
+	hud.set_hp("hero", s.hero.hp, s.hero.maxHp, true)
+	hud.set_hp("foe", s.foe.hp, s.foe.maxHp, true)
+	hud.set_energy(int(s.hero.energy), int(s.hero.get("specialCost", 3)))
+	hud.set_meter(TFBattle.meter_of(s))
+	qlayer = CanvasLayer.new()
+	qlayer.layer = 6
+	add_child(qlayer)
+	cview = _make_view("res://ui/challenge_view.gd")
+	if cview:
+		cview.gem_right.connect(_gem_right)
+		cview.gem_wrong.connect(_gem_wrong)
+	sview = _make_view("res://ui/skill_input_view.gd")
+	auto = Game.query.contains("auto")
+	if Game.show_fps:
+		fps_label = Glass.label("", 28, Color(0.6, 1.0, 0.6), 9, false)
+		fps_label.position = Vector2(30, 990)
+		fps_label.size = Vector2(1100, 60)
+		fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		hud.add_child(fps_label)
+	if is_web():
+		_fit_3d_resolution()
+		get_tree().root.size_changed.connect(_fit_3d_resolution)
+	_sync_status()
+	if not warmed and OS.get_environment("TF_NOWARM") == "":
+		await _warm_up()
+	_intro()
+
+func _make_view(path: String) -> Control:
+	if not ResourceLoader.exists(path):
+		return null
+	var sc = load(path)
+	if not (sc is GDScript) or not sc.can_instantiate():
+		return null
+	var v: Control = sc.new()
+	qlayer.add_child(v)
+	return v
+
+func _exit_tree() -> void:
+	gone = true
+	Engine.time_scale = 1.0
+	if get_tree():
+		get_tree().paused = false
+
+func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
+	var m: Dictionary = Data.toy_model(id)
+	var f := Fighter.new()
+	add_child(f)
+	f.setup(m.glb, load(m.albedo), load(m.normal), load(m.emit), TFLook.opts(id))
+	f.base_x = x
+	f.facing = facing
+	var aabb: AABB = f.mesh.get_aabb() if f.mesh else AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1.9, 1))
+	var h: float = max(1.0, aabb.end.y)
+	var mz: Array = chars[id].get("art", {}).get("anchors", {}).get("muzzle", [])
+	var muzzle := Vector3(mz[0], mz[1], mz[2]) / 100.0 if mz.size() == 3 else Vector3(aabb.end.x * 0.6, h * 0.72, 0)
+	info[side] = {"id": id, "height": h, "muzzle": muzzle, "front": max(0.4, aabb.end.x)}
+	if arena.tier != "forward_plus":
+		f.add_blob(clamp(aabb.size.x * 0.55, 0.7, 1.3), arena.soft_dot(128))
+	F[side] = f
+	D[side] = {"strike": 0.0, "dash": 0.0, "hop": 0.0, "recoil": 0.0, "roar": 0.0, "guard": 0.0, "charge": 0.0,
+		"ko": 0.0, "spin": 0.0, "dizzy": 0.0, "cheer": 0.0, "dash_to": 1.7}
+
+func _fit_3d_resolution() -> void:
+	var w := float(DisplayServer.window_get_size().x)
+	get_viewport().scaling_3d_scale = clamp(1800.0 / max(w, 1.0), 0.5, 0.8)
+
+# ---------------------------------------------------------------- warm-up
+# Compile every effect, shader and particle program once, behind a cover, so
+# nothing hitches the first time it appears in a fight (the iPhone showed a
+# 4.2 s freeze at the sample's knockout and a 0.5 s hitch at the cannon charge).
+func _warm_up() -> void:
+	if is_web():
+		_reserve_memory()
+	var cover := CanvasLayer.new()
+	cover.layer = 100
+	add_child(cover)
+	var bg := ColorRect.new()
+	bg.color = Color(0.078, 0.067, 0.102)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(bg)
+	var l := Glass.label("Getting the battle ready...", 64, Color(1.0, 0.82, 0.31), 12)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(l)
+	cam.position = Vector3(0, 1.9, 8.4)
+	cam.look_at(Vector3(0, 1.2, 0), Vector3.UP)
+	var temp: Array = []
+	var at := Vector3(0, 1.2, 0.5)
+	var col := Color(1.0, 0.55, 0.15)
+	fx.burst(at, {"amount": 40, "life": 0.6, "speed": 3.0, "size": 0.8, "trail": true, "bounce": true, "energy": 4.0})
+	var p := fx.burst(at, {"amount": 40, "life": 0.6, "explode": 0.0, "speed": 0.1, "shape_r": 1.0, "size": 0.6, "trail": true, "trail_life": 0.08, "energy": 4.0, "gravity": Vector3.ZERO})
+	p.one_shot = false
+	temp.append(p)
+	fx.sparks(at, col, 30)
+	fx.smoke(at, Color(0.3, 0.22, 0.28), 10, 1.6)
+	fx.dust(Vector3(0, 0, 0.5), 10)
+	fx.debris(at, 10)
+	fx.leaves(at, 10)
+	fx.confetti(at)
+	fx.stars(at, 10)
+	temp.append(fx.orb(at, col, 0.2))
+	temp.append(fx.beam(Vector3(-2, 1.2, 0.5), Vector3(2, 1.2, 0.5), col, 0.15))
+	temp.append(fx.light(at, col, 4.0, 6.0, false))
+	fx.shockwave(at, cam, 3.0, 0.6)
+	fx.ground_ring(Vector3(0, 0, 0.5), col, 3.0)
+	temp.append(fx.scorch(Vector3(0, 0, 1.0), 1.5))
+	temp.append(fx.word("WARM!", at, col, 0.8))
+	var g := fx.gem(at + Vector3(1, 0, 0), "3", Color("#5FE3FF"))
+	temp.append(g)
+	temp += fx.roots(Vector3(0, 0, 0.8), 3)
+	temp.append(fx.ghosts(Vector3(0, 0.4, 0), 1.0))
+	temp.append(fx.shield(at, 1.2))
+	for side in F:
+		F[side].flash = 1.0
+		F[side].pose(0.016)
+	for i in 12:
+		await get_tree().process_frame
+	for n in temp:
+		if is_instance_valid(n) and not (n is GPUParticles3D):
+			n.queue_free()
+	for c in fx.get_children():
+		c.queue_free()
+	# particle bursts live in the shared pool (kept between fights); hide the
+	# warm-up ones now, the pool takes them back on its own timer
+	for c in fx.pool().get_children():
+		if c is GPUParticles3D:
+			c.one_shot = true
+			c.emitting = false
+			c.visible = false
+	await get_tree().process_frame
+	warmed = true
+	Game.warmed = true
+	var tw := create_tween()
+	tw.tween_property(bg, "color:a", 0.0, 0.25)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(cover.queue_free)
+
+# Grow the page's memory once behind the cover (from the fight thread's iPhone
+# fix): web memory only grows, and growing it mid-fight can stall a phone.
+static var _reserved := false
+func _reserve_memory() -> void:
+	if _reserved:
+		return
+	_reserved = true
+	var block := PackedByteArray()
+	block.resize(128 * 1048576)
+	block.clear()
+
+# ---------------------------------------------------------------- flow
+func _intro() -> void:
+	phase = "intro"
+	set_shot("intro")
+	Sound.music(Sound.battle_track(String(s.get("arenaId", "")), bool(s.get("boss", false))))
+	await wait(1.6)
+	if gone: return
+	_roar("hero")
+	word(String(chars[info.hero.id].get("name", "")).to_upper() + "!", F.hero.global_position + Vector3(0.4, info.hero.height + 0.2, 0), TFLook.color(info.hero.id), 0.7)
+	await wait(0.6)
+	_roar("foe")
+	await wait(0.7)
+	set_shot("wide")
+	hud.show_banner("FIGHT!", Glass.GOLD, 0.8)
+	Sound.say(CALLS.boss if s.get("boss", false) else CALLS.fight)
+	Sound.sfx("ready")
+	await wait(1.0)
+	_hero_turn()
+
+func _hero_turn() -> void:
+	if gone: return
+	phase = "choose"
+	set_shot("wide")
+	_persist()
+	Sound.sfx("turn")
+	var probe: Dictionary = s.duplicate(true)
+	probe["turn"] = "foe"
+	var intent = TFBattle.foe_intent(probe, chars)
+	var threat: bool = intent == "slam" or (s.foe.get("windup", false) and (intent == "quick" or intent == "power"))
+	var can_special := TFBattle.can_act(s, "special")
+	hud.set_energy(int(s.hero.energy), int(s.hero.get("specialCost", 3)))
+	hud.set_next_attack(_move_of("power"))
+	hud.show_actions(true, {"locked": {"guard": not TFBattle.can_act(s, "guard"), "special": not can_special},
+		"suggest_guard": threat, "special_ready": can_special, "break_it": s.foe.get("braced", false) and can_special})
+	var tut: Dictionary = Save.data.get("progress", {}).get("tutorial", {})
+	var point := ""
+	if not tut.get("power", false):
+		point = "power"
+	elif can_special and not tut.get("special", false):
+		point = "special"
+	elif threat and not tut.get("guard", false):
+		point = "guard"
+	hud.point_at(point)
+	if s.get("guided", false) and point != "" and point != coached:
+		coached = point
+		Sound.say(TFFirstSession.COACH.get(point, ""))
+	locked = false
+	if auto:
+		await wait(0.4)
+		var pick := "power"
+		if can_special: pick = "special"
+		elif threat and TFBattle.can_act(s, "guard"): pick = "guard"
+		_on_action(pick)
+
+func _on_action(slot: String) -> void:
+	if phase != "choose" or locked:
+		return
+	if not TFBattle.can_act(s, slot):
+		Sound.sfx("tryAgain")
+		hud.nudge(slot)
+		return
+	locked = true
+	Sound.sfx("select")
+	var prog: Dictionary = Save.data.get("progress", {})
+	if not prog.has("tutorial") or not (prog.tutorial is Dictionary):
+		prog["tutorial"] = {}
+	prog.tutorial[slot] = true
+	hud.point_at("")
+	hud.show_actions(false)
+	pressed_move = _move_of("power") if slot == "power" else {}
+	var quality := "none"
+	var domain = TFBattle.learning_for(slot)
+	if auto and domain != null:
+		await wait(0.3)
+		quality = "indep" if randf() < 0.75 else "support"
+		_fire_bolt(_screen_to_world(Vector2(960, 540)), Color(_move_of(slot).get("color", "#FFC914")), quality == "indep")
+	elif learning and domain != null and cview:
+		phase = "challenge"
+		set_shot("question")
+		quality = await _ask(String(domain), slot)
+	elif domain != null and sview:
+		phase = "challenge"
+		set_shot("question")
+		var input: String = TFSkillInput.off_input_for(pathway, {"timing": Save.setting("offTiming", true) != false})
+		quality = await sview.run(input, {"kind": "special" if slot == "special" else "attack", "move": _move_of(slot), "pathway": pathway})
+		var xp := TFProgression.xp_for_answer(TFSkillInput.xp_quality_for(quality))
+		_award(xp)
+	if gone: return
+	phase = "hero"
+	var before := s
+	var r: Dictionary = TFBattle.hero_act(before, slot, quality, chars)
+	s = r.state
+	await _play_hero(slot, quality, r.events)
+	if gone: return
+	_sync_status()
+	if s.get("result") != null:
+		_end()
+		return
+	await wait(0.25)
+	_foe_turn()
+
+func _ask(domain: String, slot: String) -> String:
+	var skill_key := "math" if domain == "math" else "letters"
+	var skills: Dictionary = Save.data.get("skills", {})
+	var lvl := TFDifficulty.play_level(skills.get(skill_key, {}), pathway)
+	var L: Dictionary = Save.data.get("learning", {})
+	var off = Save.setting("offKinds", [])
+	var ch: Dictionary = TFQuestionPicker.pick_question("math" if domain == "math" else "reading", lvl, rng,
+		{"off": off if off is Array else [], "mem": L.get("mem"), "pathway": pathway})
+	_bolt_pending = false
+	var quality: String = await cview.run(ch, {"kind": "special" if slot == "special" else "attack", "move": _move_of(slot), "pathway": pathway})
+	if gone: return quality
+	if not ch.get("eased", false):
+		skills[skill_key] = TFDifficulty.record_result(skills.get(skill_key, {}), quality, TFDifficulty.band_for(pathway))
+	TFLearningLog.record_answer(L, ch, quality, cview.get("last_stats") if cview.get("last_stats") is Dictionary else {})
+	TFLearningLog.note_level(L, skill_key, lvl, TFDifficulty.play_level(skills.get(skill_key, {}), pathway), "auto")
+	_award(TFProgression.xp_for_answer(quality))
+	return quality
+
+func _award(xp: int) -> void:
+	if xp <= 0:
+		return
+	xp_gained += xp
+	Save.data["player"] = TFProgression.award_xp(Save.data.get("player", {}), xp).player
+	Save.data["toys"] = TFGear.award_toy_xp(Save.data.get("toys", {}), info.hero.id, xp).toys
+
+func _foe_turn() -> void:
+	if gone: return
+	phase = "foe"
+	_persist()
+	Sound.sfx("foeTurn")
+	await wait(0.55)
+	if gone: return
+	var r: Dictionary = TFBattle.foe_act(s, chars)
+	s = r.state
+	var ev: Array = r.events
+	var act: Dictionary = _find(ev, "action")
+	var dmg: Dictionary = _find(ev, "damage", "hero")
+	var foe_def: Dictionary = chars[info.foe.id]
+	var a := String(act.get("action", ""))
+	if a == "dizzy":
+		set_shot("close", "foe")
+		word("DIZZY!", _head("foe"), Color("#FFC914"), 0.8)
+		Sound.sfx("ooh")
+		await wait(1.0)
+		D.foe.dizzy = 0.0
+	elif a == "charge":
+		await _foe_charge(TFBattle.move_for(foe_def, "special"))
+	else:
+		var apply := func(): if not dmg.is_empty(): hud.set_hp("hero", dmg.hp, dmg.maxHp)
+		if a == "slam" or act.get("charged", false):
+			await _special("foe", "hero", TFBattle.move_for(foe_def, "special"), dmg, apply)
+		else:
+			await _attack("foe", "hero", _foe_move(a), dmg, apply)
+		var refl: Dictionary = {}
+		for e in ev:
+			if e.get("type") == "damage" and e.get("kind") == "reflect":
+				refl = e
+		if not refl.is_empty():
+			_impact("foe", Color(0.6, 0.85, 1.0), 0.6, {})
+			hud.set_hp("foe", refl.hp, refl.maxHp)
+	if gone: return
+	for e in ev:
+		match e.get("type"):
+			"brace":
+				if e.get("on", false):
+					_brace(true)
+				else:
+					_brace(false)
+			"meter":
+				hud.set_meter({"meter": e.meter, "max": e.max, "windup": false})
+			"secondwind":
+				word("HANG ON!", _head("hero"), Glass.GOLD, 0.8)
+				Sound.sfx("powerUp")
+				Sound.say(CALLS.hangOn)
+				await wait(0.35)
+			"energy":
+				if int(e.get("gained", 0)) > 0:
+					await _energy_gain(e)
+			"shield":
+				if not e.get("on", true):
+					_shield_off("hero")
+	_sync_status()
+	if s.get("result") != null:
+		_end()
+		return
+	await wait(0.2)
+	_hero_turn()
+
+func _end() -> void:
+	if phase == "end": return
+	phase = "end"
+	hud.show_actions(false)
+	var win: bool = s.result == "win"
+	var settled: Dictionary = TFOutcome.settle_battle(Save.data, s)
+	var prog: Dictionary = Save.data.get("progress", {})
+	for k in settled.progress:
+		prog[k] = settled.progress[k]
+	Save.data["progress"] = prog
+	var before_player: Dictionary = Save.data.get("player", {}).duplicate()
+	Save.data["player"] = settled.player
+	var stars := int(settled.stars)
+	if win:
+		var wx := TFProgression.xp_for_win(stars)
+		xp_gained += wx
+		Save.data["toys"] = TFGear.award_toy_xp(Save.data.get("toys", {}), info.hero.id, wx).toys
+	Save.data["battle"] = null
+	Save.write()
+	if auto:
+		print("BATTLE_END %s turns=%d stars=%d xp=%d t=%.1fs" % [s.result, int(s.stats.get("turns", 0)), stars, xp_gained, t])
+	var loser := "foe" if win else "hero"
+	var winner := "hero" if win else "foe"
+	Sound.say((TFFirstSession.COACH.win if s.get("guided", false) else CALLS.win) if win else CALLS.lose)
+	Sound.sfx("cheer" if win else "ooh")
+	await _ko(loser)
+	if gone: return
+	set_shot("victory", winner)
+	_victory(winner)
+	await wait(2.4)
+	if gone: return
+	var p0 := TFProgression.xp_progress(xp_start)
+	var p1 := TFProgression.xp_progress(int(Save.data.get("player", {}).get("xp", 0)))
+	Game.finish_battle({"result": s.result, "hero": info.hero.id, "foe": info.foe.id, "stars": stars, "xp": xp_gained,
+		"turns": int(s.stats.get("turns", 0)),
+		"player": {"from": float(p0.into) / max(1.0, float(p0.needed)) if p0.level == p1.level else 0.0,
+			"to": float(p1.into) / max(1.0, float(p1.needed)), "level": p1.level}})
+
+func _persist() -> void:
+	Save.data["battle"] = null if s.get("result") != null else s
+	Save.write()
+
+# ---------------------------------------------------------------- moves
+# The move a slot plays. The Attack button climbs through the toy's three named
+# attacks with the first-try streak; with questions off it steps through them.
+func _move_of(slot: String, landed := false) -> Dictionary:
+	var def: Dictionary = chars[info.hero.id]
+	if slot == "power":
+		var set := TFStrike.strike_set(def)
+		if set.size() > 0:
+			if not learning:
+				var n := off_n - (1 if landed else 0)
+				return set[posmod(n, set.size())]
+			return set[min(TFStrike.strike_step(s.hero.get("combo", 0), landed), set.size() - 1)]
+	var m = TFBattle.move_for(def, slot)
+	return m if m is Dictionary else {"slot": slot, "name": slot, "color": "#FFC914", "icon": "fist"}
+
+func _foe_move(action: String) -> Dictionary:
+	var def: Dictionary = chars[info.foe.id]
+	if action == "power":
+		var set := TFStrike.strike_set(def)
+		var i := foe_n
+		foe_n += 1
+		if set.size() > 0:
+			return set[i % set.size()]
+	var m = TFBattle.move_for(def, action)
+	return m if m is Dictionary else {"slot": action, "name": action, "color": "#FF7A1A", "anim": "lunge"}
+
+func _play_hero(slot: String, quality: String, ev: Array) -> void:
+	if not learning and slot == "power":
+		off_n += 1
+	var move: Dictionary = pressed_move if not pressed_move.is_empty() else _move_of(slot, true)
+	pressed_move = {}
+	var dmg: Dictionary = _find(ev, "damage", "foe")
+	var shatter := not _find(ev, "shatter").is_empty()
+	# the gem lands in the toy first (learning off: the button's own crystal flies)
+	if slot == "power" or slot == "special":
+		if not _bolt_pending:
+			_fire_bolt(_screen_to_world(hud.button_center(slot)), Color(move.get("color", "#FFC914")), quality == "indep" or slot == "special")
+		while _bolt_pending:
+			await get_tree().process_frame
+	var col := Color(_bolt_color) if _bolt_color != "" else Color(move.get("color", "#FFC914"))
+	_bolt_color = ""
+	var apply := func():
+		if dmg.is_empty(): return
+		hud.set_hp("foe", dmg.hp, dmg.maxHp)
+		if shatter:
+			word("SHATTERED!", _head("foe"), Color("#FFE36A"), 1.0)
+			shake = max(shake, 0.9)
+			D.foe.dizzy = 1.0
+			_brace(false)
+		elif dmg.get("armored", false):
+			word("Braced: half!", _head("foe"), Color(0.75, 0.78, 0.9), 0.7)
+		elif int(dmg.get("combo", 0)) >= 2:
+			word("COMBO x%d!" % int(dmg.combo), _head("foe"), Color("#FFE36A"), 0.85)
+		hud.set_combo(int(s.hero.get("combo", 0)), true)
+	if slot == "quick" or slot == "power":
+		await _attack("hero", "foe", move, dmg, apply, col, quality)
+		var heal: Dictionary = _find(ev, "heal")
+		if slot == "power" and not heal.is_empty():
+			hud.set_hp("hero", heal.hp, heal.maxHp)
+			if int(heal.amount) > 0:
+				_heal_glow("hero", "HEAL!")
+	elif slot == "guard":
+		await _guard_up("hero", move)
+	elif slot == "special":
+		hud.set_energy(int(s.hero.energy), int(s.hero.get("specialCost", 3)))
+		Sound.say(CALLS.special)
+		Sound.sfx("whooshBig")
+		await _special("hero", "foe", move, dmg, apply, col)
+		var dz: Dictionary = _find(ev, "dizzy")
+		if not dz.is_empty():
+			D.foe.dizzy = 1.0
+			if dz.get("cancelledCharge", false):
+				word("FIZZLE!", _head("foe"), Color("#F46036"), 0.8)
+		if not _find(ev, "shield").is_empty() and _find(ev, "shield").get("on", false):
+			await _guard_up("hero", {"name": "Shielded", "guard": "block", "color": move.get("color", "#6FC3FF")})
+		var heal2: Dictionary = _find(ev, "heal")
+		if not heal2.is_empty():
+			hud.set_hp("hero", heal2.hp, heal2.maxHp)
+			if int(heal2.amount) > 0:
+				_heal_glow("hero", String(move.get("healWord", "HEAL!")))
+	for e in ev:
+		match e.get("type"):
+			"ko":
+				await wait(0.2)
+				return
+			"energy":
+				if int(e.get("gained", 0)) > 0:
+					if e.get("reason") == "bonus":
+						word("BONUS!", _head("hero"), Glass.GOLD, 0.7)
+					await _energy_gain(e)
+			"meter":
+				hud.set_meter({"meter": e.meter, "max": e.max, "windup": false})
+				Sound.sfx("blockDrop" if int(e.get("delta", 0)) > 0 else "pop")
+				await wait(0.3)
+			"windup":
+				hud.set_meter(TFBattle.meter_of(s))
+				await _foe_windup()
+
+# ---------------------------------------------------------------- staging
+func _find(ev: Array, type: String, target := "") -> Dictionary:
+	for e in ev:
+		if e.get("type") == type and (target == "" or e.get("target") == target):
+			return e
+	return {}
+
+func _other(side: String) -> String:
+	return "foe" if side == "hero" else "hero"
+
+func _center(side: String) -> Vector3:
+	return F[side].global_position + Vector3(0, info[side].height * 0.5, 0)
+
+func _head(side: String) -> Vector3:
+	return F[side].global_position + Vector3(0, info[side].height + 0.25, 0)
+
+func _muzzle(side: String) -> Vector3:
+	return F[side].world_point(info[side].muzzle)
+
+# Tween one pose driver. Returns the tween so callers can await it.
+func drv(side: String, key: String, to: float, dur: float, trans := Tween.TRANS_SINE, ease := Tween.EASE_IN_OUT) -> Tween:
+	var tw := create_tween()
+	tw.tween_method(func(v): D[side][key] = v, float(D[side][key]), to, max(0.01, dur)).set_trans(trans).set_ease(ease)
+	return tw
+
+# A swing: wind back, strike through with overshoot, hold, recover.
+func swing(side: String, key: String, wind: float, wind_t: float, strike_t: float, hold_t: float, rec_t: float) -> void:
+	var tw := create_tween()
+	tw.tween_method(func(v): D[side][key] = v, float(D[side][key]), -wind, wind_t).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(func(v): D[side][key] = v, -wind, 1.0, strike_t).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(hold_t)
+	tw.tween_method(func(v): D[side][key] = v, 1.0, 0.0, rec_t).set_trans(Tween.TRANS_SINE)
+
+# Run f after sec unless the fight has closed (a plain tree timer outlives the scene).
+func later(sec: float, f: Callable) -> void:
+	get_tree().create_timer(sec, false).timeout.connect(func(): if not gone and f.is_valid(): f.call())
+
+func wait(sec: float) -> void:
+	await get_tree().create_timer(sec, false).timeout
+
+func cue(side: String, beat: String) -> bool:
+	var k = CUES.get(info[side].id, {}).get(beat)
+	if k == null:
+		return false
+	Sound.move(k)
+	return true
+
+func _roar(side: String) -> void:
+	swing(side, "roar", 0.4, 0.25, 0.18, 0.45, 0.45)
+	if not cue(side, "roar"):
+		Sound.sfx("whoosh")
+
+# Plain attacks: lunge (dash in and strike), shot (fire one or more bolts),
+# ground (leap and stomp a quake along the floor). Special anims fall back to
+# the nearest of the three with their own colour and word.
+func _attack(att: String, def: String, move: Dictionary, dmg: Dictionary, apply: Callable, col := Color(-1, 0, 0), quality := "none") -> void:
+	if col.r < 0.0:
+		col = Color(move.get("color", "#FF7A1A"))
+	var anim := String(move.get("anim", "lunge"))
+	if anim in ["parrot", "pumpkinToss", "river", "dancers"]:
+		anim = "shot"
+	elif anim in ["howl", "gravity"]:
+		anim = "ground"
+	var name := String(move.get("name", ""))
+	var power := 1.4 if quality == "indep" else (0.7 if move.get("slot") == "quick" else 1.0)
+	set_shot("attack", att)
+	if name != "" and String(move.get("word", "")).to_upper().trim_suffix("!") != name.to_upper():
+		word(name.to_upper() + "!", _head(att), col, 0.8, 1.0)
+	if anim == "shot":
+		var n := int(move.get("shots", 1))
+		swing(att, "strike", 0.3, 0.25, 0.12, 0.2 + 0.14 * n, 0.4)
+		await wait(0.3)
+		Sound.sfx("whoosh")
+		for i in n:
+			var last := i == n - 1
+			var from := _muzzle(att)
+			var to := _center(def) + Vector3(0, randf_range(-0.2, 0.25), 0.1)
+			var orb := fx.orb(from, col, 0.12 if not last else 0.18)
+			var lob := bool(move.get("lob", false))
+			var tw := create_tween()
+			tw.tween_method(func(u):
+				if not is_instance_valid(orb): return
+				var p := from.lerp(to, u)
+				if lob: p.y += sin(u * PI) * 1.4
+				orb.global_position = p, 0.0, 1.0, 0.32 if not lob else 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			if last:
+				await tw.finished
+				orb.queue_free()
+				set_shot("react", def)
+				_impact(def, col, power, dmg, move)
+				apply.call()
+			else:
+				tw.tween_callback(func():
+					if is_instance_valid(orb): orb.queue_free()
+					fx.sparks(to, col, 30)
+					if not cue(att, "each"): Sound.sfx("softHit"))
+				await wait(0.14)
+		await wait(0.6)
+	elif anim == "ground":
+		swing(att, "strike", 0.45, 0.3, 0.16, 0.3, 0.5)
+		drv(att, "hop", 0.7, 0.3, Tween.TRANS_QUAD, Tween.EASE_OUT)
+		Sound.sfx("jump")
+		await wait(0.3)
+		await drv(att, "hop", 0.0, 0.16, Tween.TRANS_QUAD, Tween.EASE_IN).finished
+		Sound.sfx("land")
+		shake = max(shake, 0.35)
+		var g0 := Vector3(F[att].global_position.x, 0.02, 0.0)
+		fx.ground_ring(g0, col, 3.0)
+		fx.dust(g0, 30)
+		# the quake runs along the floor to the target
+		var g1 := Vector3(F[def].global_position.x, 0.02, 0.0)
+		for k in 4:
+			var p := g0.lerp(g1, (k + 1) / 4.0)
+			later(0.06 * k, func(): fx.dust(p, 14); fx.debris(p + Vector3(0, 0.1, 0), 6))
+		await wait(0.26)
+		set_shot("react", def)
+		fx.ground_ring(g1, col, 4.0)
+		_impact(def, col, power * 1.1, dmg, move)
+		apply.call()
+		await wait(0.7)
+	else:
+		# lunge: crouch, dash in, strike, hold, slide back
+		var gap: float = abs(F[def].base_x - F[att].base_x) - info[att].front - info[def].front * 0.6
+		D[att].dash_to = max(0.3, gap)
+		swing(att, "strike", 0.5, 0.3, 0.2, 0.3, 0.55)
+		await wait(0.22)
+		if not cue(att, "attack"):
+			Sound.sfx("whoosh")
+		await drv(att, "dash", 1.0, 0.24, Tween.TRANS_QUAD, Tween.EASE_IN).finished
+		if move.get("sig", "") == "spiral" or move.get("icon", "") == "tail":
+			drv(att, "spin", 1.0, 0.35, Tween.TRANS_QUAD, Tween.EASE_OUT)
+		set_shot("react", def)
+		_impact(def, col, power, dmg, move)
+		apply.call()
+		await wait(0.35)
+		drv(att, "dash", 0.0, 0.5, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
+		D[att].spin = 0.0
+		await wait(0.55)
+
+# A hit landing on `side`: sparks, light, a word, a shake and a hitstop sized to
+# the hit, plus the move's signature effect.
+func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}) -> void:
+	var at := _center(side) + Vector3(-0.25 * F[side].facing, 0, 0.2)
+	var blocked: bool = dmg.get("blocked", false)
+	var big: bool = dmg.get("big", false) or power >= 1.4
+	if blocked:
+		fx.sparks(at, Color(0.7, 0.85, 1.0), 50)
+		word("BLOCKED!", _head(side), Color(0.6, 0.85, 1.0), 0.85)
+		Sound.sfx("block")
+		F[side].hit_kick = 0.3
+		shake = max(shake, 0.15)
+		hitstop = 2
+		return
+	fx.sparks(at, col, int(60 + 50 * power))
+	fx.stars(at, int(10 + 10 * power))
+	var fl := fx.light(at, col, 8.0 + 8.0 * power, 7.0, false)
+	create_tween().tween_property(fl, "light_energy", 0.0, 0.45)
+	later(0.5, fl.queue_free)
+	if big:
+		fx.shockwave(at, cam, 3.5 + power, 0.5)
+		fx.smoke(at, Color(0.3, 0.22, 0.28), 14, 1.8)
+		Sound.sfx("bigHit")
+	else:
+		Sound.sfx("hit")
+	var sig := String(move.get("sig", ""))
+	match sig:
+		"quake":
+			fx.ground_ring(Vector3(F[side].global_position.x, 0.02, 0), col, 4.5)
+			fx.debris(at, 18)
+		"nova":
+			fx.shockwave(at, cam, 5.0, 0.6)
+			fx.burst(at, {"amount": 60, "life": 0.7, "speed": 5.0, "size": 0.9, "trail": true, "energy": 5.0, "cols": [Color(1, 1, 1, 1), col, Color(col, 0)]})
+		"rain":
+			for k in 5:
+				var p := at + Vector3(randf_range(-0.8, 0.8), 2.4, randf_range(-0.3, 0.3))
+				later(0.05 * k, func(): fx.sparks(p.lerp(at, 0.7), col, 20))
+		"spikes":
+			var rs := fx.roots(Vector3(F[side].global_position.x, 0, 0), 4)
+			later(1.2, func(): for r in rs: if is_instance_valid(r): r.queue_free())
+		"slash":
+			fx.burst(at, {"amount": 50, "life": 0.35, "speed": 7.0, "size": 0.6, "trail": true, "trail_life": 0.12, "energy": 5.0, "gravity": Vector3.ZERO, "cols": [Color(1, 1, 1, 1), col, Color(col, 0)]})
+		"spiral":
+			fx.leaves(at, 20)
+	var w: String = move.get("word", "") if move.get("word", "") != "" else HIT_WORDS[randi() % HIT_WORDS.size()]
+	word(w, at + Vector3(0, 0.9, 0.3), Color("#FFC914") if not big else Color(1.0, 0.8, 0.15), 0.9 + 0.25 * power)
+	F[side].flash = 1.0
+	F[side].hit_kick = clamp(power, 0.5, 1.4)
+	shake = max(shake, 0.25 * power)
+	fov_kick = -3.0 * power
+	hitstop = int(2 + 2 * power)
+
+func _special(att: String, def: String, move: Dictionary, dmg: Dictionary, apply: Callable, col := Color(-1, 0, 0)) -> void:
+	if col.r < 0.0:
+		col = Color(move.get("color", "#FF7A1A"))
+	set_shot("charge", att)
+	word(String(move.get("name", "SUPER MOVE")).to_upper() + "!", _head(att), col, 0.9, 1.3)
+	var m := _muzzle(att)
+	var orb := fx.orb(m, col, 0.05)
+	var ol := fx.light(m, col, 0.0, 7.0, false)
+	var p := fx.burst(m, {"amount": 90, "life": 0.6, "explode": 0.0, "speed": 0.1, "shape_r": 1.3, "size": 0.7, "trail": true, "trail_life": 0.08, "energy": 5.0, "gravity": Vector3.ZERO,
+		"cols": [Color(col, 0), col.lightened(0.2), Color(1, 1, 0.9, 1)], "offs": [0.0, 0.3, 1.0]})
+	p.one_shot = false
+	(p.process_material as ParticleProcessMaterial).radial_velocity_min = -3.5
+	(p.process_material as ParticleProcessMaterial).radial_velocity_max = -2.5
+	if not cue(att, "charge"):
+		Sound.sfx("charge")
+	drv(att, "charge", 1.0, 0.9)
+	var grow := create_tween().set_parallel(true)
+	grow.tween_method(func(v):
+		if is_instance_valid(orb):
+			orb.scale = Vector3.ONE * (1.0 + v * 6.0)
+			orb.global_position = _muzzle(att)
+		if is_instance_valid(ol):
+			ol.light_energy = v * 8.0
+			ol.global_position = _muzzle(att), 0.0, 1.0, 0.9)
+	await wait(0.95)
+	p.emitting = false   # the pool takes it back
+	set_shot("fire", att)
+	drv(att, "charge", 0.0, 0.1)
+	swing(att, "recoil", 0.0, 0.01, 0.1, 0.25, 0.8)
+	var beam := fx.beam(_muzzle(att), _center(def), col, 0.2)
+	cue(att, "fire")
+	Sound.sfx("boom")
+	await wait(0.08)
+	set_shot("react", def)
+	var hits := int(max(1, int(move.get("hits", 1))))
+	_impact(def, col, 2.0, dmg, move)
+	fx.ground_ring(Vector3(F[def].global_position.x, 0.02, 0), col, 5.0)
+	fx.debris(_center(def), 24)
+	if not dmg.get("blocked", false):
+		var sc := fx.scorch(Vector3(F[def].global_position.x - 0.5 * F[def].facing, 0, 0), 2.2)
+		later(4.0, func(): if is_instance_valid(sc): sc.queue_free())
+	apply.call()
+	for k in hits - 1:
+		await wait(0.18)
+		fx.sparks(_center(def), col, 50)
+		F[def].flash = 0.8
+		if not cue(att, "each"):
+			Sound.sfx("hit")
+	cue(att, "end")
+	await wait(0.4)
+	var fade := create_tween().set_parallel(true)
+	fade.tween_method(func(v): if is_instance_valid(beam): beam.material_override.set_shader_parameter("alpha", v), 1.0, 0.0, 0.35)
+	fade.tween_property(beam, "scale", Vector3(0.1, 1, 0.1), 0.35)
+	fade.tween_property(orb, "scale", Vector3.ONE * 0.01, 0.35)
+	fade.tween_property(ol, "light_energy", 0.0, 0.4)
+	await fade.finished
+	for n in [beam, orb, ol]:
+		if is_instance_valid(n): n.queue_free()
+	await wait(0.4)
+
+func _guard_up(side: String, move: Dictionary) -> void:
+	var col := Color(move.get("color", "#6FC3FF"))
+	set_shot("close", side)
+	word(String(move.get("name", "GUARD")).to_upper() + "!", _head(side), col, 0.8)
+	drv(side, "guard", 1.0, 0.25, Tween.TRANS_BACK, Tween.EASE_OUT)
+	if not cue(side, "guard"):
+		Sound.sfx("block")
+	_shield_off(side)
+	var sh := fx.shield(_center(side), info[side].height * 0.75 + 0.4)
+	sh.material_override = sh.material_override.duplicate()
+	sh.scale = Vector3.ONE * 0.6
+	create_tween().tween_property(sh, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	create_tween().tween_method(func(v): if is_instance_valid(sh): sh.material_override.set_shader_parameter("alpha", v), 0.0, 0.6, 0.3)
+	shields[side] = sh
+	await wait(0.8)
+
+func _shield_off(side: String) -> void:
+	D[side].guard = 0.0
+	var sh = shields.get(side)
+	shields.erase(side)
+	if sh and is_instance_valid(sh):
+		var tw := create_tween()
+		tw.tween_method(func(v): if is_instance_valid(sh): sh.material_override.set_shader_parameter("alpha", v), 0.6, 0.0, 0.3)
+		tw.tween_callback(sh.queue_free)
+
+func _foe_charge(move) -> void:
+	var col := Color((move if move is Dictionary else {}).get("color", "#F46036"))
+	set_shot("close", "foe")
+	word("!", _head("foe"), Color("#F46036"), 1.2)
+	Sound.sfx("warn")
+	drv("foe", "charge", 1.0, 0.6)
+	var p := fx.burst(_center("foe"), {"amount": 60, "life": 0.8, "explode": 0.0, "speed": 0.1, "shape_r": 1.2, "size": 0.6, "trail": true, "energy": 4.0, "gravity": Vector3(0, 2, 0),
+		"cols": [Color(col, 0), col, Color(1, 1, 0.9, 0)]})
+	p.one_shot = false
+	await wait(1.0)
+	p.emitting = false
+	drv("foe", "charge", 0.35, 0.3)
+
+func _foe_windup() -> void:
+	set_shot("close", "foe")
+	word("POWERING UP!", _head("foe"), Color("#F46036"), 0.8)
+	Sound.sfx("charge")
+	drv("foe", "charge", 0.5, 0.4)
+	fx.ground_ring(Vector3(F.foe.global_position.x, 0.02, 0), Color("#F46036"), 3.0)
+	await wait(0.9)
+
+func _brace(on: bool) -> void:
+	if on:
+		if brace_mi and is_instance_valid(brace_mi): return
+		brace_mi = fx.shield(_center("foe"), info.foe.height * 0.75 + 0.4)
+		brace_mi.material_override = brace_mi.material_override.duplicate()
+		brace_mi.material_override.set_shader_parameter("alpha", 0.45)
+		word("Braced!", _head("foe"), Color(0.75, 0.78, 0.9), 0.8)
+		Sound.sfx("blockDrop")
+	elif brace_mi and is_instance_valid(brace_mi):
+		var b := brace_mi
+		brace_mi = null
+		fx.sparks(b.global_position, Color(0.8, 0.85, 1.0), 80)
+		b.queue_free()
+
+func _heal_glow(side: String, text: String) -> void:
+	word(text, _head(side), Color(0.5, 1.0, 0.55), 0.8)
+	fx.burst(_center(side), {"amount": 40, "life": 1.0, "speed": 1.2, "size": 0.7, "energy": 3.0, "gravity": Vector3(0, 2, 0), "cols": [Color(0.6, 1, 0.6, 1), Color(0.3, 1, 0.5, 1), Color(0.3, 1, 0.5, 0)]})
+	Sound.sfx("powerUp")
+
+func _energy_gain(e: Dictionary) -> void:
+	var cost := int(s.hero.get("specialCost", 3))
+	var start := int(e.energy) - int(e.gained)
+	var target := hud.button_center("special")
+	for i in int(e.gained):
+		var from := cam.unproject_position(_center("hero"))
+		var dot := Glass.label("◆", 64, Color("#FFE36A"), 10)
+		dot.size = Vector2(80, 80)
+		dot.position = from - Vector2(40, 40)
+		hud.add_child(dot)
+		var tw := create_tween()
+		tw.tween_property(dot, "position", target - Vector2(40, 40) + Vector2(0, -60), 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(dot.queue_free)
+		await wait(0.12)
+	await wait(0.3)
+	hud.set_energy(int(e.energy), cost)
+	Sound.sfx("pop")
+	if int(e.energy) >= cost and start < cost:
+		Sound.sfx("ready")
+
+func _ko(side: String) -> void:
+	set_shot("ko", side)
+	slowmo = 0.45 if not calm else 1.0
+	Sound.sfx("fall")
+	drv(side, "ko", 1.0, 0.9, Tween.TRANS_QUAD, Tween.EASE_IN)
+	await wait(0.5)
+	slowmo = 1.0
+	await wait(0.45)
+	shake = max(shake, 0.4)
+	fx.dust(Vector3(F[side].global_position.x, 0.02, 0), 40)
+	Sound.sfx("land")
+	await wait(0.6)
+
+func _victory(side: String) -> void:
+	var tw := create_tween().set_loops(3)
+	tw.tween_method(func(v): D[side].cheer = v, 0.0, 1.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v): D[side].cheer = v, 1.0, 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_roar(side)
+	if side == "hero":
+		fx.confetti(_center(side) + Vector3(0, 1.5, 0))
+		fx.stars(_center(side), 40)
+
+# ---------------------------------------------------------------- gems
+var _bolt_pending := false
+var _bolt_color := ""
+
+func _screen_to_world(p: Vector2) -> Vector3:
+	return cam.project_position(p, 3.0)
+
+func _gem_right(center: Vector2, quality: String, col: Color) -> void:
+	_fire_bolt(_screen_to_world(center), col, quality == "indep")
+
+func _gem_wrong(center: Vector2, col: Color) -> void:
+	var at := _screen_to_world(center)
+	fx.burst(at, {"amount": 30, "life": 0.7, "speed": 2.5, "size": 0.6, "trail": false, "energy": 3.0, "cols": [Color(1, 1, 1, 1), col, Color(col, 0)]})
+
+# The right gem flies into the hero as a crystal bolt; the hero then attacks with it.
+func _fire_bolt(from: Vector3, col: Color, big: bool) -> void:
+	_bolt_pending = true
+	_bolt_color = col.to_html()
+	Sound.sfx("select")
+	var orb := fx.orb(from, col, 0.12 if not big else 0.18)
+	var to := _center("hero")
+	var tw := create_tween()
+	tw.tween_method(func(u):
+		if is_instance_valid(orb):
+			var p := from.lerp(to, u)
+			p.y += sin(u * PI) * 0.6
+			orb.global_position = p, 0.0, 1.0, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		if is_instance_valid(orb): orb.queue_free()
+		fx.stars(to, 24 if big else 12)
+		F.hero.flash = 0.8
+		var fl := fx.light(to, col, 6.0, 5.0, false)
+		create_tween().tween_property(fl, "light_energy", 0.0, 0.38)
+		later(0.4, fl.queue_free)
+		Sound.sfx("powerUp" if big else "pop")
+		_bolt_pending = false)
+
+# ---------------------------------------------------------------- status
+func _sync_status() -> void:
+	hud.set_status("hero", {"shield": bool(s.hero.get("guard") != null or s.hero.get("shield", false))})
+	hud.set_status("foe", {"charged": s.foe.get("charged", false), "dizzy": s.foe.get("dizzy", false), "braced": s.foe.get("braced", false)})
+	hud.set_combo(int(s.hero.get("combo", 0)))
+	hud.set_meter(TFBattle.meter_of(s))
+	D.foe.dizzy = 1.0 if s.foe.get("dizzy", false) else 0.0
+	if not (s.foe.get("charged", false) or s.foe.get("windup", false)):
+		drv("foe", "charge", 0.0, 0.3)
+
+# ---------------------------------------------------------------- per frame
+func _process(delta: float) -> void:
+	frame += 1
+	if hitstop > 0:
+		hitstop -= 1
+		Engine.time_scale = 0.05 if not calm else 1.0
+	else:
+		Engine.time_scale = slowmo
+	t += delta
+	shot_t += delta
+	for side in F:
+		_pose(side, delta)
+	_camera(delta)
+	_layout_words()
+	arena.flicker(t)
+	if D.foe.dizzy > 0.0:
+		dizzy_t += delta
+		if fmod(dizzy_t, 0.45) < delta:
+			fx.stars(_head("foe") - Vector3(0, 0.15, 0), 4)
+	if fps_label:
+		_fps(delta)
+	if snap_dir != "" and t - _snap_t >= 0.5:
+		_snap_t = t
+		var img := get_viewport().get_texture().get_image()
+		img.resize(960, 540)
+		img.save_jpg("%s/f%04d_%s.jpg" % [snap_dir, int(t * 10.0), shot_name], 0.8)
+
+func _pose(side: String, dt: float) -> void:
+	var f: Fighter = F[side]
+	var d: Dictionary = D[side]
+	var st: float = d.strike
+	var strike_pos: float = max(st, 0.0)
+	var wind: float = min(st, 0.0)
+	var cheer: float = d.cheer
+	f.jaw = 0.08 + d.roar * 0.6 + strike_pos * 0.55 + d.charge * 0.15 + cheer * 0.5
+	f.head = max(d.roar, 0.0) * 0.38 - d.charge * 0.12 + strike_pos * 0.12 + cheer * 0.3
+	f.lean = strike_pos * 0.42 - d.charge * 0.1 - d.recoil * 0.32 - d.roar * 0.12 - d.guard * 0.1
+	f.squash = wind * 0.25 + d.recoil * 0.06 - d.charge * 0.08 + strike_pos * 0.05 - cheer * 0.05
+	f.arm_f = -0.2 + d.roar * 0.9 + strike_pos * 0.6 - wind * 0.4 + d.guard * 1.1 + cheer * 1.2
+	f.arm_b = 0.25 + d.roar * 0.8 + strike_pos * 0.45 + d.guard * 0.9 + cheer * 1.0
+	f.tail = -strike_pos * 1.1 + d.charge * 0.3
+	f.offset = Vector3(f.facing * d.dash * d.dash_to - f.facing * d.recoil * 0.3, d.hop + cheer * 0.45, 0)
+	f.tilt = d.ko * 1.42
+	f.sway = clamp(1.0 - d.dash * 0.7 - d.ko, 0.0, 1.0)
+	f.pose(dt)
+	if d.dizzy > 0.0:
+		f.rotate_y(sin(t * 5.0) * 0.08)
+	if d.spin > 0.0 and d.spin < 1.0:
+		f.rotate_y(d.spin * TAU)
+	if f.has_meta("base_scale"):
+		f.scale *= float(f.get_meta("base_scale"))
+
+# ---------------------------------------------------------------- camera
+# A shot is a named framing that may track the toys. A new shot eases in fast
+# (short whip), and each shot drifts slowly so the scene never feels frozen.
+# The question shot stays steady and wide so answering is never slowed.
+func set_shot(name: String, side := "hero") -> void:
+	if name == shot_name and side == shot_side:
+		return
+	shot_name = name
+	shot_side = side
+	shot_t = 0.0
+	if use_pcam:
+		_activate_pcam()
+
+func _activate_pcam() -> void:
+	var key := shot_name + ":" + shot_side
+	var pc: Node3D = pcams.get(key)
+	if pc == null:
+		pc = PhantomCamera3D.new()
+		var tr := PhantomCameraTween.new()
+		var spec: Array = SHOT_TWEEN.get(shot_name, [0.4, 1])
+		tr.duration = 0.0 if calm and spec[0] < 0.3 else spec[0]
+		tr.transition = spec[1]
+		tr.ease = 1 if spec[1] == 7 else 2
+		pc.tween_resource = tr
+		var cr := Camera3DResource.new()
+		cr.near = 0.05
+		cr.far = 200.0
+		cr.fov = 40.0
+		pc.camera_3d_resource = cr
+		pc.attributes = cam_attr
+		pc.noise_emitter_layer = 1
+		pc.tween_on_load = false
+		add_child(pc)
+		pcams[key] = pc
+	var sv := _shot()
+	pc.global_position = sv[0]
+	if (sv[1] - sv[0]).length() > 0.01:
+		pc.look_at(sv[1], Vector3.UP)
+	pc.camera_3d_resource.fov = sv[2]
+	prev_pcam = active_pcam
+	active_pcam = pc
+	pcam_n += 1
+	pc.priority = pcam_n
+
+func _orbit(center: Vector3, r: float, h: float, a_deg: float) -> Vector3:
+	var a := deg_to_rad(a_deg)
+	return center + Vector3(sin(a) * r, h, cos(a) * r)
+
+func _shot() -> Array:
+	var u := ease_io(shot_t / 2.5)
+	var A: Fighter = F[shot_side]
+	var B: Fighter = F[_other(shot_side)]
+	var fa: float = A.facing
+	var ah: float = info[shot_side].height
+	match shot_name:
+		"intro":
+			var k := ease_io(shot_t / 2.6)
+			return [Vector3(0, 6.5, 16.0).lerp(Vector3(-0.6, 2.2, 9.4), k), Vector3(0, 1.5, -2.0).lerp(Vector3(0, 1.2, 0), k), lerp(46.0, 40.0, k)]
+		"wide":
+			return [Vector3(sin(t * 0.2) * 0.3, 1.95, 8.6 - u * 0.3), Vector3(0, 1.2, 0), 40.0]
+		"question":
+			return [Vector3(0, 2.3, 9.4), Vector3(0, 1.45, 0), 40.0]
+		"attack":
+			return [Vector3(A.global_position.x - fa * 1.8, 1.0 + ah * 0.55, 3.6 - u * 0.4), B.global_position + Vector3(0, ah * 0.5, 0), 40.0]
+		"react":
+			var c := A.global_position
+			return [Vector3(c.x - fa * 1.2 + sin(t * 0.5) * 0.1, 1.5, 6.4 - u * 0.4), Vector3(c.x - fa * 0.3, ah * 0.5, 0), 40.0]
+		"charge":
+			return [_orbit(A.global_position + Vector3(0, ah * 0.65, 0), lerp(4.2, 3.4, u), 0.4, fa * lerp(55.0, 20.0, u)), A.global_position + Vector3(fa * 0.6, ah * 0.75, 0), 38.0]
+		"fire":
+			return [A.global_position + Vector3(-fa * 2.0, ah * 1.15, 1.6), B.global_position + Vector3(0, ah * 0.6, 0), 37.0]
+		"close":
+			return [_orbit(A.global_position + Vector3(0, ah * 0.6, 0), 4.0, 0.35, fa * lerp(45.0, 30.0, u)), A.global_position + Vector3(0, ah * 0.7, 0), 38.0]
+		"ko":
+			var c2 := A.global_position
+			return [Vector3(c2.x - fa * 1.0, 1.4, 6.4), Vector3(c2.x, 0.8, 0), 40.0]
+		"victory":
+			var v := ease_io(shot_t / 4.0)
+			return [_orbit(A.global_position + Vector3(0, 1.0, 0), lerp(4.6, 3.8, v), 0.45, fa * lerp(12.0, 60.0, v)), A.global_position + Vector3(fa * 0.3, ah * 0.75, 0), lerp(38.0, 34.0, v)]
+	return [Vector3(0, 1.9, 8.4), Vector3(0, 1.2, 0), 40.0]
+
+func _camera(dt: float) -> void:
+	if use_pcam and active_pcam:
+		var sv0 := _shot()
+		var p: Node3D = active_pcam
+		p.global_position = sv0[0]
+		if (sv0[1] - sv0[0]).length() > 0.01:
+			p.look_at(sv0[1], Vector3.UP)
+		var fov_now: float = sv0[2] + (0.0 if calm else fov_kick)
+		if absf(p.camera_3d_resource.fov - fov_now) > 0.01:
+			p.camera_3d_resource.fov = fov_now
+		fov_kick = move_toward(fov_kick, 0.0, dt * 30.0)
+		if shake > _last_shake + 0.05:
+			# a new hit: shake sized to it
+			shake_noise.amplitude = 7.0 * shake * (0.3 if calm else 1.0)
+			shaker.emit()
+		shake = move_toward(shake, 0.0, dt * 3.0)
+		_last_shake = shake
+		return
+	var sv := _shot()
+	var k := 1.0 - exp(-dt * (5.0 if shot_name != "intro" else 20.0))
+	cam_pos = cam_pos.lerp(sv[0], k)
+	cam_look = cam_look.lerp(sv[1], k)
+	cam_fov = lerp(cam_fov, float(sv[2]), k)
+	var amt := shake * (0.3 if calm else 1.0)
+	var f := float(frame)
+	var sh := Vector3(sin(f * 1.7) + sin(f * 3.1) * 0.5, cos(f * 2.3) + sin(f * 4.7) * 0.4, 0) * amt * 0.08
+	cam.position = cam_pos + sh
+	cam.look_at(cam_look + sh * 0.5, Vector3.UP)
+	cam.fov = cam_fov + (0.0 if calm else fov_kick)
+	shake = move_toward(shake, 0.0, dt * 1.5)
+	fov_kick = move_toward(fov_kick, 0.0, dt * 30.0)
+
+func ease_io(x: float) -> float:
+	x = clamp(x, 0.0, 1.0)
+	return x * x * (3.0 - 2.0 * x)
+
+# ---------------------------------------------------------------- words
+func word(text: String, at: Vector3, col: Color, size := 1.0, life := 1.1) -> void:
+	var l := Glass.label(text, int(clamp(95.0 * size, 56.0, 136.0)), col, int(clamp(95.0 * size, 56.0, 136.0) * 0.3))
+	word_layer.add_child(l)
+	l.size = l.get_minimum_size()
+	l.pivot_offset = l.size * 0.5
+	l.scale = Vector2.ONE * 0.1
+	l.visible = false
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE * 1.22, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.1)
+	tw.tween_interval(max(0.0, life - 0.22))
+	tw.tween_property(l, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(l.queue_free)
+	words.append({"l": l, "at": at, "t0": t, "life": life, "placed": false})
+
+func _layout_words() -> void:
+	var vis := get_viewport().get_visible_rect()
+	var area := Rect2(vis.position + Vector2(28, 230), vis.size - Vector2(56, 230 + 330))
+	var taken: Array = []
+	var keep: Array = []
+	for w in words:
+		if not is_instance_valid(w.l):
+			continue
+		keep.append(w)
+		var l: Label = w.l
+		var rise: float = clamp((t - w.t0) / max(0.1, w.life), 0.0, 1.0) * 0.5
+		var anchor: Vector3 = w.at + Vector3(0, rise, 0)
+		var sz: Vector2 = l.size
+		var c: Vector2 = area.get_center() if cam.is_position_behind(anchor) else cam.unproject_position(anchor)
+		var r := Rect2(c - sz * 0.5, sz)
+		r.position = r.position.clamp(area.position, area.end - sz)
+		for k in 4:
+			var hit := false
+			for o in taken:
+				if (o as Rect2).intersects(r):
+					r.position.y = (o as Rect2).position.y - sz.y - 6.0
+					r.position = r.position.clamp(area.position, area.end - sz)
+					hit = true
+			if not hit:
+				break
+		taken.append(r)
+		l.position = r.position
+		l.visible = true
+		w.placed = true
+	words = keep
+
+# ---------------------------------------------------------------- fps, pause
+func _fps(dt: float) -> void:
+	_fps_acc += dt / max(0.01, Engine.time_scale)
+	_fps_n += 1
+	_fps_worst = max(_fps_worst, dt / max(0.01, Engine.time_scale) * 1000.0)
+	if _fps_acc >= 0.5:
+		fps_label.text = "%d fps  worst %d ms  draws %d" % [int(_fps_n / _fps_acc), int(_fps_worst), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
+		_fps_acc = 0.0
+		_fps_n = 0
+		_fps_worst = 0.0
+
+func _pause() -> void:
+	if phase == "end" or _pause_layer:
+		return
+	get_tree().paused = true
+	Engine.time_scale = 1.0
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 50
+	_pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_pause_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.03, 0.1, 0.7)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(dim)
+	var head := Glass.label("PAUSED", 120, Glass.GOLD, 28)
+	head.position = Vector2(0, 260)
+	head.size = Vector2(1920, 160)
+	_pause_layer.add_child(head)
+	var go := Glass.pill("PLAY", Color("#2E9E44"), Vector2(360, 130), 64)
+	go.position = Vector2(960 - 400, 560)
+	go.pressed.connect(func():
+		get_tree().paused = false
+		_pause_layer.queue_free()
+		_pause_layer = null)
+	_pause_layer.add_child(go)
+	var home := Glass.pill("HOME", Color("#6A6F86"), Vector2(360, 130), 64)
+	home.position = Vector2(960 + 40, 560)
+	home.pressed.connect(func():
+		get_tree().paused = false
+		Game.goto("title"))
+	_pause_layer.add_child(home)

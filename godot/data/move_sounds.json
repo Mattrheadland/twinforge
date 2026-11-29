@@ -1,0 +1,375 @@
+{
+ "note": "TwinForge character move sounds (own work, docs/ASSET_RIGHTS.md 3h). Each sound is one or more layers played together: file (public/sfx/<file>.mp3), gain (linear), rate (playback speed), jitter (random +/- on rate). files = pick one at random.",
+ "sounds": {
+  "rexRoar": [
+   {
+    "file": "rex-roar",
+    "gain": 0.8
+   }
+  ],
+  "rexCannon": [
+   {
+    "file": "rex-cannon",
+    "gain": 0.95
+   }
+  ],
+  "hauntedForest": [
+   {
+    "file": "haunted-forest",
+    "gain": 0.8
+   }
+  ],
+  "tidalRage": [
+   {
+    "file": "tidal-rage",
+    "gain": 0.95
+   }
+  ],
+  "splash": [
+   {
+    "file": "splash",
+    "gain": 0.75,
+    "jitter": 0.05
+   }
+  ],
+  "splashSmall": [
+   {
+    "file": "splash",
+    "gain": 0.32,
+    "rate": 1.4,
+    "jitter": 0.1
+   }
+  ],
+  "stoneRumble": [
+   {
+    "file": "stone-rumble",
+    "gain": 0.8
+   }
+  ],
+  "swordDraw": [
+   {
+    "file": "sword-draw",
+    "gain": 0.75
+   }
+  ],
+  "potionStorm": [
+   {
+    "file": "potion-storm",
+    "gain": 0.7
+   }
+  ],
+  "glassPop": [
+   {
+    "file": "glass-pop",
+    "gain": 0.55,
+    "jitter": 0.08
+   }
+  ],
+  "midnightStorm": [
+   {
+    "file": "midnight-storm",
+    "gain": 0.8
+   }
+  ],
+  "powerPaws": [
+   {
+    "file": "power-paws",
+    "gain": 0.75
+   }
+  ],
+  "pawStamp": [
+   {
+    "file": "paw-stamp",
+    "gain": 0.55,
+    "jitter": 0.08
+   }
+  ],
+  "freshBatteries": [
+   {
+    "file": "fresh-batteries",
+    "gain": 0.75
+   }
+  ],
+  "plaqueSwing": [
+   {
+    "file": "plaque-swing",
+    "gain": 0.75
+   }
+  ],
+  "hookShing": [
+   {
+    "file": "hook-shing",
+    "gain": 0.65,
+    "jitter": 0.04
+   }
+  ],
+  "squawk": [
+   {
+    "file": "squawk",
+    "gain": 0.6,
+    "jitter": 0.04
+   }
+  ],
+  "barrelClonk": [
+   {
+    "file": "barrel-clonk",
+    "gain": 0.8
+   }
+  ],
+  "cannonShot": [
+   {
+    "file": "cannon-shot",
+    "gain": 0.75,
+    "jitter": 0.05
+   }
+  ],
+  "boneRattle": [
+   {
+    "file": "bone-rattle",
+    "gain": 0.6,
+    "jitter": 0.05
+   }
+  ],
+  "giggle": [
+   {
+    "file": "giggle",
+    "gain": 0.7
+   }
+  ],
+  "pumpkinThonk": [
+   {
+    "file": "pumpkin-thonk",
+    "gain": 0.85,
+    "jitter": 0.08
+   }
+  ],
+  "snikt": [
+   {
+    "file": "snikt",
+    "gain": 0.7
+   }
+  ],
+  "slideWhistle": [
+   {
+    "file": "slide-whistle",
+    "gain": 0.6
+   }
+  ],
+  "sniff": [
+   {
+    "file": "sniff",
+    "gain": 0.7
+   }
+  ],
+  "pawThud": [
+   {
+    "file": "paw-stamp",
+    "gain": 0.75,
+    "rate": 0.78,
+    "jitter": 0.05
+   }
+  ],
+  "howl": [
+   {
+    "file": "howl",
+    "gain": 0.65
+   }
+  ],
+  "baa": [
+   {
+    "file": "baa",
+    "gain": 0.65
+   }
+  ],
+  "huffPuff": [
+   {
+    "file": "huff-puff",
+    "gain": 0.85
+   }
+  ],
+  "halberdHum": [
+   {
+    "file": "plasma-sweep",
+    "gain": 0.6,
+    "jitter": 0.04
+   }
+  ],
+  "gravityVwoom": [
+   {
+    "file": "gravity-vwoom",
+    "gain": 0.7
+   }
+  ],
+  "shieldZap": [
+   {
+    "file": "shield-zap",
+    "gain": 0.65
+   }
+  ],
+  "orbitalStrike": [
+   {
+    "file": "orbital-strike",
+    "gain": 0.95
+   }
+  ],
+  "servoStep": [
+   {
+    "file": "servo-step",
+    "gain": 0.75,
+    "jitter": 0.04
+   }
+  ],
+  "babyRoar": [
+   {
+    "file": "rex-roar",
+    "gain": 0.5,
+    "rate": 1.7
+   }
+  ],
+  "leafSwirl": [
+   {
+    "file": "leaf-swirl",
+    "gain": 0.65
+   }
+  ],
+  "toyTrumpet": [
+   {
+    "file": "toy-trumpet",
+    "gain": 0.6
+   }
+  ],
+  "ribbit": [
+   {
+    "file": "ribbit",
+    "gain": 0.75
+   }
+  ],
+  "impJig": [
+   {
+    "file": "imp-jig",
+    "gain": 0.6
+   }
+  ],
+  "nutStash": [
+   {
+    "file": "nut-stash",
+    "gain": 0.65
+   }
+  ],
+  "crabClack": [
+   {
+    "file": "crab-clack",
+    "gain": 0.8
+   }
+  ]
+ },
+ "fighters": {
+  "rex": [
+   "rexRoar",
+   "rexCannon"
+  ],
+  "tree": [
+   "hauntedForest"
+  ],
+  "rockfish": [
+   "tidalRage",
+   "splash",
+   "splashSmall"
+  ],
+  "arthur": [
+   "stoneRumble",
+   "swordDraw"
+  ],
+  "witch": [
+   "potionStorm",
+   "glassPop"
+  ],
+  "nightwing": [
+   "midnightStorm"
+  ],
+  "roo": [
+   "powerPaws",
+   "pawStamp"
+  ],
+  "bass": [
+   "freshBatteries",
+   "plaqueSwing"
+  ],
+  "crookhook": [
+   "hookShing",
+   "squawk",
+   "barrelClonk",
+   "cannonShot",
+   "splash"
+  ],
+  "jackknife": [
+   "boneRattle",
+   "giggle",
+   "pumpkinThonk",
+   "snikt",
+   "slideWhistle"
+  ],
+  "wolfgang": [
+   "sniff",
+   "pawThud",
+   "howl",
+   "baa",
+   "huffPuff"
+  ],
+  "payne": [
+   "halberdHum",
+   "gravityVwoom",
+   "shieldZap",
+   "orbitalStrike",
+   "servoStep"
+  ],
+  "rexlet": [
+   "babyRoar"
+  ],
+  "sprout": [
+   "leafSwirl"
+  ],
+  "minnow": [
+   "splash"
+  ],
+  "squire": [
+   "toyTrumpet"
+  ],
+  "frog": [
+   "ribbit"
+  ],
+  "imp": [
+   "impJig"
+  ],
+  "bones": [
+   "boneRattle"
+  ],
+  "squirrel": [
+   "nutStash"
+  ],
+  "crab": [
+   "crabClack"
+  ]
+ },
+ "timing": {
+  "rexRoar": "Play right after the charge-up, as the back cannon deploys (360 ms); the clunk is at 0.36 s. Fire 480 ms later with rexCannon.",
+  "rexCannon": "On the shot (beam leaves the muzzle). The crack is at 0 s.",
+  "hauntedForest": "As the shadow trees rise; snaps at 0.66 s line up with the first swats.",
+  "tidalRage": "As the wave starts across; the crash lands at 0.62 s, on the first hit.",
+  "splashSmall": "Each fish that lands.",
+  "splash": "The big final splash (Rockfish, Crookhook broadside end, Rock Minnow special).",
+  "stoneRumble": "As the stone rises.",
+  "swordDraw": "At the start of the 220 ms pull; the ring and chord land at 0.47 s, on the golden flash.",
+  "potionStorm": "As the swirl starts.",
+  "glassPop": "Each potion that hits.",
+  "midnightStorm": "As Czernobog rises; wings at 0 and 0.3 s, ghost wails from 0.5 s.",
+  "powerPaws": "As the paws light up.",
+  "pawStamp": "Each paw print that lands.",
+  "freshBatteries": "At the start of the special; battery snaps 0 and 0.13 s, motor 0.2 s, tune from 0.62 s for about 1.4 s (matches the 4-bob dance).",
+  "cannonShot": "Once per cannon shot, shots 220 ms apart (3, or 4 on a top answer).",
+  "slideWhistle": "As the pumpkin bombs are lobbed.",
+  "pumpkinThonk": "Each pumpkin that lands.",
+  "huffPuff": "At the start of the inhale; the gale hits at 1.1 s (inhale is 1050 ms).",
+  "orbitalStrike": "As the reticle appears; beeps at 0, 0.25, 0.5 s, lock tone 0.72 s, beam 0.95 s, slam 1.05 s."
+ }
+}

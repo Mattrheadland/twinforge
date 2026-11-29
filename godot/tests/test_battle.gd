@@ -1,0 +1,272 @@
+extends SceneTree
+## Replays tests/fixtures/battle.json (written by tools/godot-fixtures-battle.mjs from the JS
+## rules) through the GDScript port in core/ and deep-compares every result.
+##   godot --headless --path godot -s res://tests/test_battle.gd
+## Exits 1 on any mismatch.
+
+const FIXTURE := "res://tests/fixtures/battle.json"
+const TOL := 1e-9
+const MODULES := {
+	"battle": "TFBattle", "outcome": "TFOutcome", "skillInput": "TFSkillInput", "progression": "TFProgression",
+	"firstSession": "TFFirstSession", "gear": "TFGear", "modes": "TFModes", "strike": "TFStrike",
+}
+
+var chars: Dictionary = {}
+var fails := 0
+var shown := 0
+var counts := {}
+
+
+func _init() -> void:
+	var fx = JSON.parse_string(FileAccess.get_file_as_string(FIXTURE))
+	if not (fx is Dictionary):
+		printerr("cannot read ", FIXTURE)
+		quit(1)
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/characters.json"))
+	chars = data.characters.duplicate(true)
+	chars.merge(fx.extraChars, true)
+
+	_section("constants", func(): _check_constants(fx))
+	_section("calls", func(): _check_calls(fx.calls))
+	_section("rng", func(): _check_rng(fx.rng))
+	_section("battles", func(): _check_battles(fx.battles))
+	_section("sims", func(): _check_sims(fx.sims, fx.rates, fx.roster))
+	_section("strike_sets", func(): _check_strike_sets())
+
+	var total_pass := 0
+	var total := 0
+	for k in counts:
+		print("  %-12s %d / %d" % [k, counts[k][0], counts[k][1]])
+		total_pass += counts[k][0]
+		total += counts[k][1]
+	print("test_battle: %d / %d checks pass%s" % [total_pass, total, "" if fails == 0 else " — %d FAILED" % fails])
+	quit(1 if fails > 0 else 0)
+
+
+func _section(name: String, f: Callable) -> void:
+	counts[name] = [0, 0]
+	_cur = name
+	f.call()
+
+
+var _cur := ""
+var _keep := []
+
+
+func _ok(cond: bool, what: String, detail: String = "") -> void:
+	counts[_cur][1] += 1
+	if cond:
+		counts[_cur][0] += 1
+		return
+	fails += 1
+	if shown < 25:
+		shown += 1
+		printerr("FAIL [", _cur, "] ", what, (": " + detail) if detail != "" else "")
+
+
+# ---- deep compare -----------------------------------------------------------------------------
+## Returns "" when equal, else a path and a reason.
+func diff(exp: Variant, act: Variant, path: String = "") -> String:
+	if TFUtil.is_num(exp) and TFUtil.is_num(act):
+		if absf(float(exp) - float(act)) <= TOL:
+			return ""
+		return "%s: expected %s got %s" % [path, exp, act]
+	if exp == null:
+		if act == null or (typeof(act) == TYPE_FLOAT and is_nan(act)):
+			return ""
+		return "%s: expected null got %s" % [path, act]
+	if exp is Dictionary:
+		if not (act is Dictionary):
+			return "%s: expected dict got %s" % [path, act]
+		var ak := {}
+		for k in act:
+			ak[str(k)] = act[k]
+		for k in exp:
+			if not ak.has(str(k)):
+				return "%s.%s: missing" % [path, k]
+			var d := diff(exp[k], ak[str(k)], "%s.%s" % [path, k])
+			if d != "":
+				return d
+		for k in ak:
+			if not exp.has(k):
+				return "%s.%s: unexpected key (= %s)" % [path, k, ak[k]]
+		return ""
+	if exp is Array:
+		if not (act is Array):
+			return "%s: expected array got %s" % [path, act]
+		if exp.size() != act.size():
+			return "%s: expected %d items got %d (%s vs %s)" % [path, exp.size(), act.size(), exp, act]
+		for i in exp.size():
+			var d := diff(exp[i], act[i], "%s[%d]" % [path, i])
+			if d != "":
+				return d
+		return ""
+	if exp is String:
+		if (act is String or act is StringName) and String(act) == exp:
+			return ""
+		return "%s: expected %s got %s" % [path, exp, act]
+	if typeof(exp) == typeof(act) and exp == act:
+		return ""
+	return "%s: expected %s got %s" % [path, exp, act]
+
+
+# ---- argument substitution ----------------------------------------------------------------------
+func sub(v: Variant) -> Variant:
+	if v is String and v == "$chars":
+		return chars
+	if v is Array:
+		var out := []
+		for x in v:
+			out.append(sub(x))
+		return out
+	if v is Dictionary:
+		if v.has("$rnd"):
+			var r := TFRng.new(int(v["$rnd"]))
+			_keep.append(r) # a Callable does not keep its RefCounted alive
+			return r.as_callable()
+		var out := {}
+		for k in v:
+			out[k] = sub(v[k])
+		return out
+	return v
+
+
+func snake(s: String) -> String:
+	var out := ""
+	for c in s:
+		if c >= "A" and c <= "Z":
+			out += "_" + c.to_lower()
+		else:
+			out += c
+	return out
+
+
+func script_for(mod: String) -> Variant:
+	var cls: String = MODULES[mod]
+	for g in ProjectSettings.get_global_class_list():
+		if g["class"] == cls:
+			return load(g["path"])
+	return null
+
+
+func call_fn(fn: String, args: Array) -> Variant:
+	var parts := fn.split(".")
+	var sc = script_for(parts[0])
+	return sc.callv(snake(parts[1]), sub(args))
+
+
+# ---- sections -----------------------------------------------------------------------------------
+func _check_constants(fx: Dictionary) -> void:
+	_ok(diff(fx.rules, TFBattle.RULES) == "", "RULES", diff(fx.rules, TFBattle.RULES))
+	var c: Dictionary = fx.constants
+	var mine := {
+		"SLOTS": TFBattle.SLOTS, "QUALITIES": TFBattle.QUALITIES, "BATTLE_VERSION": TFBattle.BATTLE_VERSION,
+		"PATHWAY_DEFAULT": TFBattle.PATHWAY_DEFAULT, "XP": TFProgression.XP, "MAX_LEVEL": TFProgression.MAX_LEVEL,
+		"RING": TFSkillInput.RING, "GUIDED": TFFirstSession.GUIDED, "FIRST_BATTLE": TFFirstSession.FIRST_BATTLE,
+		"COACH": TFFirstSession.COACH, "EVOLUTIONS": TFGear.EVOLUTIONS, "ARMORS": TFGear.ARMORS,
+		"ARMOR_ORDER": TFGear.ARMOR_ORDER, "STYLES": TFGear.STYLES, "TOY_MAX_LEVEL": TFGear.TOY_MAX_LEVEL,
+		"MODES": TFModes.MODES, "ARENA_IDS": TFModes.arena_ids(), "BOSS_HP": TFModes.BOSS_HP,
+		"BOSS_SCALE": TFModes.BOSS_SCALE, "TOURNAMENT_STOPS": TFModes.TOURNAMENT_STOPS,
+	}
+	for k in c:
+		var d := diff(c[k], mine.get(k))
+		_ok(d == "", "constant " + k, d)
+
+
+func _check_calls(calls: Array) -> void:
+	for c in calls:
+		var got = call_fn(c.fn, c.args)
+		var d := diff(c.out, got)
+		_ok(d == "", "%s%s" % [c.fn, JSON.stringify(c.args).left(160)], d)
+
+
+func _check_rng(cases: Array) -> void:
+	for c in cases:
+		var r := TFRng.new(c.seed)
+		_ok(diff(c.state0, r.state) == "", "rng state0 seed %s" % c.seed, diff(c.state0, r.state))
+		var next := []
+		for i in c.next.size():
+			next.append(r.next())
+		_ok(diff(c.next, next) == "", "rng next seed %s" % c.seed, diff(c.next, next))
+		var ints := []
+		for i in c.ints.size():
+			ints.append(r.int_between(-3, 9))
+		_ok(diff(c.ints, ints) == "", "rng int seed %s" % c.seed, diff(c.ints, ints))
+		var roster: Array = ["rex", "tree", "rockfish", "arthur", "witch", "nightwing", "roo", "bass", "crookhook", "jackknife", "wolfgang", "payne"]
+		var picks := []
+		for i in c.picks.size():
+			picks.append(r.pick(roster))
+		_ok(diff(c.picks, picks) == "", "rng pick seed %s" % c.seed, diff(c.picks, picks))
+		var sh := r.shuffle(roster)
+		_ok(diff(c.shuffled, sh) == "", "rng shuffle seed %s" % c.seed, diff(c.shuffled, sh))
+		_ok(diff(c.stateEnd, r.state) == "", "rng end state seed %s" % c.seed)
+
+
+func _probe(s: Dictionary, ch: Dictionary) -> Dictionary:
+	var can := {}
+	for a in ["quick", "power", "guard", "special", "attack", "defend"]:
+		can[a] = TFBattle.can_act(s, a)
+	return {
+		"intent": TFBattle.foe_intent(s, ch), "can": can, "meter": TFBattle.meter_of(s),
+		"combo": TFBattle.combo_of(s), "stars": TFBattle.stars_for(s), "valid": TFBattle.is_valid_battle(s, ch),
+	}
+
+
+func _check_battles(battles: Array) -> void:
+	for b in battles:
+		var ch := chars
+		var hero_id = b.create.heroId if b.create != null else b.start.heroId
+		if b.kit != null:
+			ch = TFGear.kit_chars(chars, hero_id, b.kit.kit, b.kit.rec)
+		var s: Dictionary
+		if b.start != null:
+			s = b.start.duplicate(true)
+		else:
+			var opts: Dictionary = b.create.duplicate(true)
+			opts["chars"] = ch
+			s = TFBattle.create_battle(opts)
+		var d := diff(b.initial, s)
+		_ok(d == "", "%s initial" % b.name, d)
+		var i := 0
+		for st in b.steps:
+			var out: Dictionary
+			if st.op == "hero":
+				out = TFBattle.hero_act(s, st.action, st.get("quality"), ch)
+			else:
+				out = TFBattle.foe_act(s, ch)
+			if not out.has("error"):
+				s = out.state
+			d = diff(st.out, out)
+			_ok(d == "", "%s step %d (%s %s %s)" % [b.name, i, st.op, st.get("action", ""), st.get("quality", "")], d)
+			d = diff(st.probe, _probe(s, ch))
+			_ok(d == "", "%s step %d probe" % [b.name, i], d)
+			i += 1
+
+
+func _check_sims(sims: Array, rates: Array, roster: Array) -> void:
+	for c in sims:
+		var o: Dictionary = c.opts.duplicate(true)
+		o["chars"] = chars
+		var rng := TFRng.new(c.seed)
+		o["rng"] = rng
+		var got := TFSim.play_battle(o)
+		var d := diff(c.out, got)
+		_ok(d == "", "sim %s" % JSON.stringify(c.opts), d)
+		_ok(diff(c.rngState, rng.state) == "", "sim rng %s" % JSON.stringify(c.opts))
+	for c in rates:
+		var o: Dictionary = c.opts.duplicate(true)
+		o["chars"] = chars
+		o["roster"] = roster
+		var got := TFSim.win_rate(o)
+		var d := diff(c.out, got)
+		_ok(d == "", "winRate %s" % JSON.stringify(c.opts), d)
+		print("  winRate %s -> %.1f%% (%d battles)" % [JSON.stringify(c.opts), got.rate * 100.0, got.battles])
+
+
+func _check_strike_sets() -> void:
+	# the exported sets in data/strike_moves.json must equal what TFStrike builds
+	var sm = JSON.parse_string(FileAccess.get_file_as_string("res://data/strike_moves.json"))
+	for id in sm.sets:
+		var d := diff(sm.sets[id], TFStrike.strike_set(chars.get(id)))
+		_ok(d == "", "strike set " + id, d)

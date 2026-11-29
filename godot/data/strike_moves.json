@@ -1,0 +1,1143 @@
+{
+ "raw": {
+  "rex": {
+   "first": {
+    "sig": "bite"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Stomp Quake",
+     "icon": "stone",
+     "color": "#FF7A1A",
+     "anim": "ground",
+     "sig": "quake"
+    },
+    {
+     "slot": "power",
+     "name": "Dino Dash",
+     "icon": "charge",
+     "color": "#D7263D",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "nova"
+    }
+   ]
+  },
+  "tree": {
+   "first": {
+    "sig": "spikes"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Thorn Volley",
+     "icon": "branch",
+     "color": "#FF8A1F",
+     "anim": "shot",
+     "shots": 3,
+     "sig": "slash",
+     "n": 3
+    },
+    {
+     "slot": "power",
+     "name": "Lantern Glare",
+     "icon": "fire",
+     "color": "#FF8A1F",
+     "anim": "shot",
+     "sig": "nova"
+    }
+   ]
+  },
+  "rockfish": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Riptide Hook",
+     "icon": "wave",
+     "color": "#33AFE4",
+     "anim": "lunge",
+     "sig": "spiral"
+    },
+    {
+     "slot": "power",
+     "name": "Depth Charge",
+     "icon": "ball",
+     "color": "#4EA8DE",
+     "anim": "shot",
+     "lob": true,
+     "sig": "quake"
+    }
+   ]
+  },
+  "arthur": {
+   "first": {
+    "sig": "slash"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Shield Bash",
+     "icon": "shield",
+     "color": "#A9B4C8",
+     "anim": "lunge",
+     "sig": "nova"
+    },
+    {
+     "slot": "power",
+     "name": "Starfall Strike",
+     "icon": "star",
+     "color": "#FFC914",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "rain"
+    }
+   ]
+  },
+  "witch": {
+   "first": {
+    "sig": "quake"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Broom Swoop",
+     "icon": "broom",
+     "color": "#A777E0",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "slash"
+    },
+    {
+     "slot": "power",
+     "name": "Hex Swirl",
+     "icon": "potion",
+     "color": "#5CE07A",
+     "anim": "shot",
+     "sig": "spiral"
+    }
+   ]
+  },
+  "nightwing": {
+   "first": {
+    "sig": "spiral"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Shadow Dive",
+     "icon": "wings",
+     "color": "#8A5CD8",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "slash"
+    },
+    {
+     "slot": "power",
+     "name": "Ember Rain",
+     "icon": "flames",
+     "color": "#FF7A1A",
+     "anim": "shot",
+     "lob": true,
+     "sig": "rain"
+    }
+   ]
+  },
+  "roo": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Pounce",
+     "icon": "paw",
+     "color": "#C9822E",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "quake"
+    },
+    {
+     "slot": "power",
+     "name": "Tail Spin",
+     "icon": "tail",
+     "color": "#FFC914",
+     "anim": "lunge",
+     "sig": "spiral"
+    }
+   ]
+  },
+  "bass": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Flip Flop Splash",
+     "icon": "fin",
+     "color": "#33AFE4",
+     "anim": "lunge",
+     "sig": "quake"
+    },
+    {
+     "slot": "power",
+     "name": "Bass Drop",
+     "icon": "notes",
+     "color": "#FFC914",
+     "anim": "shot",
+     "lob": true,
+     "sig": "nova"
+    }
+   ]
+  },
+  "crookhook": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Anchor Drop",
+     "icon": "ball",
+     "color": "#8E9AAE",
+     "anim": "shot",
+     "lob": true,
+     "sig": "quake"
+    },
+    {
+     "slot": "power",
+     "name": "Cutlass Twirl",
+     "icon": "sword",
+     "color": "#FFC914",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "slash",
+     "n": 3
+    }
+   ]
+  },
+  "jackknife": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Scarecrow Spin",
+     "icon": "gust",
+     "color": "#FFB21A",
+     "anim": "lunge",
+     "sig": "spiral"
+    },
+    {
+     "slot": "power",
+     "name": "Jack-o'-Blast",
+     "icon": "flame",
+     "color": "#FF7A1A",
+     "anim": "shot",
+     "sig": "nova"
+    }
+   ]
+  },
+  "wolfgang": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Moon Pounce",
+     "icon": "moon",
+     "color": "#FFD84A",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "slash"
+    },
+    {
+     "slot": "power",
+     "name": "Thunder Paws",
+     "icon": "paw",
+     "color": "#B9D8FF",
+     "anim": "ground",
+     "sig": "quake"
+    }
+   ]
+  },
+  "payne": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Plasma Volley",
+     "icon": "spark",
+     "color": "#4EE8FF",
+     "anim": "shot",
+     "shots": 3,
+     "sig": "spiral"
+    },
+    {
+     "slot": "power",
+     "name": "Meteor Call",
+     "icon": "star",
+     "color": "#B98CFF",
+     "anim": "ground",
+     "sig": "rain"
+    }
+   ]
+  },
+  "rexlet": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Little Stomp",
+     "icon": "stone",
+     "color": "#FF7A1A",
+     "anim": "ground",
+     "sig": "quake"
+    },
+    {
+     "slot": "power",
+     "name": "Head Bonk",
+     "icon": "fist",
+     "color": "#D7263D",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "nova"
+    }
+   ]
+  },
+  "sprout": {
+   "first": {
+    "sig": "spikes"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Seed Spit",
+     "icon": "ball",
+     "color": "#8BC34A",
+     "anim": "shot",
+     "shots": 2
+    },
+    {
+     "slot": "power",
+     "name": "Leaf Whirl",
+     "icon": "gust",
+     "color": "#5CE07A",
+     "anim": "lunge",
+     "sig": "spiral"
+    }
+   ]
+  },
+  "minnow": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Splash Hop",
+     "icon": "fin",
+     "color": "#33AFE4",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "quake"
+    },
+    {
+     "slot": "power",
+     "name": "Bubble Ring",
+     "icon": "wave",
+     "color": "#9FD8FF",
+     "anim": "shot",
+     "sig": "spiral"
+    }
+   ]
+  },
+  "squire": {
+   "first": {
+    "sig": "slash"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Pot-Lid Bash",
+     "icon": "shield",
+     "color": "#A9B4C8",
+     "anim": "lunge",
+     "sig": "nova"
+    },
+    {
+     "slot": "power",
+     "name": "Spring Bounce",
+     "icon": "charge",
+     "color": "#FFC914",
+     "anim": "ground",
+     "sig": "quake"
+    }
+   ]
+  },
+  "frog": {
+   "first": {
+    "sig": "quake"
+   },
+   "more": [
+    {
+     "slot": "power",
+     "name": "Lily Leap",
+     "icon": "zoom",
+     "color": "#5CE07A",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "quake"
+    },
+    {
+     "slot": "power",
+     "name": "Firefly Swarm",
+     "icon": "spark",
+     "color": "#FFE45C",
+     "anim": "shot",
+     "shots": 3,
+     "sig": "spiral"
+    }
+   ]
+  },
+  "imp": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Sneaky Swipe",
+     "icon": "claw",
+     "color": "#B98CFF",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "slash"
+    },
+    {
+     "slot": "power",
+     "name": "Gloom Rain",
+     "icon": "ghost",
+     "color": "#8A5CD8",
+     "anim": "shot",
+     "lob": true,
+     "sig": "rain"
+    }
+   ]
+  },
+  "bones": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Bone Boomerang",
+     "icon": "roll",
+     "color": "#E6D8FF",
+     "anim": "shot",
+     "sig": "spiral"
+    },
+    {
+     "slot": "power",
+     "name": "Grave Rumble",
+     "icon": "stone",
+     "color": "#B98CFF",
+     "anim": "ground",
+     "sig": "quake"
+    }
+   ]
+  },
+  "squirrel": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Nut Barrage",
+     "icon": "ball",
+     "color": "#C9822E",
+     "anim": "shot",
+     "shots": 3,
+     "sig": "rain"
+    },
+    {
+     "slot": "power",
+     "name": "Cheek Puff Pounce",
+     "icon": "zoom",
+     "color": "#FFC914",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "nova"
+    }
+   ]
+  },
+  "crab": {
+   "first": {},
+   "more": [
+    {
+     "slot": "power",
+     "name": "Side Scuttle",
+     "icon": "claw",
+     "color": "#FF6B4A",
+     "anim": "lunge",
+     "dash": true,
+     "sig": "slash"
+    },
+    {
+     "slot": "power",
+     "name": "Sand Burrow",
+     "icon": "stone",
+     "color": "#E0B95A",
+     "anim": "ground",
+     "sig": "quake"
+    }
+   ]
+  }
+ },
+ "sets": {
+  "crookhook": [
+   {
+    "slot": "power",
+    "id": "squawksAttack",
+    "name": "Squawks Attack",
+    "icon": "wings",
+    "color": "#2E9E44",
+    "anim": "parrot",
+    "word": "SQUAWK!",
+    "sfx": "squawk"
+   },
+   {
+    "id": "crookhook-anchor-drop",
+    "slot": "power",
+    "name": "Anchor Drop",
+    "icon": "ball",
+    "color": "#8E9AAE",
+    "anim": "shot",
+    "lob": true,
+    "sig": "quake"
+   },
+   {
+    "id": "crookhook-cutlass-twirl",
+    "slot": "power",
+    "name": "Cutlass Twirl",
+    "icon": "sword",
+    "color": "#FFC914",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "slash",
+    "n": 3
+   }
+  ],
+  "jackknife": [
+   {
+    "slot": "power",
+    "id": "pumpkinToss",
+    "name": "Pumpkin Toss",
+    "icon": "pumpkin",
+    "color": "#FFB21A",
+    "anim": "pumpkinToss",
+    "word": "SPLAT!",
+    "sfx": "giggle",
+    "sfxHit": "pumpkinThonk"
+   },
+   {
+    "id": "jackknife-scarecrow-spin",
+    "slot": "power",
+    "name": "Scarecrow Spin",
+    "icon": "gust",
+    "color": "#FFB21A",
+    "anim": "lunge",
+    "sig": "spiral"
+   },
+   {
+    "id": "jackknife-jack-o-blast",
+    "slot": "power",
+    "name": "Jack-o'-Blast",
+    "icon": "flame",
+    "color": "#FF7A1A",
+    "anim": "shot",
+    "sig": "nova"
+   }
+  ],
+  "wolfgang": [
+   {
+    "slot": "power",
+    "id": "howl",
+    "name": "Howl",
+    "icon": "bark",
+    "color": "#FFD84A",
+    "anim": "howl",
+    "shots": 2,
+    "word": "AWOOO!",
+    "sfx": "howl"
+   },
+   {
+    "id": "wolfgang-moon-pounce",
+    "slot": "power",
+    "name": "Moon Pounce",
+    "icon": "moon",
+    "color": "#FFD84A",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "slash"
+   },
+   {
+    "id": "wolfgang-thunder-paws",
+    "slot": "power",
+    "name": "Thunder Paws",
+    "icon": "paw",
+    "color": "#B9D8FF",
+    "anim": "ground",
+    "sig": "quake"
+   }
+  ],
+  "payne": [
+   {
+    "slot": "power",
+    "id": "gravityGrip",
+    "name": "Gravity Grip",
+    "icon": "spark",
+    "color": "#4EE8FF",
+    "anim": "gravity",
+    "word": "ZZZRK!",
+    "sfx": "gravityVwoom"
+   },
+   {
+    "id": "payne-plasma-volley",
+    "slot": "power",
+    "name": "Plasma Volley",
+    "icon": "spark",
+    "color": "#4EE8FF",
+    "anim": "shot",
+    "shots": 3,
+    "sig": "spiral"
+   },
+   {
+    "id": "payne-meteor-call",
+    "slot": "power",
+    "name": "Meteor Call",
+    "icon": "star",
+    "color": "#B98CFF",
+    "anim": "ground",
+    "sig": "rain"
+   }
+  ],
+  "rex": [
+   {
+    "slot": "power",
+    "id": "chomp",
+    "name": "Chomp",
+    "icon": "jaw",
+    "color": "#FFC914",
+    "anim": "lunge",
+    "word": "CHOMP!",
+    "sig": "bite"
+   },
+   {
+    "id": "rex-stomp-quake",
+    "slot": "power",
+    "name": "Stomp Quake",
+    "icon": "stone",
+    "color": "#FF7A1A",
+    "anim": "ground",
+    "sig": "quake"
+   },
+   {
+    "id": "rex-dino-dash",
+    "slot": "power",
+    "name": "Dino Dash",
+    "icon": "charge",
+    "color": "#D7263D",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "nova"
+   }
+  ],
+  "tree": [
+   {
+    "slot": "power",
+    "id": "rootGrab",
+    "name": "Root Grab",
+    "icon": "root",
+    "color": "#8A5A3C",
+    "anim": "ground",
+    "word": "GRAB!",
+    "sig": "spikes"
+   },
+   {
+    "id": "tree-thorn-volley",
+    "slot": "power",
+    "name": "Thorn Volley",
+    "icon": "branch",
+    "color": "#FF8A1F",
+    "anim": "shot",
+    "shots": 3,
+    "sig": "slash",
+    "n": 3
+   },
+   {
+    "id": "tree-lantern-glare",
+    "slot": "power",
+    "name": "Lantern Glare",
+    "icon": "fire",
+    "color": "#FF8A1F",
+    "anim": "shot",
+    "sig": "nova"
+   }
+  ],
+  "rockfish": [
+   {
+    "slot": "power",
+    "id": "twinCannon",
+    "name": "Twin Cannon Blast",
+    "icon": "cannon",
+    "color": "#4EA8DE",
+    "anim": "shot",
+    "shots": 2,
+    "word": "BLAM!"
+   },
+   {
+    "id": "rockfish-riptide-hook",
+    "slot": "power",
+    "name": "Riptide Hook",
+    "icon": "wave",
+    "color": "#33AFE4",
+    "anim": "lunge",
+    "sig": "spiral"
+   },
+   {
+    "id": "rockfish-depth-charge",
+    "slot": "power",
+    "name": "Depth Charge",
+    "icon": "ball",
+    "color": "#4EA8DE",
+    "anim": "shot",
+    "lob": true,
+    "sig": "quake"
+   }
+  ],
+  "arthur": [
+   {
+    "slot": "power",
+    "id": "knightCharge",
+    "name": "Knight's Charge",
+    "icon": "charge",
+    "color": "#FFC914",
+    "anim": "lunge",
+    "dash": true,
+    "word": "CLANG!",
+    "sig": "slash"
+   },
+   {
+    "id": "arthur-shield-bash",
+    "slot": "power",
+    "name": "Shield Bash",
+    "icon": "shield",
+    "color": "#A9B4C8",
+    "anim": "lunge",
+    "sig": "nova"
+   },
+   {
+    "id": "arthur-starfall-strike",
+    "slot": "power",
+    "name": "Starfall Strike",
+    "icon": "star",
+    "color": "#FFC914",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "rain"
+   }
+  ],
+  "witch": [
+   {
+    "slot": "power",
+    "id": "cauldronSplash",
+    "name": "Cauldron Splash",
+    "icon": "cauldron",
+    "color": "#5CE07A",
+    "anim": "shot",
+    "lob": true,
+    "word": "SPLOSH!",
+    "sig": "quake"
+   },
+   {
+    "id": "witch-broom-swoop",
+    "slot": "power",
+    "name": "Broom Swoop",
+    "icon": "broom",
+    "color": "#A777E0",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "slash"
+   },
+   {
+    "id": "witch-hex-swirl",
+    "slot": "power",
+    "name": "Hex Swirl",
+    "icon": "potion",
+    "color": "#5CE07A",
+    "anim": "shot",
+    "sig": "spiral"
+   }
+  ],
+  "nightwing": [
+   {
+    "slot": "power",
+    "id": "flameDance",
+    "name": "Flame Dance",
+    "icon": "flames",
+    "color": "#FF7A1A",
+    "anim": "dancers",
+    "word": "SIZZLE!",
+    "sig": "spiral"
+   },
+   {
+    "id": "nightwing-shadow-dive",
+    "slot": "power",
+    "name": "Shadow Dive",
+    "icon": "wings",
+    "color": "#8A5CD8",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "slash"
+   },
+   {
+    "id": "nightwing-ember-rain",
+    "slot": "power",
+    "name": "Ember Rain",
+    "icon": "flames",
+    "color": "#FF7A1A",
+    "anim": "shot",
+    "lob": true,
+    "sig": "rain"
+   }
+  ],
+  "roo": [
+   {
+    "slot": "power",
+    "id": "bigBark",
+    "name": "Big Bark",
+    "icon": "bark",
+    "color": "#FFC914",
+    "anim": "shot",
+    "shots": 2,
+    "word": "WOOF!"
+   },
+   {
+    "id": "roo-pounce",
+    "slot": "power",
+    "name": "Pounce",
+    "icon": "paw",
+    "color": "#C9822E",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "quake"
+   },
+   {
+    "id": "roo-tail-spin",
+    "slot": "power",
+    "name": "Tail Spin",
+    "icon": "tail",
+    "color": "#FFC914",
+    "anim": "lunge",
+    "sig": "spiral"
+   }
+  ],
+  "bass": [
+   {
+    "slot": "power",
+    "id": "takeMeToTheRiver",
+    "name": "Walk-By Serenade",
+    "icon": "notes",
+    "color": "#33AFE4",
+    "anim": "river",
+    "word": "SPLOOSH!"
+   },
+   {
+    "id": "bass-flip-flop-splash",
+    "slot": "power",
+    "name": "Flip Flop Splash",
+    "icon": "fin",
+    "color": "#33AFE4",
+    "anim": "lunge",
+    "sig": "quake"
+   },
+   {
+    "id": "bass-bass-drop",
+    "slot": "power",
+    "name": "Bass Drop",
+    "icon": "notes",
+    "color": "#FFC914",
+    "anim": "shot",
+    "lob": true,
+    "sig": "nova"
+   }
+  ],
+  "rexlet": [
+   {
+    "slot": "power",
+    "id": "pebblePop",
+    "name": "Pebble Pop",
+    "icon": "cannon",
+    "color": "#FF7A1A",
+    "anim": "shot",
+    "word": "POP!"
+   },
+   {
+    "id": "rexlet-little-stomp",
+    "slot": "power",
+    "name": "Little Stomp",
+    "icon": "stone",
+    "color": "#FF7A1A",
+    "anim": "ground",
+    "sig": "quake"
+   },
+   {
+    "id": "rexlet-head-bonk",
+    "slot": "power",
+    "name": "Head Bonk",
+    "icon": "fist",
+    "color": "#D7263D",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "nova"
+   }
+  ],
+  "sprout": [
+   {
+    "slot": "power",
+    "id": "rootTrip",
+    "name": "Root Trip",
+    "icon": "root",
+    "color": "#8A5A3C",
+    "anim": "ground",
+    "word": "TRIP!",
+    "sig": "spikes"
+   },
+   {
+    "id": "sprout-seed-spit",
+    "slot": "power",
+    "name": "Seed Spit",
+    "icon": "ball",
+    "color": "#8BC34A",
+    "anim": "shot",
+    "shots": 2
+   },
+   {
+    "id": "sprout-leaf-whirl",
+    "slot": "power",
+    "name": "Leaf Whirl",
+    "icon": "gust",
+    "color": "#5CE07A",
+    "anim": "lunge",
+    "sig": "spiral"
+   }
+  ],
+  "minnow": [
+   {
+    "slot": "power",
+    "id": "bubbleShot",
+    "name": "Bubble Shot",
+    "icon": "wave",
+    "color": "#33AFE4",
+    "anim": "shot",
+    "word": "BLUB!"
+   },
+   {
+    "id": "minnow-splash-hop",
+    "slot": "power",
+    "name": "Splash Hop",
+    "icon": "fin",
+    "color": "#33AFE4",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "quake"
+   },
+   {
+    "id": "minnow-bubble-ring",
+    "slot": "power",
+    "name": "Bubble Ring",
+    "icon": "wave",
+    "color": "#9FD8FF",
+    "anim": "shot",
+    "sig": "spiral"
+   }
+  ],
+  "squire": [
+   {
+    "slot": "power",
+    "id": "windUpCharge",
+    "name": "Wind-Up Charge",
+    "icon": "charge",
+    "color": "#FFC914",
+    "anim": "lunge",
+    "dash": true,
+    "word": "CLANK!",
+    "sig": "slash"
+   },
+   {
+    "id": "squire-pot-lid-bash",
+    "slot": "power",
+    "name": "Pot-Lid Bash",
+    "icon": "shield",
+    "color": "#A9B4C8",
+    "anim": "lunge",
+    "sig": "nova"
+   },
+   {
+    "id": "squire-spring-bounce",
+    "slot": "power",
+    "name": "Spring Bounce",
+    "icon": "charge",
+    "color": "#FFC914",
+    "anim": "ground",
+    "sig": "quake"
+   }
+  ],
+  "frog": [
+   {
+    "slot": "power",
+    "id": "mudBlob",
+    "name": "Mud Blob",
+    "icon": "cauldron",
+    "color": "#8A5A3C",
+    "anim": "shot",
+    "lob": true,
+    "word": "SPLAT!",
+    "sig": "quake"
+   },
+   {
+    "id": "frog-lily-leap",
+    "slot": "power",
+    "name": "Lily Leap",
+    "icon": "zoom",
+    "color": "#5CE07A",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "quake"
+   },
+   {
+    "id": "frog-firefly-swarm",
+    "slot": "power",
+    "name": "Firefly Swarm",
+    "icon": "spark",
+    "color": "#FFE45C",
+    "anim": "shot",
+    "shots": 3,
+    "sig": "spiral"
+   }
+  ],
+  "imp": [
+   {
+    "slot": "power",
+    "id": "shadowBall",
+    "name": "Shadow Ball",
+    "icon": "ghost",
+    "color": "#B98CFF",
+    "anim": "shot",
+    "word": "POOF!"
+   },
+   {
+    "id": "imp-sneaky-swipe",
+    "slot": "power",
+    "name": "Sneaky Swipe",
+    "icon": "claw",
+    "color": "#B98CFF",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "slash"
+   },
+   {
+    "id": "imp-gloom-rain",
+    "slot": "power",
+    "name": "Gloom Rain",
+    "icon": "ghost",
+    "color": "#8A5CD8",
+    "anim": "shot",
+    "lob": true,
+    "sig": "rain"
+   }
+  ],
+  "bones": [
+   {
+    "slot": "power",
+    "id": "rattleRoll",
+    "name": "Rattle Roll",
+    "icon": "roll",
+    "color": "#B98CFF",
+    "anim": "lunge",
+    "dash": true,
+    "word": "RATTLE!"
+   },
+   {
+    "id": "bones-bone-boomerang",
+    "slot": "power",
+    "name": "Bone Boomerang",
+    "icon": "roll",
+    "color": "#E6D8FF",
+    "anim": "shot",
+    "sig": "spiral"
+   },
+   {
+    "id": "bones-grave-rumble",
+    "slot": "power",
+    "name": "Grave Rumble",
+    "icon": "stone",
+    "color": "#B98CFF",
+    "anim": "ground",
+    "sig": "quake"
+   }
+  ],
+  "squirrel": [
+   {
+    "slot": "power",
+    "id": "acornToss",
+    "name": "Acorn Toss",
+    "icon": "ball",
+    "color": "#8A5A3C",
+    "anim": "shot",
+    "lob": true,
+    "word": "BONK!"
+   },
+   {
+    "id": "squirrel-nut-barrage",
+    "slot": "power",
+    "name": "Nut Barrage",
+    "icon": "ball",
+    "color": "#C9822E",
+    "anim": "shot",
+    "shots": 3,
+    "sig": "rain"
+   },
+   {
+    "id": "squirrel-cheek-puff-pounce",
+    "slot": "power",
+    "name": "Cheek Puff Pounce",
+    "icon": "zoom",
+    "color": "#FFC914",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "nova"
+   }
+  ],
+  "crab": [
+   {
+    "slot": "power",
+    "id": "bubbleBurst",
+    "name": "Bubble Burst",
+    "icon": "wave",
+    "color": "#9FD8FF",
+    "anim": "shot",
+    "shots": 2,
+    "word": "BLOOP!"
+   },
+   {
+    "id": "crab-side-scuttle",
+    "slot": "power",
+    "name": "Side Scuttle",
+    "icon": "claw",
+    "color": "#FF6B4A",
+    "anim": "lunge",
+    "dash": true,
+    "sig": "slash"
+   },
+   {
+    "id": "crab-sand-burrow",
+    "slot": "power",
+    "name": "Sand Burrow",
+    "icon": "stone",
+    "color": "#E0B95A",
+    "anim": "ground",
+    "sig": "quake"
+   }
+  ]
+ }
+}
