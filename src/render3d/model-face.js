@@ -104,6 +104,15 @@ function place(mesh, parent, root, model, cfg, pos, dir) {
   parent.add(mesh);
 }
 
+// Points a decal at one half of a side-by-side pair canvas: u' = u / 2 + offset. The same mapping
+// the texture's repeat (0.5, 1) and offset (offset, 0) used to apply in the shader, baked into the UVs.
+function halfUV(geo, offset) {
+  const uv = geo.getAttribute('uv');
+  if (!uv) return;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + offset);
+  uv.needsUpdate = true;
+}
+
 function decalMesh(w, h, map) {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
@@ -124,19 +133,13 @@ export function addFace(parent, root, cfg, model = parent, frameYaw = 0) {
   const CW = pair ? 256 : 192, CH = Math.max(48, Math.round(((pair ? CW / 2 : CW) * h) / w));
   const fc = faceCanvas(CW, CH);
   fc.tex.magFilter = THREE.LinearFilter;
-  const texs = [fc.tex];
   const meshes = [];
   const pos = cfg.pos || [90, 160, 0];
   const yaw = cfg.yaw || 0;
   if (pair) {
-    // its own texture on the same canvas (a clone shares GPU bookkeeping and never frees)
-    const far = new THREE.CanvasTexture(fc.c);
-    far.magFilter = fc.tex.magFilter; far.minFilter = fc.tex.minFilter; far.generateMipmaps = false;
-    fc.tex.repeat.set(0.5, 1);
-    far.repeat.set(0.5, 1);
-    far.offset.set(0.5, 0);
-    texs.push(far);
-    meshes.push(decalMesh(w, h, fc.tex), decalMesh(w, h, far));
+    // Both eyes share the one canvas texture; each decal's UVs pick its half (halfUV below). Two
+    // textures on one canvas (the earlier way) uploaded the same canvas twice per expression change.
+    meshes.push(decalMesh(w, h, fc.tex), decalMesh(w, h, fc.tex));
     // camera-side eye faces toward +z; the other is its mirror across the toy's middle
     const a = Math.abs(yaw || 1.1);
     const near = [...pos];
@@ -146,6 +149,8 @@ export function addFace(parent, root, cfg, model = parent, frameYaw = 0) {
     const farPos = mirror(new THREE.Vector3(...near));
     place(meshes[0], parent, root, model, cfg, near, nearDir);
     place(meshes[1], parent, root, model, cfg, farPos.toArray(), mirror(nearDir));
+    halfUV(meshes[0].geometry, 0);
+    halfUV(meshes[1].geometry, 0.5);
   } else {
     meshes.push(decalMesh(w, h, fc.tex));
     place(meshes[0], parent, root, model, cfg, pos, new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)));
@@ -153,6 +158,6 @@ export function addFace(parent, root, cfg, model = parent, frameYaw = 0) {
   const st = cfg.style || {};
   const style = { ...st, size: (st.size ?? 0.32) * CH, gap: (st.gap ?? (pair ? 0.25 : 0.27)) * CW };
   const paint = faceUpdater(fc, (g, W, H, eyes, mouth, t) => paintEyes(g, W, H, eyes, style, t));
-  const update = (p) => { if (paint(p)) for (const t of texs) t.needsUpdate = true; };
+  const update = (p) => { paint(p); }; // faceUpdater flags the texture for upload when it repaints
   return { mesh: meshes[0], meshes, update };
 }
