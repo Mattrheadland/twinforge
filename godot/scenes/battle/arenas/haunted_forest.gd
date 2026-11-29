@@ -9,6 +9,7 @@ extends ArenaKit
 const FLOOR := preload("res://shaders/arenas/haunted_forest_floor.gdshader")
 const OAK := preload("res://shaders/arenas/haunted_forest_oak.gdshader")
 const PROP := preload("res://shaders/arenas/haunted_forest_prop.gdshader")
+const FAR := preload("res://shaders/arenas/haunted_forest_far.gdshader")
 
 const WARM := Color(1.0, 0.62, 0.26)
 const CYAN := Color(0.25, 0.92, 1.0)
@@ -55,6 +56,61 @@ func _ground() -> void:
 	for c in get_children():
 		if c is MeshInstance3D and c.material_override == ground_mat:
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.mesh = _floor_grid(c.mesh)
+
+## Round 6: the kit's even 200x150 floor grid spent most of its 60k triangles
+## on soil far behind the props. Same 80x60 m plane, but the vertex spacing
+## stays tight (0.4 m) only round the fight and the near mounds, and opens to
+## about 1 m out at the back and sides, where the mounds are long and smooth.
+func _floor_grid(src: Mesh) -> Mesh:
+	var tan := Plane(1, 0, 0, 1)
+	var sa: Array = src.surface_get_arrays(0)
+	if sa[Mesh.ARRAY_TANGENT] != null and sa[Mesh.ARRAY_TANGENT].size() >= 4:
+		var t: PackedFloat32Array = sa[Mesh.ARRAY_TANGENT]
+		tan = Plane(t[0], t[1], t[2], t[3])
+	var dense := 0.55 if lite else 0.4
+	var coarse := 1.3 if lite else 1.0
+	# local coords: the plane sits at z = -12, so world z -11..9 is local 1..21
+	var xs := _grid_line(-40.0, 40.0, -16.0, 16.0, dense, coarse)
+	var zs := _grid_line(-30.0, 30.0, 1.0, 21.0, dense, coarse)
+	var V := PackedVector3Array()
+	var N := PackedVector3Array()
+	var TG := PackedFloat32Array()
+	var UV := PackedVector2Array()
+	for z in zs:
+		for x in xs:
+			V.append(Vector3(x, 0, z))
+			N.append(Vector3.UP)
+			TG.append_array(PackedFloat32Array([tan.x, tan.y, tan.z, tan.d]))
+			UV.append(Vector2((x + 40.0) / 80.0, (z + 30.0) / 60.0))
+	var I := PackedInt32Array()
+	var nx := xs.size()
+	for r in zs.size() - 1:
+		for j in nx - 1:
+			var a := r * nx + j
+			I.append_array(PackedInt32Array([a, a + 1, a + nx, a + 1, a + nx + 1, a + nx]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_TANGENT] = TG
+	arr[Mesh.ARRAY_TEX_UV] = UV
+	arr[Mesh.ARRAY_INDEX] = I
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.custom_aabb = AABB(Vector3(-40, -2, -30), Vector3(80, 8, 60))
+	return am
+
+## Break points from a to b: step `fine` inside [f0, f1], easing out to `wide`.
+func _grid_line(a: float, b: float, f0: float, f1: float, fine: float, wide: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var x := a
+	while x < b - 0.001:
+		out.append(x)
+		var d := maxf(f0 - x, x - f1)
+		x += lerpf(fine, wide, clampf(d / 6.0, 0.0, 1.0))
+	out.append(b)
+	return out
 
 func dress() -> void:
 	_prop_begin()
@@ -114,15 +170,9 @@ func dress() -> void:
 		if absf(x - 0.9) < 3.0:
 			continue
 		_tree(Vector3(x, 0.8, -16.5 + rng.randf_range(-1.5, 1.5)), rng.randf_range(5.0, 7.5), 0.8, rng.randf_range(-0.3, 0.3), false, 0.0, false)
-	# distant forest: pines and dead-tree silhouettes dissolving into blue fog
-	for layer in 2:
-		var z := -17.0 - layer * 6.0
-		var col := Color("#060A1E").lerp(Color("#0C1232"), layer)
-		for i in 22:
-			var x := -36.0 + i * 3.4 + rng.randf_range(-1.0, 1.0)
-			pine(Vector3(x, 0.3 + layer * 0.4, z + rng.randf_range(-2, 2)), rng.randf_range(3.2, 5.5) * (1.0 + layer * 0.15), 1.0, col, col.lightened(0.06), false)
-	skyline(-30.0, 0.0, 7.0, Color("#0E1440"), "spiky", 21)
-	skyline(-44.0, 0.0, 9.0, Color("#18225A"), "trees", 22)
+	# distant forest: three pine rows and a far ridge, each lighter and bluer,
+	# with drifting fog banks between them and moonlit edges (one mesh, one draw)
+	_far_forest()
 	_spores()
 	_leaves()
 	_mushroom_pools()
@@ -925,27 +975,45 @@ func _stump(at: Vector3, s: float) -> void:
 
 # ---- leaf litter: two leaf shapes, one MultiMesh each ---------------------------------
 func _leaf_mesh(kind: int) -> ArrayMesh:
+	# round 6: proper leaf outlines with curled-up margins round a raised midrib,
+	# flat-shaded so each half catches the light differently
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pts: Array
+	var pts: Array = []
 	if kind == 0:
-		pts = [Vector3(0, 0, -0.5), Vector3(-0.22, 0.03, -0.1), Vector3(-0.16, 0.04, 0.22), Vector3(0, 0.0, 0.5), Vector3(0.16, 0.04, 0.22), Vector3(0.22, 0.03, -0.1)]
+		# pointed beech-like blade
+		pts = [Vector3(0, 0.0, -0.5), Vector3(-0.11, 0.025, -0.33), Vector3(-0.19, 0.04, -0.1), Vector3(-0.18, 0.035, 0.14), Vector3(-0.09, 0.015, 0.36), Vector3(0, 0.0, 0.44),
+			Vector3(0.09, 0.015, 0.36), Vector3(0.18, 0.035, 0.14), Vector3(0.19, 0.04, -0.1), Vector3(0.11, 0.025, -0.33)]
 	else:
-		pts = [Vector3(0, 0, -0.5), Vector3(-0.3, 0.04, -0.25), Vector3(-0.2, 0.02, 0.0), Vector3(-0.32, 0.05, 0.2), Vector3(0, 0.0, 0.5), Vector3(0.32, 0.05, 0.2), Vector3(0.2, 0.02, 0.0), Vector3(0.3, 0.04, -0.25)]
-	var ctr := Vector3(0, 0.05, 0)
+		# lobed oak leaf
+		var n := 14
+		for k in n:
+			var t := float(k) / n
+			var a := t * TAU
+			var lobe := 1.0 if k % 2 == 0 else 0.62
+			var y := cos(a) * 0.5
+			var x := sin(a) * 0.3 * lobe * (1.0 - 0.35 * absf(cos(a)))
+			pts.append(Vector3(x, 0.03 * absf(sin(a)) + 0.01, -y * (0.96 if k % 2 == 0 else 0.9)))
+	var ctr := Vector3(0, 0.065, 0)
 	for k in pts.size():
 		var a: Vector3 = pts[k]
 		var b: Vector3 = pts[(k + 1) % pts.size()]
-		for q in [a, ctr, b]:
-			st.set_normal(Vector3.UP)
+		# Godot's front faces wind clockwise seen from the front: keep them facing up
+		var fn := (b - a).cross(ctr - a).normalized()
+		var tri := [a, ctr, b]
+		if fn.y < 0.0:
+			fn = -fn
+			tri = [a, b, ctr]
+		for q in tri:
+			st.set_normal(fn)
 			st.add_vertex(q)
 	return st.commit()
 
 func _leaves() -> void:
-	var cols := [Color("#7A3A16"), Color("#5E2614"), Color("#4A2E1C"), Color("#8A5A22"), Color("#2E1E16")]
+	var cols := [Color("#7A3A16"), Color("#5E2614"), Color("#4A2E1C"), Color("#8A5A22"), Color("#2E1E16"), Color("#94602A"), Color("#3A2A2C")]
 	for kind in 2:
 		var xf := []
-		var n := 1100 if kind == 0 else 700
+		var n := 900 if kind == 0 else 520
 		var tries := 0
 		while xf.size() < n and tries < n * 6:
 			tries += 1
@@ -962,7 +1030,7 @@ func _leaves() -> void:
 				keep = 0.8 if z < 2.4 else 0.4
 			if rng.randf() > keep:
 				continue
-			var s := rng.randf_range(0.11, 0.2)
+			var s := rng.randf_range(0.1, 0.19)
 			var b := Basis.from_euler(Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25))).scaled(Vector3(s, s, s))
 			xf.append(Transform3D(b, Vector3(x, ground_y(x, z) + 0.015, z)))
 		var mm := MultiMesh.new()
@@ -1125,3 +1193,157 @@ func _padd(P: PackedVector3Array, C: PackedColorArray, U: PackedVector2Array, U2
 	_pa.u2.append_array(U2)
 	for k in ix:
 		_pa.i.append(k + off)
+
+# ---- distant forest (round 6): pine rows receding into moonlit fog ------------------
+# Three rows of jagged pines and a far ridge, back to front, with a fog bank
+# between each pair of rows. All one transparent mesh drawn in that order, so
+# each bank veils only what stands behind it. Colour and height fog are baked
+# per vertex (COLOR.a is the bank's alpha); the shader adds the moonlit rim,
+# the moon halo and slow wisps in the banks. UV.x: 0 pine, 1 fog bank; UV.y:
+# rim strength.
+var _fv: PackedVector3Array
+var _fnrm: PackedVector3Array
+var _fc: PackedColorArray
+var _fu: PackedVector2Array
+
+func _ftri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color, u: Vector2) -> void:
+	_fv.append_array(PackedVector3Array([a, b, c]))
+	_fnrm.append_array(PackedVector3Array([na, nb, nc]))
+	_fc.append_array(PackedColorArray([ca, cb, cc]))
+	_fu.append_array(PackedVector2Array([u, u, u]))
+
+## Colour of a pine at height y over its row's ground: darker inside the
+## crown, lighter at the needle tips, sinking into the row's fog near the soil.
+func _fcol(row: Dictionary, y: float, gy: float, shade: float) -> Color:
+	var c: Color = (row.col as Color).lerp(row.tip, clampf(shade, 0.0, 1.0))
+	if shade < 0.0:
+		# the underside of a tier: shaded, but lit softly by the fog below it
+		c = (row.col as Color).lerp(row.fog, 0.28)
+	var low := 1.0 - smoothstep(gy - 0.2, gy + float(row.fog_h), y)
+	var f := clampf(float(row.depth) + low * float(row.fog_low), 0.0, 1.0)
+	return _lin(c.lerp(row.fog, f))
+
+func _fpine(row: Dictionary, at: Vector3, h: float) -> void:
+	var gy := at.y
+	var u := Vector2(0, row.rim)
+	var tiers := 4
+	var w := h * rng.randf_range(0.3, 0.38)
+	var spin := rng.randf() * TAU
+	var lean := Vector3(rng.randf_range(-0.04, 0.04), 0, 0) * h
+	for k in tiers:
+		var t := float(k) / tiers
+		var yb := gy + h * (0.12 + t * 0.66)
+		var yt := gy + h * (0.42 + t * 0.58) if k < tiers - 1 else gy + h * 1.04
+		var R := w * (1.0 - t * 0.68)
+		var apex := at + Vector3(0, yt - gy, 0) + lean * (yt - gy) / h
+		var ctr := at + Vector3(0, yb - gy + (yt - yb) * 0.18, 0) + lean * (yb - gy) / h
+		var n := 9
+		var rim := []
+		for j in n:
+			var a := spin + TAU * j / n + rng.randf_range(-0.12, 0.12)
+			var rr := R * (1.0 if j % 2 == 0 else rng.randf_range(0.62, 0.8))
+			var droop := (0.16 if j % 2 == 0 else 0.0) * R * 0.5
+			rim.append(at + Vector3(cos(a) * rr, yb - gy - droop, sin(a) * rr) + lean * (yb - gy) / h)
+		var slope := R / maxf(yt - yb, 0.1)
+		for j in n:
+			var p0: Vector3 = rim[j]
+			var p1: Vector3 = rim[(j + 1) % n]
+			var d0 := Vector3(p0.x - at.x, 0, p0.z - at.z).normalized()
+			var d1 := Vector3(p1.x - at.x, 0, p1.z - at.z).normalized()
+			var n0 := (d0 + Vector3(0, slope, 0)).normalized()
+			var n1 := (d1 + Vector3(0, slope, 0)).normalized()
+			var na := (n0 + n1).normalized()
+			var sh0 := 0.55 if j % 2 == 0 else 0.2
+			var sh1 := 0.55 if (j + 1) % 2 == 0 else 0.2
+			# outer skirt (wound to face out) and the dark underside
+			_ftri(apex, p1, p0, na, n1, n0, _fcol(row, apex.y, gy, 0.75), _fcol(row, p1.y, gy, sh1), _fcol(row, p0.y, gy, sh0), u)
+			_ftri(ctr, p0, p1, Vector3.DOWN, (d0 - Vector3(0, 0.6, 0)).normalized(), (d1 - Vector3(0, 0.6, 0)).normalized(), _fcol(row, ctr.y, gy, -1.0), _fcol(row, p0.y, gy, -1.0), _fcol(row, p1.y, gy, -1.0), u)
+
+## A vertical fog bank: dense at the soil, thinning to nothing at the top.
+func _fbank(z: float, top: float, col: Color, alpha: float) -> void:
+	var lc := _lin(col)
+	var u := Vector2(1, 0)
+	var xs := 30
+	var ys := [-1.0, 1.2, 2.6, top]
+	var al := [alpha, alpha, alpha * 0.55, 0.0]
+	for i in xs:
+		var x0 := -70.0 + 140.0 * i / xs
+		var x1 := -70.0 + 140.0 * (i + 1) / xs
+		var g0 := ground_y(x0, z)
+		var g1 := ground_y(x1, z)
+		for r in ys.size() - 1:
+			var a := Vector3(x0, g0 + ys[r], z)
+			var b := Vector3(x1, g1 + ys[r], z)
+			var c := Vector3(x0, g0 + ys[r + 1], z)
+			var d := Vector3(x1, g1 + ys[r + 1], z)
+			var ca := Color(lc.r, lc.g, lc.b, al[r])
+			var cc := Color(lc.r, lc.g, lc.b, al[r + 1])
+			_ftri(a, c, b, Vector3.BACK, Vector3.BACK, Vector3.BACK, ca, cc, ca, u)
+			_ftri(b, c, d, Vector3.BACK, Vector3.BACK, Vector3.BACK, ca, cc, cc, u)
+
+func _far_forest() -> void:
+	_fv = PackedVector3Array()
+	_fnrm = PackedVector3Array()
+	_fc = PackedColorArray()
+	_fu = PackedVector2Array()
+	var rows := [
+		{"z": -33.5, "x": 36.0, "dx": 1.75, "h": Vector2(5.6, 8.2), "col": Color("#22306A"), "tip": Color("#2E3E80"), "fog": Color("#4A5EAC"), "depth": 0.12, "fog_low": 0.85, "fog_h": 3.2, "rim": 0.45},
+		{"z": -26.5, "x": 29.0, "dx": 1.85, "h": Vector2(5.0, 7.2), "col": Color("#141C4A"), "tip": Color("#1E2A62"), "fog": Color("#3A4C9C"), "depth": 0.05, "fog_low": 0.8, "fog_h": 2.6, "rim": 0.75},
+		{"z": -20.0, "x": 23.0, "dx": 1.95, "h": Vector2(4.5, 6.8), "col": Color("#070B22"), "tip": Color("#0F1738"), "fog": Color("#2C3B86"), "depth": 0.0, "fog_low": 0.7, "fog_h": 2.0, "rim": 1.0},
+	]
+	var banks := [[-29.8, 4.8, Color("#384A92"), 0.6], [-23.2, 4.0, Color("#2A3B84"), 0.5], [-17.8, 2.6, Color("#1E2C6A"), 0.28]]
+	# far ridge: a ragged wall of tree tops right at the horizon haze
+	var rz := -41.0
+	var ridge := {"col": Color("#33458E"), "tip": Color("#3C509C"), "fog": Color("#5064B2"), "depth": 0.0, "fog_low": 0.9, "fog_h": 3.5}
+	var segs := 140
+	for i in segs:
+		var x0 := -75.0 + 150.0 * i / segs
+		var x1 := -75.0 + 150.0 * (i + 1) / segs
+		var t0 := 5.0 + 1.6 * sin(x0 * 0.06 + 1.3) + 1.1 * absf(sin(x0 * 0.83 + 0.4)) + 0.5 * sin(x0 * 2.1)
+		var t1 := 5.0 + 1.6 * sin(x1 * 0.06 + 1.3) + 1.1 * absf(sin(x1 * 0.83 + 0.4)) + 0.5 * sin(x1 * 2.1)
+		var g0 := ground_y(x0, rz)
+		var g1 := ground_y(x1, rz)
+		var a := Vector3(x0, g0 - 2.0, rz)
+		var b := Vector3(x1, g1 - 2.0, rz)
+		var c := Vector3(x0, g0 + t0, rz)
+		var d := Vector3(x1, g1 + t1, rz)
+		var u := Vector2(0, 0.25)
+		_ftri(a, c, b, Vector3.BACK, Vector3.UP, Vector3.BACK, _fcol(ridge, a.y, g0, 0.0), _fcol(ridge, c.y, g0, 1.0), _fcol(ridge, b.y, g1, 0.0), u)
+		_ftri(b, c, d, Vector3.BACK, Vector3.UP, Vector3.UP, _fcol(ridge, b.y, g1, 0.0), _fcol(ridge, c.y, g0, 1.0), _fcol(ridge, d.y, g1, 1.0), u)
+	for ri in rows.size():
+		var row: Dictionary = rows[ri]
+		var list := []
+		var x := -float(row.x)
+		while x < float(row.x):
+			var px := x + rng.randf_range(-0.5, 0.5)
+			x += float(row.dx) * rng.randf_range(0.7, 1.25)
+			# keep a gap behind the hero oak's crown on the nearest row
+			if ri == 2 and absf(px - 0.9) < 2.2:
+				continue
+			var pz: float = row.z + rng.randf_range(-1.6, 1.6)
+			list.append(Vector3(px, ground_y(px, pz) - 0.15, pz))
+		list.sort_custom(func(p, q): return p.z < q.z)
+		for p in list:
+			var hv: Vector2 = row.h
+			_fpine(row, p, rng.randf_range(hv.x, hv.y))
+		# then the bank in front of this row, before the next row is drawn
+		var b: Array = banks[ri]
+		_fbank(b[0], b[1], b[2], b[3])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _fv
+	arr[Mesh.ARRAY_NORMAL] = _fnrm
+	arr[Mesh.ARRAY_COLOR] = _fc
+	arr[Mesh.ARRAY_TEX_UV] = _fu
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := ShaderMaterial.new()
+	m.shader = FAR
+	m.set_shader_parameter("noise_tex", noise_tex)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
+	add_child(mi)

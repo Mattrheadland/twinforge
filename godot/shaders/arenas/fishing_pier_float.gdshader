@@ -9,13 +9,19 @@
 //      a ~ 0.12  end grain: UV = offset from the pith in metres
 //      a ~ 0.25  barnacle: UV.x = 0 at the opening .. 1 at the foot
 //      a ~ 0.37  shadowed void under the deck: UV.y = 0 at the deck .. 1 at the sea
+//  - round 6 fishing boat (bobs like the floaters): a ~ 0.95 hull paint (red
+//    antifouling and a boot stripe painted from the undisplaced height, rust
+//    streaks from the rail, chips, grime), 0.93 painted superstructure, 0.91
+//    varnished wood, 0.89 glass, 0.87 metal.
 shader_type spatial;
 #include "res://shaders/kit/kit_common.gdshaderinc"
 uniform float rough = 0.55;
 uniform float speed = 1.0;
 uniform float water_y = -0.6;
 varying vec3 wpos;
+varying vec3 lpos;
 void vertex() {
+	lpos = VERTEX;
 	vec3 piv = vec3(UV.x, 0.0, UV.y);
 	float ph = UV2.x; float amp = UV2.y;
 	if (amp > 0.0) {
@@ -49,8 +55,8 @@ void fragment() {
 	vec3 c;
 	float h = wpos.y - water_y;
 	float spec = 0.5;
-	if (kind > 0.9) {
-		// boats and buoys
+	if (kind > 0.96) {
+		// buoys, fenders, the rowboat
 		c = COLOR.rgb;
 		float n = kn(wpos * 6.0) * 0.6 + kn(wpos * 21.0) * 0.4;
 		c *= 0.9 + 0.2 * n;
@@ -58,6 +64,59 @@ void fragment() {
 		c = mix(c, c * vec3(0.35, 0.45, 0.35), wl);
 		c = weather(c, wpos + vec3(0.0, 0.6, 0.0), 0.0, rr);
 		rr = mix(rr, 0.2, wl);
+	} else if (kind > 0.86) {
+		// the fishing boat
+		c = COLOR.rgb;
+		float hl = lpos.y - water_y;
+		float n = kn(lpos * 5.0) * 0.6 + kn(lpos * 17.0) * 0.4;
+		float along = lpos.x * 0.94 + lpos.z * 0.34;
+		bool paint = kind > 0.92;
+		if (kind > 0.94) {
+			// waterline: red antifouling under a white boot stripe
+			float bt = 0.06 + 0.02 * sin(along * 0.7);
+			c = mix(c, vec3(0.92, 0.9, 0.85), 1.0 - smoothstep(bt + 0.1, bt + 0.115, hl));
+			c = mix(c, vec3(0.42, 0.07, 0.05), 1.0 - smoothstep(bt - 0.005, bt + 0.005, hl));
+			// green-brown scum just above the sea
+			c = mix(c, c * vec3(0.45, 0.5, 0.35), (1.0 - smoothstep(0.0, 0.18, hl)) * smoothstep(-0.05, 0.0, hl) * 0.6);
+		}
+		if (paint) {
+			// rust streaks bleeding down from the rail and the fittings
+			float col = kn(vec3(along * 9.0, 0.0, 3.0));
+			float st = kn(vec3(along * 26.0, lpos.y * 1.1, 1.0));
+			float src = kind > 0.94 ? smoothstep(0.35, 1.2, hl) : 0.6 + 0.4 * kn(vec3(along * 3.0, lpos.y * 2.0, 8.0));
+			float rust = smoothstep(0.62, 0.85, st) * smoothstep(0.55, 0.8, col) * src;
+			c = mix(c, vec3(0.3, 0.1, 0.035), rust * 0.55);
+			// chipped paint: small flecks showing dark primer
+			float chip = smoothstep(0.84, 0.87, kn(lpos * 19.0 + 4.0)) * smoothstep(0.5, 0.75, n);
+			c = mix(c, vec3(0.1, 0.075, 0.06), chip * 0.55);
+			c *= 0.9 + 0.16 * n;
+			rr = 0.62 - 0.15 * (1.0 - rust);
+			spec = 0.45;
+			// warm sunset bounce off the sea, so the sun-shaded paint stays
+			// warm cream and blue instead of sinking into lavender
+			EMISSION = c * vec3(0.3, 0.2, 0.1) * (kind > 0.94 ? 0.5 : 1.0);
+		} else if (kind > 0.9) {
+			// varnished wood: grain, worn dull patches
+			float g = kn(vec3(along * 3.0, lpos.y * 40.0, lpos.z * 40.0));
+			c *= 0.8 + 0.4 * g;
+			c *= 0.85 + 0.2 * n;
+			rr = 0.5;
+			spec = 0.5;
+		} else if (kind > 0.88) {
+			// glass: dark, reflecting a warm sky band, a soft cabin glow
+			float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+			c = mix(vec3(0.02, 0.025, 0.035), vec3(0.6, 0.34, 0.26), 0.08 + 0.4 * fr);
+			EMISSION = vec3(0.16, 0.09, 0.035) * (0.6 + 0.4 * n);
+			rr = 0.08;
+			spec = 0.8;
+		} else {
+			// metal: galvanised, rust at the joints
+			c *= 0.75 + 0.35 * n;
+			c = mix(c, vec3(0.28, 0.1, 0.04), smoothstep(0.7, 0.85, kn(lpos * 11.0)) * 0.6);
+			rr = 0.4;
+			spec = 0.7;
+		}
+		c = weather(c, lpos + vec3(0.0, 0.6, 0.0), 0.0, rr);
 	} else if (kind < 0.06) {
 		// weathered timber: silver-grey sun-bleached top, brown below, grain
 		vec2 uv = UV;

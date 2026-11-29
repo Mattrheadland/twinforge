@@ -101,11 +101,13 @@ func _soil_grid(origin: Vector3) -> ArrayMesh:
 var faces := SurfaceTool.new()
 var _warm: Array = []   # Vector4(x, y, z, radius): warm lights the prop shader paints on nearby props
 var _pa := {}   # hay bales and the burlap head: one vertex-coloured mesh (pumpkin_patch_prop)
+var _gh := {}   # round 6: the pale ghost pumpkins, same shader, their own shadowless mesh
 static var _fn: FastNoiseLite
 
 func dress() -> void:
 	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_pa = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "u2": PackedVector2Array(), "i": PackedInt32Array()}
+	_gh = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "u2": PackedVector2Array(), "i": PackedInt32Array()}
 	if _fn == null:
 		_fn = FastNoiseLite.new()
 		_fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -190,12 +192,15 @@ func _clods() -> void:
 		var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))).scaled(Vector3(1.2, 0.6, 1.0)), Vector3(x, y + r * 0.25, z))
 		var c := Color("#5E4430").lerp(Color("#8A6A4A"), rng.randf())
 		_pkit(lumpy(_sphere(r, 5 if big else 4), r * 0.35, 6.0 / maxf(r, 0.05) * 0.1, rng.randi() % 6), xf, c.darkened(0.3), c, y, y + r, 3.0)
-	# straw bits
+	# straw (round 6): thin pale-gold strands in loose tufts, each strand at
+	# its own angle, some lying flat and some poking up out of the soil, in
+	# their own shader branch (id 10) so the soil dirt and the lantern glow
+	# no longer turn them into orange matchsticks
 	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
 	var ix := PackedInt32Array()
 	placed = 0
 	tries = 0
-	while placed < 280 and tries < 3000:
+	while placed < 70 and tries < 3000:
 		tries += 1
 		var x := rng.randf_range(-12.0, 12.0)
 		var z := rng.randf_range(-7.0, 4.6)
@@ -205,21 +210,29 @@ func _clods() -> void:
 		if absf(sin(ph)) > 0.75:
 			continue
 		placed += 1
-		var a := rng.randf() * TAU
-		var d := Vector3(cos(a), 0, sin(a))
-		var sd := Vector3(-d.z, 0, d.x) * 0.014
-		var ln := rng.randf_range(0.14, 0.34)
-		var p0 := Vector3(x, ground_y(x, z) + 0.02, z)
-		var p1 := p0 + d * ln + Vector3(0, rng.randf_range(0.0, 0.05), 0)
-		var i0 := P.size()
-		var col := Color("#F0D890").lerp(Color("#B89A58"), rng.randf())
-		for q in [p0 - sd, p0 + sd, p1 + sd, p1 - sd]:
-			P.append(q)
-			N.append(Vector3.UP)
-			C.append(_lin(col, 1.0))
-			U.append(Vector2(1.0, 0))
-			U2.append(Vector2.ZERO)
-		ix.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]))
+		var a0 := rng.randf() * TAU
+		var n := rng.randi_range(4, 9)
+		for k in n:
+			var a := a0 + rng.randf_range(-1.3, 1.3) if rng.randf() < 0.7 else rng.randf() * TAU
+			var up := rng.randf_range(0.0, 0.18) if rng.randf() < 0.7 else rng.randf_range(0.3, 0.9)
+			var d := Vector3(cos(a), up, sin(a)).normalized()
+			var ln := rng.randf_range(0.07, 0.2)
+			var px := x + rng.randf_range(-0.12, 0.12)
+			var pz := z + rng.randf_range(-0.1, 0.1)
+			var p0 := Vector3(px, ground_y(px, pz) + 0.012, pz)
+			var p1 := p0 + d * ln
+			var wv := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
+			var w0 := wv * rng.randf_range(0.005, 0.008)
+			var i0 := P.size()
+			var col := Color("#E8D8A0").lerp(Color("#C8B478"), rng.randf())
+			var nrm := (Vector3.UP * 0.8 + d.cross(wv) * 0.2).normalized()
+			for q in [p0 - w0, p0 + w0, p1 + w0 * 0.4, p1 - w0 * 0.4]:
+				P.append(q)
+				N.append(nrm)
+				C.append(_lin(col, rng.randf_range(0.8, 1.0)))
+				U.append(Vector2(10.0, 0))
+				U2.append(Vector2.ZERO)
+			ix.append_array(PackedInt32Array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]))
 	_padd(P, N, C, U, U2, ix)
 
 # ---- vertex-coloured mesh helper -------------------------------------------------
@@ -251,12 +264,12 @@ func _vc(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, uv := Vector2
 ## the same radial sine. A woody twisted stem and a curled tendril on top. Lit
 ## ones get a carved face with a bevel of yellow flesh round each cut-out.
 ## at.y is a height above the soil.
-func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
+func _pumpkin(at: Vector3, s: float, lit: bool, pale := false) -> void:
 	at.y += ground_y(at.x, at.z)
 	var cols := [Color("#FF8A1E"), Color("#F77A14"), Color("#FF9A30"), Color("#F08A2A")]
 	var col: Color = cols[rng.randi() % cols.size()]
-	if not lit and rng.randf() < 0.12:
-		col = Color("#E8DEC2")  # a pale ghost pumpkin now and then
+	if (not lit and rng.randf() < 0.12) or pale:
+		col = Color("#D2CCB4")  # a pale ghost pumpkin now and then (round 6: off-white, so the moonlit top no longer clips)
 	var ry := atan2(CAM.x - at.x, CAM.z - at.z) if lit else rng.randf() * TAU
 	var nl := 12 if s > 0.6 else 10
 	var seg := nl * 3 if s > 0.45 else nl * 2 + 4
@@ -264,10 +277,18 @@ func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 	# round 5: pale ghost pumpkins and anything near the camera get the full
 	# smooth lathe (they read faceted at the low count), and ghosts are tagged
 	# (lobes + 50) so the shader softens their crevices
-	var ghost := col == Color("#E8DEC2")
+	# round 6: what drew the ghosts "faceted" in round 5 was not the lathe but
+	# the shadow map: the prop mesh casts shadows, so each pale gourd shadowed
+	# itself and the shadow edge cut a hard, jagged line across it (white cap
+	# over a tan body), with the dense crevice lines on top. Ghosts now go in
+	# their own shadowless mesh (no self-shadow line, the terminator is the
+	# smooth lighting falloff), with a denser lathe, rounder lobes that show
+	# in the silhouette, and soft wide crevices in the shader.
+	var ghost := col == Color("#D2CCB4")
 	if ghost:
-		seg = maxi(seg, nl * 3)
-		rings = maxi(rings, 11)
+		nl = 10
+		seg = nl * 5
+		rings = 16
 	elif at.z > 2.3:
 		rings = maxi(rings, 9)
 	var R := 0.62 * s
@@ -289,7 +310,7 @@ func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 			var L := th * nl / TAU
 			var lobe := sqrt(absf(cos(PI * L)))
 			var irr := 1.0 + 0.035 * sin(th * 3.0 + sd) + 0.02 * sin(th * 7.0 + sd * 2.0)
-			var rr := R * x * (0.9 + 0.1 * lobe) * irr
+			var rr := R * x * ((0.86 + 0.14 * pow(absf(cos(PI * L)), 0.6)) if ghost else (0.9 + 0.1 * lobe)) * irr
 			var d := Vector3(sin(th + ry), 0, cos(th + ry))
 			P.append(at + tilt * (d * rr + Vector3.UP * (H * y + 0.01 * s * sin(th * 5.0 + sd) * x)))
 			var c := col.darkened(0.18 * (1.0 - smoothstep(0.0, 0.45, y)))
@@ -307,7 +328,13 @@ func _pumpkin(at: Vector3, s: float, lit: bool) -> void:
 			var b0 := r * seg + (j + 1) % seg
 			ix.append_array(PackedInt32Array([a0, b0, a0 + seg, b0, b0 + seg, a0 + seg]))
 	var N := _normals(P, ix, Vector3.ZERO)
-	_padd(P, N, C, U, U2, ix)
+	if ghost:
+		var keep := _pa
+		_pa = _gh
+		_padd(P, N, C, U, U2, ix)
+		_pa = keep
+	else:
+		_padd(P, N, C, U, U2, ix)
 	var top := at + tilt * Vector3(0, H * (1.0 - 0.17) - 0.01 * s, 0)
 	_stem(top, tilt * Vector3.UP, s)
 	if lit:
@@ -431,8 +458,9 @@ func _front_vine() -> void:
 		_leaf(p + Vector3(0, 0, rng.randf_range(-0.2, 0.25)), rng.randf_range(1.1, 1.5), leaf)
 		if rng.randf() < 0.6:
 			_tendril(p, 1.0)
-	_pumpkin(Vector3(-1.2, 0, 3.7), 0.42, false)
-	_pumpkin(Vector3(1.9, 0, 3.6), 0.36, false)
+	# the two pale ghost pumpkins on the front vine, the patch's accent
+	_pumpkin(Vector3(-1.2, 0, 3.7), 0.42, false, true)
+	_pumpkin(Vector3(1.9, 0, 3.6), 0.36, false, true)
 
 
 func _vine_row(zl: float, side: float) -> void:
@@ -693,6 +721,23 @@ func _prop_commit() -> void:
 	mi.material_override = m
 	mi.set_meta("keep", true)
 	add_child(mi)
+	if not _gh.i.is_empty():
+		var ga := []
+		ga.resize(Mesh.ARRAY_MAX)
+		ga[Mesh.ARRAY_VERTEX] = _gh.v
+		ga[Mesh.ARRAY_NORMAL] = _gh.n
+		ga[Mesh.ARRAY_COLOR] = _gh.c
+		ga[Mesh.ARRAY_TEX_UV] = _gh.u
+		ga[Mesh.ARRAY_TEX_UV2] = _gh.u2
+		ga[Mesh.ARRAY_INDEX] = _gh.i
+		var gm := ArrayMesh.new()
+		gm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ga)
+		var gi := MeshInstance3D.new()
+		gi.mesh = gm
+		gi.material_override = m
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gi.set_meta("keep", true)
+		add_child(gi)
 
 func _tendril(at: Vector3, side: float) -> void:
 	var pts := []
@@ -722,12 +767,16 @@ func _bales(at: Vector3) -> void:
 func _bale(at: Vector3, ry: float) -> void:
 	var b := Basis(Vector3.UP, ry)
 	var size := Vector3(1.8, 0.9, 1.0)
-	var rr := 0.17
+	# round 6: the old grid (10 x 5 x 6) put a single row of vertices in the
+	# 0.17 m rounding, so every edge was one flat chamfer and the bale read
+	# as a box. A denser grid, pulled toward the edges (sine remap below),
+	# puts three or four rows in a wider round, and every face pillows out.
+	var rr := 0.22
 	var bm := BoxMesh.new()
 	bm.size = size
-	bm.subdivide_width = 10
-	bm.subdivide_height = 5
-	bm.subdivide_depth = 6
+	bm.subdivide_width = 15
+	bm.subdivide_height = 8
+	bm.subdivide_depth = 9
 	var arr := bm.get_mesh_arrays()
 	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var NN: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -736,14 +785,20 @@ func _bale(at: Vector3, ry: float) -> void:
 	var sd := rng.randf() * 20.0
 	var P := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var U2 := PackedVector2Array()
 	var base := at + Vector3(0, 0.45, 0)
+	var e := size * 0.5
 	for i in V.size():
 		var v := V[i]
+		v = Vector3(e.x * sin(clampf(v.x / e.x, -1.0, 1.0) * PI * 0.5), e.y * sin(clampf(v.y / e.y, -1.0, 1.0) * PI * 0.5), e.z * sin(clampf(v.z / e.z, -1.0, 1.0) * PI * 0.5))
 		var c := Vector3(clampf(v.x, -h.x, h.x), clampf(v.y, -h.y, h.y), clampf(v.z, -h.z, h.z))
 		var d := v - c
 		if d.length() < 0.0001:
 			d = NN[i]
 		var n0 := d.normalized()
 		v = c + n0 * rr
+		# pillow: each face bulges a little in its middle
+		var fq := Vector3(c.x / h.x, c.y / h.y, c.z / h.z)
+		var pil := (1.0 - fq.x * fq.x * absf(n0.y + n0.z)) * (1.0 - fq.y * fq.y * absf(n0.x + n0.z)) * (1.0 - fq.z * fq.z * absf(n0.x + n0.y))
+		v += n0 * 0.035 * clampf(pil, 0.0, 1.0)
 		var side := 1.0 - absf(n0.x)
 		var g := 0.0
 		for x0 in [-0.45, 0.45]:
@@ -766,7 +821,7 @@ func _bale(at: Vector3, ry: float) -> void:
 	# loose wisps poking out of the faces
 	P = PackedVector3Array(); N = PackedVector3Array(); C = PackedColorArray(); U = PackedVector2Array(); U2 = PackedVector2Array()
 	var wi := PackedInt32Array()
-	for k in 26:
+	for k in 70:
 		var face := rng.randi() % 3
 		var o: Vector3
 		var nd: Vector3
@@ -780,8 +835,8 @@ func _bale(at: Vector3, ry: float) -> void:
 		if absf(absf(o.x) - 0.45) < 0.08:
 			continue
 		var dir := (nd * 0.6 + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.3, 0.6), rng.randf_range(-1, 1)) * 0.6).normalized()
-		var ln := rng.randf_range(0.12, 0.26)
-		var wv := dir.cross(nd if absf(dir.dot(nd)) < 0.95 else Vector3.RIGHT).normalized() * 0.012
+		var ln := rng.randf_range(0.08, 0.24)
+		var wv := dir.cross(nd if absf(dir.dot(nd)) < 0.95 else Vector3.RIGHT).normalized() * 0.008
 		var p0 := base + b * (o - dir * 0.03)
 		var p1 := base + b * (o + dir * ln)
 		var i0 := P.size()

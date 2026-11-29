@@ -9,9 +9,9 @@ extends ArenaKit
 const SAIL_SHADER := preload("res://shaders/arenas/skull_cove_sail.gdshader")
 const FROND_SHADER := preload("res://shaders/arenas/skull_cove_frond.gdshader")
 const FALLS_SHADER := preload("res://shaders/arenas/skull_cove_falls.gdshader")
-const GLINT_SHADER := preload("res://shaders/arenas/skull_cove_glint.gdshader")
 const ROCK_SHADER := preload("res://shaders/arenas/skull_cove_rock.gdshader")
 const DIG_SHADER := preload("res://shaders/arenas/skull_cove_dig.gdshader")
+const SEA_SHADER := preload("res://shaders/arenas/skull_cove_sea.gdshader")
 
 var _fronds: SurfaceTool
 
@@ -32,10 +32,15 @@ func theme() -> Dictionary:
 		"fill": Color("#8EC4FF"), "fill_e": 0.36, "fill_rot": Vector3(-25, -70, 0),
 		"rim": Color(1.0, 0.82, 0.55), "rim_e": 2.0,
 		"fog": Color("#D8F0FF"), "fog_d": 0.01,
+		# round 6: island_sink 2.8 (was 1.6). The kit's far ring lift left the sunk
+		# sand hovering round the water line, and its furrow ridges poked through
+		# the sea as pale streaks all the way out; now it stays well under.
 		"ground": {"dust": Color("#C2A87A"), "shore_wet": 1.0, "wear": 0.4, "pattern": 3, "hill": 0.45, "c1": Color("#E6CA90"), "c2": Color("#F6E4B6"), "c3": Color("#A88A5C"), "c4": Color("#FFF2E6"),
 			"lane_col": Color("#D8BC88"), "lane_amt": 0.35, "breakup": 0.5, "furrow_h": 0.035,
-			"island": Vector2(12.0, 6.5), "island_c": Vector2(0.0, -0.5), "island_sink": 1.6, "glow_col": Color(1.0, 0.85, 0.3)},
-		"water": {"deep": Color("#0B5E92"), "shallow": Color("#36DCCF"), "sky": Color("#CDEBFF"), "y": -0.3, "foam": 1.2, "ripple": 0.6},
+			"island": Vector2(12.0, 6.5), "island_c": Vector2(0.0, -0.5), "island_sink": 2.8, "glow_col": Color(1.0, 0.85, 0.3)},
+		# round 6: a bluer sky reflection and softer ripples on the kit water, so the
+		# shallows no longer flash white; the open sea beyond is our own overlay
+		"water": {"deep": Color("#0B5E92"), "shallow": Color("#36DCCF"), "sky": Color("#8CCCEB"), "y": -0.3, "foam": 1.2, "ripple": 0.4},
 		"motes": [{"amount": 40, "col": Color(1.0, 1.0, 0.9), "energy": 3.0, "size": 0.05, "box": Vector3(16, 0.1, 8), "pos": Vector3(0, -0.2, -14), "turb_max": 0.02, "life": 2.0, "twinkle": 0.0}],
 	}
 
@@ -52,7 +57,6 @@ func dress() -> void:
 	barrel(Vector3(-7.7, 0, -2.9), 0.95, Color("#7E5230"))
 	crate(Vector3(-6.0, 0, -4.6), 0.9, Color("#A7774B"), 0.4)
 	_ship(Vector3(11.0, -0.3, -21.0), -2.72)
-	_glint()
 	# foreground framing: a cannon and its shot front-right, an X dug in the sand
 	# with a shovel and a big wet rock front-left
 	_cannon(Vector3(3.6, 0, 3.55), -0.62)
@@ -74,16 +78,13 @@ func dress() -> void:
 	for i in 9:
 		var a := rng.randf_range(PI * 1.05, PI * 1.95)
 		_barnacled_rock(Vector3(cos(a) * 12.5, -0.3, sin(a) * 6.8 - 0.5), rng.randf_range(0.8, 1.6))
-	for i in 4:
-		ball(Vector3(-30.0 + i * 20.0, -5.0, -55.0), 10.0, mat(Color("#3E8E5E"), Color("#6EB86E"), -2, 6, 0.95), Vector3(1.4, 0.6, 1), 16, Vector3.ZERO, false)
 	litter({"count": 30, "rect": Rect2(-11, -5.5, 22, 10), "kinds": ["shell", "shell", "pebble", "coin"], "cols": [Color("#F4E8DA"), Color("#E8A8A0"), Color("#C8B090"), Color("#F0D8C0")], "skip": func(x, z): return absf(z - 0.1) < 1.3 and absf(x) < 4.2})
 	clutter(["pool", "rock", "rope", "pool"], 6, Rect2(-11, -5.5, 22, 3.6))
 	# drifts of pebbles and broken shell along the tide line and round the front corners
 	_pebbles(30, Rect2(-11.5, -6.0, 23, 2.6))
 	_pebbles(14, Rect2(-5.5, 2.6, 11, 2.2), 2.6)
 	_boulder(Vector3(-3.35, 0, 3.8))
-	skyline(-45.0, -0.4, 7.0, Color("#3E7A6A"), "islands", 7)
-	skyline(-65.0, -0.4, 11.0, Color("#7AA8B8"), "islands", 8)
+	_open_sea()
 	var fm := MeshInstance3D.new()
 	_fronds.generate_normals()
 	fm.mesh = _fronds.commit()
@@ -975,17 +976,189 @@ func _flag(st: SurfaceTool, hoist: Vector3, w: float, h: float) -> void:
 				st.set_uv(p[1])
 				st.add_vertex(p[0])
 
-func _glint() -> void:
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(110, 90)
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm
+# ---- the open sea and the far islands (round 6) -------------------------------------------
+# The kit water stays for the turquoise shallows and the foam at the beach;
+# from a few metres out an overlay of our own takes over (fading in, so there is
+# no seam): turquoise deepening to blue toward the horizon, soft swell crests,
+# a broad sun sheen on the sun's side and darker water away from it, the old
+# sparkle band, and its own haze into the horizon. Then three layers of
+# islands, each hazier than the one in front: green slopes lit from the sun
+# side, a sand rim at the waterline and palms fringing the tops. One mesh, one
+# draw (it replaces the glint plane): the sea first, the islands after it in
+# index order, so the islands sit on the sea without any sorting trouble.
+# UV.x: 0 sea, 1 island. UV.y: haze (islands).
+var _sv: PackedVector3Array
+var _sn: PackedVector3Array
+var _sc: PackedColorArray
+var _su: PackedVector2Array
+
+func _stri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color, u: Vector2) -> void:
+	_sv.append_array(PackedVector3Array([a, b, c]))
+	_sn.append_array(PackedVector3Array([na, nb, nc]))
+	_sc.append_array(PackedColorArray([ca, cb, cc]))
+	_su.append_array(PackedVector2Array([u, u, u]))
+
+func _open_sea() -> void:
+	_sv = PackedVector3Array()
+	_sn = PackedVector3Array()
+	_sc = PackedColorArray()
+	_su = PackedVector2Array()
+	var gd: Dictionary = T.ground
+	var isl: Vector2 = gd.island
+	var ic: Vector2 = gd.island_c
+	# the sea: elliptical rings round the island out to the horizon
+	var rings := [1.22, 1.4, 1.65, 2.0, 2.6, 3.5, 5.0, 7.5, 11.0, 17.0, 26.0]
+	var segs := 56
+	var y := -0.25
+	var u := Vector2(0, 0)
+	var w := Color(1, 1, 1, 1)
+	for k in rings.size() - 1:
+		for j in segs:
+			var a0 := TAU * j / segs
+			var a1 := TAU * (j + 1) / segs
+			var p := []
+			for q in [[rings[k], a0], [rings[k], a1], [rings[k + 1], a0], [rings[k + 1], a1]]:
+				p.append(Vector3(ic.x + cos(q[1]) * isl.x * q[0], y, ic.y + sin(q[1]) * isl.y * q[0]))
+			_stri(p[0], p[2], p[1], Vector3.UP, Vector3.UP, Vector3.UP, w, w, w, u)
+			_stri(p[1], p[2], p[3], Vector3.UP, Vector3.UP, Vector3.UP, w, w, w, u)
+	# far layer first (hazy blue), then the middle, then the near green islands
+	_isle(Vector3(-52, 0, -118), 34.0, 10.0, 7.5, 0.74, 3, 0)
+	_isle(Vector3(26, 0, -126), 40.0, 11.0, 6.5, 0.76, 4, 0)
+	_isle(Vector3(-4, 0, -80), 22.0, 8.0, 7.0, 0.56, 5, 6)
+	_isle(Vector3(47, 0, -76), 17.0, 7.0, 5.5, 0.58, 6, 5)
+	_isle(Vector3(-30, 0, -50), 10.5, 5.0, 4.6, 0.34, 7, 8)
+	_isle(Vector3(-14, 0, -54), 4.0, 2.4, 1.7, 0.38, 8, 3)
+	_isle(Vector3(32, 0, -52), 11.0, 5.5, 5.0, 0.36, 9, 8)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _sv
+	arr[Mesh.ARRAY_NORMAL] = _sn
+	arr[Mesh.ARRAY_COLOR] = _sc
+	arr[Mesh.ARRAY_TEX_UV] = _su
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var m := ShaderMaterial.new()
-	m.shader = GLINT_SHADER
+	m.shader = SEA_SHADER
 	m.set_shader_parameter("noise_tex", noise_tex)
-	m.set_shader_parameter("sun_dir", Vector3(0.3, 0.22, -0.93))
+	m.set_shader_parameter("island", isl)
+	m.set_shader_parameter("island_c", ic)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(15, -0.27, -55)
 	mi.set_meta("keep", true)
+	mi.set_meta("no_contact", true)
 	add_child(mi)
+
+## One island: a noisy mound with a sand rim at the waterline, green slopes, a
+## darker wooded crown, grey cliff on its steep side, and palms along the top.
+func _isle(c: Vector3, rx: float, rz: float, h: float, haze: float, seed: int, palms: int) -> void:
+	var fn := FastNoiseLite.new()
+	fn.seed = seed
+	fn.frequency = 1.6
+	var segs := 28
+	var rf := [1.08, 1.0, 0.94, 0.84, 0.7, 0.54, 0.36, 0.18, 0.0]
+	var peak := Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.2, 0.1))
+	var P := []
+	for k in rf.size():
+		var ring := []
+		for j in segs:
+			var a := TAU * j / segs
+			var d := Vector2(cos(a), sin(a))
+			var wob := 1.0 + 0.18 * fn.get_noise_2d(d.x, d.y) + 0.06 * sin(a * 5.0 + seed)
+			var r: float = rf[k] * wob
+			var q: Vector2 = d * r + peak * (1.0 - float(rf[k]))
+			var hy: float
+			if k == 0:
+				hy = -0.9
+			elif k == 1:
+				hy = 0.1
+			else:
+				var t: float = 1.0 - float(rf[k])
+				hy = 0.1 + h * pow(t, 0.75) * (0.85 + 0.3 * fn.get_noise_2d(d.x * 2.0 + 5.0, d.y * 2.0))
+			ring.append(c + Vector3(q.x * rx, hy, q.y * rz))
+		P.append(ring)
+	var sand := Color("#E2D2A2")
+	var meadow := Color("#8CBA72")
+	var wood := Color("#4E8A56")
+	var crown := Color("#3A7448")
+	var cliff := Color("#8C8A7A")
+	var u := Vector2(1, haze)
+	var cols := []
+	for k in rf.size():
+		var row := []
+		for j in segs:
+			var col: Color
+			if k <= 1:
+				col = sand
+			elif k == 2:
+				col = meadow.lerp(sand, 0.35)
+			elif k == 3:
+				col = meadow
+			elif k <= 5:
+				col = meadow.lerp(wood, 0.6)
+			elif k == 6:
+				col = wood
+			else:
+				col = crown
+			# a grey cliff face on the side away from the sun
+			var a := TAU * j / segs
+			if k >= 3 and k <= 6 and cos(a) < -0.55 and sin(a) > -0.2:
+				col = col.lerp(cliff, 0.55)
+			col = col.darkened(rng.randf() * 0.06)
+			row.append(col.srgb_to_linear())
+		cols.append(row)
+	# smooth normals (soft slopes, no facet spokes): average the faces round each vertex
+	var NS := []
+	for k in rf.size():
+		var row := []
+		row.resize(segs)
+		row.fill(Vector3.ZERO)
+		NS.append(row)
+	for k in rf.size() - 1:
+		for j in segs:
+			var j1 := (j + 1) % segs
+			var fnm := ((P[k + 1][j] as Vector3) - (P[k][j] as Vector3)).cross((P[k][j1] as Vector3) - (P[k][j] as Vector3))
+			if fnm.y < 0.0:
+				fnm = -fnm
+			for kk in [[k, j], [k, j1], [k + 1, j], [k + 1, j1]]:
+				NS[kk[0]][kk[1]] += fnm
+	for k in rf.size() - 1:
+		for j in segs:
+			var j1 := (j + 1) % segs
+			var a: Vector3 = P[k][j]
+			var b: Vector3 = P[k][j1]
+			var d: Vector3 = P[k + 1][j]
+			var e: Vector3 = P[k + 1][j1]
+			var na: Vector3 = (NS[k][j] as Vector3).normalized()
+			var nb: Vector3 = (NS[k][j1] as Vector3).normalized()
+			var nd: Vector3 = (NS[k + 1][j] as Vector3).normalized()
+			var ne: Vector3 = (NS[k + 1][j1] as Vector3).normalized()
+			_stri(a, d, b, na, nd, nb, cols[k][j], cols[k + 1][j], cols[k][j1], u)
+			_stri(b, d, e, nb, nd, ne, cols[k][j1], cols[k + 1][j], cols[k + 1][j1], u)
+	# palms: a thin leaning trunk and a star of drooping fronds
+	var trunk := Color("#6E5A40").srgb_to_linear()
+	var leaf := Color("#2E7A3A").srgb_to_linear()
+	var leaf2 := Color("#4E9A44").srgb_to_linear()
+	for i in palms:
+		var k := rng.randi_range(4, 7)
+		var j := rng.randi_range(0, segs - 1)
+		var base: Vector3 = (P[k][j] as Vector3).lerp(P[k][(j + 1) % segs], rng.randf())
+		if base.z > c.z + rz * 0.35:
+			base = base.lerp(Vector3(c.x, base.y, c.z), 0.4)
+		var ph := rng.randf_range(1.6, 2.6) * clampf(h / 6.0, 0.6, 1.2)
+		var top := base + Vector3(rng.randf_range(-0.5, 0.5), ph, 0)
+		var tw := 0.09 * ph
+		_stri(base + Vector3(-tw, -0.2, 0), top + Vector3(-tw * 0.5, 0, 0), base + Vector3(tw, -0.2, 0), Vector3.BACK, Vector3.BACK, Vector3.BACK, trunk, trunk, trunk, u)
+		_stri(base + Vector3(tw, -0.2, 0), top + Vector3(-tw * 0.5, 0, 0), top + Vector3(tw * 0.5, 0, 0), Vector3.BACK, Vector3.BACK, Vector3.BACK, trunk, trunk, trunk, u)
+		var nf := 6
+		for f in nf:
+			var a := TAU * f / nf + rng.randf_range(-0.3, 0.3)
+			var ln := ph * rng.randf_range(0.45, 0.6)
+			var dir := Vector3(cos(a), 0, sin(a) * 0.6)
+			var mid := top + dir * ln * 0.55 + Vector3(0, ln * 0.12, 0)
+			var tip := top + dir * ln + Vector3(0, -ln * 0.35, 0)
+			var side := Vector3(-dir.z, 0, dir.x) * ln * 0.14
+			var lc: Color = leaf if f % 2 == 0 else leaf2
+			_stri(top, mid + side, tip, Vector3.UP, Vector3.UP, Vector3.UP, lc, lc, lc, u)
+			_stri(top, tip, mid - side, Vector3.UP, Vector3.UP, Vector3.UP, lc, lc, lc, u)

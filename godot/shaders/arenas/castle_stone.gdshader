@@ -63,9 +63,10 @@ void fragment() {
 		// a bright sun glint sparkling on the ripples, and a pale sky sheen at the far edge
 		vec3 sd = normalize(vec3(0.86, 0.26, 0.44));
 		float glint = pow(clamp(dot(rw, sd), 0.0, 1.0), 180.0) * 6.0;
-		vec3 mud = vec3(0.07, 0.06, 0.05);
-		float wet = 1.0 - smoothstep(0.82, 1.0, rim);
-		ALBEDO = mix(vec3(0.01, 0.012, 0.016), mud, smoothstep(0.75, 1.0, rim));
+		// round 6: a lighter, wider muddy margin, so the rim no longer reads as a dark outline
+		vec3 mud = vec3(0.15, 0.13, 0.1);
+		float wet = 1.0 - smoothstep(0.7, 1.0, rim);
+		ALBEDO = mix(vec3(0.01, 0.012, 0.016), mud, smoothstep(0.6, 1.0, rim));
 		ROUGHNESS = mix(0.2, 0.5, smoothstep(0.8, 1.0, rim));
 		SPECULAR = 0.15;
 		EMISSION = (refl * fres * 1.15 + vec3(1.0, 0.85, 0.6) * glint) * wet;
@@ -95,10 +96,16 @@ void fragment() {
 		c = mix(c, lime_col * (0.9 + 0.2 * m1), lime * 0.35);
 		// rising damp and moss at the foot, moss on the top faces
 		float foot = 1.0 - smoothstep(0.0, 1.0 + 0.9 * kn(vec3(hx * 1.3, 0.0, 2.0)), wpos.y);
+		// round 6: dressed kerb (UV2.y 1) and gutter slabs (0.5) sit at floor
+		// level but are not wall feet: far less damp and moss on them
+		float dressed = UV2.y;
+		foot *= 1.0 - 0.75 * dressed;
 		c *= mix(1.0, 0.72, foot);
 		float mpatch = kn(wpos * 1.7 + 3.0) * 0.7 + m2 * 0.3 * fine;
 		float moss = smoothstep(0.5, 0.72, mpatch) * foot * 0.6;
-		moss = max(moss, smoothstep(0.6, 0.9, wn.y) * smoothstep(0.48, 0.7, mpatch) * 0.6);
+		moss = max(moss, smoothstep(0.6, 0.9, wn.y) * smoothstep(0.48, 0.7, mpatch) * 0.6 * (1.0 - 0.8 * dressed));
+		// a damp dark film in the gutter channel
+		c *= 1.0 - 0.18 * step(0.25, dressed) * step(dressed, 0.75);
 		c = mix(c, moss_col * (0.75 + 0.5 * m2), moss * 0.85);
 		rr = mix(rr, 0.95, moss);
 		// worn pale arrises on the chamfers, catching the low sun

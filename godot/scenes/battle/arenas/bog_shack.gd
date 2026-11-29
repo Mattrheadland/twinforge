@@ -44,6 +44,7 @@ func theme() -> Dictionary:
 	}
 
 func dress() -> void:
+	_krng.seed = 4242
 	_moss_st = SurfaceTool.new()
 	_moss_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_pools()
@@ -87,7 +88,8 @@ func dress() -> void:
 			continue
 		_toadstool(p, rng.randf_range(0.5, 0.9))
 	# foreground framing: cypress knees front-left, a half-sunk rowboat front-right
-	_knees(Vector3(-2.85, 0, 3.25), 0.9)
+	_knees(Vector3(-2.85, 0, 3.25), 0.9, 5, 7)
+	_knees(Vector3(-3.75, 0, 3.0), 0.55, 3, 0)
 	_knees(Vector3(-5.6, 0, -1.9), 0.7)
 	_rowboat(Vector3(2.9, 0.0, 3.55), 0.35)
 	_frog(Vector3(-5.6, 0, -2.6))
@@ -392,35 +394,59 @@ func _cypress(at: Vector3, s: float) -> void:
 	if absf(fx) > 0.5 and absf(fx) < 1.12:
 		_low_moss(at, s, -signf(at.x), root_m)
 
-## Cypress knees: knobbly grey-brown cones poking up out of the mud or water,
-## rounded tops, ridged sides, a flared foot (into the bark mesh).
-func _knees(at: Vector3, s: float, n := 7) -> void:
+## Cypress knees (round 6): dark, rough, matte bark knobs. Each cluster mixes
+## sizes from stubs to tall knees, every knee leans a little away from the
+## cluster centre, and some have a small knee fused to their foot. Own RNG so
+## the rest of the swamp keeps its layout.
+var _krng := RandomNumberGenerator.new()
+func _knees(at: Vector3, s: float, n := 7, burn := -1) -> void:
+	# keep the main RNG stepping exactly as the old knees did (6 draws each)
+	for _i in (n if burn < 0 else burn) * 6:
+		rng.randf()
 	for k in n:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.0, 0.75) * s
-		var h := rng.randf_range(0.35, 0.95) * s * (1.0 - r * 0.4)
+		var a := _krng.randf() * TAU
+		var r := _krng.randf_range(0.0, 0.75) * s
+		var h := _krng.randf_range(0.45, 1.25) * s * (1.0 - r * 0.3)
+		if k == 0:
+			h = maxf(h, 1.1 * s)
 		var p := at + Vector3(cos(a) * r * 1.3, -0.12, sin(a) * r * 0.8)
-		_knee(p, h, 0.17 * s * (0.7 + h), rng.randf_range(-0.2, 0.2), p.z > 0.0)
+		var lean := Vector2(cos(a), sin(a)) * (r / maxf(s, 0.01)) * 0.3 + Vector2(_krng.randf_range(-0.18, 0.18), _krng.randf_range(-0.12, 0.12))
+		lean = lean.limit_length(0.2)
+		var rb := 0.13 * s * (0.6 + h)
+		_knee(p, h, rb, lean, p.z > 0.0)
+		if _krng.randf() < (0.4 if p.z > 0.0 else 0.2):
+			var o := Vector3(cos(a + 1.2), 0, sin(a + 1.2)) * rb * 1.6
+			_knee(p + o, h * _krng.randf_range(0.3, 0.5), rb * 0.6, lean * 1.6, p.z > 0.0)
 
-func _knee(p: Vector3, h: float, rb: float, lean: float, near: bool) -> void:
+## One knee: a flared, ridged foot, a tapering neck that bends with its lean
+## and a bulbous, lumpy knob on top (sometimes two-lobed). COLOR = (ridge,
+## kind 1, knee flag 1, height 0 foot .. 1 top) for the bark shader's knee pass.
+func _knee(p: Vector3, h: float, rb: float, lean: Vector2, near: bool) -> void:
 	var P := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array()
-	var rows := 10 if near else 6
-	var sides := 16 if near else 10
-	var ph := rng.randf() * TAU
-	var tilt := Vector3(lean, 0, rng.randf_range(-0.15, 0.15))
+	var rows := 12 if near else 6
+	var sides := 16 if near else 8
+	var ph := _krng.randf() * TAU
+	var nk := 4 + _krng.randi() % 3
+	var lobe2 := _krng.randf() < 0.35
+	var la := _krng.randf() * TAU
 	for i in rows + 1:
 		var t := float(i) / rows
-		var y := h * (1.0 - pow(1.0 - t, 1.6)) - 0.15
-		# flared foot, tapering neck, a rounded knob on top
-		var rr := rb * (1.0 + 0.6 * exp(-t * 6.0)) * lerpf(1.0, 0.32, pow(t, 0.8))
-		if t > 0.82:
-			rr *= sqrt(maxf(0.0, 1.0 - pow((t - 0.82) / 0.18, 2.0))) * 1.15
+		var y := h * (1.0 - pow(1.0 - t, 1.25)) - 0.15
+		var prof := lerpf(1.0, 0.38, smoothstep(0.0, 0.7, t)) * (1.0 + 0.8 * exp(-t * 7.0))
+		var bulge := exp(-pow((t - 0.8) / 0.09, 2.0))
+		prof += 0.16 * bulge
+		if t > 0.8:
+			prof *= pow(maxf(0.0, 1.0 - pow((t - 0.8) / 0.2, 2.0)), 0.5)
+		var rr := rb * prof
+		var off := Vector3(lean.x, 0, lean.y) * (y + 0.15) * (0.55 + 0.45 * t)
+		var ramp := lerpf(0.42, 0.12, smoothstep(0.55, 0.9, t))
 		for k in sides + 1:
 			var a := TAU * k / sides
-			var rd := pow(absf(sin(a * 3.0 + ph + t * 2.0)), 0.5)
-			var q := Vector3(cos(a) * rr * (1.0 + 0.22 * (rd - 0.5)) + tilt.x * y, y, sin(a) * rr * (1.0 + 0.22 * (rd - 0.5)) + tilt.z * y)
-			P.append(p + q)
-			C.append(Color(rd, 1.0, 0.0, 1.0))
+			var rd := pow(absf(sin(a * nk * 0.5 + ph + t * 1.4 + 0.35 * sin(a * 2.0 + ph))), 0.45)
+			var lump := 1.0 + bulge * (0.14 * sin(a * 3.0 + ph * 2.0) + (0.22 * maxf(0.0, cos(a - la)) if lobe2 else 0.0))
+			var m := (1.0 + ramp * (rd - 0.6)) * lump
+			P.append(p + off + Vector3(cos(a) * rr * m, y, sin(a) * rr * m))
+			C.append(Color(rd, 1.0, 1.0, t))
 			U.append(Vector2(a * rb, y))
 	_bk_grid(P, C, U, rows + 1, sides + 1)
 

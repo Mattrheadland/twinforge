@@ -4,6 +4,9 @@
 // at the water, moss on the shaded upward faces and pale lichen speckle.
 // UV = (around, along) in metres; COLOR.r = ridge (0 fissure .. 1 ridge),
 // COLOR.g = kind (0 trunk, 1 knee or root: paler, smoother, wetter).
+// Round 6: knees carry COLOR.b = 1 and COLOR.a = height up the knee (0 foot ..
+// 1 top) and take their own pass: dark matte weathered bark with fine vertical
+// ridges, moss settled on the knobby tops, a wet dark foot at the water.
 shader_type spatial;
 #include "res://shaders/kit/kit_common.gdshaderinc"
 uniform vec3 bark_dark : source_color = vec3(0.09, 0.065, 0.05);
@@ -30,6 +33,49 @@ void vertex() {
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
+	if (COLOR.b > 0.5) {
+		float t = COLOR.a;
+		float rd = COLOR.r;
+		vec2 uv = UV;
+		// fine vertical ridges and stringy fibres, wavering up the knee
+		float kf = uv.x * 34.0 + 0.9 * sin(uv.y * 7.0 + uv.x * 5.0);
+		float kfine = 1.0 - smoothstep(0.35, 0.9, fwidth(kf));
+		float kr = mix(0.6, pow(abs(sin(kf)), 0.5), kfine);
+		float fibk = kn(vec3(uv.x * 70.0, uv.y * 5.0, 13.0));
+		float knot = smoothstep(0.66, 0.8, kn(vec3(uv * vec2(9.0, 7.0), 21.0)));
+		float hk = (kr * 0.01 + fibk * 0.004 * kfine - knot * 0.006) * (1.0 - 0.6 * smoothstep(0.75, 0.95, t));
+		NORMAL = bump(NORMAL, VERTEX, hk);
+		float rr = clamp(rd * 0.55 + kr * 0.45 + (fibk - 0.5) * 0.4 * kfine, 0.0, 1.0);
+		vec3 furrow_c = vec3(0.014, 0.011, 0.008);
+		vec3 mid_c = vec3(0.085, 0.066, 0.05);
+		vec3 pale_c = vec3(0.21, 0.19, 0.165);
+		vec3 c = mix(furrow_c, mid_c, smoothstep(0.1, 0.6, rr));
+		c = mix(c, pale_c, smoothstep(0.62, 1.0, rr) * (0.45 + 0.4 * smoothstep(0.3, 0.9, t)));
+		c *= 1.0 - 0.45 * knot;
+		c *= 0.78 + 0.4 * kn(wpos * 3.3);
+		// grey-green lichen flecks on the upper ridges
+		float lic = smoothstep(0.74, 0.8, kn(wpos * 9.0 + 5.0)) * smoothstep(0.5, 0.85, rr) * smoothstep(0.3, 0.7, t);
+		c = mix(c, vec3(0.25, 0.28, 0.2), lic * 0.6);
+		// moss settled on the knobby top and spilling down the shaded side
+		float mn = kn(wpos * 7.0) * 0.6 + kn(wpos * 19.0) * 0.4;
+		float mz = smoothstep(0.7, 0.92, t + (mn - 0.5) * 0.5 + wnrm.y * 0.1) * smoothstep(-0.2, 0.4, wnrm.y);
+		mz *= smoothstep(0.3, 0.55, mn + 0.15);
+		mz = max(mz, smoothstep(0.72, 0.86, mn) * smoothstep(0.45, 0.75, t) * 0.6);
+		vec3 moss = mix(moss_col * vec3(0.38, 0.4, 0.34), moss_col * vec3(0.72, 0.76, 0.58), mn);
+		c = mix(c, moss, clamp(mz, 0.0, 1.0));
+		// wet dark foot: soaked from the water or the mud, an algae tide line
+		float h = wpos.y - water_y;
+		float wb = 0.32 + 0.12 * kn(vec3(uv.x * 4.0, 0.0, 3.0));
+		float wet = max(1.0 - smoothstep(0.04, wb, t), 1.0 - smoothstep(0.05, 0.4, h));
+		c = mix(c, c * vec3(0.36, 0.38, 0.33), wet * (1.0 - mz));
+		float alg = smoothstep(wb - 0.12, wb - 0.02, t) * (1.0 - smoothstep(wb - 0.02, wb + 0.06, t));
+		c = mix(c, vec3(0.05, 0.075, 0.03), alg * 0.6);
+		ALBEDO = stage_light(c, wpos);
+		ROUGHNESS = mix(0.97, 0.45, wet * (1.0 - mz));
+		SPECULAR = mix(0.12, 0.45, wet * (1.0 - mz));
+		AO = mix(0.5, 1.0, smoothstep(0.1, 0.7, rr));
+		AO_LIGHT_AFFECT = 0.6;
+	} else {
 	float ridge = COLOR.r;
 	float knee = COLOR.g;
 	vec2 uv = UV;
@@ -77,4 +123,5 @@ void fragment() {
 	SPECULAR = mix(0.3, 0.6, wet);
 	AO = mix(0.55, 1.0, smoothstep(0.0, 0.6, r));
 	AO_LIGHT_AFFECT = 0.6;
+	}
 }

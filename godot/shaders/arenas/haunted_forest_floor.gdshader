@@ -11,6 +11,12 @@
 // drifts of violet loam and rusty earth, darker humus pockets, blue-green moss
 // pooling round the glowing mushroom clusters (moss_pts), a packed path with
 // fine scuffs and thick leaf litter piled along the lane edges.
+// Round 6: sharper near the camera. The soft oval flecks are replaced by
+// pointed leaves with a crisp anti-aliased margin, a midrib, a folded half and
+// a small contact shadow; the soil gets crumbs and pebbles, and fallen twigs
+// lie across the litter. All of it is sized for this camera (a pixel covers
+// 2-4 cm of floor) and fades by screen footprint, and the packed lane under
+// the fighters keeps only a trampled, low-contrast version.
 shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 c1 : source_color = vec3(0.12, 0.09, 0.11);   // dark soil
@@ -37,8 +43,10 @@ uniform int moss_count = 0;
 varying vec3 wpos;
 varying vec3 lpos;
 varying float ring;
-float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec2 h22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+// sin-free hashes (round 6): the old sin() hash lost precision on the small
+// cells far from the origin and went blocky in whole rectangles of floor
+float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float nz(vec2 p) { return texture(noise_tex, p).r; }
 // value noise with analytic derivatives (quintic fade: smooth slopes, no grid ridges)
 vec3 vnd(vec2 x) {
@@ -70,25 +78,91 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	lpos = VERTEX;
 }
-// scattered oval flecks (leaves) on a jittered grid: returns coverage, id in .y
-vec2 flecks(vec2 p, float cell, float density) {
+// pointed leaf (vesica) of half length L and half width w along y; signed distance
+float sd_leaf(vec2 q, float L, float w) {
+	float r = (L * L / w + w) * 0.5;
+	float d = r - w;
+	q = abs(q);
+	return ((q.y - L) * d > q.x * L) ? length(q - vec2(0.0, L)) : length(q - vec2(-d, 0.0)) - r;
+}
+// leaf litter on a jittered grid. out: coverage, id, shade (fold, midrib,
+// margin) and the contact shadow it throws on whatever lies under it.
+void leaves(vec2 p, float cell, float density, float px, out float cov, out float lid, out float shade, out float shadow) {
 	vec2 g = p / cell;
 	vec2 gi = floor(g);
-	float best = 0.0; float bid = 0.0;
+	vec2 f = fract(g);
+	cov = 0.0; lid = 0.0; shade = 1.0; shadow = 0.0;
+	float top = -1.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
 		vec2 o = vec2(float(x), float(y));
 		vec2 id = gi + o;
 		vec2 rnd = h22(id);
 		if (rnd.x > density) continue;
-		vec2 c = o + 0.2 + 0.6 * rnd - fract(g);
-		float a = h2(id + 7.0) * 6.283;
-		vec2 q = vec2(c.x * cos(a) - c.y * sin(a), c.x * sin(a) + c.y * cos(a));
-		float e = length(q / vec2(0.42, 0.2));
-		float aw = clamp(fwidth(e) * 1.5, 0.0, 0.5);
-		float v = 1.0 - smoothstep(0.75 - aw, 1.0 + aw, e);
-		if (v > best) { best = v; bid = h2(id + 3.1); }
+		float h = h2(id + 7.0);
+		float s = 0.7 + 0.45 * h2(id + 2.3);
+		vec2 c = (f - o - 0.15 - 0.7 * vec2(h2(id + 4.1), h2(id + 9.7))) / s;
+		float a = h * 6.283;
+		float ca = cos(a); float sa = sin(a);
+		vec2 q = vec2(c.x * ca - c.y * sa, c.x * sa + c.y * ca);
+		float w = mix(0.11, 0.2, h2(id + 5.5));
+		float d = sd_leaf(q, 0.42, w) * s;
+		float pw = px * 0.85;
+		// contact shadow: the same leaf nudged toward the camera, soft edged
+		float ds = sd_leaf(q - vec2(0.03, -0.05) / s, 0.42, w) * s;
+		shadow = max(shadow, 1.0 - smoothstep(-0.02, 0.07 + pw, ds));
+		float v = 1.0 - smoothstep(-pw, pw, d);
+		if (v > 0.001 && h > top) {
+			top = h;
+			cov = v;
+			lid = h2(id + 3.1);
+			// one half of the blade turned to the moon, a dark midrib, a curled darker margin
+			float side = q.x > 0.0 ? 1.0 : 0.8;
+			float rib = (1.0 - smoothstep(0.0, 0.012 + pw * 1.2, abs(q.x))) * step(abs(q.y), 0.4);
+			float stem = (1.0 - smoothstep(0.0, 0.014 + pw, abs(q.x))) * step(0.38, q.y) * step(q.y, 0.52);
+			float marg = smoothstep(-0.045 - pw, 0.0, d);
+			shade = side * (1.0 - 0.32 * rib) * (1.0 - 0.25 * marg);
+			cov = max(cov, stem * (1.0 - smoothstep(-pw, pw, sd_leaf(q, 0.52, 0.03) * s)));
+		}
 	}
-	return vec2(best, bid);
+}
+// fallen twigs: slightly bent sticks, some forked. out: coverage, shade, shadow
+void twigs(vec2 p, float cell, float density, float px, out float cov, out float shade, out float shadow) {
+	vec2 g = p / cell;
+	vec2 gi = floor(g);
+	vec2 f = fract(g);
+	cov = 0.0; shade = 1.0; shadow = 0.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		vec2 o = vec2(float(x), float(y));
+		vec2 id = gi + o + 31.0;
+		if (h2(id) > density) continue;
+		vec2 c = f - o - vec2(h2(id + 1.3), h2(id + 2.9));
+		float a = h2(id + 4.7) * 3.1416;
+		vec2 dir = vec2(cos(a), sin(a));
+		vec2 nrm = vec2(-dir.y, dir.x);
+		float L = (0.2 + 0.22 * h2(id + 6.1));
+		float T = (0.016 + 0.01 * h2(id + 8.3)) / cell;
+		for (int k = 0; k < 2; k++) {
+			vec2 cc = c;
+			vec2 dd = dir; vec2 nn = nrm; float LL = L; float TT = T;
+			if (k == 1) {
+				if (h2(id + 9.9) > 0.55) break;
+				// a short fork off the far third
+				float fa = a + (h2(id + 3.3) > 0.5 ? 0.6 : -0.6);
+				vec2 fd = vec2(cos(fa), sin(fa));
+				LL = L * 0.4; TT = T * 0.75;
+				cc = c - dir * L * 0.35 - fd * LL;
+				dd = fd; nn = vec2(-fd.y, fd.x);
+			}
+			float al = dot(cc, dd);
+			float pe = dot(cc, nn) + 0.03 * sin(al / LL * 3.1416) * (h2(id + 5.2) - 0.5) * 2.0;
+			float tt = TT * (1.0 - 0.35 * (al / LL * 0.5 + 0.5));
+			float d = (abs(al) > LL ? length(vec2(abs(al) - LL, pe)) : abs(pe)) - tt;
+			float v = 1.0 - smoothstep(-px, px, d);
+			if (v > cov) { cov = v; shade = 0.7 + 0.5 * clamp(-pe / max(tt, 1e-4), -1.0, 1.0); }
+			float ds = (abs(al) > LL ? length(vec2(abs(al) - LL, pe - tt * 1.8)) : abs(pe - tt * 1.8)) - tt;
+			shadow = max(shadow, 1.0 - smoothstep(-px, px + tt, ds));
+		}
+	}
 }
 void fragment() {
 	vec2 p = wpos.xz;
@@ -133,20 +207,65 @@ void fragment() {
 	vec3 lc = lane_col * (0.86 + 0.22 * n3) * (1.0 - 0.14 * scuff * mid);
 	lc *= 0.92 + 0.16 * mac;
 	c = mix(c, lc, lane);
-	// leaf litter: thick along the edges of the path, thin on it
+	// soil crumbs and pebbles near the camera; trampled flat on the lane
+	float calm = clamp(lane / max(lane_amt, 0.01), 0.0, 1.0);
+	{
+		float gc = 0.085;
+		vec2 gg = p / gc; vec2 gid = floor(gg); vec2 gf = fract(gg) - 0.5;
+		vec2 go = (h22(gid + 13.0) - 0.5) * 0.4;
+		float gr = 0.12 + 0.16 * h2(gid + 2.0);
+		float gpx = fp / gc;
+		float gd = length(gf - go) - gr;
+		float gv = (1.0 - smoothstep(-gpx, gpx, gd)) * (1.0 - smoothstep(0.18, 0.45, gpx)) * step(h2(gid + 6.0), 0.55);
+		float tone = h2(gid + 8.0);
+		vec3 crumb = tone > 0.5 ? c * 1.38 + vec3(0.012, 0.01, 0.014) : c * 0.6;
+		c = mix(c, crumb, gv * mix(0.7, 0.3, calm) * (1.0 - moss * 0.7));
+		float pc = 0.24;
+		vec2 pg = p / pc; vec2 pid = floor(pg); vec2 pf = fract(pg) - 0.5;
+		vec2 po = (h22(pid + 21.0) - 0.5) * 0.36;
+		float pr = 0.1 + 0.12 * h2(pid + 4.0);
+		float ppx = fp / pc;
+		vec2 pq = (pf - po) * vec2(1.0, 1.25);
+		float pd = length(pq) - pr;
+		float pv = (1.0 - smoothstep(-ppx, ppx, pd)) * step(h2(pid + 7.0), mix(0.32, 0.12, calm)) * (1.0 - smoothstep(0.2, 0.5, ppx));
+		// lit on the moon side (away from the camera), a dark lip toward it
+		float plit = clamp(-(pq.y) / max(pr, 0.01) * 0.8 + 0.5, 0.0, 1.0);
+		vec3 peb = mix(vec3(0.07, 0.065, 0.085), vec3(0.24, 0.22, 0.27), plit) * (0.8 + 0.4 * h2(pid + 9.0));
+		float pshad = (1.0 - smoothstep(-ppx, ppx + 0.05, length(pq - vec2(0.0, 0.07)) - pr)) * (1.0 - pv);
+		c *= 1.0 - pshad * 0.35 * step(h2(pid + 7.0), mix(0.32, 0.12, calm));
+		c = mix(c, peb, pv * (1.0 - moss * 0.5) * mix(1.0, 0.6, calm));
+	}
+	// leaf litter: thick along the edges of the path, thin and trampled on it
 	float edge_band = smoothstep(0.7, 1.7, abs(wpos.z - 0.2)) * (1.0 - smoothstep(3.0, 6.0, abs(wpos.z - 0.2)));
 	float dens = leaf_amt * mix(0.18, 1.0, max(edge_band * (1.0 - lane * 0.6), ring * 0.55));
-	vec2 lf = flecks(p, 0.28, dens * 0.85);
-	vec2 lf2 = flecks(p + 17.3, 0.46, dens * 0.6);
-	lf.x *= mix(0.3, 1.0, fine);
-	lf2.x *= mix(0.55, 1.0, mid);
-	if (lf2.x > lf.x) lf = lf2;
-	vec3 leafc = mix(c4, c4 * vec3(0.7, 0.5, 0.45), step(0.5, lf.y));
-	leafc = mix(leafc, vec3(0.32, 0.2, 0.12), step(0.78, lf.y));
-	leafc = mix(leafc, c4 * vec3(1.15, 1.05, 0.7), step(0.94, lf.y));
-	leafc = mix(leafc, c, 0.25);
-	c = mix(c, leafc * (0.88 + 0.2 * clod), lf.x * (1.0 - max(moss, gm) * 0.6) * 0.85);
-	float r = mix(mix(0.93, 0.84, lane), 0.78, lf.x);
+	float lc1; float lid1; float ls1; float lsh1;
+	float lc2; float lid2; float ls2; float lsh2;
+	leaves(p, 0.2, dens * 0.95, fp / 0.2, lc1, lid1, ls1, lsh1);
+	leaves(p + 17.3, 0.34, dens * 0.7, fp / 0.34, lc2, lid2, ls2, lsh2);
+	float lfine = 1.0 - smoothstep(0.035, 0.08, fp);
+	lc1 *= lfine; lsh1 *= lfine;
+	// the smaller leaves lie on top of the bigger ones
+	float lcov = max(lc1, lc2);
+	float lid = lc1 > 0.5 ? lid1 : lid2;
+	float lsh = lc1 > 0.5 ? ls1 : ls2;
+	float shad = max(lsh1 * (1.0 - lc1), lsh2 * (1.0 - lcov));
+	c *= 1.0 - shad * 0.38 * (1.0 - calm * 0.5);
+	vec3 leafc = mix(c4, c4 * vec3(0.7, 0.5, 0.45), step(0.45, lid));
+	leafc = mix(leafc, vec3(0.32, 0.2, 0.12), step(0.72, lid));
+	leafc = mix(leafc, c4 * vec3(1.2, 1.08, 0.66), step(0.9, lid));
+	leafc = mix(leafc, vec3(0.2, 0.17, 0.2), step(0.96, lid));   // a few grey, rotted
+	leafc *= lsh;
+	// trampled into the lane: flatter, darker, pressed into the dirt
+	leafc = mix(leafc, mix(leafc, c, 0.55) * 0.85, calm);
+	c = mix(c, leafc * (0.9 + 0.18 * clod), lcov * (1.0 - max(moss, gm) * 0.55) * 0.95);
+	// fallen twigs over everything, few on the lane
+	float tc; float ts; float tsh;
+	twigs(p, 0.62, mix(0.36, 0.06, calm) * (1.0 - gm * 0.7), fp / 0.62, tc, ts, tsh);
+	float tfine = 1.0 - smoothstep(0.03, 0.07, fp);
+	c *= 1.0 - tsh * (1.0 - tc) * 0.4 * tfine;
+	vec3 twc = mix(vec3(0.07, 0.05, 0.05), vec3(0.46, 0.36, 0.32), clamp(ts - 0.5, 0.0, 1.0)) * (0.85 + 0.3 * mac);
+	c = mix(c, twc, tc * tfine * (1.0 - moss * 0.4));
+	float r = mix(mix(0.93, 0.84, lane), 0.78, lcov);
 	r = mix(r, 0.7, gm * 0.5);
 	// moon dapple through the canopy (very slow drift)
 	float d1 = nz(p * 0.19 + vec2(TIME * 0.003, 0.0));
@@ -160,7 +279,7 @@ void fragment() {
 	nm += vnd(p * 6.5 + 1.3).yz * 0.06 * fine;
 	nm += hz.yz * 0.12 * humus;
 	nm *= 1.0 - lane * 0.7;
-	nm *= 1.0 - lf.x * 0.5;
+	nm *= 1.0 - lcov * 0.5;
 	NORMAL_MAP = normalize(vec3(-nm.x, -nm.y, 1.0)) * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = 1.0;
 	vec3 glow = vec3(0.0);

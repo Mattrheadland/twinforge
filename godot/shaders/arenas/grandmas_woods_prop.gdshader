@@ -22,7 +22,21 @@ float gw_n(vec3 p) {
 // fade factor for a pattern whose coordinate is q: 1 when its period covers
 // many pixels, 0 when it would alias
 float gw_aa(float q) { return 1.0 - smoothstep(0.18, 0.45, fwidth(q)); }
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+// round 6: the quilts (id 3) sway in the breeze, pinned at the pegs and freest
+// at the hem (UV.y = hang depth 0..1). The prop mesh sits at the origin, so
+// VERTEX is world space here.
+void vertex() {
+	if (UV.x > 2.999 && UV.x < 3.999) {
+		float h = UV.y;
+		float s = sin(TIME * 1.5 + VERTEX.x * 1.3) * 0.6 + sin(TIME * 2.7 + VERTEX.x * 3.4 - h * 2.2) * 0.4;
+		vec3 wdir = vec3(-0.146, 0.0, 0.989);
+		float k = pow(h, 1.4);
+		VERTEX += wdir * s * 0.07 * k;
+		VERTEX.y += 0.015 * s * k * h;
+		NORMAL = normalize(NORMAL - wdir * 0.12 * k * cos(TIME * 2.7 + VERTEX.x * 3.4 - h * 2.2));
+	}
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 void fragment() {
 	vec3 alb = COLOR.rgb;
 	float cav = COLOR.a;
@@ -71,51 +85,93 @@ void fragment() {
 		spec = 0.2;
 		back = 0.35;
 	} else if (id < 3.5) {
-		// quilt fabric: q = patch uv. Seams crease in, a dashed running stitch
-		// sits just inside each seam, some patches carry gingham or dots.
-		vec3 lite_c = mix(alb, vec3(1.0, 0.96, 0.88), 0.62);
-		vec3 dark_c = alb * 0.62;
-		float pat = sub;
+		// quilt fabric (round 6): q = distance to the nearest vertical and
+		// horizontal patch edge in metres, so prints keep one scale on every
+		// patch size and sit mirrored about the patch centre. Seams pull in
+		// dark, a dashed running stitch sits just inside each seam.
+		float pat = floor(sub + 0.05);
+		float lum = dot(alb, vec3(0.3, 0.55, 0.15));
+		vec3 cream = vec3(0.86, 0.78, 0.6);
+		vec3 lite_c = mix(alb, cream, 0.68);
+		vec3 acc = lum > 0.45 ? vec3(0.6, 0.2, 0.17) : lite_c;
+		float d = min(q.x, q.y);
+		float along = q.x < q.y ? q.y : q.x;
 		if (pat > 0.5 && pat < 1.5) {
-			vec2 g = q * 4.0;
+			// gingham: crossing translucent bands, darkest where they cross
+			vec2 g = q / 0.085;
 			float aa = gw_aa(g.x) * gw_aa(g.y);
-			float cx = smoothstep(0.42, 0.58, abs(fract(g.x) - 0.5) * 2.0);
-			float cy = smoothstep(0.42, 0.58, abs(fract(g.y) - 0.5) * 2.0);
-			alb = mix(alb, lite_c, (cx * 0.5 + cy * 0.5) * aa);
+			float bx = smoothstep(0.4, 0.6, abs(fract(g.x) - 0.5) * 2.0);
+			float by = smoothstep(0.4, 0.6, abs(fract(g.y) - 0.5) * 2.0);
+			vec3 ground = lum > 0.45 ? vec3(0.88, 0.82, 0.68) : cream;
+			vec3 band = lum > 0.45 ? vec3(0.62, 0.24, 0.2) : alb;
+			float t = (bx + by) * 0.5;
+			vec3 gg = mix(ground, band, t * 0.85);
+			alb = mix(mix(alb, lite_c, 0.35), gg, aa);
 		} else if (pat > 1.5 && pat < 2.5) {
-			vec2 g = q * 3.0 + vec2(0.5 * step(1.0, mod(floor(q.y * 3.0), 2.0)), 0.0);
-			float d = length(fract(g) - 0.5);
-			alb = mix(alb, lite_c, (1.0 - smoothstep(0.17, 0.23, d)) * gw_aa(g.x));
+			vec2 g = q / 0.07 + vec2(0.5 * step(1.0, mod(floor(q.y / 0.07), 2.0)), 0.0);
+			float dd = length(fract(g) - 0.5);
+			alb = mix(alb, acc, (1.0 - smoothstep(0.15, 0.22, dd)) * gw_aa(g.x));
 		} else if (pat > 2.5 && pat < 3.5) {
-			// little flowers: five dots round a centre
-			vec2 g = fract(q * 2.0) - 0.5;
+			// ditsy floral: little five-petal flowers, jittered per cell
+			vec2 cell = floor(q / 0.1);
+			vec2 g = fract(q / 0.1) - 0.5 + (vec2(gw_h(vec3(cell, 1.0)), gw_h(vec3(cell, 2.0))) - 0.5) * 0.3;
+			float rot = gw_h(vec3(cell, 3.0)) * 6.28;
 			float fl = 0.0;
 			for (int k = 0; k < 5; k++) {
-				float a = float(k) * 1.2566;
-				fl = max(fl, 1.0 - smoothstep(0.06, 0.1, length(g - vec2(cos(a), sin(a)) * 0.14)));
+				float a = float(k) * 1.2566 + rot;
+				fl = max(fl, 1.0 - smoothstep(0.07, 0.11, length(g - vec2(cos(a), sin(a)) * 0.13)));
 			}
 			float ctr = 1.0 - smoothstep(0.05, 0.08, length(g));
-			alb = mix(alb, lite_c, fl * gw_aa(q.x * 2.0));
-			alb = mix(alb, vec3(0.95, 0.75, 0.25), ctr * gw_aa(q.x * 2.0));
+			float aa = gw_aa(q.x / 0.1);
+			alb = mix(alb, lite_c, fl * aa);
+			alb = mix(alb, vec3(0.85, 0.55, 0.12), ctr * aa);
+		} else if (pat > 3.5 && pat < 4.5) {
+			// ticking stripes: a wide and a hairline pale stripe
+			float g = q.x / 0.06;
+			float sx = abs(fract(g) - 0.5) * 2.0;
+			alb = mix(alb, lite_c, (smoothstep(0.7, 0.8, sx) * 0.9 + (1.0 - smoothstep(0.06, 0.12, sx)) * 0.5) * gw_aa(g));
+		} else if (pat > 4.5 && pat < 5.5) {
+			// rose print on a light ground: rose blooms with a darker swirl,
+			// sage leaves beside them
+			vec2 cell = floor(q / 0.14);
+			vec2 g = fract(q / 0.14) - 0.5 + (vec2(gw_h(vec3(cell, 4.0)), gw_h(vec3(cell, 5.0))) - 0.5) * 0.25;
+			float aa = gw_aa(q.x / 0.14);
+			float rr = length(g);
+			vec3 rose = gw_h(vec3(cell, 6.0)) > 0.5 ? vec3(0.62, 0.2, 0.2) : vec3(0.7, 0.32, 0.38);
+			float bloom = 1.0 - smoothstep(0.15, 0.19, rr);
+			float swirl = smoothstep(0.55, 0.9, abs(sin(rr * 40.0 + atan(g.y, g.x) * 1.0)));
+			float leaf = 1.0 - smoothstep(0.05, 0.08, length((g - vec2(0.2, -0.15)) * vec2(1.0, 2.2)));
+			leaf = max(leaf, 1.0 - smoothstep(0.05, 0.08, length((g - vec2(-0.2, 0.17)) * vec2(2.2, 1.0))));
+			alb = mix(alb, vec3(0.3, 0.42, 0.22), leaf * aa);
+			alb = mix(alb, mix(rose, rose * 0.6, swirl), bloom * aa);
+		} else if (pat > 8.5) {
+			// rolled binding: a soft highlight down its middle
+			alb *= 0.88 + 0.2 * smoothstep(0.004, 0.02, d);
+		} else {
+			// plain cotton: faint slub and weave
+			alb *= 0.95 + 0.08 * gw_n(vec3(wpos.x * 40.0, wpos.y * 9.0, wpos.z * 40.0)) * gw_aa(wpos.x * 40.0);
 		}
-		float dx = min(q.x, 1.0 - q.x);
-		float dy = min(q.y, 1.0 - q.y);
-		float d = min(dx, dy);
-		float along = dx < dy ? q.y : q.x;
-		float st = (1.0 - smoothstep(0.008, 0.018, abs(d - 0.07))) * step(0.42, fract(along * 7.0)) * gw_aa(along * 7.0);
-		alb = mix(alb, vec3(0.97, 0.94, 0.86), st * 0.85);
-		// binding round the whole quilt (UV.y = distance to the quilt edge in metres)
-		float bind = 1.0 - smoothstep(0.045, 0.055, UV.y);
-		alb = mix(alb, vec3(0.93, 0.88, 0.78), bind);
-		alb *= mix(0.5, 1.0, smoothstep(0.0, 0.05, d) * (1.0 - bind) + bind);
-		alb *= 0.93 + 0.1 * gw_n(wpos * 6.0);
-		alb *= mix(0.6, 1.0, cav);
-		if (!FRONT_FACING) alb *= 0.78;
-		rough = 0.96;
-		spec = 0.18;
-		back = 0.45;
+		// running stitch: kept as a soft line where it gets small, never cut
+		float sw = max(fwidth(d), 0.004);
+		float line = (1.0 - smoothstep(0.0, sw * 1.2, abs(d - 0.028))) * clamp(0.01 / sw, 0.15, 1.0);
+		float dash = mix(0.6, step(0.45, fract(along / 0.045)), gw_aa(along / 0.045));
+		vec3 thread = lum > 0.5 ? vec3(0.42, 0.3, 0.22) : vec3(0.95, 0.9, 0.78);
+		if (pat < 8.5) alb = mix(alb, thread, line * dash * 0.6);
+		// the seam pulls in: a dark crease that still reads at a distance
+		float sd = max(fwidth(d), 0.002);
+		alb *= mix(0.68, 1.0, smoothstep(0.0, max(0.016, sd * 1.3), d));
+		// washed cotton: a touch faded and warm
+		float l2 = dot(alb, vec3(0.3, 0.55, 0.15));
+		alb = mix(vec3(l2), alb, 0.62) * vec3(1.16, 1.12, 1.04);
+		alb *= 0.94 + 0.08 * gw_n(wpos * 6.0);
+		// fold shadow from the drape (COLOR.a), deeper toward the hem
+		alb *= mix(0.5, 1.0, cav);
+		if (!FRONT_FACING) alb *= 0.74;
+		rough = 0.97;
+		spec = 0.15;
+		back = 0.55;
 		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-		alb += alb * fr * 0.35;
+		alb += alb * fr * 0.25;
 	} else if (id < 4.5) {
 		// fern frond: q.x across the leaflet (-1..1), q.y along it (0..1)
 		float vein = exp(-q.x * q.x * 40.0);
@@ -169,7 +225,7 @@ void fragment() {
 	float dirt = clamp(foot * 0.85 + blot * 0.25 * (1.0 - cav) + (1.0 - cav) * 0.25, 0.0, 1.0) * grime * (id > 2.5 && id < 3.5 ? 0.25 : 1.0);
 	alb = mix(alb, alb * grime_col * 2.0, dirt * 0.8);
 	rough = clamp(rough + dirt * 0.1, 0.05, 1.0);
-	float focal = id > 5.5 && id < 8.5 ? 0.6 : 0.0;
+	float focal = id > 5.5 && id < 8.5 ? 0.6 : (id > 2.5 && id < 3.5 ? 0.4 : 0.0);
 	ALBEDO = mix(stage_light(alb, wpos), alb, focal);
 	// sunlit meadow bouncing warm light back onto the plaster in the shade
 	if (id > 6.5 && id < 7.5) EMISSION = alb * vec3(0.34, 0.27, 0.15);
