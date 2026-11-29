@@ -359,7 +359,11 @@ func release() -> void:
 
 func _fit_3d_resolution() -> void:
 	var w := float(DisplayServer.window_get_size().x)
-	get_viewport().scaling_3d_scale = clamp(1800.0 / max(w, 1.0), 0.5, 0.8)
+	# Phones draw at most 2 device pixels per CSS pixel (see the web head
+	# script), so a phone canvas is ~1700 wide and 3D renders at full size
+	# with no upscale. Desktops keep the 0.8 ceiling.
+	var top := 1.0 if (OS.has_feature("web_ios") or OS.has_feature("web_android")) else 0.8
+	get_viewport().scaling_3d_scale = clamp(1800.0 / max(w, 1.0), 0.5, top)
 
 # ---------------------------------------------------------------- warm-up
 # Compile every effect, shader and particle program once, behind a cover, so

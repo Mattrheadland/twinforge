@@ -81,7 +81,8 @@ func _fit_3d_resolution() -> void:
 	if not is_inside_tree():
 		return # waiting off the tree while a fight runs
 	var w := float(DisplayServer.window_get_size().x)
-	get_viewport().scaling_3d_scale = clampf(1800.0 / maxf(w, 1.0), 0.5, 0.8)
+	var top := 1.0 if (OS.has_feature("web_ios") or OS.has_feature("web_android")) else 0.8   # phones: full size, see battle.gd
+	get_viewport().scaling_3d_scale = clampf(1800.0 / maxf(w, 1.0), 0.5, top)
 
 # ------------------------------------------------------------------ setup
 
