@@ -16,10 +16,18 @@ const BACK_Z = WALL_Z + 70;
 
 const loader = new THREE.TextureLoader();
 const cache = new Map(); // url -> texture (kept for the session; arenas come back often)
+// Set by the 3D stage: uploads a picture to the graphics chip as soon as it has downloaded, so a
+// picture that arrives during a fight doesn't make the next frame wait for its upload.
+let warmTex = null;
+export function setArenaTextureWarm(fn) { warmTex = fn; }
 function tex(url, onReady) {
   let t = cache.get(url);
   if (!t) {
-    t = loader.load(url, () => { for (const fn of t.userData.waiting) fn(t); t.userData.waiting = []; });
+    t = loader.load(url, () => {
+      for (const fn of t.userData.waiting) fn(t);
+      t.userData.waiting = [];
+      if (warmTex) warmTex(t);
+    });
     t.colorSpace = THREE.NoColorSpace;
     t.anisotropy = 4;
     t.userData.waiting = [];
@@ -117,7 +125,10 @@ export class ImageArena3D {
     // props
     const look = getArenaLook(def.id);
     this.props =(def.props || []).map(([n, slot, h], i) => {
-      const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.5 }));
+      // the card has its picture from the start (still hidden), so its shader is built with the
+      // others before the fight, not the moment the picture arrives (stage3d.js warmShaders)
+      const propTex = tex(`${base}prop-${n}.png`);
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: propTex, transparent: true, alphaTest: 0.5 }));
       card.visible = false;
       const holder = new THREE.Group();
       holder.add(card);
