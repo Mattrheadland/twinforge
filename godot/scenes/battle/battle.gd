@@ -268,7 +268,7 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 	if side == "hero":   # armor colour ring + evolution gems (ui/gear_look.gd, stage3d.js makeGearLook)
 		GearLook.attach(f, chars[id])
 	D[side] = {"strike": 0.0, "dash": 0.0, "hop": 0.0, "recoil": 0.0, "roar": 0.0, "guard": 0.0, "charge": 0.0,
-		"ko": 0.0, "spin": 0.0, "dizzy": 0.0, "cheer": 0.0, "dash_to": 1.7}
+		"ko": 0.0, "spin": 0.0, "dizzy": 0.0, "cheer": 0.0, "dash_to": 1.7, "walk": 0.0, "bounce": 0.0, "look": 0.0}
 
 # ---------------------------------------------------------------- kept world
 # The forest, its sky and lights, the effect nodes and every toy are built once
@@ -436,6 +436,10 @@ func _reserve_memory() -> void:
 func _intro() -> void:
 	phase = "intro"
 	set_shot("intro")
+	# both toys walk in from the sides (Fighter.drive turns the travel into steps)
+	for sd in ["hero", "foe"]:
+		D[sd].walk = 1.0
+		drv(sd, "walk", 0.0, 1.45 if sd == "hero" else 1.3, Tween.TRANS_SINE, Tween.EASE_OUT)
 	Sound.music(Sound.battle_track(String(s.get("arenaId", "")), bool(s.get("boss", false))))
 	await wait(1.6)
 	if gone: return
@@ -942,7 +946,7 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 		fx.sparks(at, Color(0.7, 0.85, 1.0), 50)
 		word("BLOCKED!", _head(side), Color(0.6, 0.85, 1.0), 0.85)
 		Sound.sfx("block")
-		F[side].hit_kick = 0.3
+		F[side].hit(0.3)
 		shake = max(shake, 0.15)
 		hitstop = 2
 		return
@@ -980,7 +984,7 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 	var w: String = move.get("word", "") if move.get("word", "") != "" else HIT_WORDS[randi() % HIT_WORDS.size()]
 	word(w, at + Vector3(0, 0.9, 0.3), Color("#FFC914") if not big else Color(1.0, 0.8, 0.15), 0.9 + 0.25 * power)
 	F[side].flash = 1.0
-	F[side].hit_kick = clamp(power, 0.5, 1.4)
+	F[side].hit(power)
 	shake = max(shake, 0.25 * power)
 	fov_kick = -3.0 * power
 	hitstop = int(2 + 2 * power)
@@ -1138,12 +1142,21 @@ func _ko(side: String) -> void:
 	await wait(0.5)
 	slowmo = 1.0
 	await wait(0.45)
+	# it lands with a bounce and settles
+	var bt := create_tween()
+	bt.tween_method(func(v): D[side].bounce = v, 0.0, -0.16, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	bt.tween_method(func(v): D[side].bounce = v, -0.16, 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	bt.tween_method(func(v): D[side].bounce = v, 0.0, -0.05, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	bt.tween_method(func(v): D[side].bounce = v, -0.05, 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if F[side].has_method("hit"):
+		F[side].hit(0.6)
 	shake = max(shake, 0.4)
 	fx.dust(Vector3(F[side].global_position.x, 0.02, 0), 40)
 	Sound.sfx("land")
 	await wait(0.6)
 
 func _victory(side: String) -> void:
+	drv(side, "look", 1.0, 0.4)   # the winner turns to the camera
 	var tw := create_tween().set_loops(3)
 	tw.tween_method(func(v): D[side].cheer = v, 0.0, 1.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(v): D[side].cheer = v, 1.0, 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1233,29 +1246,8 @@ func _process(delta: float) -> void:
 		img.save_jpg("%s/f%04d_%s.jpg" % [snap_dir, int(t * 10.0), shot_name], 0.8)
 
 func _pose(side: String, dt: float) -> void:
-	var f: Fighter = F[side]
-	var d: Dictionary = D[side]
-	var st: float = d.strike
-	var strike_pos: float = max(st, 0.0)
-	var wind: float = min(st, 0.0)
-	var cheer: float = d.cheer
-	f.jaw = 0.08 + d.roar * 0.6 + strike_pos * 0.55 + d.charge * 0.15 + cheer * 0.5
-	f.head = max(d.roar, 0.0) * 0.38 - d.charge * 0.12 + strike_pos * 0.12 + cheer * 0.3
-	f.lean = strike_pos * 0.42 - d.charge * 0.1 - d.recoil * 0.32 - d.roar * 0.12 - d.guard * 0.1
-	f.squash = wind * 0.25 + d.recoil * 0.06 - d.charge * 0.08 + strike_pos * 0.05 - cheer * 0.05
-	f.arm_f = -0.2 + d.roar * 0.9 + strike_pos * 0.6 - wind * 0.4 + d.guard * 1.1 + cheer * 1.2
-	f.arm_b = 0.25 + d.roar * 0.8 + strike_pos * 0.45 + d.guard * 0.9 + cheer * 1.0
-	f.tail = -strike_pos * 1.1 + d.charge * 0.3
-	f.offset = Vector3(f.facing * d.dash * d.dash_to - f.facing * d.recoil * 0.3, d.hop + cheer * 0.45, 0)
-	f.tilt = d.ko * 1.42
-	f.sway = clamp(1.0 - d.dash * 0.7 - d.ko, 0.0, 1.0)
-	f.pose(dt)
-	if d.dizzy > 0.0:
-		f.rotate_y(sin(t * 5.0) * 0.08)
-	if d.spin > 0.0 and d.spin < 1.0:
-		f.rotate_y(d.spin * TAU)
-	if f.has_meta("base_scale"):
-		f.scale *= float(f.get_meta("base_scale"))
+	# the drivers become a pose in Fighter.drive, styled per toy (scenes/battle/motion.gd)
+	F[side].drive(D[side], dt)
 
 # ---------------------------------------------------------------- camera
 # A shot is a named framing that may track the toys. A new shot eases in fast
