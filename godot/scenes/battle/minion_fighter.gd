@@ -8,7 +8,6 @@
 class_name MinionFighter
 extends Fighter
 
-const STAND := 1.25        # board figures are ~1.0 tall; campaign.js MINION_SCALE is 1.2
 const INK_WIDTH := 0.009   # the toys' ink line (Fighter.setup), kept the same on screen
 
 var fig: MinionFigure
@@ -20,12 +19,14 @@ func setup_minion(id: String) -> void:
 	holder = Node3D.new()
 	holder.name = "minion"
 	holder.rotation.y = PI * 0.5   # figures face +Z, fighters face +X
-	holder.scale = Vector3.ONE * STAND
 	add_child(holder)
 	fig = Minions.build(id) as MinionFigure
+	# 50-70% of a fight toy's height, per minion (board/minion_size.gd)
+	var stand := MinionSize.scale_for(id, fig, MinionSize.FIGHT_TOY)
+	holder.scale = Vector3.ONE * stand
 	holder.add_child(fig)
 	fig.set_process(false)   # posed from pose() so the fight's swings land after its idle
-	_ink(fig, INK_WIDTH / STAND)
+	_ink(fig, INK_WIDTH / stand)
 	# battle.gd reads the fighter's height, front and muzzle from mesh's box;
 	# an empty, invisible stand-in carries the figure's box in this node's space.
 	var box := _box(fig, holder.transform * fig.transform)
