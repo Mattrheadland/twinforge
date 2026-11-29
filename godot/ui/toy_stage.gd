@@ -4,8 +4,11 @@
 class_name ToyStage
 extends Node3D
 
-const STAGE_MAX := 1.55
+const STAGE_MAX := 1.75
+const FRAME_H := 2.1   # tallest toy the screens' own camera framing fits
 var cam: Camera3D
+var _cam_home := Transform3D()
+var _cam_set := false
 var fighter: Fighter
 var toy_id := ""
 var spin := true
@@ -134,10 +137,32 @@ func show_toy(id: String, def := {}) -> void:
 	var sz := minf(TFLook.size(id), STAGE_MAX)
 	if sz != 1.0:
 		fighter.set_meta("base_scale", sz)
+	_frame(sz)
 	fighter.facing = 1.0
 	fighter.base_x = 0.0
 	set_look(def)
 	hop()
+
+## Pull the camera back for a toy taller than the screen's framing, so a big
+## toy (Czernobog) shows whole and towers over a smaller-looking plinth.
+func _frame(sz: float) -> void:
+	if not _cam_set:   # the screen set its own camera right after mount
+		_cam_home = cam.transform
+		_cam_set = true
+	var top := 2.0
+	if fighter.mesh:
+		top = maxf(0.5, fighter.mesh.get_aabb().end.y)
+	if fighter is ProcFighter:
+		top *= fighter.fit
+	# scale the camera about the point it looks at, level with the toy: the
+	# whole picture zooms out round the screen's centre by k, just enough to
+	# bring the toy's head down to where a standard toy's reaches
+	var fwd := -_cam_home.basis.z
+	var t := 6.0 if absf(fwd.z) < 0.001 else -_cam_home.origin.z / fwd.z
+	var q := _cam_home.origin + fwd * t
+	var cy := minf(q.y, FRAME_H - 0.5)
+	var k := maxf(1.0, (top * sz - cy) / (FRAME_H - cy))
+	cam.transform = Transform3D(_cam_home.basis, q + (_cam_home.origin - q) * k)
 
 ## Show (or clear) the armor ring and evolution gems for kitted character `def`.
 func set_look(def: Dictionary) -> void:
@@ -173,6 +198,8 @@ func _process(dt: float) -> void:
 		fighter.flash = maxf(fighter.flash, ex_glow * (0.55 + 0.25 * sin(_t * 18.0)))
 		fighter.mat.set_shader_parameter("flash_color", glow_color)
 	fighter.pose(dt)
+	if fighter.has_meta("base_scale"):   # pose() sets the scale each frame; the size goes on top
+		fighter.scale *= float(fighter.get_meta("base_scale"))
 	fighter.rotation.y = _yaw + ex_spin
 	if shield and shield.visible:
 		shield.global_position = fighter.global_position + Vector3(0, 1.0, 0)
