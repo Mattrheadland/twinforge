@@ -228,8 +228,19 @@ func _make(list: String, mesh: Mesh, mat: Material) -> void:
 		mm.set_instance_transform(i, items[i][0])
 		mm.set_instance_custom_data(i, items[i][1])
 		mm.set_instance_color(i, Color.WHITE)
-	# motion is added in the shaders, so the bounds cover the whole board
-	mm.custom_aabb = AABB(Vector3(-30, -8, -26), Vector3(200, 34, 52))
+	# motion is added in the shaders, so the bounds are the instances' own spread grown by
+	# more than any shader motion (flight circles, hops, drifting sprites, the lift over a
+	# tall toy); an effect that lives in one world is then culled when the camera is in
+	# another instead of costing a draw call everywhere
+	if items.is_empty():
+		mm.custom_aabb = AABB(Vector3(-30, -8, -26), Vector3(200, 34, 52))
+	else:
+		var box := AABB((items[0][0] as Transform3D).origin, Vector3.ZERO)
+		for it in items:
+			box = box.expand((it[0] as Transform3D).origin)
+		box.position -= Vector3(10, 6, 10)
+		box.size += Vector3(20, 18, 20)
+		mm.custom_aabb = box
 	mms[list] = mm
 	var mi := MultiMeshInstance3D.new()
 	mi.name = list
@@ -550,8 +561,14 @@ func _mushrooms(wi: int) -> Array:
 	var c = arr[Mesh.ARRAY_COLOR]
 	if c == null:
 		return []
+	# the baked mesh is indexed: walk its triangle corners so every corner counts, as before
+	var idx = arr[Mesh.ARRAY_INDEX]
+	if idx != null and idx.is_empty():
+		idx = null
+	var corners: int = idx.size() if idx != null else v.size()
 	var cells := {}
-	for i in v.size():
+	for k in corners:
+		var i: int = idx[k] if idx != null else k
 		var col: Color = c[i]
 		var purple := false
 		if col.g > col.r * 1.5 and col.b > col.g and col.b > 0.6:

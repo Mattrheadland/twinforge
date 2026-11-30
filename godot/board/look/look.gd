@@ -111,6 +111,7 @@ static func ground(wi: int) -> ShaderMaterial:
 		if d[k] is Color or d[k] is float:
 			m.set_shader_parameter(k, d[k])
 	m.set_shader_parameter("water_y", Terrain.WATER)
+	m.set_shader_parameter("lattice", _lattice())
 	if detail():
 		m.set_shader_parameter("detail_b", 1.0)
 		var b: Dictionary = WORLDS_B[wi]
@@ -118,6 +119,14 @@ static func ground(wi: int) -> ShaderMaterial:
 			m.set_shader_parameter(k, b[k])
 	_cache[wi] = m
 	return m
+
+static var _lat: Texture2D
+## The ground noise lattice (baked by tools/bake.gd, see GroundBake.noise_lattice).
+static func _lattice() -> Texture2D:
+	if _lat == null:
+		var img: Image = load("res://board/look/baked/noise_lattice.res")
+		_lat = ImageTexture.create_from_image(img)
+	return _lat
 
 ## Ground cover per world, used by the bake (tools/bake.gd).
 static func scatter_kinds(wi: int) -> Array:
@@ -225,27 +234,75 @@ static func _scatter_list(p: String) -> Array:
 	return pack.get_meta("list", [])
 
 ## Adds the baked ground cover of world wi under parent.
+## Items that draw the same mesh with the same material in the same chunk (the pebble
+## kinds of option A and B are one shape) share one MultiMesh, so a chunk costs fewer draw
+## calls; the instances and their order are unchanged. The baked buffers are already in
+## MultiMesh layout (12 floats of transform, 4 of colour), so they are handed over whole.
 static func add_scatter(wi: int, parent: Node3D) -> void:
 	var list: Array = _scatter_list("res://board/look/baked/scatter_%d.res" % wi)
 	if detail():
 		list = list + _scatter_list("res://board/look/baked/scatter_b_%d.res" % wi)
+	var groups := {}   # key -> [mesh, material key, PackedFloat32Array]
+	var order: Array = []
+	var shape_of := {} # mesh -> shape key (identical geometry gives the same key)
+	var indexed_of := {} # mesh -> the same mesh indexed
 	for item in list:
 		var buf: PackedFloat32Array = item[1]
+		if buf.is_empty():
+			continue
+		var mesh: Mesh = item[0]
+		if not shape_of.has(mesh):
+			shape_of[mesh] = _shape_key(mesh)
+			indexed_of[mesh] = indexed(mesh)
+		var chunk := Vector2i(floori(buf[3] / ScatterBake.CHUNK), floori(buf[11] / ScatterBake.CHUNK))
+		var key := "%s|%s|%s" % [shape_of[mesh], item[2], chunk]
+		if not groups.has(key):
+			groups[key] = [indexed_of[mesh], item[2], PackedFloat32Array()]
+			order.append(key)
+		groups[key][2].append_array(buf)
+	for key in order:
+		var g: Array = groups[key]
+		var buf: PackedFloat32Array = g[2]
+		# the instance colour's alpha was always set to 1
+		for k in range(15, buf.size(), 16):
+			buf[k] = 1.0
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = item[0]
-		var n := buf.size() / 16
-		mm.instance_count = n
-		for i in n:
-			var k := i * 16
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3(buf[k], buf[k + 4], buf[k + 8]), Vector3(buf[k + 1], buf[k + 5], buf[k + 9]), Vector3(buf[k + 2], buf[k + 6], buf[k + 10])), Vector3(buf[k + 3], buf[k + 7], buf[k + 11])))
-			mm.set_instance_color(i, Color(buf[k + 12], buf[k + 13], buf[k + 14], 1.0))
+		mm.mesh = g[0]
+		mm.instance_count = buf.size() / 16
+		mm.buffer = buf
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = foliage(item[2])
+		mmi.material_override = foliage(g[1])
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mmi)
+
+## The mesh with identical corners shared (indexed), so each is shaded once: same
+## triangles, same pixels. Older bakes wrote unindexed meshes; new ones come indexed.
+static func indexed(m: Mesh) -> Mesh:
+	var am := m as ArrayMesh
+	if am == null or am.get_surface_count() != 1 or am.surface_get_array_index_len(0) > 0:
+		return m
+	var st := SurfaceTool.new()
+	st.create_from(am, 0)
+	st.index()
+	var out := st.commit()
+	out.surface_set_material(0, am.surface_get_material(0))
+	return out
+
+## A key that is the same for meshes with identical geometry.
+static func _shape_key(m: Mesh) -> String:
+	var a := m.surface_get_arrays(0)
+	var bytes := PackedByteArray()
+	for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_INDEX]:
+		var v = a[k]
+		if v != null:
+			bytes.append_array(var_to_bytes(v))
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(bytes)
+	return "%d_%s" % [bytes.size(), h.finish().hex_encode()]
 
 static var _prop_mat: Material
 ## Material for the baked board props: the crisp toy-paint shader when the surface detail is

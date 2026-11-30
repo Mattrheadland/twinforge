@@ -55,11 +55,17 @@ void vertex() {
 }
 
 vec3 unpack_n(vec4 t) { vec2 xy = t.xy * 2.0 - 1.0; return vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))); }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Value noise. The lattice corner hashes, fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453),
+// are baked into `lattice` (GroundBake.noise_lattice: texel (x, y) = corner (x - 112, y - 110)),
+// so one linear-filtered fetch at the smoothstepped fraction replaces four sin() hashes and
+// the bilinear blend, with the same result.
+uniform sampler2D lattice : filter_linear, repeat_disable;
+const vec2 LAT_ORIGIN = vec2(-112.0, -110.0);
+const vec2 LAT_SIZE = vec2(1248.0, 232.0);
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+	return texture(lattice, (i - LAT_ORIGIN + f + 0.5) / LAT_SIZE).r;
 }
 
 // planar sample with a second rotated, scaled tap blended by macro noise (anti-tiling)

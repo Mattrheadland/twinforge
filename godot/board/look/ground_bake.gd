@@ -163,3 +163,41 @@ static func sample(wi: int, x: float, z: float, which: String) -> float:
 	var w: int = int(g.nx) + 1
 	var a: PackedFloat32Array = g[which]
 	return lerpf(lerpf(a[j * w + i], a[j * w + i + 1], fu), lerpf(a[(j + 1) * w + i], a[(j + 1) * w + i + 1], fu), fv)
+
+# ----------------------------------------------------------------- noise lattice
+
+## The ground shader's value noise reads its lattice from a texture instead of hashing
+## every corner with sin() per pixel (22 noise calls, 88 sin per ground pixel). The texel
+## at (x, y) holds the shader's old hash of the lattice point (x + LAT_X0, y + LAT_Y0),
+## worked in 32-bit floats as the GPU did, stored as half floats (exact for these values),
+## and linear filtering at the smoothstepped fraction gives the same bilinear blend.
+## The window covers every noise call over the whole board's ground (see ground.gdshader).
+const LAT_X0 := -112
+const LAT_Y0 := -110
+const LAT_W := 1248
+const LAT_H := 232
+
+static func noise_lattice() -> Image:
+	var f := PackedFloat32Array()
+	f.resize(1)
+	f[0] = 127.1
+	var k1 := f[0]
+	f[0] = 311.7
+	var k2 := f[0]
+	f[0] = 43758.5453
+	var k3 := f[0]
+	var data := PackedFloat32Array()
+	data.resize(LAT_W * LAT_H)
+	for y in LAT_H:
+		f[0] = float(y + LAT_Y0) * k2
+		var dy := f[0]
+		for x in LAT_W:
+			f[0] = float(x + LAT_X0) * k1
+			f[0] = f[0] + dy
+			f[0] = sin(f[0])
+			f[0] = f[0] * k3
+			var t := f[0]
+			data[y * LAT_W + x] = t - floorf(t)
+	var img := Image.create_from_data(LAT_W, LAT_H, false, Image.FORMAT_RF, data.to_byte_array())
+	img.convert(Image.FORMAT_RH)
+	return img

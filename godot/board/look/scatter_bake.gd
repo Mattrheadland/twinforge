@@ -37,6 +37,7 @@ static func blade_tuft(blades: int, h: float, spread: float, seed: int, bend: fl
 					st.add_vertex(v[0])
 			prev_l = l
 			prev_r = rr
+	st.index()
 	return st.commit()
 
 static func flower(petals: int, h: float, petal_col: Color, centre: Color, seed: int) -> ArrayMesh:
@@ -53,6 +54,7 @@ static func flower(petals: int, h: float, petal_col: Color, centre: Color, seed:
 		Art.add_ball(st, top + d * 0.07, Vector3(0.07, 0.025, 0.045), Color(petal_col, 1.0), 6, 3)
 	Art.add_ball(st, top + Vector3(0, 0.02, 0), Vector3(0.04, 0.03, 0.04), Color(centre, 1.0), 6, 3)
 	st.generate_normals()
+	st.index()
 	return st.commit()
 
 static func pebble(seed: int) -> ArrayMesh:
@@ -60,6 +62,7 @@ static func pebble(seed: int) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	Art.add_ball(st, Vector3(0, 0.03, 0), Vector3(0.11, 0.06, 0.08), Color(1, 1, 1, 0.6), 8, 4)
 	st.generate_normals()
+	st.index()
 	return st.commit()
 
 ## Option B litter: a fallen leaf lying almost flat, with a midrib and a little curl.
@@ -92,6 +95,7 @@ static func leaf(seed: int) -> ArrayMesh:
 				Art.tri(st, c0, e0, e1, col)
 				Art.tri(st, c0, e1, c1, col)
 	st.generate_normals()
+	st.index()
 	return st.commit()
 
 ## Option B litter: a short twig or bit of driftwood with one side branch.
@@ -117,6 +121,7 @@ static func twig(seed: int, length: float = 0.35) -> ArrayMesh:
 			Art.tri(st, p0 + o00 * r0, p1 + o00 * r1, p1 + o01 * r1, col)
 			Art.tri(st, p0 + o00 * r0, p1 + o01 * r1, p0 + o01 * r0, col)
 	st.generate_normals()
+	st.index()
 	return st.commit()
 
 ## Option B clutter for the bedroom: a little toy brick with two studs.
@@ -128,6 +133,7 @@ static func brick(seed: int) -> ArrayMesh:
 	for sx in [-1.0, 1.0]:
 		Art.add_prism(st, Vector3(sx * 0.027, 0.06, 0.0), 0.016, 0.016, 0.016, 8, col)
 	st.generate_normals()
+	st.index()
 	return st.commit()
 
 ## kinds: Array of {mesh, density (per m2), cols: Array[Color], scale: Vector2, where: "top"/"shore"/"any"}

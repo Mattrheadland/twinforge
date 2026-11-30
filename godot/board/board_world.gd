@@ -33,7 +33,9 @@ var fish: Node3D
 var fish_t := 0.0
 var cam_x := 0.0
 var cam_y := 0.0
-var far_fx: Array = []  # [particles, world x] for the drifting effects (see _rest_far_fx)
+var far_fx: Array = []  # [particles, world x, on-screen notifier] for the drifting effects (see _rest_far_fx)
+var rig: Node          # option B light rig (null in the locked look)
+var _sky_w := -1.0     # world blend the sky, sea and light were last set for
 
 func setup(b: Dictionary) -> void:
 	board = b
@@ -49,7 +51,7 @@ func setup(b: Dictionary) -> void:
 			Art.mesh_instance(t, Look.ground(wi), self)
 		PropTiles.attach(wi, Look.prop_mat(), self)
 		Look.add_scatter(wi, self)
-		var g := Art.mesh_instance(load("res://board/baked/glow_%d.res" % wi), glow, self, Vector3.ZERO, false)
+		var g := Art.mesh_instance(Look.indexed(load("res://board/baked/glow_%d.res" % wi)), glow, self, Vector3.ZERO, false)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_clouds()
 	_train()
@@ -61,7 +63,11 @@ func setup(b: Dictionary) -> void:
 	MapFx.attach(self, board)
 	for c in get_children():
 		if c is CPUParticles3D:
-			far_fx.append([c, (c as CPUParticles3D).global_position.x])
+			var p := c as CPUParticles3D
+			var seen := VisibleOnScreenNotifier3D.new()
+			seen.aabb = p.visibility_aabb
+			p.add_child(seen)
+			far_fx.append([p, p.global_position.x, seen])
 
 ## Ground height from the baked shore map (cheap; good to a couple of centimetres).
 func ground(x: float, z: float) -> float:
@@ -121,7 +127,7 @@ func _environment() -> void:
 	add_child(fill)
 	# option B light and post rig (graphics thread); does nothing in option A. It is a
 	# child node, so its per-frame blend runs after this script's and wins in B.
-	LightRig.attach(self, env, sun, fill, func(): return clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0))
+	rig = LightRig.attach(self, env, sun, fill, func(): return clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0))
 
 func _sky() -> void:
 	sky_mat = ShaderMaterial.new()
@@ -172,6 +178,7 @@ func _clouds() -> void:
 			st.set_uv(Vector2(cx, speed))
 			st.set_normal(norms[i])
 			st.add_vertex(verts[i])
+	st.index()
 	cloud_mat = ShaderMaterial.new()
 	cloud_mat.shader = load("res://board/cloud.gdshader")
 	var m := Art.mesh_instance(st.commit(), cloud_mat, self, Vector3.ZERO, false)
@@ -231,6 +238,7 @@ func _train() -> void:
 		for sx in [-0.36, 0.36]:
 			var o1: Vector3 = side * sx
 			Art.add_bevel_box(st, (a + b) * 0.5 + o1, Vector3(0.06, 0.06, (b - a).length() + 0.02), 0.0, Color("#C8CCD8"), Color(0, 0, 0, 0), Basis(side, Vector3.UP, (b - a).normalized()))
+	st.index() # shared corners shaded once (same pixels, a third of the vertex work)
 	Art.mesh_instance(st.commit(), Art.vmat(0.5, 0.25), self)
 	# engine and two cars
 	var cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#3DBA5A"), Color("#8E54D8")]
@@ -697,20 +705,24 @@ func _shafts_and_mist() -> void:
 		m.shader = shaft_sh
 		m.set_shader_parameter("col", sp[1])
 		m.set_shader_parameter("strength", sp[2])
+		# all the cards of a world in one mesh (one draw call); UV2.x keeps each shaft's own
+		# x for its shimmer phase (it was the card node's position), blending is additive so
+		# draw order does not matter
+		var q := QuadMesh.new()
+		q.size = Vector2(1.3, 8.0)
+		var qa := q.get_mesh_arrays()
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for xz: Vector2 in sp[3]:
-			var holder := Node3D.new()
-			holder.position = o + Vector3(xz.x, ground(o.x + xz.x, o.z + xz.y) + 3.6, xz.y)
-			holder.rotation = Vector3(deg_to_rad(-24), deg_to_rad(-30), deg_to_rad(10))
-			add_child(holder)
+			var hpos := o + Vector3(xz.x, ground(o.x + xz.x, o.z + xz.y) + 3.6, xz.y)
+			var hxf := Transform3D(Basis.from_euler(Vector3(deg_to_rad(-24), deg_to_rad(-30), deg_to_rad(10))), hpos)
 			for k in 2:
-				var q := QuadMesh.new()
-				q.size = Vector2(1.3, 8.0)
-				var mi := MeshInstance3D.new()
-				mi.mesh = q
-				mi.material_override = m
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi.rotation.y = k * PI * 0.5
-				holder.add_child(mi)
+				_add_quad(st, qa, hxf * Transform3D(Basis(Vector3.UP, k * PI * 0.5), Vector3.ZERO), Vector2(hpos.x, 0.0))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 	# low mist
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1, 1, 1, 1))
@@ -777,6 +789,7 @@ func _bog_mist_patches() -> void:
 	var made := 0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3303
+	var patches: Array = [] # [Transform3D, PlaneMesh arrays]
 	for t in 200:
 		if made >= 11:
 			break
@@ -787,14 +800,34 @@ func _bog_mist_patches() -> void:
 		var q := PlaneMesh.new()
 		var sz := rng.randf_range(4.0, 7.0)
 		q.size = Vector2(sz, sz * rng.randf_range(0.55, 0.8))
-		var mi := MeshInstance3D.new()
-		mi.mesh = q
-		mi.material_override = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(x, Terrain.WATER + 0.12 + 0.05 * (made % 3), z)
-		mi.rotation.y = rng.randf() * TAU
-		add_child(mi)
+		var pos := Vector3(x, Terrain.WATER + 0.12 + 0.05 * (made % 3), z)
+		patches.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), pos), q.get_mesh_arrays()])
 		made += 1
+	# all patches in one mesh (one draw call instead of eleven), far ones first so the
+	# soft edges blend in the same order the per-patch depth sort gave from the board camera
+	patches.sort_custom(func(a, b): return a[0].origin.z < b[0].origin.z)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for pt in patches:
+		_add_quad(st, pt[1], pt[0], Vector2.ZERO)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+## Appends a primitive mesh's triangles (its arrays), moved by xf, to st; uv2 is stored on
+## every vertex.
+func _add_quad(st: SurfaceTool, arr: Array, xf: Transform3D, uv2: Vector2) -> void:
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for i in idx:
+		st.set_normal((xf.basis * n[i]).normalized())
+		st.set_uv(uv[i])
+		st.set_uv2(uv2)
+		st.add_vertex(xf * v[i])
 
 func _glow_dot(r: float, col: Color) -> Mesh:
 	var sm := SphereMesh.new()
@@ -816,12 +849,14 @@ func follow(cam: Camera3D) -> void:
 
 ## Dust, fireflies, mist and bubbles on islands two or more away from the camera are
 ## specks at the horizon: hold them still (no per-frame update) until the camera comes
-## near again. From the map view (camera high up) every island's effects run.
+## near again. From the map view (camera high up) every island's effects run. Effects
+## whose box is off screen hold still too, which nobody can see.
 func _rest_far_fx() -> void:
 	var map_view := cam_y > 20.0
 	for e in far_fx:
 		var p: CPUParticles3D = e[0]
 		var run := map_view or absf(float(e[1]) - cam_x) < BoardData.WORLD_GAP * 1.5
+		run = run and (e[2] as VisibleOnScreenNotifier3D).is_on_screen()
 		var want := Node.PROCESS_MODE_INHERIT if run else Node.PROCESS_MODE_DISABLED
 		if p.process_mode != want:
 			p.process_mode = want
@@ -833,6 +868,14 @@ var _sky_sun := Vector3.ZERO
 
 func _process(dt: float) -> void:
 	var w := clampf((cam_x + 4.0) / BoardData.WORLD_GAP, 0.0, 4.0)
+	# the sky, sea and light only depend on w: set them when it changes, not every frame
+	# (option B's rig scales the light on top each frame, so it keeps the old path)
+	if rig != null or w != _sky_w:
+		_sky_w = w
+		_set_sky(w)
+	_animate(dt)
+
+func _set_sky(w: float) -> void:
 	var i := int(floor(w))
 	var f := smoothstep(0.55, 0.95, w - i)
 	var a: Dictionary = SKIES[i]
@@ -861,6 +904,8 @@ func _process(dt: float) -> void:
 	env.ambient_light_color = a.amb.lerp(b.amb, f)
 	env.fog_light_color = hor
 	env.background_color = hor
+
+func _animate(dt: float) -> void:
 	# train
 	if train_curve:
 		var length := train_curve.get_baked_length()

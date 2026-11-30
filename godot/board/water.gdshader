@@ -46,9 +46,12 @@ void fragment() {
 	vec3 deep = pick(w, vec3(0.1, 0.42, 0.85), vec3(0.08, 0.36, 0.72), vec3(0.04, 0.45, 0.7), vec3(0.11, 0.22, 0.2), vec3(0.12, 0.1, 0.3));
 	vec3 col = lin(mix(shallow, deep, smoothstep(0.0, 1.0, depth)));
 	// ripple normals: the big waves plus two scrolling detail layers that cross each other
+	// central differences of wave() over +-e, worked out with sin(a+d) - sin(a-d) = 2 cos(a) sin(d):
+	// the same values from three cosines instead of twelve sines
 	float e = 0.15;
-	float hx = wave(wpos.xz + vec2(e, 0.0), TIME) - wave(wpos.xz - vec2(e, 0.0), TIME);
-	float hz = wave(wpos.xz + vec2(0.0, e), TIME) - wave(wpos.xz - vec2(0.0, e), TIME);
+	float cxz = cos((wpos.x + wpos.z) * 1.7 + TIME * 2.1) * (0.024 * sin(1.7 * e));
+	float hx = cos(wpos.x * 0.55 + TIME * 1.1) * (0.09 * sin(0.55 * e)) + cxz;
+	float hz = cos(wpos.z * 0.8 - TIME * 1.35) * (0.07 * sin(0.8 * e)) + cxz;
 	float dist = length(wpos - CAMERA_POSITION_WORLD);
 	float far = smoothstep(14.0, 45.0, dist);
 	vec2 r1 = texture(ripple_n, wpos.xz / 7.0 + vec2(TIME * 0.035, TIME * 0.02)).xy * 2.0 - 1.0;

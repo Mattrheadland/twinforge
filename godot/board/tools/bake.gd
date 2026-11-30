@@ -33,5 +33,7 @@ func _initialize() -> void:
 		tris += d.paint.surface_get_array_len(0) / 3 + d.glow.surface_get_array_len(0) / 3
 		print("world %d baked, total tris so far %d (%d ms)" % [wi, tris, Time.get_ticks_msec() - t0])
 	terrain.shore_image().save_png("res://board/baked/shore.png")
+	# the ground shader's value-noise lattice (GroundBake.noise_lattice, look/ground.gdshader)
+	ResourceSaver.save(GroundBake.noise_lattice(), "res://board/look/baked/noise_lattice.res", ResourceSaver.FLAG_COMPRESS)
 	print("bake done: %d tris in %d ms" % [tris, Time.get_ticks_msec() - t0])
 	quit()
