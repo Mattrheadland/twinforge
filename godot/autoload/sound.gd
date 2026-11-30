@@ -420,7 +420,7 @@ func _start_site_probe() -> void:
 					if (r.status === 200) { window.__tfBase = new URL(up, location.href).href; return; }
 				} catch (e) {}
 			}
-			window.__tfBase = '!' + new URL(v ? '../../' : './', location.href).href;
+			window.__tfBase = '!' + new URL(v ? '../../' : '../', location.href).href;
 		})();
 	})()""", true)
 
@@ -456,7 +456,7 @@ func _site_url(rel: String) -> String:
 				const segs = location.pathname.split('/').filter(Boolean);
 				if (segs.length && segs[segs.length - 1].includes('.')) segs.pop();
 				const v = segs.length && /^v\\d+$/.test(segs[segs.length - 1]);
-				return new URL(v ? '../../' : './', location.href).href;
+				return new URL(v ? '../../' : '../', location.href).href;
 			})()""", true))
 			_site_fail_ms = Time.get_ticks_msec()
 		return _site_guess + rel
