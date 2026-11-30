@@ -1,0 +1,8 @@
+[
+ {"id":"1-intro","text":"A wild Ragin' Rockfish wants to battle!","keys":["a wild ragin' rockfish wants to battle|!"]},
+ {"id":"2-versus","text":"Battle Rex versus William Bassford! Ready? Fight!","keys":["battle rex versus william bassford|!","ready|?","fight|!"]},
+ {"id":"3-math","text":"Sixty-four plus twenty-six?","keys":["sixty-four plus twenty-six|?"]},
+ {"id":"4-praise","text":"Amazing! You did it!","keys":["amazing|!","you did it|!"]},
+ {"id":"5-board","text":"Your turn! All aboard the toy train!","keys":["your turn|!","all aboard the toy train|!"]},
+ {"id":"6-victory","text":"You win! Champion!","keys":["you win|!","champion|!"]}
+]
