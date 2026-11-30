@@ -294,7 +294,10 @@ func shop(items: Array, stars: int, can: Callable) -> String:
 		nm.custom_minimum_size = Vector2(230, 0)
 		card.add_child(nm)
 		var ok: bool = can.call(it)
-		var b := UIStyle.button("%d ★" % it.cost if ok else "%d" % it.cost, UIStyle.GOLD if ok else Color(0.5, 0.5, 0.6), Vector2(230, 96), 40)
+		var b := UIStyle.button("" if ok else "%d" % it.cost, UIStyle.GOLD if ok else Color(0.5, 0.5, 0.6), Vector2(230, 96), 40)
+		if ok:
+			b.add_child(_cost_row(it.cost)) # number plus a drawn star (the game font has no star symbol)
+			b.set_meta("buy", true)
 		b.disabled = not ok
 		var iid: String = it.id
 		b.pressed.connect(func():
@@ -339,6 +342,23 @@ func tap_card(title: String, sub: String, tint: Color) -> void:
 	dim.queue_free()
 	v.queue_free()
 
+## "5 [star]" as a row that sits inside a button without catching taps.
+static func _cost_row(cost: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var n := UIStyle.label(str(cost), 40)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(n)
+	var st := StarIcon.new()
+	st.custom_minimum_size = Vector2(40, 40)
+	st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(st)
+	return row
+
 # ------------------------------------------------------------------ small drawn icons
 
 class StarIcon extends Control:
@@ -354,6 +374,15 @@ class StarIcon extends Control:
 		draw_colored_polygon(pts, col)
 		pts.append(pts[0])
 		draw_polyline(pts, UIStyle.INK, 3.0, true)
+
+## A gold tick, drawn (the game font has no check mark symbol).
+class CheckIcon extends Control:
+	func _draw() -> void:
+		var w := minf(size.x, size.y)
+		var o := (size - Vector2(w, w)) * 0.5
+		var pts := PackedVector2Array([o + Vector2(0.12, 0.55) * w, o + Vector2(0.40, 0.82) * w, o + Vector2(0.88, 0.20) * w])
+		draw_polyline(pts, UIStyle.INK, w * 0.30, true)
+		draw_polyline(pts, UIStyle.GOLD, w * 0.16, true)
 
 class Pip extends Control:
 	var filled := false
