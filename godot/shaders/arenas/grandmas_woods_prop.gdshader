@@ -14,11 +14,7 @@ render_mode cull_disabled;
 #include "res://shaders/kit/kit_common.gdshaderinc"
 varying vec3 wpos;
 float gw_h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float gw_n(vec3 p) {
-	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(gw_h(i), gw_h(i + vec3(1,0,0)), f.x), mix(gw_h(i + vec3(0,1,0)), gw_h(i + vec3(1,1,0)), f.x), f.y),
-		mix(mix(gw_h(i + vec3(0,0,1)), gw_h(i + vec3(1,0,1)), f.x), mix(gw_h(i + vec3(0,1,1)), gw_h(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
+float gw_n(vec3 p) { return kn(p); }  // shared lattice-texture noise (kit_common)
 // fade factor for a pattern whose coordinate is q: 1 when its period covers
 // many pixels, 0 when it would alias
 float gw_aa(float q) { return 1.0 - smoothstep(0.18, 0.45, fwidth(q)); }

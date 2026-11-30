@@ -211,15 +211,17 @@ void fragment() {
 	float calm = clamp(lane / max(lane_amt, 0.01), 0.0, 1.0);
 	{
 		float gc = 0.085;
+		float gpx = fp / gc;
+		if (gpx < 0.45) {   // perf: crumbs are faded to nothing past this footprint
 		vec2 gg = p / gc; vec2 gid = floor(gg); vec2 gf = fract(gg) - 0.5;
 		vec2 go = (h22(gid + 13.0) - 0.5) * 0.4;
 		float gr = 0.12 + 0.16 * h2(gid + 2.0);
-		float gpx = fp / gc;
 		float gd = length(gf - go) - gr;
 		float gv = (1.0 - smoothstep(-gpx, gpx, gd)) * (1.0 - smoothstep(0.18, 0.45, gpx)) * step(h2(gid + 6.0), 0.55);
 		float tone = h2(gid + 8.0);
 		vec3 crumb = tone > 0.5 ? c * 1.38 + vec3(0.012, 0.01, 0.014) : c * 0.6;
 		c = mix(c, crumb, gv * mix(0.7, 0.3, calm) * (1.0 - moss * 0.7));
+		}
 		float pc = 0.24;
 		vec2 pg = p / pc; vec2 pid = floor(pg); vec2 pf = fract(pg) - 0.5;
 		vec2 po = (h22(pid + 21.0) - 0.5) * 0.36;
@@ -240,9 +242,13 @@ void fragment() {
 	float dens = leaf_amt * mix(0.18, 1.0, max(edge_band * (1.0 - lane * 0.6), ring * 0.55));
 	float lc1; float lid1; float ls1; float lsh1;
 	float lc2; float lid2; float ls2; float lsh2;
-	leaves(p, 0.2, dens * 0.95, fp / 0.2, lc1, lid1, ls1, lsh1);
-	leaves(p + 17.3, 0.34, dens * 0.7, fp / 0.34, lc2, lid2, ls2, lsh2);
 	float lfine = 1.0 - smoothstep(0.035, 0.08, fp);
+	// perf: the small leaf layer is faded out entirely past lfine, skip its loop there
+	lc1 = 0.0; lid1 = 0.0; ls1 = 1.0; lsh1 = 0.0;
+	if (lfine > 0.0) {
+		leaves(p, 0.2, dens * 0.95, fp / 0.2, lc1, lid1, ls1, lsh1);
+	}
+	leaves(p + 17.3, 0.34, dens * 0.7, fp / 0.34, lc2, lid2, ls2, lsh2);
 	lc1 *= lfine; lsh1 *= lfine;
 	// the smaller leaves lie on top of the bigger ones
 	float lcov = max(lc1, lc2);
@@ -260,8 +266,11 @@ void fragment() {
 	c = mix(c, leafc * (0.9 + 0.18 * clod), lcov * (1.0 - max(moss, gm) * 0.55) * 0.95);
 	// fallen twigs over everything, few on the lane
 	float tc; float ts; float tsh;
-	twigs(p, 0.62, mix(0.36, 0.06, calm) * (1.0 - gm * 0.7), fp / 0.62, tc, ts, tsh);
 	float tfine = 1.0 - smoothstep(0.03, 0.07, fp);
+	tc = 0.0; ts = 1.0; tsh = 0.0;
+	if (tfine > 0.0) {
+		twigs(p, 0.62, mix(0.36, 0.06, calm) * (1.0 - gm * 0.7), fp / 0.62, tc, ts, tsh);
+	}
 	c *= 1.0 - tsh * (1.0 - tc) * 0.4 * tfine;
 	vec3 twc = mix(vec3(0.07, 0.05, 0.05), vec3(0.46, 0.36, 0.32), clamp(ts - 0.5, 0.0, 1.0)) * (0.85 + 0.3 * mac);
 	c = mix(c, twc, tc * tfine * (1.0 - moss * 0.4));
@@ -276,7 +285,9 @@ void fragment() {
 	ROUGHNESS = r;
 	// surface bump from analytic noise: clods, then grit, both fading with footprint
 	vec2 nm = cl.yz * 0.22 * mid;
-	nm += vnd(p * 6.5 + 1.3).yz * 0.06 * fine;
+	if (fine > 0.0) {
+		nm += vnd(p * 6.5 + 1.3).yz * 0.06 * fine;
+	}
 	nm += hz.yz * 0.12 * humus;
 	nm *= 1.0 - lane * 0.7;
 	nm *= 1.0 - lcov * 0.5;

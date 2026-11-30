@@ -10,11 +10,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/kit/kit_common.gdshaderinc"
 varying vec3 wpos;
-float pp_h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float pp_n(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(pp_h(i), pp_h(i + vec2(1, 0)), f.x), mix(pp_h(i + vec2(0, 1)), pp_h(i + vec2(1, 1)), f.x), f.y);
-}
+float pp_n(vec2 p) { return kn2(p); }  // shared lattice-texture noise (kit_common)
 float pp_aa(float q) { return 1.0 - smoothstep(0.18, 0.45, fwidth(q)); }
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {

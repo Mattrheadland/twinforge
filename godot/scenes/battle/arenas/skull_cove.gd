@@ -40,7 +40,10 @@ func theme() -> Dictionary:
 			"island": Vector2(12.0, 6.5), "island_c": Vector2(0.0, -0.5), "island_sink": 2.8, "glow_col": Color(1.0, 0.85, 0.3)},
 		# round 6: a bluer sky reflection and softer ripples on the kit water, so the
 		# shallows no longer flash white; the open sea beyond is our own overlay
-		"water": {"deep": Color("#0B5E92"), "shallow": Color("#36DCCF"), "sky": Color("#8CCCEB"), "y": -0.3, "foam": 1.2, "ripple": 0.4},
+		"water": {"deep": Color("#0B5E92"), "shallow": Color("#36DCCF"), "sky": Color("#8CCCEB"), "y": -0.3, "foam": 1.2, "ripple": 0.4,
+			# perf: the open sea (_open_sea) is fully opaque past 1.85 island radii,
+			# so the kit water underneath only has to reach a little past that
+			"size": Vector2(48, 26), "at": Vector2(0, -0.5)},
 		"motes": [{"amount": 40, "col": Color(1.0, 1.0, 0.9), "energy": 3.0, "size": 0.05, "box": Vector3(16, 0.1, 8), "pos": Vector3(0, -0.2, -14), "turb_max": 0.02, "life": 2.0, "twinkle": 0.0}],
 	}
 

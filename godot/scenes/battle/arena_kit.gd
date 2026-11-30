@@ -26,9 +26,69 @@ var bobbing: Array = []        # [Node3D, base y, amount, speed, phase]
 var _mats := {}
 static var _kit_cache := {}    # id -> Array[ArrayMesh]
 static var _rbox_cache := {}
+static var _hash_tex: ImageTexture   # shared value-noise lattice (kit_common kn)
 
 func _init(arena_id := "") -> void:
 	id = arena_id
+
+## Perf (gpu pass): the lattice behind kit_common's kn()/kn2(). R holds a random
+## value per lattice point, G the same lattice shifted by (37, 17) so one
+## bilinear fetch gives two z slices of 3D value noise. Made once per page.
+static func kit_hash_tex() -> ImageTexture:
+	if _hash_tex == null:
+		var r := RandomNumberGenerator.new()
+		r.seed = 7638
+		var v := PackedByteArray()
+		v.resize(256 * 256)
+		for k in v.size():
+			v[k] = r.randi() & 255
+		var px := PackedByteArray()
+		px.resize(256 * 256 * 2)
+		for y in 256:
+			for x in 256:
+				var k := (y * 256 + x) * 2
+				px[k] = v[y * 256 + x]
+				px[k + 1] = v[((y + 17) & 255) * 256 + ((x + 37) & 255)]
+		_hash_tex = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_RG8, px))
+	return _hash_tex
+
+func build(world_env: WorldEnvironment) -> void:
+	super(world_env)
+	_bind_hash(self)
+
+## Every shader that includes kit_common gets the lattice as its default, so
+## any material made from it (now or later) samples the same texture.
+func _bind_hash(n: Node) -> void:
+	var tex := kit_hash_tex()
+	var seen := {}
+	var stack: Array[Node] = [n]
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		var mats: Array = []
+		if c is GeometryInstance3D:
+			mats.append(c.material_override)
+			mats.append(c.material_overlay)
+		if c is MeshInstance3D and c.mesh:
+			for si in c.mesh.get_surface_count():
+				mats.append(c.mesh.surface_get_material(si))
+				mats.append(c.get_surface_override_material(si))
+		if c is GPUParticles3D:
+			for di in c.draw_passes:
+				var dm: Mesh = c.get_draw_pass_mesh(di)
+				if dm:
+					for si in dm.get_surface_count():
+						mats.append(dm.surface_get_material(si))
+		if c is MultiMeshInstance3D and c.multimesh and c.multimesh.mesh:
+			for si in c.multimesh.mesh.get_surface_count():
+				mats.append(c.multimesh.mesh.surface_get_material(si))
+		for m in mats:
+			while m is ShaderMaterial:
+				var sh: Shader = m.shader
+				if sh and not seen.has(sh):
+					seen[sh] = true
+					sh.set_default_texture_parameter("kit_hash", tex)
+				m = m.next_pass
+		stack.append_array(c.get_children())
 
 # ---- to override ------------------------------------------------------------
 func theme() -> Dictionary:
@@ -194,30 +254,95 @@ func _ground() -> void:
 	var wd: Dictionary = T.get("water", {})
 	if not wd.is_empty():
 		var wm := PlaneMesh.new()
-		wm.size = Vector2(160, 120)
+		# "size"/"at": a set whose own sea covers the far water opaquely only
+		# needs the kit water where that sea is see-through (perf, gpu pass)
+		wm.size = wd.get("size", Vector2(160, 120))
 		var w := MeshInstance3D.new()
 		w.mesh = wm
 		water_mat = ShaderMaterial.new()
 		water_mat.shader = preload("res://shaders/kit/water_kit.gdshader")
 		water_mat.set_shader_parameter("noise_tex", noise_tex)
 		for k in wd:
-			if k != "y":
+			if k != "y" and k != "size" and k != "at":
 				water_mat.set_shader_parameter(k, wd[k])
 		if gd.has("island"):
 			water_mat.set_shader_parameter("island", gd.island)
 			water_mat.set_shader_parameter("island_c", gd.get("island_c", Vector2.ZERO))
 		w.material_override = water_mat
 		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		w.position = Vector3(0, wd.get("y", -0.35), -20)
+		var wat: Vector2 = wd.get("at", Vector2(0, -20))
+		w.position = Vector3(wat.x, wd.get("y", -0.35), wat.y)
 		add_child(w)
 
 func _backdrop() -> void:
 	dress()
 	_contact_grime()
 	_sun_shafts()
+	_prune_casters()
 	for n in swaying + spinning + bobbing:
 		_compact(n[0])
 	_join_heroes()
+
+## Perf (gpu pass): the sun draws shadows only out to its max shadow distance,
+## measured as view depth. Inside the view frustum (corner half-angle under 48
+## degrees even on a 2.4:1 screen at the widest fight fov) a point's distance from
+## the camera is at most 1.5x its depth, and every fight camera stays inside
+## CAM_REACH. So a prop whose shadow (its box swept down along the sun's direction
+## to below the lowest floor) stays farther than 1.5x that distance from the whole
+## camera box can't put a visible shadow anywhere. It stops casting, so both
+## shadow splits skip it and the web merge moves it to the non-casting mesh.
+## Shadows that are drawn don't change.
+const CAM_REACH := AABB(Vector3(-10.0, 0.0, -1.0), Vector3(20.0, 9.0, 19.0))
+var pruned_casters := 0
+
+func _prune_casters() -> void:
+	if sun == null or not sun.shadow_enabled:
+		return
+	var L := -sun.transform.basis.z.normalized()
+	if L.y > -0.1:
+		return
+	var reach := sun.directional_shadow_max_distance * 1.5 + 1.0
+	var stack: Array = []
+	for c in get_children():
+		stack.append([c, Transform3D.IDENTITY])
+	while not stack.is_empty():
+		var e: Array = stack.pop_back()
+		var n: Node = e[0]
+		if not (n is Node3D):
+			continue
+		var xf: Transform3D = e[1] * (n as Node3D).transform
+		for c in n.get_children():
+			stack.append([c, xf])
+		if not (n is GeometryInstance3D) or n is GPUParticles3D:
+			continue
+		var gi := n as GeometryInstance3D
+		if gi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			continue
+		var bb: AABB = xf * (gi as VisualInstance3D).get_aabb()
+		if bb.size == Vector3.ZERO:
+			continue
+		# sway and bob margin
+		bb = bb.grow(1.0)
+		if not _shadow_reaches(bb, L, reach):
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pruned_casters += 1
+
+## Does the box, swept along L down to y = -3, come within `reach` of CAM_REACH?
+## (a box swept by a box = the centre segment against the camera box grown by
+## the prop's half size; sampled finely, with the step added to the margin)
+func _shadow_reaches(bb: AABB, L: Vector3, reach: float) -> bool:
+	var h := bb.size * 0.5
+	var c := bb.position + h
+	var g := AABB(CAM_REACH.position - h, CAM_REACH.size + h * 2.0)
+	var tmax := maxf(0.0, (c.y + h.y + 3.0) / -L.y)
+	var steps := 64
+	var step := tmax / steps
+	for k in steps + 1:
+		var p := c + L * (step * k)
+		var q := Vector3(clampf(p.x, g.position.x, g.end.x), clampf(p.y, g.position.y, g.end.y), clampf(p.z, g.position.z, g.end.z))
+		if p.distance_to(q) <= reach + step:
+			return true
+	return false
 
 ## Hero props keep their own material (never baked), but every piece that
 ## shares one is joined into a single mesh, so a carved wall costs one draw.

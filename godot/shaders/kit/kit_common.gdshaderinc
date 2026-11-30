@@ -26,11 +26,26 @@ vec3 stage_light(vec3 c, vec3 w) {
 	return c;
 }
 float kh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+// Perf (gpu pass): value noise from a 256x256 lattice texture made once in
+// ArenaKit (R = lattice value, G = the same lattice shifted by (37, 17), so the
+// next z slice comes from the same fetch). One bilinear fetch on smoothstepped
+// coordinates replaces eight sin() hashes; same cell size, same smoothstep
+// fade and value range as before, so the mottling reads the same.
+uniform sampler2D kit_hash : repeat_enable, filter_linear;
 float kn(vec3 p) {
 	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(kh(i), kh(i + vec3(1,0,0)), f.x), mix(kh(i + vec3(0,1,0)), kh(i + vec3(1,1,0)), f.x), f.y),
-		mix(mix(kh(i + vec3(0,0,1)), kh(i + vec3(1,0,1)), f.x), mix(kh(i + vec3(0,1,1)), kh(i + vec3(1,1,1)), f.x), f.y), f.z);
+	vec2 uv = mod(i.xy + vec2(37.0, 17.0) * i.z, 256.0) + f.xy;
+	vec2 rg = textureLod(kit_hash, (uv + 0.5) * 0.00390625, 0.0).rg;
+	return mix(rg.x, rg.y, f.z);
 }
+// 2D value noise on the same lattice
+float kn2(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return textureLod(kit_hash, (mod(i, 256.0) + f + 0.5) * 0.00390625, 0.0).r;
+}
+// lattice hashes for integer cell ids (one texelFetch instead of sin() hashes)
+vec2 kh22(vec2 i) { return texelFetch(kit_hash, ivec2(mod(i, 256.0)), 0).rg; }
+float kh21(vec2 i) { return texelFetch(kit_hash, ivec2(mod(i + vec2(101.0, 53.0), 256.0)), 0).r; }
 // edge: how far the flat facet normal turns from the smooth one (0 flat, 1 sharp)
 vec3 weather(vec3 c, vec3 w, float edge, inout float rgh) {
 	if (grime <= 0.0) return c;

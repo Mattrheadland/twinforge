@@ -27,8 +27,6 @@ uniform vec3 glow_col : source_color = vec3(1.0, 0.8, 0.5);
 varying vec3 wpos;
 varying vec3 lpos;
 varying float ring;
-float gm_h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec2 gm_h22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 float nz(vec2 p) { return texture(noise_tex, p).r; }
 // blurred sample: the noise texture has five octaves, so a low frequency read
 // still carries fine speckle unless the small octaves are filtered away
@@ -60,7 +58,7 @@ float clover(vec2 p, float cell) {
 	float best = 0.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
 		vec2 o = vec2(float(x), float(y));
-		vec2 r = gm_h22(gi + o);
+		vec2 r = kh22(gi + o);       // perf: lattice texture instead of 2 sin() hashes
 		vec2 c = o + 0.2 + 0.6 * r - fract(g);
 		float a = r.x * 6.283;
 		float lobes = 0.0;
@@ -111,7 +109,7 @@ void fragment() {
 	// bits of grass surviving in the path
 	dirt = mix(dirt, olive * 1.1, smoothstep(0.62, 0.8, nb(p * 0.8 + 11.0, 3.0)) * 0.3);
 	vec3 cl = mix(c, clover_col * (0.85 + 0.3 * n2), 0.55);
-	float cv = clover(p, 0.16) * fine;
+	float cv = fine > 0.0 ? clover(p, 0.16) * fine : 0.0;   // perf: skip the cell search where it fades out
 	cl = mix(cl, clover_col * 1.45, cv * 0.7);
 	float fl = smoothstep(0.86, 0.9, nz(p * 2.3 + 5.0)) * fine;
 	cl = mix(cl, flower_col, fl * 0.8);

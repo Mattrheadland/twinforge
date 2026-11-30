@@ -24,12 +24,7 @@ uniform vec3 light_col : source_color = vec3(1.0, 0.62, 0.25);
 uniform float light_gain = 1.6;
 uniform vec3 moon_col : source_color = vec3(0.55, 0.6, 0.85);
 varying vec3 wpos;
-float pp_h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float pp_n(vec3 p) {
-	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(pp_h(i), pp_h(i + vec3(1,0,0)), f.x), mix(pp_h(i + vec3(0,1,0)), pp_h(i + vec3(1,1,0)), f.x), f.y),
-		mix(mix(pp_h(i + vec3(0,0,1)), pp_h(i + vec3(1,0,1)), f.x), mix(pp_h(i + vec3(0,1,1)), pp_h(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
+float pp_n(vec3 p) { return kn(p); }  // shared lattice-texture noise (kit_common)
 float pp_aa(float q) { return 1.0 - smoothstep(0.18, 0.45, fwidth(q)); }
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {

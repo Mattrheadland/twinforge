@@ -70,8 +70,8 @@ vec4 clod_field(vec2 p) {
 	float hb = 0.0; vec2 gb = vec2(0.0); float foot = 0.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
 		vec2 o = vec2(float(x), float(y));
-		vec2 hc = ps_h22(gi + o);
-		float hid = ps_h(gi + o + 17.0);
+		vec2 hc = kh22(gi + o);      // perf: lattice texture instead of 3 sin() hashes
+		float hid = kh21(gi + o);
 		if (hid < 0.22) continue;
 		vec2 d = o + 0.15 + 0.7 * hc - gf;
 		float r = 0.38 + 0.32 * fract(hid * 7.31);
@@ -111,11 +111,16 @@ void fragment() {
 	vec2 wp = p + (vec2(nb(p * 0.6 + 3.3, 2.0), nb(p * 0.6 + 8.1, 2.0)) - 0.5) * 0.3;
 	vec2 cp = wp / cell + vec2(0.0, fs * 0.2);
 	float cl = (1.0 - lnm * 0.8) * mid;
-	vec4 cf = clod_field(cp);
+	// perf: every clod term is scaled by cl, so skip both cell searches where it is 0
+	vec4 cf = vec4(0.0);
+	vec4 cs = vec4(0.0);
+	if (cl > 0.0) {
+		cf = clod_field(cp);
+		// cast shadow: is a clod higher a little way toward the moon (behind right)?
+		vec2 ldir = normalize(vec2(0.79, -0.62));
+		cs = clod_field(cp + ldir * 0.32);
+	}
 	float ch = cf.x * cl;
-	// cast shadow: is a clod higher a little way toward the moon (behind right)?
-	vec2 ldir = normalize(vec2(0.79, -0.62));
-	vec4 cs = clod_field(cp + ldir * 0.32);
 	float shadow = smoothstep(0.05, 0.3, cs.x - cf.x * 0.85 - 0.05) * cl * (1.0 - cf.x * 0.6);
 	c *= mix(1.0, 0.86 + 0.34 * ch, cl);
 	// dry, pale crowns: the top of each clod catches the light

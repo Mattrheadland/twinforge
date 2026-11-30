@@ -20,11 +20,7 @@ uniform vec4 cl_pts[10];            // glowing clusters: world xyz + reach (bark
 uniform int cl_count = 0;
 varying vec3 wpos;
 float hf_h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float hf_n(vec3 p) {
-	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hf_h(i), hf_h(i + vec3(1,0,0)), f.x), mix(hf_h(i + vec3(0,1,0)), hf_h(i + vec3(1,1,0)), f.x), f.y),
-		mix(mix(hf_h(i + vec3(0,0,1)), hf_h(i + vec3(1,0,1)), f.x), mix(hf_h(i + vec3(0,1,1)), hf_h(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
+float hf_n(vec3 p) { return kn(p); }  // shared lattice-texture noise (kit_common)
 float hf_aa(float q) { return 1.0 - smoothstep(0.18, 0.45, fwidth(q)); }
 void vertex() {
 	if (UV.x > 5.5 && UV.x < 6.5) {

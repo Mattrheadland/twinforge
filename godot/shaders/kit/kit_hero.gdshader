@@ -22,7 +22,9 @@ uniform vec3 moss_col : source_color = vec3(0.25, 0.4, 0.15);
 uniform float wet_y = -100.0;
 uniform float strata = 0.0;
 varying vec3 wpos;
-vec2 hh22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+// perf: two lattice values from one fetch of the shared lattice (kit_common)
+// instead of two sin() hashes per cell
+vec2 hh22(vec2 p) { return kh22(p); }
 float vedge(vec2 q) {
 	vec2 i = floor(q); vec2 f = fract(q);
 	float d1 = 8.0, d2 = 8.0;
@@ -33,12 +35,7 @@ float vedge(vec2 q) {
 	}
 	return 1.0 - smoothstep(0.0, 0.06, d2 - d1);
 }
-float h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float vn(vec3 p) {
-	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-		mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
+float vn(vec3 p) { return kn(p); }  // shared lattice-texture noise (kit_common)
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec3 fn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
