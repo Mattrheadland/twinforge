@@ -270,7 +270,7 @@ func pose(dt: float) -> void:
 	_rot3("head", dhead, hy, -c_roll * 0.5 + dizzy * cos(_t * 4.5 + 1.2) * 0.15)
 	var gulp: float = float(prof.get("gulp", 0.0)) * (0.5 + 0.5 * sin(tt * 1.1)) * idle
 	var dj := _spr("jaw", jaw + gulp + ko * 0.25, 160.0, 14.0, dt)
-	_rot("jaw", Vector3.BACK, -maxf(dj, 0.0))
+	_rot("jaw", Vector3.BACK, -clampf(dj, 0.0, float(prof.get("jaw_max", 9.0))))
 
 	# ---- arms: swing, walk swing, out to the sides
 	var arm_k: float = _p("arm_k")
