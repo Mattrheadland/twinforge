@@ -44,12 +44,14 @@ static func make(tex: Texture2D, name: String, col: Color, size: Vector2, cover 
 	# the face clips everything inside it to the rounded card
 	var face := Panel.new()
 	face.name = "face"
-	var sb := _box(col.darkened(0.35), Color.TRANSPARENT, 0)
-	face.add_theme_stylebox_override("panel", sb)
+	# opaque shape used only as the clip mask (CLIP_CHILDREN_ONLY never draws it)
+	face.add_theme_stylebox_override("panel", _box(Color.WHITE, Color.TRANSPARENT, 0))
 	face.size = size
-	face.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	face.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(face)
+	# frosted glass tinted in the toy's colour: the room shows through, blurred
+	face.add_child(Glass.frost(size, Color(col.r, col.g, col.b, 0.5), RADIUS, 0.0, 0.04))
 	# a glow of the toy's colour behind the portrait, light from the top
 	var glow := TextureRect.new()
 	var gk := col.to_html()
@@ -70,6 +72,7 @@ static func make(tex: Texture2D, name: String, col: Color, size: Vector2, cover 
 	glow.stretch_mode = TextureRect.STRETCH_SCALE
 	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.modulate = Color(1, 1, 1, 0.38)
 	face.add_child(glow)
 	var strip_h := 0.0 if name == "" else float(font_size) * 1.55
 	var pic := TextureRect.new()
@@ -103,11 +106,8 @@ static func make(tex: Texture2D, name: String, col: Color, size: Vector2, cover 
 	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face.add_child(shine)
 	if name != "":
-		var strip := ColorRect.new()
-		strip.color = Color(0.05, 0.03, 0.1, 0.78)
+		var strip := Glass.frost(Vector2(size.x, strip_h), Color(0.05, 0.03, 0.12, 0.72), 0.0, 0.0, 0.0)
 		strip.position = Vector2(0, size.y - strip_h)
-		strip.size = Vector2(size.x, strip_h)
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		face.add_child(strip)
 		# Shrink long names until they fit the strip, so nothing gets cut to "...".
 		var fs := font_size
@@ -121,6 +121,15 @@ static func make(tex: Texture2D, name: String, col: Color, size: Vector2, cover 
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		face.add_child(l)
+	# the glass edge: a thin bright line just inside the ink rim
+	var hi := Panel.new()
+	var hsb := _box(Color.TRANSPARENT, Color(1, 1, 1, 0.5), 2, false)
+	hsb.set_corner_radius_all(RADIUS - 5)
+	hi.add_theme_stylebox_override("panel", hsb)
+	hi.position = Vector2(5, 5)
+	hi.size = size - Vector2(10, 10)
+	hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(hi)
 	var rim := Panel.new()
 	rim.add_theme_stylebox_override("panel", _box(Color.TRANSPARENT, Glass.INK, 6, false))
 	rim.size = size

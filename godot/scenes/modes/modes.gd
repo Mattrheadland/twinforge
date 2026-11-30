@@ -73,6 +73,10 @@ func _card(title: String, sub: String, icon: String, col: Color, on_tap: Callabl
 		var sb = b.get_theme_stylebox(st)
 		if sb is StyleBoxFlat:
 			(sb as StyleBoxFlat).set_corner_radius_all(64)
+	# coloured frosted glass inside the ink rim: the bedroom shows through, blurred
+	var fr := Glass.frost(Vector2(506, 586), Color(col.r, col.g, col.b, 0.62), 57.0, 0.7, 0.05)
+	fr.position = Vector2(7, 7)
+	b.add_child(fr)
 	var ic := TextureRect.new()
 	ic.texture = _icon(icon)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

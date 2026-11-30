@@ -30,13 +30,19 @@ func _ready() -> void:
 	Glass.center_layer(ui)
 	add_child(ui)
 	var head := Glass.label("Pick your toy!", 76, Glass.GOLD, 20)
-	head.position = Vector2(0, 18)
+	head.position = Vector2(0, 4)
 	head.size = Vector2(1920, 100)
 	ui.add_child(head)
 	var ids: Array = Data.playable_ids()
 	var rows := int(ceil(ids.size() / float(COLS)))
 	var x0 := 1880.0 - COLS * TILE.x - (COLS - 1) * GAP
 	var y0 := 124.0
+	# a big frosted glass card behind the grid
+	var gw := COLS * TILE.x + (COLS - 1) * GAP
+	var gh := rows * TILE.y + (rows - 1) * GAP
+	var card := Glass.frost(Vector2(gw + 52, gh + 48), Color(0.55, 0.45, 1.0, 0.16), 44.0)
+	card.position = Vector2(x0 - 26, y0 - 24)
+	ui.add_child(card)
 	for i in ids.size():
 		var id: String = ids[i]
 		var t := Tile.make(Tile.toy_tex(id), String(Data.char_def(id).get("name", id)).to_upper(), TFLook.color(id), TILE, false, 24)
@@ -45,11 +51,18 @@ func _ready() -> void:
 		ui.add_child(t)
 		cards[id] = t
 	# the picked toy's name on a banner under the plinth
-	var plate := Panel.new()
-	plate.add_theme_stylebox_override("panel", Glass.panel(Color(0.08, 0.06, 0.13, 0.85), 40))
+	var plate := Glass.frost(Vector2(620, 92), Color(0.06, 0.04, 0.14, 0.62), 46.0, 0.5, 0.0)
 	plate.position = Vector2(70, 845)
-	plate.size = Vector2(620, 92)
 	ui.add_child(plate)
+	var rim := Panel.new()
+	var rsb := Glass.panel(Color.TRANSPARENT, 46)
+	rsb.draw_center = false
+	rsb.shadow_size = 0
+	rim.add_theme_stylebox_override("panel", rsb)
+	rim.position = plate.position
+	rim.size = plate.size
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(rim)
 	name_l = Glass.label("", 50, Color.WHITE, 14)
 	name_l.position = plate.position
 	name_l.size = plate.size
