@@ -4,8 +4,9 @@
 extends Node3D
 
 const IDS := ["rex", "rockfish", "bass"]
-const HEAD := {"rex": [Vector3(0.9, 1.45, 0.0), 1.25], "rockfish": [Vector3(0.4, 1.36, 0.0), 1.1], "bass": [Vector3(0.85, 0.86, 0.0), 1.05]}
+const HEAD := {"rex": [Vector3(0.9, 1.45, 0.0), 1.25], "rockfish": [Vector3(0.4, 1.36, 0.0), 1.1], "bass": [Vector3(0.8, 0.5, 0.0), 1.0]}
 const OPEN := [0.08, 0.45, 0.8, 1.1]
+const VIEWS := [["q3", 55.0], ["side", 10.0]]
 var cam: Camera3D
 
 func _ready() -> void:
@@ -31,7 +32,7 @@ func _ready() -> void:
 		var tgt: Vector3 = h[0]; var d: float = h[1]
 		for j in OPEN:
 			f.jaw = j
-			for view in [["q3", 55.0], ["side", 10.0]]:
+			for view in VIEWS:
 				var a := deg_to_rad(view[1])
 				var dir := Vector3(sin(a), 0.1, cos(a)).normalized()
 				cam.look_at_from_position(tgt + dir * d * 1.5, tgt, Vector3.UP)
