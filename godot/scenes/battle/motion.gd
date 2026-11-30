@@ -17,9 +17,11 @@ extends RefCounted
 # swim       S-curve flex through the body (fish)
 # cheer      hop | flex | wag | flop | sway
 # glance     how far the head looks around between turns
+# jaw_max    widest the mouth opens past its sculpted pose, radians (Rex: a roar
+#            plus a hit kick could swing the jaw near straight down)
 const PROFILES := {
 	"battle-rex": {"tempo": 1.0, "heavy": 0.55, "breathe": 0.018, "bounce": 0.0, "bounce_hz": 1.0, "float": 0.0, "share": 0.7, "twist": 0.32,
-		"arm_k": 1.0, "arm_out": 0.5, "hop": 0.07, "step": 0.75, "tail": "sway", "swim": 0.0, "cheer": "flex", "glance": 0.3},
+		"arm_k": 1.0, "arm_out": 0.5, "hop": 0.07, "step": 0.75, "tail": "sway", "swim": 0.0, "cheer": "flex", "glance": 0.3, "jaw_max": 0.9},
 	"spooky-tree": {"tempo": 0.65, "heavy": 0.75, "breathe": 0.01, "bounce": 0.0, "bounce_hz": 1.0, "float": 0.0, "share": 0.85, "twist": 0.22,
 		"arm_k": 1.15, "arm_out": 0.35, "hop": 0.05, "step": 0.6, "tail": "", "swim": 0.0, "cheer": "sway", "glance": 0.0, "wind": 0.05},
 	"billy-bass": {"tempo": 1.1, "heavy": 0.3, "breathe": 0.012, "bounce": 0.0, "bounce_hz": 1.0, "float": 0.0, "share": 0.6, "twist": 0.38,
