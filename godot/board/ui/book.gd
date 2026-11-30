@@ -67,10 +67,12 @@ static func _card(id: String, s: int) -> Control:
 	v.add_child(tr)
 	v.add_child(UIStyle.label(Roster.display_name(id) if s > 0 else "?", 22))
 	if s >= 2:
-		var chk := UIStyle.label("✓", 48, UIStyle.GOLD, 10)
-		chk.position = Vector2(118, -6)
+		var chk := BoardHUD.CheckIcon.new() # drawn: the game font has no check mark symbol
+		chk.custom_minimum_size = Vector2(46, 46)
+		chk.size_flags_horizontal = Control.SIZE_SHRINK_END # top-right corner of the card
+		chk.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		chk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(chk)
-		chk.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	return card
 
 ## Pick a toy to play the board with. Returns the id, or "" to keep the current one.

@@ -77,13 +77,13 @@ func _tap() -> void:
 		var tx: String = b.text
 		if tx in ["Book", "Map", "Toys"] or b.modulate.a < 0.5:
 			continue
-		if "★" in tx:
+		if b.has_meta("buy"):
 			pick = b # buy what we can afford
 			break
 		if pick == null:
 			pick = b
 	if pick:
-		if pick.text == "This way!" or "★" in pick.text or pick.text in ["Wow!", "OK!"]:
+		if pick.text == "This way!" or pick.has_meta("buy") or pick.text in ["Wow!", "OK!"]:
 			_log("  tap '%s'" % pick.text)
 			if pick.text == "Wow!":
 				_shot()
