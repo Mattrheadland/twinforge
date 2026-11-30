@@ -18,6 +18,8 @@ var last_us := 0
 var last_obj := 0
 var last_nodes := 0
 var last_mem := 0.0
+var last_vmem := 0.0
+var last_comp := 0
 var vp: RID
 var frame := 0
 var stage := ""
@@ -117,6 +119,13 @@ func _tick() -> void:
 	var obj := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var mem := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
+	# video memory (a drop = GPU things freed) and pipeline compiles, where the renderer counts them
+	var vmem := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0
+	var comp := 0
+	for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		comp += RenderingServer.get_rendering_info(k)
 	# work = scripts and node building (end of last draw -> start of this draw);
 	# draw = the renderer (first-use shader compiles land here)
 	var proc_ms := (pre_us - prev_post_us) / 1000.0 if pre_us > prev_post_us else 0.0
@@ -133,8 +142,8 @@ func _tick() -> void:
 		s.sort()
 		var med: float = s[s.size() / 2]
 		if dt > med * 2.2 and dt - med > 12.0:
-			var line := "SPIKE f=%d ms=%.1f med=%.1f work=%.1f draw=%.1f +obj=%d +nodes=%d +memMB=%.1f stage=%s at=%s" % [
-				frame, dt, med, proc_ms, rcpu, obj - last_obj, nodes - last_nodes, mem - last_mem, stage, lab]
+			var line := "SPIKE f=%d ms=%.1f med=%.1f work=%.1f draw=%.1f +obj=%d +nodes=%d +memMB=%.1f vmemMB=%+.1f comp=%d stage=%s at=%s" % [
+				frame, dt, med, proc_ms, rcpu, obj - last_obj, nodes - last_nodes, mem - last_mem, vmem - last_vmem, comp - last_comp, stage, lab]
 			var seen := {}
 			for w in added_prev + added_now:
 				seen[w] = int(seen.get(w, 0)) + 1
@@ -155,6 +164,8 @@ func _tick() -> void:
 	last_obj = obj
 	last_nodes = nodes
 	last_mem = mem
+	last_vmem = vmem
+	last_comp = comp
 
 func _wait(sec: float) -> void:
 	var t0 := Time.get_ticks_msec()

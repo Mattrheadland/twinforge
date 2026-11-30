@@ -537,8 +537,15 @@ func _warm_up() -> void:
 	for side in F:
 		F[side].flash = 1.0
 		F[side].pose(0.016)
+	# the menus' toy display (win/nap screen, title) needs shaders of its own the
+	# first time it draws after a fight (0.3-0.4 s on the test GPU, every first
+	# result screen): draw one here once, under the cover
+	var stage := ToyStage.mount(self)
+	stage.show_toy(String(opts.get("hero", "rex")))
+	var stage_layer: Node = stage.get_parent().get_parent().get_parent()
 	for i in 12:
 		await get_tree().process_frame
+	stage_layer.queue_free()
 	for n in temp:
 		if is_instance_valid(n) and not (n is GPUParticles3D):
 			n.queue_free()

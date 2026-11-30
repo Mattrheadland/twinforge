@@ -26,6 +26,12 @@ func _initialize() -> void:
 		post = now)
 	_run(Array(args[1].split(",")) if args.size() > 1 else ["title", "toy_pick", "title"])
 
+# MSAA is very slow on the software GL used here, so switch it off everywhere
+func _lite() -> void:
+	root.msaa_3d = Viewport.MSAA_DISABLED
+	for v in root.find_children("*", "SubViewport", true, false):
+		(v as SubViewport).msaa_3d = Viewport.MSAA_DISABLED
+
 func _run(screens: Array) -> void:
 	for i in 6:
 		await process_frame
@@ -37,13 +43,29 @@ func _run(screens: Array) -> void:
 		await process_frame
 	for sc in screens:
 		var last_post := post
-		game.goto(sc, {"mode": "quick"} if sc == "toy_pick" else {})
+		if sc.begins_with("fight"):   # fightN: a fight left after N seconds, mid-battle
+			game.start_battle({"hero": "rex", "foe": "tree", "arena": "skull-cove", "from": "menu"})
+			var tf := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - tf < int(sc.substr(5)) * 1000:
+				_lite()
+				await process_frame
+			print("MENU (left the fight on ", game.current_name, ")")
+			continue
+		if sc == "scale08":   # what a fight leaves on the main viewport
+			root.scaling_3d_scale = 0.8
+			continue
+		if sc == "result_win":   # the screen after a won fight (plain "result" is the nap screen)
+			game.goto("result", {"result": "win", "stars": 3, "hero": OS.get_environment("PROBE_HERO") if OS.get_environment("PROBE_HERO") != "" else "rex", "xp": 40, "from": "menu"})
+		else:
+			game.goto(sc, {"mode": "quick"} if sc == "toy_pick" else {})
 		var line := "MENU %s:" % sc
+		var vm := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0
 		for f in 12:
-			var t_start := Time.get_ticks_usec()
+			_lite()
 			await process_frame
 			var work := (pre - last_post) / 1000.0 if pre > last_post else 0.0
-			line += " [%.0f/%.0f]" % [work, draw_ms]
+			line += " [%.0f/%.0f %+.0fMB]" % [work, draw_ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0 - vm]
+			vm = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0
 			last_post = post
 		print(line)
 		var t1 := Time.get_ticks_msec()
