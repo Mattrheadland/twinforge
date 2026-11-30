@@ -62,6 +62,10 @@ func setup(b: Dictionary) -> void:
 	_particles()
 	MapFx.attach(self, board)
 	for c in get_children():
+		if c is MultiMeshInstance3D:
+			scatter.append(c)
+	_merge_scatter()
+	for c in get_children():
 		if c is CPUParticles3D:
 			var p := c as CPUParticles3D
 			var seen := VisibleOnScreenNotifier3D.new()
@@ -846,6 +850,58 @@ func follow(cam: Camera3D) -> void:
 	cam_y = cam.global_position.y
 	sky_dome.global_position = cam.global_position
 	_rest_far_fx()
+	_far_detail()
+
+## Grass, flowers, pebbles and twigs (the scatter) are drawn in small ground chunks so
+## the close views skip what is off screen. Seen from high above (free look zoomed out)
+## nearly every chunk is on screen at once, and each one is its own draw call. So each
+## island also gets the same instances merged into one batch per kind; while the camera
+## is high the merged batches are drawn instead of the chunks. Same tufts, same
+## transforms, same materials: the picture is identical, with far fewer draw calls.
+var scatter: Array[MultiMeshInstance3D] = []
+var scatter_whole: Array[MultiMeshInstance3D] = []
+var _whole_on := false
+const WHOLE_ON := 27.0    # camera height (old map view ~24) above which the merged batches draw
+const WHOLE_OFF := 24.0   # and below which the chunks come back (a gap so it never flickers)
+
+func _merge_scatter() -> void:
+	var groups := {}
+	var order: Array = []
+	for mi in scatter:
+		var mm := mi.multimesh
+		var w := roundi(mi.get_aabb().get_center().x / BoardData.WORLD_GAP)
+		var key := [mm.mesh, mi.material_override, w]
+		if not groups.has(key):
+			groups[key] = PackedFloat32Array()
+			order.append(key)
+		var buf: PackedFloat32Array = groups[key]
+		buf.append_array(mm.buffer)
+		groups[key] = buf
+	for key in order:
+		var buf: PackedFloat32Array = groups[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = key[0]
+		mm.instance_count = buf.size() / 16
+		mm.buffer = buf
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = key[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		scatter_whole.append(mi)
+
+func _far_detail() -> void:
+	var want := cam_y > (WHOLE_OFF if _whole_on else WHOLE_ON)
+	if want == _whole_on or scatter_whole.is_empty():
+		return
+	_whole_on = want
+	for mi in scatter:
+		mi.visible = not want
+	for mi in scatter_whole:
+		mi.visible = want
 
 ## Dust, fireflies, mist and bubbles on islands two or more away from the camera are
 ## specks at the horizon: hold them still (no per-frame update) until the camera comes
