@@ -386,6 +386,67 @@ static func prebuild(tree: SceneTree, o: Dictionary) -> void:
 		toys[id] = f
 	_kept["toys"] = toys
 
+# Shaders compile the first time something is drawn, not when it's built, so a
+# prebuilt arena (or toy) that is new this session still froze the fight's first
+# frames as the toys walked in (1.3 s on the test GPU for a second arena; the
+# first fight's warm-up cover handles the first one). The VS card calls
+# precompile() once its card is still: the kept world is drawn for two frames
+# behind the opaque card, from the wide view and close in, then put away again.
+# Returns false when there is nothing new to draw.
+static var _drawn := {}   # arena and toy ids already drawn once this session
+static var _pre_cam: Camera3D
+static var _pre_env: WorldEnvironment
+
+static func precompile(tree: SceneTree, o: Dictionary) -> bool:
+	var arena_id := String(o.get("arena", "haunted-forest"))
+	var ids := [String(o.get("hero", "")), String(o.get("foe", ""))]
+	var fresh: bool = not _drawn.has(arena_id) or ids.any(func(i): return i != "" and not _drawn.has(i))
+	if not fresh or not Game.warmed or not is_instance_valid(_hold) or not _hold.is_inside_tree() \
+			or _kept.get("arena_id", "") != arena_id or not is_instance_valid(_kept.get("arena")):
+		return false
+	var we = _kept.get("we")
+	if is_instance_valid(we) and not we.is_inside_tree():
+		_hold.add_child(we)
+		_pre_env = we
+	var toys: Dictionary = _kept.get("toys", {})
+	for i in ids.size():
+		var f = toys.get(ids[i])
+		if is_instance_valid(f):
+			f.visible = true
+			f.position = Vector3(HERO_X if i == 0 else FOE_X, 0, 0)
+	_pre_cam = Camera3D.new()
+	_pre_cam.fov = 40.0
+	_hold.add_child(_pre_cam)
+	_pre_cam.position = Vector3(0, 1.9, 8.4)
+	_pre_cam.look_at(Vector3(0, 1.2, 0), Vector3.UP)
+	_pre_cam.make_current()
+	_hold.visible = true
+	await tree.process_frame
+	if is_instance_valid(_pre_cam):
+		_pre_cam.position = Vector3(-1.2, 1.4, 3.6)
+		_pre_cam.look_at(Vector3(0.6, 1.0, 0), Vector3.UP)
+	await tree.process_frame
+	await tree.process_frame
+	precompile_end()
+	_drawn[arena_id] = true
+	for i in ids:
+		_drawn[i] = true
+	return true
+
+# Puts the drawn world back out of sight (also called if the card is left early).
+static func precompile_end() -> void:
+	if is_instance_valid(_pre_cam):
+		_pre_cam.queue_free()
+	_pre_cam = null
+	if is_instance_valid(_pre_env) and _pre_env.get_parent() == _hold:
+		_hold.remove_child(_pre_env)
+	_pre_env = null
+	if is_instance_valid(_hold):
+		_hold.visible = false
+		for f in _kept.get("toys", {}).values():
+			if is_instance_valid(f) and f.get_parent() == _hold:
+				f.visible = false
+
 # Game.goto calls this just before the battle is freed: hand the world and the
 # toys back to the holder so they outlive this scene.
 func release() -> void:
@@ -427,6 +488,8 @@ func _warm_up() -> void:
 	if is_web():
 		_reserve_memory()
 	Sound.register_samples()
+	var tracks := [Sound.battle_track(String(s.get("arenaId", "")), bool(s.get("boss", false))), "victory", "nap"]
+	Sound.prefetch_music(tracks)
 	var cover := CanvasLayer.new()
 	cover.layer = 100
 	add_child(cover)
@@ -474,8 +537,15 @@ func _warm_up() -> void:
 	for side in F:
 		F[side].flash = 1.0
 		F[side].pose(0.016)
+	# the menus' toy display (win/nap screen, title) needs shaders of its own the
+	# first time it draws after a fight (0.3-0.4 s on the test GPU, every first
+	# result screen): draw one here once, under the cover
+	var stage := ToyStage.mount(self)
+	stage.show_toy(String(opts.get("hero", "rex")))
+	var stage_layer: Node = stage.get_parent().get_parent().get_parent()
 	for i in 12:
 		await get_tree().process_frame
+	stage_layer.queue_free()
 	for n in temp:
 		if is_instance_valid(n) and not (n is GPUParticles3D):
 			n.queue_free()
@@ -488,6 +558,8 @@ func _warm_up() -> void:
 			c.one_shot = true
 			c.emitting = false
 			c.visible = false
+	# songs that have arrived decode here, behind the cover (see Sound.ready_music)
+	Sound.ready_music(tracks)
 	await get_tree().process_frame
 	warmed = true
 	Game.warmed = true
@@ -1425,7 +1497,10 @@ func _prop_boxes(prop: Node3D) -> Array:
 		if n is VisualInstance3D and not (n is GPUParticles3D):
 			var bb: AABB = (n as VisualInstance3D).global_transform * (n as VisualInstance3D).get_aabb()
 			if bb.size != Vector3.ZERO:
-				out.append(bb.grow(-0.06 * minf(bb.size.x, bb.size.z)))
+				# 6% in from every side, per axis: a flat prop (the dig marks) must not
+				# turn inside out, which made every camera cut log an error
+				bb = bb.abs()
+				out.append(AABB(bb.position + bb.size * 0.06, bb.size * 0.88))
 	return out
 
 func _activate_pcam() -> void:

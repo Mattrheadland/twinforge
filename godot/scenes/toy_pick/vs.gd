@@ -41,6 +41,10 @@ func _ready() -> void:
 		crown.size = Vector2(960, 100)
 		cl.add_child(crown)
 	Sound.say("%s versus %s!" % [Data.char_def(hero).get("name", ""), Data.char_def(foe).get("name", "")])
+	# the fight's song and the two end jingles: download now, decode behind the
+	# still card below (on a phone a song's first play otherwise stalls the walk-in)
+	var tracks := [Sound.battle_track(String(opts.get("arena", "haunted-forest")), bool(opts.get("boss", false))), "victory", "nap"]
+	Sound.prefetch_music(tracks)
 	# once the names have landed and the card is still, build the fight behind
 	# it (arena, effects, both toys) so the switch into the fight doesn't freeze
 	var t0 := Time.get_ticks_msec()
@@ -48,6 +52,10 @@ func _ready() -> void:
 	if OS.get_environment("TF_NOPREBUILD") == "":
 		var B = load("res://scenes/battle/battle.gd")
 		B.prebuild(get_tree(), opts)
+	Sound.ready_music(tracks)
+	if OS.get_environment("TF_NOPREBUILD") == "":
+		var B = load("res://scenes/battle/battle.gd")
+		await B.precompile(get_tree(), opts)
 	var left_ms := 1350 - (Time.get_ticks_msec() - t0)
 	if left_ms > 0:
 		await get_tree().create_timer(left_ms / 1000.0).timeout

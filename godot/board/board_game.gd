@@ -229,6 +229,12 @@ func _warm_up() -> void:
 	_freeze_board(true)
 	await get_tree().process_frame
 	_freeze_board(false)
+	# 4. the board's songs and sound effects: on a phone a sound's first play decodes the
+	#    whole file at once (the boss song stalled the boss reveal), so decode them here
+	if _is_web():
+		for st in streams.values():
+			if st and not AudioServer.is_stream_registered_as_sample(st):
+				AudioServer.register_stream_as_sample(st)
 	# put it all back
 	for n in temp:
 		if is_instance_valid(n):
