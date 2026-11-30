@@ -30,6 +30,7 @@ func _run() -> void:
 		b.position = Vector2(x, 20)
 		b.process_mode = Node.PROCESS_MODE_DISABLED
 		b.set("_t", 1.234)
+		b.call("_process", 0.0)
 		b.queue_redraw()
 		x += b.size.x + 10.0
 	for i in 6:

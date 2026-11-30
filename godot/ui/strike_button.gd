@@ -27,6 +27,8 @@ var _last_tap := -10000
 var _word_label: Label
 var _icon_rect: TextureRect
 var _break_label: Label
+var _glow: Control      # the suggest/ready glow, drawn once behind the stone and pulsed by its alpha
+var _sig := []          # last drawn state; the stone only redraws when this changes or it is pressed
 
 func setup(p_slot: String, move: Dictionary, r: float, p_word: String, p_show_word: bool) -> void:
 	slot = p_slot
@@ -38,6 +40,12 @@ func setup(p_slot: String, move: Dictionary, r: float, p_word: String, p_show_wo
 	pivot_offset = Vector2(size.x * 0.5, r + 8.0)
 	focus_mode = Control.FOCUS_NONE
 	action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_glow = Control.new()
+	_glow.show_behind_parent = true
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glow.size = size
+	_glow.draw.connect(_draw_glow)
+	add_child(_glow)
 	_icon_rect = TextureRect.new()
 	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -114,8 +122,17 @@ func _process(dt: float) -> void:
 	position.y = get_meta("base_y", position.y) + bob + _press * 5.0
 	_break_label.visible = break_it and not locked
 	_icon_rect.modulate = Color(0.55, 0.55, 0.6) if locked else Color.WHITE
-	if suggest or ready_ring or _press > 0.0 or _pop > 0.0:
+	# the glow pulses through its alpha (same maths as drawing it each frame);
+	# the stone itself only redraws when its look changes or while pressed
+	var glowing := (suggest or ready_ring) and not locked
+	_glow.visible = glowing
+	if glowing:
+		_glow.modulate.a = 0.25 + 0.2 * sin(_t * 6.0)
+	var sig := [color, locked, suggest, ready_ring, pips, pips_max, show_word, radius, _press]
+	if sig != _sig:
+		_sig = sig
 		queue_redraw()
+		_glow.queue_redraw()
 
 func _mix(a: Color, b: Color, k: float) -> Color:
 	return a.lerp(b, k)
@@ -127,12 +144,6 @@ func _draw() -> void:
 	if locked:
 		var l := mc.get_luminance()
 		mc = Color(l, l, l).lerp(mc, 0.2) * Color(0.65, 0.65, 0.65, 1.0)
-	# glow when suggested or ready
-	if (suggest or ready_ring) and not locked:
-		var ga := 0.25 + 0.2 * sin(_t * 6.0)
-		var gc := Color("#FFE36A") if ready_ring else Color(1, 1, 1)
-		for i in 4:
-			_fan(c, r + 10.0 + i * 7.0, Color(gc.r, gc.g, gc.b, ga * (0.35 - i * 0.08)))
 	# drop shadow
 	_fan(c + Vector2(0, 7.0 - _press * 5.0), r, Color(0.03, 0.016, 0.094, 0.55))
 	# ink rim
@@ -210,10 +221,19 @@ func _fan(c: Vector2, r: float, col: Color) -> void:
 	for i in n:
 		_bi.append(b); _bi.append(b + 1 + i); _bi.append(b + 1 + (i + 1) % n)
 
-func _flush() -> void:
+func _flush(ci := RID()) -> void:
 	if _bi.size() > 0:
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _bi, _bp, _bc)
+		RenderingServer.canvas_item_add_triangle_array(ci if ci.is_valid() else get_canvas_item(), _bi, _bp, _bc)
 	_bp = PackedVector2Array(); _bc = PackedColorArray(); _bi = PackedInt32Array()
+
+func _draw_glow() -> void:
+	if not ((suggest or ready_ring) and not locked):
+		return
+	var c := Vector2(size.x * 0.5, radius + 8.0)
+	var gc := Color("#FFE36A") if ready_ring else Color(1, 1, 1)
+	for i in 4:
+		_fan(c, radius + 10.0 + i * 7.0, Color(gc.r, gc.g, gc.b, 0.35 - i * 0.08))
+	_flush(_glow.get_canvas_item())
 
 func _stop(stops: Array, u: float) -> Color:
 	var f := u * (stops.size() - 1)
