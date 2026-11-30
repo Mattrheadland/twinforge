@@ -24,7 +24,14 @@ var count3d: Label3D
 var figures := {}       # space id -> Node3D (minion figure or boss model)
 var arrows: Array = []
 var rnd := RandomNumberGenerator.new()
-var cam_mode := "follow" # follow | map | shot
+var cam_mode := "follow" # follow | roam | shot
+# free look (the Map button): where the camera looks and how far back it stands
+var roam_center := Vector3.ZERO
+var roam_dist := 34.0
+var roam_min := Vector3.ZERO
+var roam_max := Vector3.ZERO
+var _touches := {}      # finger index -> screen position, while looking around
+var _pinch_d := 0.0
 var cam_target_pos := Vector3.ZERO
 var cam_target_look := Vector3.ZERO
 var cam_look := Vector3.ZERO
@@ -596,17 +603,15 @@ func _update_cam_target() -> void:
 			var t := token.global_position
 			cam_target_pos = t + CAM_OFFSET
 			cam_target_look = t + CAM_LOOK
-		"map":
-			var w: int = board.spaces[run.pos].world
-			var o: Vector3 = BoardData.WORLD_DEFS[w].origin
-			cam_target_pos = o + Vector3(0, 24, 25)
-			cam_target_look = o + Vector3(0, 0, -1)
+		"roam":
+			cam_target_pos = roam_center + ROAM_DIR * roam_dist
+			cam_target_look = roam_center
 
 func _process(dt: float) -> void:
 	if cam == null or token == null:
 		return
 	_update_cam_target()
-	var k := 1.0 - exp(-dt * (3.5 if cam_mode != "shot" else 2.2))
+	var k := 1.0 - exp(-dt * (2.2 if cam_mode == "shot" else (10.0 if cam_mode == "roam" else 3.5)))
 	cam.global_position = cam.global_position.lerp(cam_target_pos, k)
 	cam_look = cam_look.lerp(cam_target_look, k)
 	cam.look_at(cam_look, Vector3.UP)
@@ -619,13 +624,97 @@ func _process(dt: float) -> void:
 			a.rotation.y += dt * 2.0
 
 func _shot(pos: Vector3, look: Vector3, wait: float) -> void:
+	if cam_mode == "roam":
+		_end_roam()
 	cam_mode = "shot"
 	cam_target_pos = pos
 	cam_target_look = look
 	await get_tree().create_timer(wait).timeout
 
 func _follow() -> void:
+	if cam_mode == "roam":
+		_end_roam()
 	cam_mode = "follow"
+
+# ------------------------------------------------------------------ free look (Map)
+
+const ROAM_DIR := Vector3(0, 0.7, 0.714)  # same tilt as the old map view
+const ROAM_NEAR := 10.0
+const ROAM_FAR := 46.0                    # whole island plus neighbours; keeps draw cost near the old Map view
+
+func _start_roam() -> void:
+	# start over the toy's own island, then let the finger move and pinch it
+	var w: int = board.spaces[run.pos].world
+	roam_center = BoardData.WORLD_DEFS[w].origin
+	roam_dist = 34.0
+	if roam_min == roam_max:
+		roam_min = Vector3(INF, 0, INF)
+		roam_max = Vector3(-INF, 0, -INF)
+		for sp in board.spaces:
+			var p: Vector3 = sp.pos
+			roam_min = Vector3(minf(roam_min.x, p.x), 0, minf(roam_min.z, p.z))
+			roam_max = Vector3(maxf(roam_max.x, p.x), 0, maxf(roam_max.z, p.z))
+		roam_min -= Vector3(3, 0, 3)
+		roam_max += Vector3(3, 0, 3)
+	_touches.clear()
+	cam_mode = "roam"
+	hud.set_roam(true)
+	hud.caption("Drag to look around. Tap Back to see your toy.", 3.0)
+
+func _end_roam() -> void:
+	_touches.clear()
+	hud.set_roam(false)
+
+func _clamp_roam() -> void:
+	roam_center.x = clampf(roam_center.x, roam_min.x, roam_max.x)
+	roam_center.z = clampf(roam_center.z, roam_min.z, roam_max.z)
+	roam_center.y = 0.0
+	roam_dist = clampf(roam_dist, ROAM_NEAR, ROAM_FAR)
+
+## Look around: one finger (or the mouse) drags the board, two fingers pinch to zoom,
+## the mouse wheel zooms. Only while the Map view is open; taps on buttons are left alone.
+func _unhandled_input(e: InputEvent) -> void:
+	if cam_mode != "roam":
+		return
+	if e is InputEventScreenTouch:
+		var t := e as InputEventScreenTouch
+		if t.pressed:
+			if not hud.over_button(t.position):
+				_touches[t.index] = t.position
+		else:
+			_touches.erase(t.index)
+		_pinch_d = _pinch_span()
+	elif e is InputEventScreenDrag:
+		var d := e as InputEventScreenDrag
+		if not _touches.has(d.index):
+			return
+		_touches[d.index] = d.position
+		if _touches.size() >= 2:
+			var span := _pinch_span()
+			if _pinch_d > 1.0 and span > 1.0:
+				roam_dist *= _pinch_d / span
+			_pinch_d = span
+		else:
+			var vh := get_viewport().get_visible_rect().size.y
+			var per_px := 2.0 * roam_dist * tan(deg_to_rad(cam.fov * 0.5)) / maxf(vh, 1.0)
+			roam_center -= Vector3(d.relative.x * per_px, 0, d.relative.y * per_px * 1.4)
+		_clamp_roam()
+	elif e is InputEventMouseButton and e.pressed:
+		var mb := e as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			roam_dist *= 0.9
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			roam_dist *= 1.1
+		_clamp_roam()
+	elif e is InputEventMagnifyGesture:
+		roam_dist /= maxf((e as InputEventMagnifyGesture).factor, 0.01)
+		_clamp_roam()
+
+func _pinch_span() -> float:
+	if _touches.size() < 2:
+		return 0.0
+	var v: Array = _touches.values()
+	return (v[0] as Vector2).distance_to(v[1])
 
 # ------------------------------------------------------------------ HUD
 
@@ -661,6 +750,7 @@ func _on_roll() -> void:
 	if busy:
 		return
 	busy = true
+	_follow()   # tapping ROLL while looking around goes straight back to the toy
 	hud.show_roll(false)
 	sfx("press")
 	if BoardLogic.is_gate(board, run, run.pos):
@@ -1144,7 +1234,10 @@ func _ride(to: int, height: float, dur: float) -> void:
 
 func _on_map() -> void:
 	sfx("select")
-	cam_mode = "map" if cam_mode == "follow" else "follow"
+	if cam_mode == "roam":
+		_follow()
+	elif not busy:
+		_start_roam()
 
 func _on_book() -> void:
 	if busy:
