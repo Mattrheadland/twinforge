@@ -5,6 +5,12 @@ class_name ToyStage
 extends Node3D
 
 const STAGE_MAX := 1.75
+# Hold the toy shaders for the whole session. Loaded only by the toys themselves,
+# they were freed whenever a screen had no toy on it (the new title, settings), and
+# the next toy display rebuilt every compiled variant: a ~0.65 s draw on the test
+# GPU each time the toy picker or win screen opened from the title.
+const _KEEP := [preload("res://shaders/toy.gdshader"), preload("res://shaders/proc_toy.gdshader"),
+	preload("res://shaders/ink.gdshader"), preload("res://shaders/bubble.gdshader"), preload("res://shaders/halo.gdshader")]
 const FRAME_H := 2.1   # tallest toy the screens' own camera framing fits
 const GIANT_ROOM := 0.7   # a giant's head may rise this far above a standard toy's before the camera pulls back
 var cam: Camera3D
