@@ -34,7 +34,7 @@ static func play(b: Node, att: String, def: String, move: Dictionary, dmg: Dicti
 const SUPER_WORDS := {"rex": "KA-BOOM!", "tree": "CRUNCH!", "rockfish": "SPLOOSH!", "arthur": "SHING!",
 	"witch": "HEXED!", "nightwing": "KRAKOOM!", "roo": "STOMP!", "bass": "BOOGIE!", "crookhook": "KABLAM!",
 	"jackknife": "SPLAT!", "wolfgang": "WHOOSH!", "payne": "ZZZAP!", "rexlet": "RAWR!", "sprout": "SWISH!",
-	"minnow": "SPLASH!", "squire": "TA-DA!", "frog": "RIBBIT!", "imp": "POOF!", "bones": "CLATTER!",
+	"minnow": "GUSH!", "squire": "TA-DA!", "frog": "RIBBIT!", "imp": "POOF!", "bones": "CLATTER!",
 	"squirrel": "THWACK!", "crab": "SNIP!"}
 
 # ---------------------------------------------------------------- helpers
@@ -624,13 +624,13 @@ static func _payne(c: Dictionary) -> void:
 const MINIONS := {
 	"rexlet": {"motion": "roar", "reach": "wave", "n": 3, "fx": ["bark", "stars"]},
 	"sprout": {"motion": "twirl_cast", "reach": "swarm", "prop": "leaf", "n": 10, "fx": ["leaves", "wind"], "ring": true, "scale": 1.5, "spin": Vector3(3, 9, 2)},
-	"minnow": {"motion": "drop_on", "reach": "melee", "fx": ["splash", "bubbles"]},
+	"minnow": {"motion": "drop_on", "reach": "melee", "fx": ["geyser", "bubbles"]},
 	"squire": {"motion": "trumpet", "reach": "wave", "n": 3, "fx": ["notes", "bark"]},
 	"frog": {"motion": "puff_roar", "reach": "wave", "n": 3, "fx": ["bark", "mud"]},
 	"imp": {"motion": "dance", "reach": "swarm", "prop": "bat", "n": 6, "fx": ["gloom", "bonk"], "scale": 1.6, "spin": Vector3.ZERO},
 	"bones": {"motion": "dance", "reach": "sky", "prop": "bone", "n": 6, "fx": ["bone", "bonk"], "spin": Vector3(0, 0, 18), "scale": 2.2, "drop_h": 6.5},
 	"squirrel": {"motion": "summon", "reach": "sky", "prop": "acorn", "n": 8, "fx": ["acorn", "bonk"], "scale": 2.6, "drop_h": 6.5, "spin": Vector3(4, 6, 2)},
-	"crab": {"motion": "crab_dance", "reach": "swarm", "prop": "bubble", "n": 6, "fx": ["bubbles", "claw"], "ring": true},
+	"crab": {"motion": "crab_dance", "reach": "sky", "prop": "pincer", "n": 1, "fx": ["claw", "sand"], "scale": 4.0, "drop_h": 6.5, "spin": Vector3(0, 0, 0)},
 }
 
 static func _minion(c: Dictionary, r: Dictionary) -> void:
@@ -681,6 +681,7 @@ static func _run_custom(b: Node, att: String, def: String, move: Dictionary, r: 
 	var mv := move.duplicate()
 	mv["afx"] = r.get("fx", ["pow"])
 	mv["sig"] = ""
+	b.set_shot("attack", att)   # pull back so the hit on the other side is in frame
 	AttackKit.pose(b, att, mo.keys)
 	var hits: Array = mo.hits
 	await b.wait(float(hits[0]))

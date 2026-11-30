@@ -314,6 +314,16 @@ static func prop(fx: Fx, kind: String, col: Color) -> Node3D:
 					pm.position = seg[0]
 					pm.rotation = Vector3(0, float(seg[2]), 0)
 					hinge.add_child(pm)
+		"pincer":   # a giant crab claw, wide open like a C: palm with bumps, two hooked jaws with pale tips
+			var shell := plastic(Color("#F04A30"), 0.3, 0.0, 0.2)
+			var tip := plastic(Color("#FFE8D0"), 0.35)
+			add.call(_sphere(0.15, 1.2), shell, Vector3(0, 0.12, 0), Vector3.ZERO, Vector3(1.25, 1.0, 0.8))
+			add.call(_cyl(0.06, 0.08, 0.2, 8), shell, Vector3(0, 0.34, 0))   # wrist
+			for k in 3:
+				add.call(_sphere(0.03), tip, Vector3(-0.08 + 0.08 * k, 0.22, 0.1))
+			for sg in [-1.0, 1.0]:
+				add.call(_cyl(0.045, 0.08, 0.3, 8), shell, Vector3(sg * 0.15, -0.08, 0), Vector3(0, 0, sg * 0.75))
+				add.call(_cyl(0.0, 0.05, 0.2, 8), tip, Vector3(sg * 0.22, -0.3, 0), Vector3(0, 0, PI - sg * 0.6))
 		"drip":   # a fat drop of gloom: dark violet glass with a pale glint, no rings
 			add.call(_sphere(0.11, 1.0), glass(Color("#4B2470"), 0.75), Vector3(0, -0.02, 0))
 			add.call(_cyl(0.0, 0.08, 0.16, 10), glass(Color("#4B2470"), 0.75), Vector3(0, 0.1, 0))
@@ -415,6 +425,8 @@ static func hit(b: Node, kind: String, at: Vector3, col: Color, s := 1.0, foot :
 				"cols": [Color(1, 1, 1, 1), col, Color(col, 0)]})
 		"splash":
 			_splash(b, at, col, s)
+		"geyser":   # a column of water bursts up under them, then crashes down
+			_geyser(b, Vector3(foot.x, 0.0, foot.z), s)
 		"bubbles":
 			_bubbles(b, at, 26, s)
 			_ring(b, at, Color("#8FE3FF"), 1.6 * s, 0.4)
@@ -664,6 +676,29 @@ static func _bubbles(b: Node, at: Vector3, n: int, s: float) -> void:
 		"cols": [Color(1, 1, 1, 0.0), Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.0)], "offs": [0.0, 0.1, 1.0]})
 
 ## Water: drops, a rising crown, a puddle ring on the floor, bubbles.
+static func _geyser(b: Node, base: Vector3, s: float) -> void:
+	var fx: Fx = b.fx
+	var water := Color("#5CC8FF")
+	var h := 3.2 * s
+	var col := node(fx, _cyl(0.32, 0.5, 1.0, 18), glass(water, 0.55), base, 1.3)
+	var core := node(fx, _cyl(0.14, 0.22, 1.0, 12), glow(Color("#DFF8FF"), 1.4), base, 1.3)
+	for n: MeshInstance3D in [col, core]:
+		n.scale = Vector3(s, 0.01, s)
+		var tw: Tween = n.create_tween()
+		tw.tween_method(func(v: float):
+			if is_instance_valid(n):
+				n.scale = Vector3(s * (1.0 + 0.15 * sin(v * 9.0)), maxf(0.01, v * h), s)
+				n.global_position = base + Vector3(0, v * h * 0.5, 0), 0.0, 1.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.35)
+		tw.tween_method(func(v: float):
+			if is_instance_valid(n):
+				n.scale = Vector3(s * (1.0 + v * 0.8), maxf(0.01, (1.0 - v) * h), s * (1.0 + v * 0.8))
+				n.global_position = base + Vector3(0, (1.0 - v) * h * 0.5, 0), 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fx.burst(base + Vector3(0, h, 0), {"amount": 46, "life": 1.1, "speed": 5.0 * s, "dir": Vector3.UP, "spread": 50.0, "size": 1.0, "trail": true, "trail_life": 0.1, "energy": 3.0, "gravity": Vector3(0, -11.0, 0),
+		"cols": [Color(1, 1, 1, 1), water, Color(0.2, 0.5, 0.9, 0)]})
+	b.fx.ground_ring(base + Vector3(0, 0.03, 0), water, 3.6 * s)
+	_decal(b, base + Vector3(0, 0.03, 0.2), Color(0.45, 0.8, 1.0, 0.75), 2.4 * s, 1.4, true)
+
 static func _splash(b: Node, at: Vector3, col: Color, s: float) -> void:
 	var fx: Fx = b.fx
 	var water := Color("#5CC8FF")
@@ -783,7 +818,7 @@ static func warm(b: Node) -> void:
 	var at := Vector3(0, 1.2, 0.5)
 	var col := Color(1.0, 0.55, 0.15)
 	for k in ["pumpkin", "cannonball", "anchor", "acorn", "bone", "bubble", "mud", "pebble", "rock", "potion", "seed", "note", "bolt", "shadow",
-			"thorn", "ember", "barrel", "star", "parrot", "firefly", "water", "leaf", "bat", "drip"]:
+			"thorn", "ember", "barrel", "star", "parrot", "firefly", "water", "leaf", "bat", "drip", "pincer"]:
 		var p := prop(fx, k, col)
 		p.global_position = at
 		b.later(0.3, p.queue_free)
@@ -793,4 +828,4 @@ static func warm(b: Node) -> void:
 
 const HIT_KINDS := ["chomp", "whap", "pow", "ram", "slash", "x_slash", "sweep", "claw", "splash", "bubbles", "boom", "pumpkin", "clang", "anchor",
 	"quake", "notes", "zap", "hex", "goo", "fire", "shadow", "feathers", "wood", "roots", "thorns", "glare", "stars", "gravity", "plasma", "meteor",
-	"howl", "bark", "mud", "bone", "acorn", "paws", "leaves", "sand", "bonk", "spring", "fireflies", "gloom", "wind"]
+	"howl", "bark", "mud", "bone", "acorn", "paws", "leaves", "sand", "bonk", "spring", "fireflies", "gloom", "wind", "geyser"]

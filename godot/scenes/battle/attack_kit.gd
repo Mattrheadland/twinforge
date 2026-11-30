@@ -106,7 +106,7 @@ const MOVES := {
 	},
 	"minnow": {
 		"Fin Slap": {"motion": "tail_slap", "reach": "melee", "fx": ["whap", "bubbles"], "small": true},
-		"Bubble Shot": {"motion": "spit", "reach": "throw", "prop": "bubble", "path": "line", "fx": ["bubbles"], "speed": 7.0},
+		"Bubble Shot": {"motion": "spit", "reach": "throw", "prop": "bubble", "path": "lob", "fx": ["bubbles", "splash"], "speed": 5.0, "scale": 3.4},
 		"Splash Hop": {"motion": "pounce", "reach": "melee", "fx": ["splash"]},
 		"Bubble Ring": {"motion": "twirl_cast", "reach": "swarm", "prop": "bubble", "n": 5, "fx": ["bubbles"], "ring": true},
 	},
