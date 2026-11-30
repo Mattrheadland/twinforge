@@ -33,6 +33,28 @@ static func label(text: String, size := 48, col := Color.WHITE, outline := 12, h
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return l
 
+# A small gold gem (the energy dots that fly to the Special button). Drawn, not a
+# font glyph: the game font has no "◆", so the label showed a missing-glyph box on
+# the web and every dot paid for a system-font search (a 1-8 ms stall per gem).
+class GemDot extends Control:
+	var col := Color("#FFE36A")
+	func _draw() -> void:
+		var c := size * 0.5
+		var hw := size.x * 0.30
+		var hh := size.y * 0.36
+		var o := 6.0
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -hh - o), c + Vector2(hw + o * 0.85, 0), c + Vector2(0, hh + o), c + Vector2(-hw - o * 0.85, 0)]), INK)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -hh), c + Vector2(hw, 0), c + Vector2(0, hh), c + Vector2(-hw, 0)]), col)
+		# a lighter upper-left facet so it reads as a cut gem
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -hh), c + Vector2(0, 0), c + Vector2(-hw, 0)]), col.lightened(0.35))
+
+static func gem_dot(col := Color("#FFE36A"), sz := 80.0) -> Control:
+	var g := GemDot.new()
+	g.col = col
+	g.size = Vector2(sz, sz)
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return g
+
 # A big rounded pill button (menus): coloured face, ink rim, drop shadow, press squash.
 static func pill(text: String, col: Color, size := Vector2(420, 130), font_size := 56) -> Button:
 	var b := Button.new()

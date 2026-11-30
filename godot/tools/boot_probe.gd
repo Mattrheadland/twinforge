@@ -38,4 +38,21 @@ func _run() -> void:
 			last = n
 		line += " %.0f" % draw_ms
 	print("BOOT", line)
+	# PROBE_AFTER=toy_pick,title,...: then open each screen like a tap would and
+	# print its first 12 draws (what the boot warm-up did or didn't cover)
+	var after := OS.get_environment("PROBE_AFTER")
+	if after != "":
+		for i in 120:
+			await process_frame
+		for sc in after.split(","):
+			game.goto(sc, {"mode": "quick"} if sc == "toy_pick" else {})
+			var l2 := "AFTER %s:" % sc
+			for f in 12:
+				for v in root.find_children("*", "SubViewport", true, false):
+					(v as SubViewport).msaa_3d = Viewport.MSAA_DISABLED
+				await process_frame
+				l2 += " %.0f" % draw_ms
+			print(l2)
+			for i in 60:
+				await process_frame
 	quit()

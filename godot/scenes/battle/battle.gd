@@ -1287,8 +1287,7 @@ func _energy_gain(e: Dictionary) -> void:
 	var target := hud.button_center("special")
 	for i in int(e.gained):
 		var from := cam.unproject_position(_center("hero"))
-		var dot := Glass.label("◆", 64, Color("#FFE36A"), 10)
-		dot.size = Vector2(80, 80)
+		var dot := Glass.gem_dot(Color("#FFE36A"), 80.0)
 		dot.position = from - Vector2(40, 40)
 		hud.add_child(dot)
 		var tw := create_tween()
