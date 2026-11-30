@@ -332,6 +332,55 @@ func _take_world(arena_id: String) -> bool:
 	_kept["fx"] = fx
 	return false
 
+# The VS screen calls this once its names have slammed in: build the arena,
+# its effects and both toys now, into the kept world, so the fight opens on
+# them instead of freezing for up to a second at the switch (the CPU probe's
+# 0.1-1.4 s frozen frame). Nothing here is shown; _take_world and _add_fighter
+# pick it all up as if it were kept from an earlier fight.
+static func prebuild(tree: SceneTree, o: Dictionary) -> void:
+	var arena_id := String(o.get("arena", "haunted-forest"))
+	if not is_instance_valid(_hold):
+		_hold = Node3D.new()
+		_hold.name = "KeptBattleWorld"
+		_hold.visible = false
+		tree.root.add_child(_hold)
+	elif not _hold.is_inside_tree():
+		return   # still being added by a fight's release this frame; build at the switch as before
+	if not (_kept.get("arena_id", "") == arena_id and is_instance_valid(_kept.get("arena")) and is_instance_valid(_kept.get("fx"))):
+		for k in ["we", "arena", "fx"]:
+			var old = _kept.get(k)
+			if is_instance_valid(old):
+				old.queue_free()
+		var we := WorldEnvironment.new()
+		var a: Arena = Arenas.make(arena_id)
+		_hold.add_child(a)
+		a.build(we)
+		var fxn := Fx.new()
+		_hold.add_child(fxn)
+		fxn.setup(a)
+		_kept["arena_id"] = arena_id
+		_kept["we"] = we
+		_kept["arena"] = a
+		_kept["fx"] = fxn
+	var toys: Dictionary = _kept.get("toys", {})
+	for id in [o.get("hero", ""), o.get("foe", "")]:
+		id = String(id)
+		if id == "" or is_instance_valid(toys.get(id)):
+			continue
+		var f: Fighter
+		if Data.toy_model(id).is_empty() and Data.minions.has(id):
+			f = MinionFighter.new()
+			_hold.add_child(f)
+			(f as MinionFighter).setup_minion(id)
+		elif Data.playable_ids().has(id):
+			f = ProcFighter.make_toy(id)
+			_hold.add_child(f)
+		else:
+			continue
+		f.visible = false
+		toys[id] = f
+	_kept["toys"] = toys
+
 # Game.goto calls this just before the battle is freed: hand the world and the
 # toys back to the holder so they outlive this scene.
 func release() -> void:

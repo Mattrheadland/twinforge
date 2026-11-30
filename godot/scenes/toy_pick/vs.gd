@@ -41,7 +41,16 @@ func _ready() -> void:
 		crown.size = Vector2(960, 100)
 		cl.add_child(crown)
 	Sound.say("%s versus %s!" % [Data.char_def(hero).get("name", ""), Data.char_def(foe).get("name", "")])
-	await get_tree().create_timer(1.35).timeout
+	# once the names have landed and the card is still, build the fight behind
+	# it (arena, effects, both toys) so the switch into the fight doesn't freeze
+	var t0 := Time.get_ticks_msec()
+	await get_tree().create_timer(0.6).timeout
+	if OS.get_environment("TF_NOPREBUILD") == "":
+		var B = load("res://scenes/battle/battle.gd")
+		B.prebuild(get_tree(), opts)
+	var left_ms := 1350 - (Time.get_ticks_msec() - t0)
+	if left_ms > 0:
+		await get_tree().create_timer(left_ms / 1000.0).timeout
 	var fade := create_tween()
 	fade.tween_property(bg, "color:a", 1.0, 0.0)
 	fade.parallel().tween_property(left, "modulate:a", 0.0, 0.35)
