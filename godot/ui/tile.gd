@@ -5,6 +5,10 @@ class_name Tile
 extends RefCounted
 
 const RADIUS := 26
+# Pictures and glows stay loaded between visits: reloading the 21 portraits and
+# rebuilding 21 glow textures every time the grid opened cost a hitch each visit.
+static var _tex := {}
+static var _glows := {}
 
 static func _box(col: Color, border: Color, bw: int, center := true) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -48,15 +52,19 @@ static func make(tex: Texture2D, name: String, col: Color, size: Vector2, cover 
 	b.add_child(face)
 	# a glow of the toy's colour behind the portrait, light from the top
 	var glow := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var g := Gradient.new()
-	g.set_color(0, col.lightened(0.25))
-	g.set_color(1, col.darkened(0.45))
-	gt.gradient = g
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.3)
-	gt.fill_to = Vector2(1.1, 1.0)
-	gt.width = 64; gt.height = 64
+	var gk := col.to_html()
+	var gt: GradientTexture2D = _glows.get(gk)
+	if gt == null:
+		gt = GradientTexture2D.new()
+		var g := Gradient.new()
+		g.set_color(0, col.lightened(0.25))
+		g.set_color(1, col.darkened(0.45))
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.3)
+		gt.fill_to = Vector2(1.1, 1.0)
+		gt.width = 64; gt.height = 64
+		_glows[gk] = gt
 	glow.texture = gt
 	glow.size = size
 	glow.stretch_mode = TextureRect.STRETCH_SCALE
@@ -142,18 +150,30 @@ static func mark(b: Button, on: bool) -> void:
 	tw.tween_property(b, "scale", Vector2.ONE * (1.08 if on else 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(b, "modulate", Color.WHITE if on else Color(0.78, 0.78, 0.86), 0.16)
 
+static func _load(p: String) -> Texture2D:
+	if not _tex.has(p):
+		_tex[p] = load(p)
+	return _tex[p]
+
 ## A toy's tile picture (ui/icons_toys/<id>.png), falling back to its VS portrait.
 static func toy_tex(id: String) -> Texture2D:
 	for p in ["res://ui/icons_toys/%s.png" % id, "res://ui/vs/%s.png" % id]:
 		if ResourceLoader.exists(p):
-			return load(p)
+			return _load(p)
 	return PlaceholderTexture2D.new()
 
 static func arena_tex(id: String) -> Texture2D:
 	var p := "res://ui/arenas/%s.png" % id
-	return load(p) if ResourceLoader.exists(p) else PlaceholderTexture2D.new()
+	return _load(p) if ResourceLoader.exists(p) else PlaceholderTexture2D.new()
 
 ## A toy's full-body VS portrait (ui/vs/<id>.png), or null.
 static func toy_tex_full(id: String) -> Texture2D:
 	var p := "res://ui/vs/%s.png" % id
-	return load(p) if ResourceLoader.exists(p) else null
+	return _load(p) if ResourceLoader.exists(p) else null
+
+## Load every grid picture once (boot does this behind the start-up name).
+static func warm(toy_ids: Array, arena_ids: Array) -> void:
+	for id in toy_ids:
+		toy_tex(String(id))
+	for id in arena_ids:
+		arena_tex(String(id))

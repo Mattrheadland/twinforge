@@ -6,6 +6,10 @@ var gear_ring: Control
 var _gear_tick: Callable
 var _gear_p := 0.0
 
+# one Shader each for the whole session: a new one every visit recompiled both
+static var _rays_sh: Shader
+static var _logo_sh: Shader
+
 const RAYS := """
 shader_type canvas_item;
 // slow sunburst behind the logo: soft-edged rays fading out from a point
@@ -42,6 +46,27 @@ const LINEUP := [
 	["nightwing", 1420, 1050, 640], ["witch", 1640, 1062, 430], ["bass", 1820, 1078, 240], ["wolfgang", 2050, 1060, 440], ["rockfish", 2260, 1060, 460],
 ]
 
+## Draw the rays and logo shaders once, small, under the start-up name, so the
+## title's first open doesn't compile them. Frees itself after a few frames.
+static func warm(parent: Node) -> void:
+	if _rays_sh == null:
+		_rays_sh = Shader.new()
+		_rays_sh.code = RAYS
+	if _logo_sh == null:
+		_logo_sh = Shader.new()
+		_logo_sh.code = LOGO
+	var cl := CanvasLayer.new()
+	cl.layer = 0
+	parent.add_child(cl)
+	for sh in [_rays_sh, _logo_sh]:
+		var r := ColorRect.new()
+		r.size = Vector2(8, 8)
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		r.material = m
+		cl.add_child(r)
+	parent.get_tree().create_timer(0.3).timeout.connect(cl.queue_free)
+
 func _ready() -> void:
 	var back := CanvasLayer.new()
 	back.layer = -1
@@ -50,10 +75,11 @@ func _ready() -> void:
 	var rays := ColorRect.new()
 	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh := Shader.new()
-	sh.code = RAYS
+	if _rays_sh == null:
+		_rays_sh = Shader.new()
+		_rays_sh.code = RAYS
 	var mat := ShaderMaterial.new()
-	mat.shader = sh
+	mat.shader = _rays_sh
 	rays.material = mat
 	back.add_child(rays)
 	var fit := func():
@@ -113,10 +139,11 @@ func _ready() -> void:
 	logo.size = Vector2(1920, 210)
 	logo.pivot_offset = Vector2(960, 105)
 	ui.add_child(logo)
-	var lsh := Shader.new()
-	lsh.code = LOGO
+	if _logo_sh == null:
+		_logo_sh = Shader.new()
+		_logo_sh.code = LOGO
 	var lmat := ShaderMaterial.new()
-	lmat.shader = lsh
+	lmat.shader = _logo_sh
 	logo.material = lmat
 	var tl := logo.create_tween().set_loops()
 	tl.tween_property(logo, "scale", Vector2(1.02, 1.02), 1.4).set_trans(Tween.TRANS_SINE)

@@ -21,13 +21,16 @@ func _ready() -> void:
 	# than as a hiccup on the title. Waits at most a second for the song to arrive.
 	Sound.prefetch_music(["title"])
 	if _query_value("scene") == "" and not Game.is_first_session():
-		# The title's toy stage compiles its shaders the first time it's drawn (a
-		# second-long draw on the test GPU, a visible freeze as the title opened):
-		# draw one here, under the name (layer 0 sits below the name's layer), so the
-		# title and the toy picker open on shaders that are already built.
+		# The menus' toy stage and the title's rays and logo compile their shaders the
+		# first time they're drawn (a second-long draw on the test GPU, a visible
+		# freeze as a menu opened): draw them here, under the name (layer 0 sits below
+		# the name's layer), and load the select grids' pictures, so the title, the
+		# toy picker and the arena grid open on work that's already done.
 		var st := ToyStage.mount(self)
 		var ids: Array = Data.playable_ids()
 		st.show_toy(ids[0] if ids.size() > 0 else "rex")
+		preload("res://scenes/title/title.gd").warm(self)
+		Tile.warm(ids, TFModes.arena_ids())
 		var t0 := Time.get_ticks_msec()
 		for i in 3:
 			await get_tree().process_frame
