@@ -16,6 +16,25 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	Data.preload_toys()   # runs a piece per frame in the background
+	# On a phone the title song's first play decodes the whole file at once (and the
+	# first download finds the site's folder): do both here, behind the name, rather
+	# than as a hiccup on the title. Waits at most a second for the song to arrive.
+	Sound.prefetch_music(["title"])
+	if _query_value("scene") == "" and not Game.is_first_session():
+		# The title's toy stage compiles its shaders the first time it's drawn (a
+		# second-long draw on the test GPU, a visible freeze as the title opened):
+		# draw one here, under the name (layer 0 sits below the name's layer), so the
+		# title and the toy picker open on shaders that are already built.
+		var st := ToyStage.mount(self)
+		var ids: Array = Data.playable_ids()
+		st.show_toy(ids[0] if ids.size() > 0 else "rex")
+		var t0 := Time.get_ticks_msec()
+		for i in 3:
+			await get_tree().process_frame
+		if OS.has_feature("web"):
+			while not Sound.has_track("title") and Time.get_ticks_msec() - t0 < 1000:
+				await get_tree().process_frame
+			Sound.ready_music(["title"])
 	var jump := _query_value("scene")
 	if jump != "":
 		if jump == "battle":

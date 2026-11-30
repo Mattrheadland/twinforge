@@ -56,6 +56,8 @@ func _ready() -> void:
 	_music.finished.connect(func(): if MUSIC_LOOPS.get(_music_track, true): _music.play())
 	_voice_player = AudioStreamPlayer.new()
 	add_child(_voice_player)
+	if OS.has_feature("web"):
+		_start_site_probe()
 	for k in SAMPLES:
 		for layer in SAMPLES[k]:
 			for f in layer.get("files", [layer.get("file", "")]):
@@ -170,21 +172,61 @@ func music(track: String) -> void:
 	if track == _music_track and _music.playing:
 		return
 	_music_track = track
-	if _music_cache.has(track):
-		_start_music(_music_cache[track])
-		return
-	_fetch_bytes("music/%s.mp3" % track, func(bytes: PackedByteArray):
-		if bytes.size() < 128:
-			return  # missing track: stay quiet rather than break playback
-		var st := AudioStreamMP3.new()
-		st.data = bytes
-		_music_cache[track] = st
-		if _music_track == track:
+	_get_track(track, func(st: AudioStream):
+		if st and _music_track == track:
 			_start_music(st))
 
 func _start_music(st: AudioStream) -> void:
 	_music.stream = st
 	_music.play()
+
+var _music_pending := {}   # track -> Array[Callable] waiting for its download
+
+# Download a track once; cb gets the stream (null when it's missing).
+func _get_track(track: String, cb: Callable) -> void:
+	if _music_cache.has(track):
+		cb.call(_music_cache[track])
+		return
+	if _music_pending.has(track):
+		_music_pending[track].append(cb)
+		return
+	_music_pending[track] = [cb]
+	_fetch_bytes("music/%s.mp3" % track, func(bytes: PackedByteArray):
+		var st: AudioStream = null
+		if bytes.size() >= 128:   # a missing track stays quiet rather than break playback
+			var mp3 := AudioStreamMP3.new()
+			mp3.data = bytes
+			st = mp3
+			_music_cache[track] = st
+		for c in _music_pending.get(track, []):
+			c.call(st)
+		_music_pending.erase(track))
+
+# Getting music ready ahead (web). There every sound plays as a browser "sample",
+# and the first play of one decodes the WHOLE file on the main thread (Godot's
+# AudioDriverWeb::register_sample). For a 12-27 s music track that stalled the
+# screen right as the music began: the title opening, the toys walking in, the
+# victory jingle. prefetch_music() downloads tracks early; ready_music() decodes the
+# ones that have arrived at a moment the caller picks (the VS card once it's
+# still, a loading cover). A track that arrives later decodes when it plays, as
+# before. (Godot keeps a decoded sound in the browser for the whole session, as it
+# did before: this changes when a song is decoded; the only extra one is the
+# loss jingle, made ready alongside the win one.)
+
+func prefetch_music(tracks: Array) -> void:
+	for t in tracks:
+		_get_track(String(t), func(_st): pass)
+
+func has_track(track: String) -> bool:
+	return _music_cache.has(track)
+
+func ready_music(tracks: Array) -> void:
+	if not OS.has_feature("web"):
+		return
+	for t in tracks:
+		var st = _music_cache.get(String(t))
+		if st and not AudioServer.is_stream_registered_as_sample(st):
+			AudioServer.register_stream_as_sample(st)
 
 func stop_music() -> void:
 	_music_track = ""
@@ -314,9 +356,10 @@ func _clip(key: String, cb: Callable) -> void:
 			var mp3 := AudioStreamMP3.new()
 			mp3.data = bytes
 			st = mp3
+			# kept for the session: on the web Godot keeps every played clip decoded in the
+			# browser even after the clip is dropped here, so dropping one only meant the
+			# next time it was said it downloaded and decoded again, holding a second copy
 			_clips[key] = st
-			while _clips.size() > 160:
-				_clips.erase(_clips.keys()[0])
 		for c in _pending.get(key, []):
 			c.call(st)
 		_pending.erase(key))
@@ -328,6 +371,10 @@ func _fetch_bytes(rel: String, cb: Callable, tries := 3) -> void:
 		var f := FileAccess.open(dir.path_join(rel), FileAccess.READ) if dir != "" else null
 		cb.call(f.get_buffer(f.get_length()) if f else PackedByteArray())
 		return
+	if not _site_known():
+		var t0 := Time.get_ticks_msec()
+		while not _site_known() and Time.get_ticks_msec() - t0 < 6000:
+			await get_tree().process_frame
 	var req := HTTPRequest.new()
 	add_child(req)
 	# No timeout: Godot counts it in game time, so one long loading frame (the board
@@ -356,33 +403,50 @@ var _site_base := ""
 var _site_guess := ""
 var _site_fail_ms := 0
 
-func _site_url(rel: String) -> String:
-	if _site_base == "" and _site_guess != "" and Time.get_ticks_msec() - _site_fail_ms < 30000:
-		return _site_guess + rel   # checked and failed a moment ago: don't stall on it again yet
-	if _site_base == "":
-		# a versioned build (/port/v10/) sits two folders under the site root: try that first,
-		# so the usual case is one quick check. A failed check (no signal) is not kept, so the
-		# next sound tries again instead of staying broken for the session.
-		var found := str(JavaScriptBridge.eval("""(() => {
-			const segs = location.pathname.split('/').filter(Boolean);
-			if (segs.length && segs[segs.length - 1].includes('.')) segs.pop();
-			const v = segs.length && /^v\\d+$/.test(segs[segs.length - 1]);
+# The check runs in the background (it used to be a blocking request on the main
+# thread, which froze the screen for a network round trip on the first sound, the
+# title song, and again every 30 s while offline). Sounds asked for meanwhile wait
+# for its answer (see _fetch_bytes).
+func _start_site_probe() -> void:
+	JavaScriptBridge.eval("""(() => {
+		window.__tfBase = '';
+		const segs = location.pathname.split('/').filter(Boolean);
+		if (segs.length && segs[segs.length - 1].includes('.')) segs.pop();
+		const v = segs.length && /^v\\d+$/.test(segs[segs.length - 1]);
+		(async () => {
 			for (const up of (v ? ['../../', '../', './'] : ['./', '../', '../../'])) {
 				try {
-					const x = new XMLHttpRequest();
-					x.open('HEAD', new URL(up + 'voice/emma/manifest.json', location.href), false);
-					x.send();
-					if (x.status === 200) return new URL(up, location.href).href;
+					const r = await fetch(new URL(up + 'voice/emma/manifest.json', location.href), {method: 'HEAD'});
+					if (r.status === 200) { window.__tfBase = new URL(up, location.href).href; return; }
 				} catch (e) {}
 			}
-			return '!' + new URL(v ? '../../' : '../', location.href).href;
-		})()""", true))
-		if found.begins_with("!"):
-			_site_guess = found.substr(1)
-			_site_fail_ms = Time.get_ticks_msec()
-			return _site_guess + rel
-		_site_base = found
-	return _site_base + rel
+			window.__tfBase = '!' + new URL(v ? '../../' : '../', location.href).href;
+		})();
+	})()""", true)
+
+# True once a sound's address can be made without waiting on the folder check.
+func _site_known() -> bool:
+	if _site_base != "":
+		return true
+	if _site_guess != "" and Time.get_ticks_msec() - _site_fail_ms < 30000:
+		return true
+	var found := str(JavaScriptBridge.eval("window.__tfBase || ''", true))
+	if found == "":
+		return false
+	if found.begins_with("!"):
+		# no signal: use the likely folder now and check again in 30 s, so a sound
+		# later in the session tries again instead of staying broken
+		_site_guess = found.substr(1)
+		_site_fail_ms = Time.get_ticks_msec()
+		_start_site_probe()
+		return true
+	_site_base = found
+	return true
+
+func _site_url(rel: String) -> String:
+	if _site_base == "" and not _site_known():
+		return _site_guess + rel if _site_guess != "" else rel
+	return (_site_base if _site_base != "" else _site_guess) + rel
 
 # ---- voice keys (port of src/audio/voice-key.js + speech.js speakable/phrases) ----
 static var _tok_re: RegEx
