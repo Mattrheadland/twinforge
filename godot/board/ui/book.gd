@@ -45,7 +45,7 @@ static func open(host: Node, root: Control) -> void:
 		var tex := await Figures.portrait(host, c[1])
 		var card: Control = c[0]
 		if is_instance_valid(card):
-			var tr: TextureRect = card.get_node("Pic")
+			var tr := card.find_child("Pic", true, false) as TextureRect
 			tr.texture = tex
 	await Overlay.wait_flag(host, done)
 	d.queue_free()
