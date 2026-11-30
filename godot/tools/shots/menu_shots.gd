@@ -14,7 +14,7 @@ func _run(args: Array) -> void:
 	for n in names:
 		var a := {}
 		if n == "toy_pick": a = {"mode": "arcade"}
-		if n == "arcade": a = {"hero": "rex"}
+		if n == "arcade" or n == "gear": a = {"hero": "rex"}
 		game.goto(n, a)
 		var t0 := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t0 < 3500: await process_frame

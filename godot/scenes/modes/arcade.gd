@@ -35,6 +35,9 @@ func _ready() -> void:
 			foe_ids.append(id)
 	var fcols := int(ceil(foe_ids.size() / 2.0))
 	var fx0 := 960.0 - (fcols * FOE_TILE.x + (fcols - 1) * 14.0) * 0.5
+	var fcard := Glass.frost(Vector2(fcols * FOE_TILE.x + (fcols - 1) * 14.0 + 40, 2 * FOE_TILE.y + 14 + 28), Color(0.55, 0.45, 1.0, 0.16), 38.0)
+	fcard.position = Vector2(fx0 - 20, 88)
+	ui.add_child(fcard)
 	for i in foe_ids.size():
 		var id: String = foe_ids[i]
 		var t: Button
@@ -47,9 +50,9 @@ func _ready() -> void:
 		ui.add_child(t)
 		foe_btns[id] = t
 
-	var where := Glass.label("Where?", 52, Glass.GOLD, 16)
-	where.position = Vector2(0, 462)
-	where.size = Vector2(1920, 70)
+	var where := Glass.label("Where?", 48, Glass.GOLD, 16)
+	where.position = Vector2(0, 467)
+	where.size = Vector2(1920, 52)
 	ui.add_child(where)
 	# arenas: picture tiles of each arena, SURPRISE! first
 	var arena_ids: Array = [""]
@@ -59,6 +62,9 @@ func _ready() -> void:
 			arena_ids.append(id)
 	var acols := int(ceil(arena_ids.size() / 2.0))
 	var ax0 := 960.0 - (acols * ARENA_TILE.x + (acols - 1) * 16.0) * 0.5
+	var acard := Glass.frost(Vector2(acols * ARENA_TILE.x + (acols - 1) * 16.0 + 40, 2 * ARENA_TILE.y + 16 + 28), Color(0.55, 0.45, 1.0, 0.16), 38.0)
+	acard.position = Vector2(ax0 - 20, 522)
+	ui.add_child(acard)
 	for i in arena_ids.size():
 		var id: String = arena_ids[i]
 		var t: Button

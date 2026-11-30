@@ -12,7 +12,7 @@ shader_type canvas_item;
 uniform vec2 center = vec2(0.5, 0.3);
 uniform float aspect = 1.78;
 uniform float rays = 16.0;
-uniform vec4 tint : source_color = vec4(1.0, 0.82, 0.35, 0.16);
+uniform vec4 tint : source_color = vec4(1.0, 0.82, 0.35, 0.09);
 void fragment() {
 	vec2 p = (UV - center) * vec2(aspect, 1.0);
 	float a = atan(p.y, p.x) / 6.28318 * rays + TIME * 0.04;
@@ -103,6 +103,10 @@ func _ready() -> void:
 	pool.size = Vector2(1040, 420)
 	pool.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(pool)
+	# a frosted glass plaque behind the logo and ribbon
+	var plaque := Glass.frost(Vector2(1060, 270), Color(0.4, 0.25, 0.85, 0.28), 60.0)
+	plaque.position = Vector2(430, 34)
+	ui.add_child(plaque)
 	# logo: a drop in deep purple, the gold name over it, and a ribbon under it
 	var drop := Glass.label("TWINFORGE", 168, Color("#3A1670"), 40)
 	drop.position = Vector2(0, 66)
