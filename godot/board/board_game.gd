@@ -610,14 +610,14 @@ func _update_cam_target() -> void:
 			cam_target_pos = t + CAM_OFFSET
 			cam_target_look = t + CAM_LOOK
 		"roam":
-			cam_target_pos = roam_center + ROAM_DIR * roam_dist
+			cam_target_pos = roam_center + _roam_dir(roam_dist) * roam_dist
 			cam_target_look = roam_center
 
 func _process(dt: float) -> void:
 	if cam == null or token == null:
 		return
 	_update_cam_target()
-	var k := 1.0 - exp(-dt * (2.2 if cam_mode == "shot" else (10.0 if cam_mode == "roam" else 3.5)))
+	var k := 1.0 - exp(-dt * (2.2 if cam_mode == "shot" else (roam_k if cam_mode == "roam" else 3.5)))
 	cam.global_position = cam.global_position.lerp(cam_target_pos, k)
 	cam_look = cam_look.lerp(cam_target_look, k)
 	cam.look_at(cam_look, Vector3.UP)
@@ -644,15 +644,32 @@ func _follow() -> void:
 
 # ------------------------------------------------------------------ free look (Map)
 
-const ROAM_DIR := Vector3(0, 0.7, 0.714)  # same tilt as the old map view
+const ROAM_PITCH_NEAR := 44.4   # degrees down at a close look (the old map view's tilt)
+const ROAM_PITCH_FAR := 60.0    # a steeper, more top-down look once the whole board is in view
 const ROAM_NEAR := 10.0
-const ROAM_FAR := 46.0                    # whole island plus neighbours; keeps draw cost near the old Map view
+const ROAM_MID := 34.0          # the old map view's distance; the tilt starts to steepen past it
+const ROAM_GLIDE := 2.0         # camera ease for the fly-out to the overview (slow, like a film shot)
+const ROAM_FOLLOW := 10.0       # camera ease while a finger moves it (quick, feels direct)
+var roam_far := 80.0            # set from the board's width and the screen shape: the whole board fits
+var roam_k := ROAM_FOLLOW
+
+## The camera's direction from the point it looks at, for a given zoom: the old map tilt
+## up close, easing to a steeper look as it pulls out to the whole board.
+func _roam_dir(d: float) -> Vector3:
+	var t := smoothstep(ROAM_MID, maxf(roam_far, ROAM_MID + 1.0), d)
+	var a := deg_to_rad(lerpf(ROAM_PITCH_NEAR, ROAM_PITCH_FAR, t))
+	return Vector3(0, sin(a), cos(a))
+
+## How far out the camera must be for the whole board to fit across this screen.
+func _overview_dist() -> float:
+	var vs := get_viewport().get_visible_rect().size
+	var aspect := vs.x / maxf(vs.y, 1.0)
+	var half_w := (roam_max.x - roam_min.x) * 0.5
+	var tan_h := tan(deg_to_rad(cam.fov * 0.5)) * aspect
+	return clampf(half_w / maxf(tan_h, 0.1) * 1.06, ROAM_MID + 6.0, 150.0)
 
 func _start_roam() -> void:
-	# start over the toy's own island, then let the finger move and pinch it
-	var w: int = board.spaces[run.pos].world
-	roam_center = BoardData.WORLD_DEFS[w].origin
-	roam_dist = 34.0
+	# fly out to the whole board; pinch in and drag from there
 	if roam_min == roam_max:
 		roam_min = Vector3(INF, 0, INF)
 		roam_max = Vector3(-INF, 0, -INF)
@@ -662,20 +679,31 @@ func _start_roam() -> void:
 			roam_max = Vector3(maxf(roam_max.x, p.x), 0, maxf(roam_max.z, p.z))
 		roam_min -= Vector3(3, 0, 3)
 		roam_max += Vector3(3, 0, 3)
+	roam_far = _overview_dist()
+	roam_center = (roam_min + roam_max) * 0.5
+	roam_dist = roam_far
+	roam_k = ROAM_GLIDE
 	_touches.clear()
 	cam_mode = "roam"
 	hud.set_roam(true)
-	hud.caption("Drag to look around. Tap Back to see your toy.", 3.0)
+	hud.caption("Pinch to zoom in. Drag to look around. Tap Back to see your toy.", 3.5)
 
 func _end_roam() -> void:
 	_touches.clear()
 	hud.set_roam(false)
 
+## Keeps the look on the board. Zoomed right out, the whole board is already in view, so
+## the centre is held near the middle; the closer the zoom, the further it may roam.
 func _clamp_roam() -> void:
-	roam_center.x = clampf(roam_center.x, roam_min.x, roam_max.x)
-	roam_center.z = clampf(roam_center.z, roam_min.z, roam_max.z)
+	roam_k = ROAM_FOLLOW   # a finger is moving it now: follow quickly
+	roam_dist = clampf(roam_dist, ROAM_NEAR, roam_far)
+	var mid := (roam_min + roam_max) * 0.5
+	var free := 1.0 - smoothstep(ROAM_MID, roam_far, roam_dist)
+	var lo := mid.lerp(roam_min, free)
+	var hi := mid.lerp(roam_max, free)
+	roam_center.x = clampf(roam_center.x, lo.x, hi.x)
+	roam_center.z = clampf(roam_center.z, lo.z, hi.z)
 	roam_center.y = 0.0
-	roam_dist = clampf(roam_dist, ROAM_NEAR, ROAM_FAR)
 
 ## Look around: one finger (or the mouse) drags the board, two fingers pinch to zoom,
 ## the mouse wheel zooms. Only while the Map view is open; taps on buttons are left alone.
