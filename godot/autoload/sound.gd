@@ -37,6 +37,7 @@ var _music: AudioStreamPlayer
 var _music_track := ""
 var _music_cache := {}
 var _duck := 1.0
+const MANIFEST_PATH := "res://data/emma_manifest.json"   # copy of the site's voice/emma/manifest.json
 var manifest := {}
 var _clips := {}      # key -> AudioStream (LRU, newest last)
 var _pending := {}    # key -> Array[Callable]
@@ -62,12 +63,17 @@ func _ready() -> void:
 					var s = load("res://audio/sfx/%s.mp3" % f)
 					if s:
 						_streams[f] = s
-	_fetch_bytes("voice/emma/manifest.json", func(bytes: PackedByteArray):
-		if bytes.is_empty():
-			return
-		var m = JSON.parse_string(bytes.get_string_from_utf8())
-		if m is Dictionary and m.has("clips"):
-			manifest = m)
+	# The list of Emma's clips ships inside the game, so the very first line can speak.
+	# (It used to be downloaded at start; when that download was slow or timed out
+	# during a heavy loading moment, every spoken line stayed silent all session.)
+	var m = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST_PATH))
+	if m is Dictionary and m.has("clips"):
+		manifest = m
+	else:
+		_fetch_bytes("voice/emma/manifest.json", func(bytes: PackedByteArray):
+			var mm = JSON.parse_string(bytes.get_string_from_utf8()) if bytes.size() > 0 else null
+			if mm is Dictionary and mm.has("clips"):
+				manifest = mm)
 
 func _process(delta: float) -> void:
 	var target := 0.32 if talking else 1.0
@@ -193,16 +199,24 @@ func battle_track(arena: String, boss: bool) -> String:
 
 # ---- voice ----
 # Speak a line. Returns false when it can't be played from recorded clips.
+var dbg := {"says": 0, "silent": 0, "last": "", "why": ""}   # read by the ?probe test hook
+
 func say(text: String, slow := false) -> bool:
+	dbg.says += 1
+	dbg.last = text
 	if not Save.setting("readAloud", true) and not text.is_empty():
 		pass  # readAloud covers questions; callers decide. Fixed lines always play.
 	stop_voice()
 	if manifest.is_empty():
+		dbg.silent += 1
+		dbg.why = "no manifest"
 		return false
 	var plans := []
 	for ph in phrases(text):
 		var plan = plan_phrase(ph)
 		if plan == null or plan.is_empty():
+			dbg.silent += 1
+			dbg.why = "no clip: " + ph
 			return false
 		plans.append(plan)
 	_line_gen += 1
@@ -221,12 +235,18 @@ func stop_voice() -> void:
 	talking = false
 
 func _play_keys(keys: Array, my: int, slow: bool) -> void:
-	# fetch every clip first (2.5 s budget), then play back to back
+	# fetch every clip first, then play back to back
 	var need := keys.filter(func(k): return k != "|gap" and not _clips.has(k))
 	var left := [need.size()]
 	var go := func():
 		if my != _line_gen:
 			return
+		for k in keys:
+			if k != "|gap" and _clips.get(k) == null:
+				dbg.silent += 1
+				dbg.why = "clip failed: " + k
+				line_finished.emit()
+				return   # a line with a word missing sounds broken: the words stay on screen instead
 		talking = true
 		for k in keys:
 			if my != _line_gen:
@@ -249,9 +269,18 @@ func _play_keys(keys: Array, my: int, slow: bool) -> void:
 	if need.is_empty():
 		go.call()
 		return
-	var timer := get_tree().create_timer(2.5)
+	# Wait for every piece. Playing whatever had arrived after 2.5 s left words out on a
+	# slow phone connection, which made the line sound broken. Past 8 s the moment has
+	# gone, so stay quiet (the words are on screen).
+	var timer := get_tree().create_timer(8.0)
 	var fired := [false]
-	timer.timeout.connect(func(): if not fired[0]: fired[0] = true; go.call())
+	timer.timeout.connect(func():
+		if not fired[0]:
+			fired[0] = true
+			dbg.silent += 1
+			dbg.why = "clips late"
+			if my == _line_gen:
+				line_finished.emit())
 	for k in need:
 		_clip(k, func(_st):
 			left[0] -= 1
@@ -293,7 +322,7 @@ func _clip(key: String, cb: Callable) -> void:
 		_pending.erase(key))
 
 # ---- fetching ----
-func _fetch_bytes(rel: String, cb: Callable) -> void:
+func _fetch_bytes(rel: String, cb: Callable, tries := 3) -> void:
 	if not OS.has_feature("web"):
 		var dir := OS.get_environment("TF_AUDIO_DIR")
 		var f := FileAccess.open(dir.path_join(rel), FileAccess.READ) if dir != "" else null
@@ -301,11 +330,22 @@ func _fetch_bytes(rel: String, cb: Callable) -> void:
 		return
 	var req := HTTPRequest.new()
 	add_child(req)
-	req.timeout = 8.0
+	# No timeout: Godot counts it in game time, so one long loading frame (the board
+	# or a fight starting on a phone) used to cancel downloads that had already arrived.
+	req.timeout = 0.0
 	req.request_completed.connect(func(result, code, _h, body):
 		req.queue_free()
-		cb.call(body if result == HTTPRequest.RESULT_SUCCESS and code == 200 else PackedByteArray()))
-	req.request(_site_url(rel))
+		dbg[rel.get_file()] = "%d/%d/%d" % [result, code, body.size()]
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			cb.call(body)
+		elif tries > 1 and code != 404:
+			await get_tree().create_timer(1.0).timeout
+			_fetch_bytes(rel, cb, tries - 1)
+		else:
+			cb.call(PackedByteArray()))
+	if req.request(_site_url(rel)) != OK:
+		req.queue_free()
+		cb.call(PackedByteArray())
 
 # Music and voice live at the site root (the live game's folder), and the page
 # may sit one or two folders below it (/twinforge/port/ or /twinforge/port/v2/).

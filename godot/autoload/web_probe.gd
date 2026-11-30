@@ -19,7 +19,9 @@ func _probe(args: Array) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var r := {"scene": Game.current_name, "fps": Engine.get_frames_per_second(),
 		"w": DisplayServer.window_get_size().x, "h": DisplayServer.window_get_size().y,
-		"vw": vs.x, "vh": vs.y, "taps": taps}
+		"vw": vs.x, "vh": vs.y, "taps": taps,
+		"voice": {"clips": Sound.manifest.get("clips", {}).size(), "base": Sound._site_base}}
+	r.voice.merge(Sound.dbg)
 	if args.size() > 0 and args[0] is JavaScriptObject:
 		args[0].r = JSON.stringify(r)
 

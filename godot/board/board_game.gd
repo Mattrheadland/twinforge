@@ -571,11 +571,14 @@ func sfx(name: String, pitch: float = 1.0) -> void:
 func say(line: String, hold: float = 2.4) -> void:
 	hud.caption(line, hold)
 	var key: String = voice_keys.get(line, "")
-	if key != "":
-		var s: AudioStream = _voice_stream(key)
-		if s:
-			voice.stream = s
-			voice.play()
+	var s: AudioStream = _voice_stream(key) if key != "" else null
+	if s:
+		Sound.stop_voice()
+		voice.stream = s
+		voice.play()
+	else:
+		voice.stop()
+		Sound.say(line)   # a line the board has no recording of: Emma's clips from the game
 
 # ------------------------------------------------------------------ camera
 
