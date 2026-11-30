@@ -428,9 +428,12 @@ func _start_site_probe() -> void:
 func _site_known() -> bool:
 	if _site_base != "":
 		return true
+	var found := str(JavaScriptBridge.eval("window.__tfBase || ''", true))
+	if found != "" and not found.begins_with("!"):
+		_site_base = found   # the check answered: its folder wins over any guess
+		return true
 	if _site_guess != "" and Time.get_ticks_msec() - _site_fail_ms < 30000:
 		return true
-	var found := str(JavaScriptBridge.eval("window.__tfBase || ''", true))
 	if found == "":
 		return false
 	if found.begins_with("!"):
@@ -445,7 +448,18 @@ func _site_known() -> bool:
 
 func _site_url(rel: String) -> String:
 	if _site_base == "" and not _site_known():
-		return _site_guess + rel if _site_guess != "" else rel
+		if _site_guess == "":
+			# the folder check hasn't answered yet (a slow first load): use the folder it
+			# falls back to, so the sound still has a full address. A bare relative path
+			# fails at once ("Invalid URL scheme") and that sound stayed silent all session.
+			_site_guess = str(JavaScriptBridge.eval("""(() => {
+				const segs = location.pathname.split('/').filter(Boolean);
+				if (segs.length && segs[segs.length - 1].includes('.')) segs.pop();
+				const v = segs.length && /^v\\d+$/.test(segs[segs.length - 1]);
+				return new URL(v ? '../../' : '../', location.href).href;
+			})()""", true))
+			_site_fail_ms = Time.get_ticks_msec()
+		return _site_guess + rel
 	return (_site_base if _site_base != "" else _site_guess) + rel
 
 # ---- voice keys (port of src/audio/voice-key.js + speech.js speakable/phrases) ----
