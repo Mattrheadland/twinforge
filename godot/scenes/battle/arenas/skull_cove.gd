@@ -62,8 +62,8 @@ func dress() -> void:
 	_ship(Vector3(11.0, -0.3, -21.0), -2.72)
 	# foreground framing: a cannon and its shot front-right, an X dug in the sand
 	# with a shovel and a big wet rock front-left
-	_cannon(Vector3(3.6, 0, 3.55), -0.62)
-	_x_marks(Vector3(-1.75, 0, 3.15))
+	front_prop("cannon", func(): _cannon(Vector3(3.6, 0, 3.55), -0.62))
+	front_prop("dig", func(): _x_marks(Vector3(-1.75, 0, 3.15)))
 	# (the old plain rock drew from rng here; keep the draws so every prop after it stays put)
 	rng.randi()
 	for k in 5:
@@ -86,7 +86,7 @@ func dress() -> void:
 	# drifts of pebbles and broken shell along the tide line and round the front corners
 	_pebbles(30, Rect2(-11.5, -6.0, 23, 2.6))
 	_pebbles(14, Rect2(-5.5, 2.6, 11, 2.2), 2.6)
-	_boulder(Vector3(-3.35, 0, 3.8))
+	front_prop("rock", func(): _boulder(Vector3(-3.35, 0, 3.8)))
 	_open_sea()
 	var fm := MeshInstance3D.new()
 	_fronds.generate_normals()

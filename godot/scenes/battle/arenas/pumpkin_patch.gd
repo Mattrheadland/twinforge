@@ -107,6 +107,7 @@ var faces := SurfaceTool.new()
 var _warm: Array = []   # Vector4(x, y, z, radius): warm lights the prop shader paints on nearby props
 var _pa := {}   # hay bales and the burlap head: one vertex-coloured mesh (pumpkin_patch_prop)
 var _gh := {}   # round 6: the pale ghost pumpkins, same shader, their own shadowless mesh
+var _pfront := []   # [tag, prop buffer, faces tool]: foreground props in meshes of their own (see front_prop)
 static var _fn: FastNoiseLite
 var _lr := RandomNumberGenerator.new()   # round 7: leaf, tendril and lane detail (keeps the main rng sequence)
 
@@ -147,9 +148,10 @@ func dress() -> void:
 			continue
 		_pumpkin(p, rng.randf_range(0.35, 0.7), false)
 	# foreground: a pumpkin cluster bottom-left, a wheelbarrow spilling pumpkins bottom-right
-	_pumpkin(Vector3(-4.3, 0, 3.15), 0.95, true)
-	_pumpkin(Vector3(-3.35, 0, 3.55), 0.6, false)
-	_pumpkin(Vector3(-4.9, 0, 2.5), 0.55, false)
+	_front_piece("pumpkins", func():
+		_pumpkin(Vector3(-4.3, 0, 3.15), 0.95, true)
+		_pumpkin(Vector3(-3.35, 0, 3.55), 0.6, false)
+		_pumpkin(Vector3(-4.9, 0, 2.5), 0.55, false))
 	_wheelbarrow(Vector3(4.3, 0, 3.1))
 	_front_vine()
 	_tree(Vector3(-13.5, 0, -6.5))
@@ -166,6 +168,16 @@ func dress() -> void:
 	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fm.set_meta("keep", true)
 	add_child(fm)
+	for f in _pfront:
+		var ff := MeshInstance3D.new()
+		ff.mesh = f[2].commit()
+		if ff.mesh.get_surface_count() == 0:
+			continue
+		ff.material_override = gm
+		ff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ff.set_meta("keep", true)
+		ff.set_meta("front", f[0])
+		add_child(ff)
 	_prop_commit()
 	grass({"count": 1000, "rect": Rect2(-16, -10.5, 32, 15), "root": Color("#2A3A22"), "tip": Color("#8A8A50"), "smin": 0.8, "smax": 1.5,
 		"skip": func(x, z): return absf(x) < 9.0 and z > -9.0})
@@ -726,6 +738,23 @@ func _ptube(pts: PackedVector3Array, rad: PackedFloat32Array, sides: int, c0: Co
 			ix.append_array(PackedInt32Array([ci, ci + 1 + j, ci + 1 + (j + 1) % sides]))
 	_padd(P, N, C, U, U2, ix)
 
+## A foreground prop built in its own meshes (the prop mesh, its glowing faces,
+## and any nodes it adds), so the fight camera can move it out of a close-up.
+## The pale ghost pumpkins keep their own shared mesh.
+func _front_piece(tag: String, make: Callable) -> void:
+	var kp := _pa
+	var kf := faces
+	_pa = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "u2": PackedVector2Array(), "i": PackedInt32Array()}
+	faces = SurfaceTool.new()
+	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n0 := get_child_count()
+	make.call()
+	for i in range(n0, get_child_count()):
+		get_child(i).set_meta("front", tag)
+	_pfront.append([tag, _pa, faces])
+	_pa = kp
+	faces = kf
+
 func _prop_commit() -> void:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
@@ -756,6 +785,26 @@ func _prop_commit() -> void:
 	mi.material_override = m
 	mi.set_meta("keep", true)
 	add_child(mi)
+	for f in _pfront:
+		var d: Dictionary = f[1]
+		if d.i.is_empty():
+			continue
+		var fa := []
+		fa.resize(Mesh.ARRAY_MAX)
+		fa[Mesh.ARRAY_VERTEX] = d.v
+		fa[Mesh.ARRAY_NORMAL] = d.n
+		fa[Mesh.ARRAY_COLOR] = d.c
+		fa[Mesh.ARRAY_TEX_UV] = d.u
+		fa[Mesh.ARRAY_TEX_UV2] = d.u2
+		fa[Mesh.ARRAY_INDEX] = d.i
+		var fm := ArrayMesh.new()
+		fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, fa)
+		var fi := MeshInstance3D.new()
+		fi.mesh = fm
+		fi.material_override = m
+		fi.set_meta("keep", true)
+		fi.set_meta("front", f[0])
+		add_child(fi)
 	if not _gh.i.is_empty():
 		var ga := []
 		ga.resize(Mesh.ARRAY_MAX)

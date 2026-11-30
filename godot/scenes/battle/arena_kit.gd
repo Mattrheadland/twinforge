@@ -55,6 +55,7 @@ static func kit_hash_tex() -> ImageTexture:
 func build(world_env: WorldEnvironment) -> void:
 	super(world_env)
 	_bind_hash(self)
+	_collect_front()
 
 ## Every shader that includes kit_common gets the lattice as its default, so
 ## any material made from it (now or later) samples the same texture.
@@ -283,6 +284,34 @@ func _backdrop() -> void:
 		_compact(n[0])
 	_join_heroes()
 
+# ---- foreground props the fight camera can move out of a close-up ----------------
+## Props that frame the front of the set (a cannon, a big rock, a toy car) sit
+## right where some close fight cameras look past them at a toy. Each one is
+## marked here and kept as its own mesh (one draw, instead of riding in the big
+## merged mesh), so the battle can hide it for a shot where it would cover a toy,
+## the way a film set moves a plant out of a close-up. Wide shots still show it.
+var occluders := {}   # tag -> [Node3D] (a prop may be several meshes; they go together)
+
+## Everything `make` adds to the arena becomes the foreground prop `tag`.
+func front_prop(tag: String, make: Callable) -> void:
+	var n0 := get_child_count()
+	make.call()
+	for i in range(n0, get_child_count()):
+		get_child(i).set_meta("front", tag)
+
+func _front_tag(n: Node) -> String:
+	return str(n.get_meta("front", ""))
+
+## After the merges: the arena's front props by tag.
+func _collect_front() -> void:
+	occluders.clear()
+	for c in get_children():
+		if c is Node3D and c.has_meta("front") and not c.is_queued_for_deletion():
+			var tag := _front_tag(c)
+			if not occluders.has(tag):
+				occluders[tag] = []
+			occluders[tag].append(c)
+
 ## Perf (gpu pass): the sun draws shadows only out to its max shadow distance,
 ## measured as view depth. Inside the view frustum (corner half-angle under 48
 ## degrees even on a 2.4:1 screen at the widest fight fov) a point's distance from
@@ -353,7 +382,7 @@ func _join_heroes() -> void:
 	var groups := {}
 	for c in get_children():
 		if c is MeshInstance3D and not anim.has(c) and c.get_child_count() == 0 and c.material_override is ShaderMaterial and c.material_override.shader == KIT_HERO:
-			var k := str(c.material_override.get_instance_id()) + ":" + str(c.cast_shadow)
+			var k := str(c.material_override.get_instance_id()) + ":" + str(c.cast_shadow) + ":" + _front_tag(c)
 			if not groups.has(k):
 				groups[k] = []
 			groups[k].append(c)
@@ -371,6 +400,8 @@ func _join_heroes() -> void:
 		mi.material_override = list[0].material_override
 		mi.cast_shadow = list[0].cast_shadow
 		mi.set_meta("keep", true)
+		if _front_tag(list[0]) != "":
+			mi.set_meta("front", _front_tag(list[0]))
 		add_child(mi)
 		for c in list:
 			remove_child(c)
@@ -1073,7 +1104,8 @@ func _merge_static() -> void:
 	var groups := {}
 	for c in get_children():
 		if c is MeshInstance3D and c.mesh and c.material_override is ShaderMaterial and c.material_override.shader == KIT and not c.has_meta("keep"):
-			var key := str(c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+			# a front prop bakes into a mesh of its own, so the camera can hide it
+			var key := str(c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) + ("|" + _front_tag(c) if _front_tag(c) != "" else "")
 			if not groups.has(key):
 				groups[key] = []
 			groups[key].append(c)
@@ -1092,6 +1124,8 @@ func _merge_static() -> void:
 		mi.mesh = cache[gi]
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if keys[gi].begins_with("true") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if "|" in keys[gi]:
+			mi.set_meta("front", keys[gi].get_slice("|", 1))
 		add_child(mi)
 		for c in list:
 			remove_child(c)
