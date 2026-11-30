@@ -65,6 +65,15 @@ static func warm(parent: Node) -> void:
 		m.shader = sh
 		r.material = m
 		cl.add_child(r)
+	# the menu backdrop and frosted glass shaders too, so the first menu opens without a hitch
+	var bg := ColorRect.new()
+	bg.size = Vector2(8, 8)
+	var bm := ShaderMaterial.new()
+	bm.shader = Backdrop.SHADER
+	bm.set_shader_parameter("bg", Backdrop.BG_TEX)
+	bg.material = bm
+	cl.add_child(bg)
+	cl.add_child(Glass.frost(Vector2(8, 8)))
 	parent.get_tree().create_timer(0.3).timeout.connect(cl.queue_free)
 
 func _ready() -> void:
