@@ -63,27 +63,27 @@ func _ready() -> void:
 	# unlocked looks (only once an evolution is open), beside the ARMOR heading
 	form_box = HBoxContainer.new()
 	form_box.add_theme_constant_override("separation", 8)
-	form_box.position = Vector2(1440, 152)
+	form_box.position = Vector2(1440, 146)
 	ui.add_child(form_box)
 	_heading("ARMOR", "armor", Vector2(950, 160))
 	armor_box = HBoxContainer.new()
 	armor_box.add_theme_constant_override("separation", 16)
 	armor_box.position = Vector2(950, 220)
 	ui.add_child(armor_box)
-	_heading("MOVES", "fist", Vector2(950, 390))
+	_heading("MOVES", "fist", Vector2(950, 382))
 	move_box = VBoxContainer.new()
-	move_box.add_theme_constant_override("separation", 12)
-	move_box.position = Vector2(950, 450)
+	move_box.add_theme_constant_override("separation", 10)
+	move_box.position = Vector2(950, 436)
 	ui.add_child(move_box)
 	caption = Glass.label("", 30, Color.WHITE, 8, false)
-	caption.position = Vector2(950, 800)
+	caption.position = Vector2(950, 808)
 	caption.size = Vector2(880, 50)
 	ui.add_child(caption)
 	var nxt = TFGear.next_unlock(rec)
 	if nxt != null:
 		var t := Glass.label("Level %d: %s" % [int(nxt.level), String(nxt.name if nxt.name != null else "").capitalize()], 26, Color("#FFE7A0"), 6, false)
-		t.position = Vector2(950, 846)
-		t.size = Vector2(880, 44)
+		t.position = Vector2(950, 856)
+		t.size = Vector2(880, 40)
 		ui.add_child(t)
 
 	var backb := Glass.pill("BACK", Color("#6A6F86"), Vector2(220, 100), 40)
@@ -149,11 +149,14 @@ func _redraw() -> void:
 	if u.forms.size() > 1:
 		var cur: int = int(kit.form) if kit.get("form") != null else int(u.evolution.tier)
 		for tier in u.forms:
-			var f := Glass.pill(FORM_NAMES[int(tier)], Color("#7A4FD0") if int(tier) > 0 else Color("#6A6F86"), Vector2(100, 56), 20)
+			# big enough for a small finger on a phone (about 45 x 27 points)
+			var f := Glass.pill(FORM_NAMES[int(tier)], Color("#7A4FD0") if int(tier) > 0 else Color("#6A6F86"), Vector2(120, 72), 26)
 			if int(tier) == cur:
 				_gold_border(f)
 			f.pressed.connect(_pick_form.bind(int(tier)))
 			form_box.add_child(f)
+	# keep the look tabs right-aligned inside the panel, however many are open
+	form_box.position.x = 1856 - (u.forms.size() * 120 + (u.forms.size() - 1) * 8) if u.forms.size() > 1 else 1440
 	for id in TFGear.ARMOR_ORDER:
 		var a: Dictionary = TFGear.ARMORS[id]
 		var open: bool = u.armors.has(id)
@@ -172,7 +175,7 @@ func _redraw() -> void:
 		move_box.add_child(row)
 		var ic := TextureRect.new()
 		ic.texture = _icon(String(own.get("icon", "fist")))
-		ic.custom_minimum_size = Vector2(70, 70)
+		ic.custom_minimum_size = Vector2(70, 84)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(ic)
@@ -187,7 +190,7 @@ func _redraw() -> void:
 				shown_locked = true
 			var label := String(own.get("name", slot)) if sid == "signature" else String(st.tag)
 			var col: Color = Color(own.get("color")) if own.get("color") is String else SLOT_COLOR[slot]
-			var chip := Glass.pill(label.to_upper() if open else "LV %d" % int(st.level), col.darkened(0.35) if open else Color(0.3, 0.28, 0.38), Vector2(250, 70), 24)
+			var chip := Glass.pill(label.to_upper() if open else "LV %d" % int(st.level), col.darkened(0.35) if open else Color(0.3, 0.28, 0.38), Vector2(250, 84), 26)
 			chip.clip_text = true
 			if kit.moves[slot] == sid:
 				_gold_border(chip)
