@@ -6,19 +6,20 @@ class_name Backdrop
 extends Control
 
 const DEFAULT_GLOW := Color(0.45, 0.25, 0.85)
-const BG := "res://ui/menu_bg/bedroom.jpg"
+const BG_TEX := preload("res://ui/menu_bg/bedroom.jpg")
+const SHADER := preload("res://ui/menu_bg/backdrop.gdshader")
 var glow_col := DEFAULT_GLOW
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if glow_col == DEFAULT_GLOW and ResourceLoader.exists(BG):
+	if glow_col == DEFAULT_GLOW:
 		var r := ColorRect.new()
 		r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var m := ShaderMaterial.new()
-		m.shader = preload("res://ui/menu_bg/backdrop.gdshader")
-		m.set_shader_parameter("bg", load(BG))
+		m.shader = SHADER
+		m.set_shader_parameter("bg", BG_TEX)
 		r.material = m
 		add_child(r)
 	else:

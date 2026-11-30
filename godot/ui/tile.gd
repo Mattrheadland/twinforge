@@ -110,11 +110,14 @@ static func make(tex: Texture2D, name: String, col: Color, size: Vector2, cover 
 		strip.position = Vector2(0, size.y - strip_h)
 		face.add_child(strip)
 		# Shrink long names until they fit the strip, so nothing gets cut to "...".
+		# The outline adds width on both sides, and phone browsers can draw text a
+		# little wider than measured, so keep a margin.
 		var fs := font_size
 		var f := Glass.font(true)
-		while fs > 14 and f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 10 > size.x - 8:
+		var room := size.x - 24.0
+		while fs > 13 and (f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 1.08 + float(maxi(4, int(8.0 * fs / font_size))) * 2.0) > room:
 			fs -= 1
-		var l := Glass.label(name, fs, Color.WHITE, maxi(5, int(8.0 * fs / font_size)))
+		var l := Glass.label(name, fs, Color.WHITE, maxi(4, int(8.0 * fs / font_size)))
 		l.position = Vector2(4, size.y - strip_h)
 		l.size = Vector2(size.x - 8, strip_h)
 		l.clip_text = true
