@@ -891,7 +891,8 @@ static func _fly(b: Node, p: Node3D, a: Vector3, to: Vector3, dur: float, path: 
 		# darts point the way they fly
 		p.basis = Basis(Quaternion(Vector3.RIGHT, face_dir)).scaled(p.scale)
 		rot0 = p.rotation
-	var state := {"puff": -1}
+	var state := {"e": null}
+	var topts := _trail_opts(trail) if trail != "" else {}
 	var tw := p.create_tween()
 	if delay > 0.0:
 		p.visible = false
@@ -911,26 +912,41 @@ static func _fly(b: Node, p: Node3D, a: Vector3, to: Vector3, dur: float, path: 
 		p.global_position = pos
 		if sp != Vector3.ZERO:
 			p.rotation = rot0 + sp * u * dur
-		var n := int(u * 10.0)
-		if trail != "" and n != state.puff:
-			state.puff = n
-			_puff(fx, pos, trail), 0.0, 1.0, dur).set_trans(Tween.TRANS_LINEAR)
+		if trail != "":
+			if state.e == null:
+				state.e = fx.trail(pos, topts)
+				p.tree_exiting.connect(func(): fx.end_trail(state.e, topts), CONNECT_ONE_SHOT)
+			(state.e as GPUParticles3D).position = pos   # the pool sits at the origin
+			if u >= 1.0:
+				fx.end_trail(state.e, topts), 0.0, 1.0, dur).set_trans(Tween.TRANS_LINEAR)
 	return tw.finished
 
-static func _puff(fx: Fx, at: Vector3, kind: String) -> void:
+## One emitter per flight: the old per-puff burst, its amount stretched to
+## the same particle rate (10 puffs every half second), emitting steadily.
+static func _trail_opts(kind: String) -> Dictionary:
+	var o := _puff_opts(kind)
+	if o.is_empty():
+		return o
+	o["amount"] = maxi(4, int(round(float(o.amount) * 20.0 * float(o.life))))
+	o["explode"] = 0.0
+	o["loop"] = true
+	return o
+
+static func _puff_opts(kind: String) -> Dictionary:
 	match kind:
-		"smoke": fx.burst(at, {"amount": 3, "life": 0.6, "speed": 0.4, "size": 1.2, "quad": 0.5, "add": false, "energy": 1.0, "gravity": Vector3(0, 0.6, 0),
-			"cols": [Color(0.5, 0.5, 0.5, 0.0), Color(0.45, 0.45, 0.5, 0.6), Color(0.4, 0.4, 0.45, 0.0)], "offs": [0.0, 0.2, 1.0]})
-		"fire": fx.burst(at, {"amount": 5, "life": 0.4, "speed": 0.6, "size": 1.3, "quad": 0.5, "energy": 3.0, "gravity": Vector3(0, 1.5, 0),
-			"cols": [Color(1, 0.9, 0.5, 1), Color(1, 0.4, 0.05, 1), Color(0.3, 0.05, 0, 0)]})
-		"drops": fx.burst(at, {"amount": 3, "life": 0.5, "speed": 1.0, "size": 0.6, "quad": 0.25, "energy": 2.0, "gravity": Vector3(0, -6, 0),
-			"cols": [Color(0.9, 1, 1, 1), Color(0.5, 0.85, 1, 1), Color(0.3, 0.6, 1, 0)]})
-		"sparkle": fx.burst(at, {"amount": 3, "life": 0.35, "speed": 0.3, "size": 0.6, "quad": 0.35, "star": true, "energy": 3.0, "gravity": Vector3.ZERO,
-			"cols": [Color(1, 1, 1, 1), Color(1, 0.9, 0.5, 1), Color(1, 0.8, 0.3, 0)]})
-		"shadow": fx.burst(at, {"amount": 3, "life": 0.6, "speed": 0.3, "size": 1.3, "quad": 0.55, "add": false, "energy": 1.0, "gravity": Vector3(0, 0.3, 0),
-			"cols": [Color(0.15, 0.05, 0.25, 0.0), Color(0.15, 0.05, 0.25, 0.7), Color(0.1, 0.0, 0.2, 0.0)], "offs": [0.0, 0.2, 1.0]})
-		"feather": fx.burst(at, {"amount": 1, "life": 0.8, "speed": 0.5, "size": 0.8, "quad": 0.18, "add": false, "energy": 1.0, "gravity": Vector3(0, -1.0, 0),
-			"cols": [Color(0.2, 0.7, 0.3, 1), Color(0.2, 0.65, 0.3, 1), Color(0.2, 0.6, 0.3, 0)]})
+		"smoke": return {"amount": 3, "life": 0.6, "speed": 0.4, "size": 1.2, "quad": 0.5, "add": false, "energy": 1.0, "gravity": Vector3(0, 0.6, 0),
+			"cols": [Color(0.5, 0.5, 0.5, 0.0), Color(0.45, 0.45, 0.5, 0.6), Color(0.4, 0.4, 0.45, 0.0)], "offs": [0.0, 0.2, 1.0]}
+		"fire": return {"amount": 5, "life": 0.4, "speed": 0.6, "size": 1.3, "quad": 0.5, "energy": 3.0, "gravity": Vector3(0, 1.5, 0),
+			"cols": [Color(1, 0.9, 0.5, 1), Color(1, 0.4, 0.05, 1), Color(0.3, 0.05, 0, 0)]}
+		"drops": return {"amount": 3, "life": 0.5, "speed": 1.0, "size": 0.6, "quad": 0.25, "energy": 2.0, "gravity": Vector3(0, -6, 0),
+			"cols": [Color(0.9, 1, 1, 1), Color(0.5, 0.85, 1, 1), Color(0.3, 0.6, 1, 0)]}
+		"sparkle": return {"amount": 3, "life": 0.35, "speed": 0.3, "size": 0.6, "quad": 0.35, "star": true, "energy": 3.0, "gravity": Vector3.ZERO,
+			"cols": [Color(1, 1, 1, 1), Color(1, 0.9, 0.5, 1), Color(1, 0.8, 0.3, 0)]}
+		"shadow": return {"amount": 3, "life": 0.6, "speed": 0.3, "size": 1.3, "quad": 0.55, "add": false, "energy": 1.0, "gravity": Vector3(0, 0.3, 0),
+			"cols": [Color(0.15, 0.05, 0.25, 0.0), Color(0.15, 0.05, 0.25, 0.7), Color(0.1, 0.0, 0.2, 0.0)], "offs": [0.0, 0.2, 1.0]}
+		"feather": return {"amount": 1, "life": 0.8, "speed": 0.5, "size": 0.8, "quad": 0.18, "add": false, "energy": 1.0, "gravity": Vector3(0, -1.0, 0),
+			"cols": [Color(0.2, 0.7, 0.3, 1), Color(0.2, 0.65, 0.3, 1), Color(0.2, 0.6, 0.3, 0)]}
+	return {}
 
 static func _boomerang_home(b: Node, kind: String, col: Color, from: Vector3, to: Vector3, r: Dictionary) -> void:
 	var p := AttackFx.prop(b.fx, kind, col)
@@ -972,7 +988,9 @@ static func warm(b: Node) -> void:
 	cone.scale = Vector3.ONE * 0.5
 	AttackFx.node(b.fx, AttackFx._cyl(0.06, 0.06, 1.0, 8), AttackFx.plastic(Color("#FF6FA5"), 0.25), at, 0.2)
 	for k in ["smoke", "fire", "drops", "sparkle", "shadow", "feather"]:
-		_puff(b.fx, at, k)
+		var o := _trail_opts(k)
+		var e: GPUParticles3D = b.fx.trail(at, o)
+		b.fx.end_trail(e, o)
 	AttackSpecials.warm(b)
 
 ## Landing words for the moves that came without one, so each hit says its

@@ -223,9 +223,18 @@ static func _fade_out(n: MeshInstance3D, dur: float, delay := 0.0, grow := 1.0) 
 # ---------------------------------------------------------------- props
 ## The thing a move throws or fires, as a node the kit flies to the target.
 ## Lives until the caller frees it.
+## Props whose parts move on their own (wings) keep one node per part.
+const LIVE_PARTS := ["parrot", "bat"]
+
 static func prop(fx: Fx, kind: String, col: Color) -> Node3D:
 	var root := Node3D.new()
 	fx.add_child(root)
+	# every other prop is baked once into a single mesh (one surface per material),
+	# so a three-part note costs one draw, not three
+	var bake_key := "prop:%s:%s" % [kind, col.to_html()]
+	if _c.has(bake_key):
+		_one(root, _c[bake_key])
+		return root
 	var add := func(mesh: Mesh, m: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, sc := Vector3.ONE) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
@@ -367,7 +376,43 @@ static func prop(fx: Fx, kind: String, col: Color) -> Node3D:
 			add.call(_cyl(0.008, 0.012, 0.08, 4), plastic(Color("#5A3A24"), 0.8), Vector3(-0.2, 0, 0), Vector3(0, 0, PI / 2))
 		_:
 			add.call(_sphere(0.14), plastic(col, 0.4, 0.0, 0.5))
+	if kind in LIVE_PARTS or root.get_child_count() < 2:
+		return root
+	var baked := _bake(root)
+	_c[bake_key] = baked
+	for ch in root.get_children():
+		root.remove_child(ch)
+		ch.free()
+	_one(root, baked)
 	return root
+
+## Merge a prop's parts into one ArrayMesh, one surface per material.
+static func _bake(root: Node3D) -> ArrayMesh:
+	var groups := {}   # material -> SurfaceTool
+	var order := []
+	for ch in root.get_children():
+		var mi := ch as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var m: Material = mi.material_override
+		if not groups.has(m):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			groups[m] = st
+			order.append(m)
+		for si in mi.mesh.get_surface_count():
+			(groups[m] as SurfaceTool).append_from(mi.mesh, si, mi.transform)
+	var am := ArrayMesh.new()
+	for m in order:
+		(groups[m] as SurfaceTool).commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, m)
+	return am
+
+static func _one(root: Node3D, mesh: Mesh) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 
 # ---------------------------------------------------------------- hits
 ## One move's hit where it lands. s scales it (bigger answers, bigger hits).
@@ -425,6 +470,18 @@ static func hit(b: Node, kind: String, at: Vector3, col: Color, s := 1.0, foot :
 				"cols": [Color(1, 1, 1, 1), col, Color(col, 0)]})
 		"splash":
 			_splash(b, at, col, s)
+		"dome":   # a big see-through bubble of sound swells around them, wobbles, and pops
+			var d := node(b.fx, _sphere(1.0, 1.0, 24), glass(col.lightened(0.3), 0.3), at, 0.9)
+			d.scale = Vector3.ONE * 0.2
+			var tw: Tween = d.create_tween()
+			tw.tween_property(d, "scale", Vector3(1.25, 1.1, 1.25) * s, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(d, "scale", Vector3(1.05, 1.3, 1.05) * s, 0.12)
+			tw.tween_property(d, "scale", Vector3(1.6, 1.6, 1.6) * s, 0.1)
+			tw.tween_callback(func():
+				if is_instance_valid(d): d.visible = false
+				b.fx.burst(at, {"amount": 40, "life": 0.6, "speed": 6.0 * s, "size": 0.8, "trail": true, "trail_life": 0.07, "energy": 3.0, "gravity": Vector3.ZERO, "damp": 2.0,
+					"cols": [Color(1, 1, 1, 1), col.lightened(0.3), Color(col, 0)]}))
+			b.fx.ground_ring(Vector3(foot.x, 0.02, foot.z), col, 3.4 * s)
 		"geyser":   # a column of water bursts up under them, then crashes down
 			_geyser(b, Vector3(foot.x, 0.0, foot.z), s)
 		"bubbles":
@@ -755,16 +812,36 @@ static func _paw(b: Node, at: Vector3, col: Color, size := 1.2) -> void:
 	tw.tween_method(func(v: float): m.albedo_color = Color(col.r * v, col.g * v, col.b * v, v), 1.0, 0.0, 0.5)
 
 static func _notes(b: Node, at: Vector3, col: Color, n: int, s: float) -> void:
+	# every note of one hit in a single MultiMesh: one draw call, not n
+	var src := prop(b.fx, "note", col)
+	var mesh: Mesh = (src.get_child(0) as MeshInstance3D).mesh
+	src.free()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = n
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.fx.add_child(mmi)
+	mmi.global_transform = Transform3D(Basis(), at)
+	var to_cam: Vector3 = b.cam.global_position - at
+	var face_b := Basis.looking_at(-to_cam, Vector3.UP)
+	var looks := []
+	var dirs := []
 	for i in n:
-		var p := prop(b.fx, "note", col)
-		p.global_position = at
-		p.scale = Vector3.ONE * randf_range(0.8, 1.3) * s
-		face(p, b.cam, randf_range(-0.4, 0.4))
-		var dir := Vector3(cos(TAU * i / n), sin(TAU * i / n) * 0.8 + 0.4, 0.3)
-		var tw := p.create_tween().set_parallel(true)
-		tw.tween_property(p, "global_position", at + dir * 1.5 * s, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(p, "scale", Vector3.ONE * 0.01, 0.35).set_delay(0.6)
-		b.later(1.0, p.queue_free)
+		looks.append(face_b * Basis(Vector3.BACK, randf_range(-0.4, 0.4)) * Basis.from_scale(Vector3.ONE * randf_range(0.8, 1.3) * s))
+		dirs.append(Vector3(cos(TAU * i / n), sin(TAU * i / n) * 0.8 + 0.4, 0.3) * 1.5 * s)
+	var place := func(u: float):
+		if not is_instance_valid(mmi): return
+		var t := minf(u / 0.9, 1.0)
+		var out := 1.0 - (1.0 - t) * (1.0 - t)   # quad ease-out, as before
+		var shrink := lerpf(1.0, 0.01, clampf((u - 0.6) / 0.35, 0.0, 1.0))
+		for i in n:
+			mm.set_instance_transform(i, Transform3D((looks[i] as Basis).scaled_local(Vector3.ONE * shrink), (dirs[i] as Vector3) * out))
+	place.call(0.0)
+	mmi.create_tween().tween_method(place, 0.0, 1.0, 1.0)
+	b.later(1.0, mmi.queue_free)
 
 ## Lightning: jagged ribbons from just above the hit into it, flickering.
 static func _zap(b: Node, at: Vector3, col: Color, n: int, s: float) -> void:
@@ -825,7 +902,9 @@ static func warm(b: Node) -> void:
 	for k in HIT_KINDS:
 		hit(b, k, at, col, 1.0, Vector3(0, 0, 0.5))
 	zap_line(b, at + Vector3(-1, 1, 0), at, col, 0.2)
+	fx.debris(at, 4)   # Root Grab / ground cracks build these on first use
+	fx.dust(at, 4)
 
 const HIT_KINDS := ["chomp", "whap", "pow", "ram", "slash", "x_slash", "sweep", "claw", "splash", "bubbles", "boom", "pumpkin", "clang", "anchor",
 	"quake", "notes", "zap", "hex", "goo", "fire", "shadow", "feathers", "wood", "roots", "thorns", "glare", "stars", "gravity", "plasma", "meteor",
-	"howl", "bark", "mud", "bone", "acorn", "paws", "leaves", "sand", "bonk", "spring", "fireflies", "gloom", "wind", "geyser"]
+	"howl", "bark", "mud", "bone", "acorn", "paws", "leaves", "sand", "bonk", "spring", "fireflies", "gloom", "wind", "geyser", "dome"]

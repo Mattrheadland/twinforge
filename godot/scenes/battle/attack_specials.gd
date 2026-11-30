@@ -626,7 +626,7 @@ const MINIONS := {
 	"sprout": {"motion": "twirl_cast", "reach": "swarm", "prop": "leaf", "n": 10, "fx": ["leaves", "wind"], "ring": true, "scale": 1.5, "spin": Vector3(3, 9, 2)},
 	"minnow": {"motion": "drop_on", "reach": "melee", "fx": ["geyser", "bubbles"]},
 	"squire": {"motion": "trumpet", "reach": "wave", "n": 3, "fx": ["notes", "bark"]},
-	"frog": {"motion": "puff_roar", "reach": "wave", "n": 3, "fx": ["bark", "mud"]},
+	"frog": {"motion": "puff_roar", "reach": "wave", "n": 1, "fx": ["dome", "mud"]},
 	"imp": {"motion": "dance", "reach": "swarm", "prop": "bat", "n": 6, "fx": ["gloom", "bonk"], "scale": 1.6, "spin": Vector3.ZERO},
 	"bones": {"motion": "dance", "reach": "sky", "prop": "bone", "n": 6, "fx": ["bone", "bonk"], "spin": Vector3(0, 0, 18), "scale": 2.2, "drop_h": 6.5},
 	"squirrel": {"motion": "summon", "reach": "sky", "prop": "acorn", "n": 8, "fx": ["acorn", "bonk"], "scale": 2.6, "drop_h": 6.5, "spin": Vector3(4, 6, 2)},
@@ -695,5 +695,7 @@ static func warm(b: Node) -> void:
 	var s := _sword(b.fx)
 	s.global_position = Vector3(0, -5, 0)
 	b.later(0.2, s.queue_free)
+	var wave := AttackFx.node(b.fx, _wave_mesh(), _wave_mat(), Vector3(0, -5, 0), 0.2)   # Rockfish's tidal wave
+	wave.scale = Vector3.ONE * 0.1
 	var ret := AttackFx.node(b.fx, AttackFx._torus(0.92, 1.0), AttackFx.glow(Color("#FF4646"), 3.0), Vector3(0, -5, 0), 0.2)
 	ret.scale = Vector3.ONE * 0.1

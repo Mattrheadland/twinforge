@@ -117,17 +117,19 @@ func burst(at: Vector3, o := {}) -> GPUParticles3D:
 	var key := str(o)
 	var pl := pool()
 	var reused := pl.take(key)
+	var loop: bool = o.get("loop", false)
 	if reused:
-		reused.one_shot = true
+		reused.one_shot = not loop
 		reused.position = at
 		reused.visible = true
 		reused.restart()
-		get_tree().create_timer(reused.lifetime + 1.0, true, false, false).timeout.connect(pl.release.bind(key, reused))
+		if not loop:
+			get_tree().create_timer(reused.lifetime + 1.0, true, false, false).timeout.connect(pl.release.bind(key, reused))
 		return reused
 	var p := GPUParticles3D.new()
 	p.amount = o.get("amount", 60)
 	p.lifetime = o.get("life", 1.0)
-	p.one_shot = true
+	p.one_shot = not loop
 	p.explosiveness = o.get("explode", 1.0)
 	p.randomness = 0.5
 	p.fixed_fps = 0
@@ -216,8 +218,21 @@ func burst(at: Vector3, o := {}) -> GPUParticles3D:
 	else:
 		pl.add_child.call_deferred(p)
 	p.emitting = true
-	get_tree().create_timer(p.lifetime + 1.0, true, false, false).timeout.connect(pl.release.bind(key, p))
+	if not loop:
+		get_tree().create_timer(p.lifetime + 1.0, true, false, false).timeout.connect(pl.release.bind(key, p))
 	return p
+
+## A trail behind a flying prop: one emitter that follows it for the whole
+## flight (one draw call) instead of a fresh little burst every few frames.
+## o must carry "loop": true. Stop it with end_trail(p, o) on arrival.
+func trail(at: Vector3, o: Dictionary) -> GPUParticles3D:
+	return burst(at, o)
+
+func end_trail(p: GPUParticles3D, o: Dictionary) -> void:
+	if not is_instance_valid(p) or not p.emitting:
+		return
+	p.emitting = false
+	get_tree().create_timer(p.lifetime + 0.2, true, false, false).timeout.connect(pool().release.bind(str(o), p))
 
 func sparks(at: Vector3, col := Color(1.0, 0.55, 0.15), amount := 90) -> void:
 	burst(at, {"amount": amount, "life": 0.9, "speed": 9.0, "size": 1.0, "trail": true, "trail_life": 0.1, "bounce": true, "energy": 6.0,

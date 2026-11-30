@@ -226,21 +226,34 @@ static func _quake(fx: Fx, foot: Vector3, at: Vector3, col: Color, s: float) -> 
 	rm.roughness = 0.9
 	rm.emission_enabled = true
 	rm.emission = col * 0.4
+	# the nine rocks share one MultiMesh: one draw call instead of nine
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _rock()
+	mm.instance_count = 9
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = rm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.add_child(mmi)
+	mmi.global_transform = Transform3D(Basis(), Vector3(foot.x, 0.05, foot.z))
+	fx._free_later(mmi, 1.0)
+	var rocks := []
 	for i in 9:
-		var r := _node(fx, _rock(), rm, Vector3(foot.x + randf_range(-1.8, 1.8) * s, 0.05, foot.z + randf_range(-0.8, 0.9)), 1.0)
-		r.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-		r.scale = Vector3.ONE * randf_range(0.7, 1.6) * s
-		var up := randf_range(1.0, 2.2) * s
-		var dur := randf_range(0.45, 0.65)
-		var y0 := r.position.y
-		var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), 0)
-		var rot0 := r.rotation
-		var hop := r.create_tween()
-		hop.tween_interval(randf_range(0.0, 0.12))
-		hop.tween_method(func(t):
-			if is_instance_valid(r):
-				r.position.y = y0 + up * 4.0 * t * (1.0 - t)
-				r.rotation = rot0 + spin * t, 0.0, 1.0, dur)
+		rocks.append({"pos": Vector3(randf_range(-1.8, 1.8) * s, 0.0, randf_range(-0.8, 0.9)),
+			"rot0": Vector3(randf() * TAU, randf() * TAU, randf() * TAU), "sc": randf_range(0.7, 1.6) * s,
+			"up": randf_range(1.0, 2.2) * s, "dur": randf_range(0.45, 0.65), "wait": randf_range(0.0, 0.12),
+			"spin": Vector3(randf_range(-8, 8), randf_range(-8, 8), 0)})
+	var place := func(time: float):
+		if not is_instance_valid(mmi): return
+		for i in 9:
+			var r: Dictionary = rocks[i]
+			var t := clampf((time - float(r.wait)) / float(r.dur), 0.0, 1.0)
+			var rot: Vector3 = r.rot0 + r.spin * t
+			var pos: Vector3 = r.pos + Vector3(0, float(r.up) * 4.0 * t * (1.0 - t), 0)
+			mm.set_instance_transform(i, Transform3D(Basis.from_euler(rot).scaled_local(Vector3.ONE * float(r.sc)), pos))
+	place.call(0.0)
+	mmi.create_tween().tween_method(place, 0.0, 0.77, 0.77)
 
 static func _nova(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> void:
 	var sp := SphereMesh.new()
