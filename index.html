@@ -23,7 +23,7 @@ body{display:flex;align-items:center;justify-content:center}</style>
 // under ./port/ (port/latest.json names it), or to the last known one when offline.
 // The old three.js game is kept at ./classic/.
 (() => {
-  const LAST = 'v21';
+  const LAST = 'v22';
   let gone = false;
   const go = (v) => { if (gone) return; gone = true; location.replace('./port/' + v + '/' + location.search + location.hash); };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
