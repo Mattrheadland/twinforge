@@ -13,6 +13,9 @@ var arena_btns := {}
 func setup(args: Dictionary) -> void:
 	hero = String(args.get("hero", Save.data.get("lastToy", "rex")))
 
+const FOE_TILE := Vector2(172, 172)
+const ARENA_TILE := Vector2(296, 172)
+
 func _ready() -> void:
 	var back := CanvasLayer.new()
 	back.layer = -1
@@ -21,60 +24,60 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	Glass.center_layer(ui)
 	add_child(ui)
-	var head := Glass.label("Who do you want to fight?", 64, Glass.GOLD, 18)
-	head.position = Vector2(0, 24)
-	head.size = Vector2(1920, 90)
+	var head := Glass.label("Who do you want to fight?", 60, Glass.GOLD, 18)
+	head.position = Vector2(0, 14)
+	head.size = Vector2(1920, 84)
 	ui.add_child(head)
-	var foes := GridContainer.new()
-	foes.columns = 5
-	foes.add_theme_constant_override("h_separation", 18)
-	foes.add_theme_constant_override("v_separation", 16)
-	foes.position = Vector2(150, 120)
-	ui.add_child(foes)
-	var surprise_f := Glass.pill("SURPRISE!", Color("#8A4FD0"), Vector2(310, 100), 32)
-	surprise_f.pressed.connect(func(): _foe(""))
-	foes.add_child(surprise_f)
-	foe_btns[""] = surprise_f
+	# foes: a roster grid of portrait tiles, SURPRISE! first
+	var foe_ids: Array = [""]
 	for id in Data.playable_ids():
-		if id == hero:
-			continue
-		var b := Glass.pill(String(Data.char_def(id).get("name", id)).to_upper(), TFLook.color(id).darkened(0.15), Vector2(310, 100), 28)
-		b.clip_text = true
-		b.pressed.connect(_foe.bind(id))
-		foes.add_child(b)
-		foe_btns[id] = b
+		if id != hero:
+			foe_ids.append(id)
+	var fcols := int(ceil(foe_ids.size() / 2.0))
+	var fx0 := 960.0 - (fcols * FOE_TILE.x + (fcols - 1) * 14.0) * 0.5
+	for i in foe_ids.size():
+		var id: String = foe_ids[i]
+		var t: Button
+		if id == "":
+			t = Tile.make(null, "SURPRISE!", Color("#8A4FD0"), FOE_TILE, false, 22)
+		else:
+			t = Tile.make(Tile.toy_tex(id), String(Data.char_def(id).get("name", id)).to_upper(), TFLook.color(id), FOE_TILE, false, 19)
+		t.position = Vector2(fx0 + (i % fcols) * (FOE_TILE.x + 14.0), 102 + (i / fcols) * (FOE_TILE.y + 14.0))
+		t.pressed.connect(_foe.bind(id))
+		ui.add_child(t)
+		foe_btns[id] = t
 
-	var where := Glass.label("Where?", 56, Glass.GOLD, 16)
-	where.position = Vector2(0, 372)
-	where.size = Vector2(1920, 80)
+	var where := Glass.label("Where?", 52, Glass.GOLD, 16)
+	where.position = Vector2(0, 462)
+	where.size = Vector2(1920, 70)
 	ui.add_child(where)
-	var arenas := GridContainer.new()
-	arenas.columns = 5
-	arenas.add_theme_constant_override("h_separation", 18)
-	arenas.add_theme_constant_override("v_separation", 16)
-	arenas.position = Vector2(150, 456)
-	ui.add_child(arenas)
-	var surprise_a := Glass.pill("SURPRISE!", Color("#8A4FD0"), Vector2(310, 100), 32)
-	surprise_a.pressed.connect(func(): _arena(""))
-	arenas.add_child(surprise_a)
-	arena_btns[""] = surprise_a
+	# arenas: picture tiles of each arena, SURPRISE! first
+	var arena_ids: Array = [""]
 	var defs: Dictionary = TFModes.arenas()
 	for id in TFModes.arena_ids():
-		if not ArenaList.BUILDERS.has(id):
-			continue
-		var nm := String(defs[id].get("name", id)).to_upper()
-		var b := Glass.pill(nm, Color("#3B5C8C"), Vector2(310, 100), 24 if nm.length() <= 16 else 19)
-		b.clip_text = true
-		b.pressed.connect(_arena.bind(id))
-		arenas.add_child(b)
-		arena_btns[id] = b
+		if ArenaList.BUILDERS.has(id):
+			arena_ids.append(id)
+	var acols := int(ceil(arena_ids.size() / 2.0))
+	var ax0 := 960.0 - (acols * ARENA_TILE.x + (acols - 1) * 16.0) * 0.5
+	for i in arena_ids.size():
+		var id: String = arena_ids[i]
+		var t: Button
+		if id == "":
+			t = Tile.make(null, "SURPRISE!", Color("#8A4FD0"), ARENA_TILE, true, 22)
+		else:
+			var nm := String(defs[id].get("name", id)).to_upper()
+			t = Tile.make(Tile.arena_tex(id), nm, Color("#3B5C8C"), ARENA_TILE, true, 22 if nm.length() <= 16 else 19)
+		t.position = Vector2(ax0 + (i % acols) * (ARENA_TILE.x + 16.0), 536 + (i / acols) * (ARENA_TILE.y + 16.0))
+		t.pressed.connect(_arena.bind(id))
+		ui.add_child(t)
+		arena_btns[id] = t
 
 	var home := Glass.pill("BACK", Color("#6A6F86"), Vector2(220, 100), 40)
-	home.position = Vector2(40, 18)
+	home.position = Vector2(40, 12)
 	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("toy_pick", {"mode": "arcade"}))
 	ui.add_child(home)
-	var go := Glass.pill("FIGHT!", Color("#2E9E44"), Vector2(380, 120), 64)
-	go.position = Vector2(960 - 190, 1080 - 150)
+	var go := Glass.pill("FIGHT!", Color("#2E9E44"), Vector2(380, 116), 62)
+	go.position = Vector2(960 - 190, 1080 - 130)
 	go.pressed.connect(_go)
 	ui.add_child(go)
 	_foe("", false)
@@ -85,10 +88,7 @@ func _ready() -> void:
 
 func _mark(btns: Dictionary, sel: String) -> void:
 	for k in btns:
-		var c: Button = btns[k]
-		c.modulate = Color.WHITE if k == sel else Color(0.7, 0.7, 0.78)
-		c.pivot_offset = c.size * 0.5
-		c.scale = Vector2.ONE * (1.07 if k == sel else 1.0)
+		Tile.mark(btns[k], k == sel)
 
 func _foe(id: String, speak := true) -> void:
 	foe = id

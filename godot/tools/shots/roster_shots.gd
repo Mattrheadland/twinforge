@@ -7,6 +7,10 @@ const IDS := ["rex", "tree", "rockfish", "arthur", "witch", "nightwing", "roo", 
 	"crookhook", "jackknife", "wolfgang", "payne",
 	"rexlet", "squirrel", "squire", "minnow", "crab", "frog", "sprout", "imp", "bones"]
 const MINIONS := ["rexlet", "squirrel", "squire", "minnow", "crab", "frog", "sprout", "imp", "bones"]
+const ICON_FRAME := {
+	"witch": [0.8, 0.22, 0.0], "jackknife": [0.78, 0.24, 0.0], "tree": [0.6, 0.42, 0.0], "crab": [0.48, 0.56, 0.0],
+	"rex": [0.64, 0.52, 0.2], "roo": [0.66, 0.4, 0.2], "squirrel": [0.5, 0.42, 0.3], "arthur": [0.7, 0.33, 0.0],
+}
 var cam: Camera3D
 
 func _ready() -> void:
@@ -14,8 +18,9 @@ func _ready() -> void:
 	var out: String = args[0] if args.size() > 0 else "/tmp/roster"
 	var ids: Array = IDS if args.size() <= 1 else Array(args.slice(1))
 	DirAccess.make_dir_recursive_absolute(out)
-	get_window().size = Vector2i(800, 1000)
-	var portrait := OS.get_environment("PORTRAIT") != ""
+	var icon := OS.get_environment("ICON") != ""
+	get_window().size = Vector2i(560, 560) if icon else Vector2i(800, 1000)
+	var portrait := icon or OS.get_environment("PORTRAIT") != ""
 	if portrait:
 		get_viewport().transparent_bg = true
 	var we := WorldEnvironment.new()
@@ -79,6 +84,12 @@ func _one(id: String, out: String) -> void:
 	var h: float = bb.end.y
 	var tgt := Vector3(bb.get_center().x, h * 0.5, bb.get_center().z)
 	var r: float = max(h * 0.53, 0.42 * (bb.size.x + bb.size.z)) + 0.03 * h
+	if OS.get_environment("ICON") != "":
+		# a select-grid tile: head and shoulders, tighter, square
+		# per toy: [height of the aim, frame radius (share of height), shift toward the face (share of length)]
+		var fr: Array = ICON_FRAME.get(id, [0.68, 0.0, 0.0])
+		tgt = Vector3(bb.get_center().x + fr[2] * bb.size.x, h * fr[0], bb.get_center().z)
+		r = h * fr[1] if fr[1] > 0.0 else max(h * 0.34, 0.3 * (bb.size.x + bb.size.z))
 	# fighters face +x; front three-quarter from 40 degrees off their face toward +z
 	var a := deg_to_rad(50.0)
 	var dir := Vector3(sin(a), 0.16, cos(a)).normalized()
