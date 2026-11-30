@@ -571,9 +571,12 @@ static func _rays(b: Node, at: Vector3, col: Color, ln: float, n: int) -> void:
 static func _ring(b: Node, at: Vector3, col: Color, size: float, life: float, delay := 0.0) -> void:
 	# head just past the end, long tail: the whole ring draws (head 3 / tail 2
 	# put every pixel past the tail, so it never showed)
-	var m := MoveFx._swoosh_mat(b.fx, col, 4.0, 3.0)
+	# kept as an accent: these sizes were picked while the ring was invisible,
+	# so at full size every hit wore the same big halo
+	size *= 0.55
+	var m := MoveFx._swoosh_mat(b.fx, col, 2.6, 3.0)
 	m.set_shader_parameter("head", 1.05)
-	var r := MoveFx._node(b.fx, MoveFx._arc(1.0, 0.0, TAU, 0.14, 40), m, at + Vector3(0, 0, 0.3), life + delay + 0.1)
+	var r := MoveFx._node(b.fx, MoveFx._arc(1.0, 0.0, TAU, 0.11, 40), m, at + Vector3(0, 0, 0.3), life + delay + 0.1)
 	MoveFx._face(r, b.cam)
 	r.scale = Vector3.ONE * 0.15
 	var tw := r.create_tween()
