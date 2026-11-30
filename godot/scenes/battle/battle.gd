@@ -307,6 +307,11 @@ func _take_world(arena_id: String) -> bool:
 		arena.reparent(self, false)
 		fx.reparent(self, false)
 		arena.visible = true
+		if "occluders" in arena:
+			for tag in arena.occluders:
+				for prop in arena.occluders[tag]:
+					if is_instance_valid(prop):
+						prop.visible = true   # the last fight's final shot may have moved one aside
 		fx.visible = true
 		fx.reset_slots()
 		for c in fx.get_children():
@@ -1351,8 +1356,77 @@ func set_shot(name: String, side := "hero") -> void:
 	shot_name = name
 	shot_side = side
 	shot_t = 0.0
+	_clear_view()
 	if use_pcam:
 		_activate_pcam()
+
+## Foreground props (arena.occluders) that would cover a toy during this shot are
+## hidden for the shot, like a film crew moving a plant out of a close-up, and
+## come back for the next shot that doesn't need it. It is decided once, when the
+## shot starts, from the camera's path through the shot and the toys' spots,
+## including where a toy that's about to lunge will get to, so nothing pops away
+## mid-shot. Wide shots look over the props, so they keep the full set.
+func _clear_view() -> void:
+	if arena == null or not ("occluders" in arena) or arena.occluders.is_empty() or F.size() < 2:
+		return
+	var keep_t := shot_t
+	var cams := []
+	for st in [0.0, 1.25, 2.5]:
+		shot_t = st
+		cams.append(_shot()[0])
+	shot_t = keep_t
+	var pts := []
+	for side in ["hero", "foe"]:
+		var f: Fighter = F[side]
+		if f == null or not is_instance_valid(f) or not f.visible:
+			continue
+		var h: float = info[side].height
+		var w: float = info[side].front * 0.6
+		var at: Array = [f.global_position]
+		# the toy on the move in this shot gets to its foe: an attacker lunges, and on a
+		# hit or a counter the other toy is already up close
+		var mover: bool = (side == shot_side) if shot_name in ["attack", "fire", "charge", "close"] else (side != shot_side)
+		if mover and shot_name in ["attack", "react", "fire", "charge", "close"]:
+			var o: Vector3 = F[_other(side)].global_position
+			var gap: float = maxf(absf(o.x - f.global_position.x) - info[side].front - info[_other(side)].front, 0.0)
+			var dir := signf(o.x - f.global_position.x)
+			at.append(f.global_position + Vector3(dir * gap * 0.5, 0, 0))
+			at.append(f.global_position + Vector3(dir * gap, 0, 0))
+		for p: Vector3 in at:
+			for k in [Vector3(0, h * 0.04, 0), Vector3(0, h * 0.15, 0), Vector3(0, h * 0.5, 0), Vector3(0, h * 0.85, 0), Vector3(-w, h * 0.5, 0), Vector3(w, h * 0.5, 0)]:
+				pts.append(p + k)
+	for tag in arena.occluders:
+		var parts: Array = arena.occluders[tag]
+		var hide := false
+		for prop in parts:
+			if not is_instance_valid(prop):
+				continue
+			for bb: AABB in _prop_boxes(prop):
+				for c: Vector3 in cams:
+					for p: Vector3 in pts:
+						if bb.intersects_segment(c, p):
+							hide = true
+							break
+					if hide: break
+				if hide: break
+			if hide: break
+		for prop in parts:
+			if is_instance_valid(prop):
+				prop.visible = not hide
+
+## World boxes of a prop's meshes, pulled in a little so a toy that only grazes
+## the prop's edge doesn't send it away.
+func _prop_boxes(prop: Node3D) -> Array:
+	var out := []
+	var stack: Array = [prop]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is VisualInstance3D and not (n is GPUParticles3D):
+			var bb: AABB = (n as VisualInstance3D).global_transform * (n as VisualInstance3D).get_aabb()
+			if bb.size != Vector3.ZERO:
+				out.append(bb.grow(-0.06 * minf(bb.size.x, bb.size.z)))
+	return out
 
 func _activate_pcam() -> void:
 	var key := shot_name + ":" + shot_side
