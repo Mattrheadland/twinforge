@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwinForge</title>
+<style>html,body{margin:0;height:100%;background:#120f2a;color:#fff;font:600 20px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}</style>
+<script>
+// An old or mistyped TwinForge link (often a /port/vNN/ address copied from the
+// address bar before a newer version replaced it): go to the live game instead.
+(function () {
+  var base = '/twinforge/';
+  if (location.pathname.toLowerCase().indexOf(base) === 0 && location.pathname !== base) {
+    location.replace(base + location.search + location.hash);
+  }
+})();
+</script>
+</head>
+<body><p>Taking you to TwinForge…<br><a href="/twinforge/" style="color:#ffc914">Tap here if it doesn't open</a></p></body>
+</html>
