@@ -4,6 +4,7 @@
 extends Node
 
 var box: VBoxContainer
+var scroll: ScrollContainer
 
 const PATHWAY_NAMES := {"early": "Early (3-5)", "growing": "Growing (5-7)", "older": "Older (8-10)"}
 
@@ -26,7 +27,7 @@ func _ready() -> void:
 	panel.position = Vector2(260, 150)
 	panel.size = Vector2(1400, 760)
 	ui.add_child(panel)
-	var scroll := ScrollContainer.new()
+	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
 	box = VBoxContainer.new()
@@ -115,9 +116,55 @@ func _slider(text: String, key: String, def: float) -> void:
 	s.step = 0.05
 	s.value = float(Save.setting(key, def))
 	s.custom_minimum_size = Vector2(600, 80)
-	s.value_changed.connect(func(v): Save.set_setting(key, v); Sound.apply_volumes())
-	s.drag_ended.connect(func(_c): Sound.sfx("select"))
+	s.value_changed.connect(func(v):
+		Save.data["settings"][key] = v   # live while the finger moves; written once on release
+		Sound.apply_volumes())
 	r.add_child(s)
+	# On a phone a thumb scrolling the list used to land on a slider and change
+	# the volume (the slider grabs the press). The slider now ignores the finger,
+	# and this pad decides: sideways moves the slider, up/down scrolls the list,
+	# a plain tap sets the level where it lands. Nov 29 QA.
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pad := Control.new()
+	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pad.mouse_filter = Control.MOUSE_FILTER_STOP
+	s.add_child(pad)
+	var st := {"down": false, "mode": "", "start": Vector2.ZERO, "scroll0": 0}
+	pad.gui_input.connect(func(e): _slider_pad(e, s, pad, key, st))
+
+const SLIDE_DEADZONE := 24.0   # page px (about 11 screen px on a phone)
+
+func _slider_pad(e: InputEvent, s: HSlider, pad: Control, key: String, st: Dictionary) -> void:
+	var at := pad.get_global_mouse_position()   # page coords: steady while the list scrolls
+	var set_at := func():
+		var r := pad.get_global_rect()
+		s.value = clampf((at.x - r.position.x) / maxf(1.0, r.size.x), 0.0, 1.0) * s.max_value
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			st.down = true
+			st.mode = ""
+			st.start = at
+			st.scroll0 = scroll.scroll_vertical
+		elif st.down:
+			st.down = false
+			if st.mode == "":
+				set_at.call()
+			if st.mode != "v":
+				Save.set_setting(key, s.value)
+				Sound.sfx("select")
+		pad.accept_event()
+	elif e is InputEventMouseMotion and st.down:
+		var d: Vector2 = at - st.start
+		if st.mode == "":
+			if absf(d.x) > SLIDE_DEADZONE and absf(d.x) > absf(d.y):
+				st.mode = "h"
+			elif absf(d.y) > SLIDE_DEADZONE:
+				st.mode = "v"
+		if st.mode == "h":
+			set_at.call()
+		elif st.mode == "v":
+			scroll.scroll_vertical = int(st.scroll0 - d.y)
+		pad.accept_event()
 
 func _report_row() -> void:
 	var r := _row("How learning is going")

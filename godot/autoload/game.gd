@@ -30,6 +30,22 @@ var last_result := {}
 var show_fps := false
 var warmed := false       # every effect and shader compiled once (scenes/boot)
 var query := ""
+var _changed_at := -100000   # msec of the last screen change
+var _changed_frame := -100   # and its frame: a heavy screen can take one long frame to open
+
+# A child's quick double tap used to land its second tap on the next screen:
+# BACK twice went two screens back. Taps that start in the first moments after a
+# screen change are dropped, and so are taps that were waiting while a heavy
+# screen took its first long frames to open. (Nodes get _input before the
+# buttons do.) Nov 29 QA.
+const TAP_GUARD_MS := 300
+const TAP_GUARD_FRAMES := 3
+
+func _input(e: InputEvent) -> void:
+	if Time.get_ticks_msec() - _changed_at >= TAP_GUARD_MS and Engine.get_process_frames() - _changed_frame >= TAP_GUARD_FRAMES:
+		return
+	if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+		get_viewport().set_input_as_handled()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -87,6 +103,8 @@ func goto(name: String, args := {}) -> void:
 		current.queue_free()
 	current = scene
 	current_name = name
+	_changed_at = Time.get_ticks_msec()
+	_changed_frame = Engine.get_process_frames()
 	root.add_child.call_deferred(scene)
 	screen_changed.emit(name)
 
