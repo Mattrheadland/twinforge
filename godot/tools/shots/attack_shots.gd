@@ -13,9 +13,17 @@ func _ready() -> void:
 	var hero: String = args[1] if args.size() > 1 else "rex"
 	var foe: String = args[2] if args.size() > 2 and args[2] != "" else ("bass" if hero != "bass" else "rex")
 	var slots: Array = Array(args[3].split(",")) if args.size() > 3 else ["quick", "p0", "p1", "p2", "special"]
+	# little toys (minions) only ever fight as the foe, so play them from the
+	# foe's side against a hero
+	var minion: bool = Data.minions.has(hero)
+	var att := "foe" if minion else "hero"
+	var dfd := "hero" if minion else "foe"
 	var B = load("res://scenes/battle/battle.gd")
 	var b = B.new()
-	b.setup({"hero": hero, "foe": foe, "arena": "haunted-forest"})
+	if minion:
+		b.setup({"hero": args[2] if args.size() > 2 and args[2] != "" else "rex", "foe": hero, "arena": "haunted-forest"})
+	else:
+		b.setup({"hero": hero, "foe": foe, "arena": "haunted-forest"})
 	add_child(b)
 	for i in 30 * 7:
 		await get_tree().process_frame
@@ -37,14 +45,14 @@ func _ready() -> void:
 		DirAccess.make_dir_recursive_absolute(dir)
 		if b.hud: b.hud.visible = false
 		if b.qlayer: b.qlayer.visible = false
-		b.phase = "hero"
+		b.phase = att
 		b.locked = true
 		var state := {"done": false}
 		var run := func():
 			if slot == "special":
-				await b._special("hero", "foe", move, {}, func(): pass)
+				await b._special(att, dfd, move, {}, func(): pass)
 			else:
-				await b._attack("hero", "foe", move, {}, func(): pass, Color(-1, 0, 0), "first")
+				await b._attack(att, dfd, move, {}, func(): pass, Color(-1, 0, 0), "first")
 			state.done = true
 		run.call()
 		var f := 0
