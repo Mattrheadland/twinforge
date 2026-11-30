@@ -11,6 +11,7 @@ signal home_pressed
 
 var root: Control
 var roll_btn: Button
+var map_btn: Button
 var star_label: Label
 var hero_label: Label
 var rank_label: Label
@@ -98,9 +99,9 @@ func _bottom() -> void:
 	var book := UIStyle.button("Book", UIStyle.PURPLE, Vector2(150, 110), 34)
 	book.pressed.connect(func(): book_pressed.emit())
 	row.add_child(book)
-	var map := UIStyle.button("Map", UIStyle.BLUE, Vector2(150, 110), 34)
-	map.pressed.connect(func(): map_pressed.emit())
-	row.add_child(map)
+	map_btn = UIStyle.button("Map", UIStyle.BLUE, Vector2(150, 110), 34)
+	map_btn.pressed.connect(func(): map_pressed.emit())
+	row.add_child(map_btn)
 	var toy := UIStyle.button("Toys", UIStyle.GREEN, Vector2(150, 110), 34)
 	toy.pressed.connect(func(): hero_pressed.emit())
 	row.add_child(toy)
@@ -151,6 +152,25 @@ func show_roll(on: bool, golden: bool = false) -> void:
 		tw.tween_property(roll_btn, "rotation", 0.0, 0.12)
 	else:
 		roll_btn.visible = false
+
+## The Map button opens the free look; while it's open the button reads Back.
+func set_roam(on: bool) -> void:
+	map_btn.text = "Back" if on else "Map"
+	map_btn.add_theme_stylebox_override("normal", UIStyle.glass(UIStyle.GOLD if on else UIStyle.BLUE, 0.7))
+	UIStyle.pop_in(map_btn)
+
+## Is a screen point on one of the HUD's buttons (so a drag there doesn't move the view)?
+func over_button(p: Vector2) -> bool:
+	return _over(root, p)
+
+func _over(n: Node, p: Vector2) -> bool:
+	for c in n.get_children():
+		if c is Control and (c as Control).is_visible_in_tree():
+			if c is BaseButton and (c as Control).get_global_rect().has_point(p):
+				return true
+			if _over(c, p):
+				return true
+	return false
 
 func set_stars(n: int) -> void:
 	if star_label.text != str(n):
