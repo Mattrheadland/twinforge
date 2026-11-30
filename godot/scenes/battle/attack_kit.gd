@@ -126,7 +126,7 @@ const MOVES := {
 		"Scratch": {"motion": "claw", "reach": "melee", "fx": ["claw"], "small": true},
 		"Shadow Ball": {"motion": "throw", "reach": "throw", "prop": "shadow", "path": "line", "fx": ["shadow"], "speed": 9.0, "trail": "shadow"},
 		"Sneaky Swipe": {"motion": "sneak", "reach": "melee", "fx": ["claw", "shadow"]},
-		"Gloom Rain": {"motion": "summon", "reach": "sky", "prop": "shadow", "n": 3, "fx": ["gloom"], "scale": 0.8},
+		"Gloom Rain": {"motion": "summon", "reach": "sky", "prop": "drip", "n": 4, "fx": ["gloom"], "scale": 1.6},
 	},
 	"bones": {
 		"Bone Bonk": {"motion": "slam", "reach": "melee", "fx": ["bone", "bonk"]},
@@ -604,7 +604,7 @@ static func run(b: Node, att: String, def: String, move: Dictionary, r: Dictiona
 		power *= 0.85
 	b.set_shot("attack", att)
 	var name := String(move.get("name", ""))
-	if name != "" and String(move.get("word", "")).to_upper().trim_suffix("!") != name.to_upper():
+	if name != "" and not r.get("quiet", false) and String(move.get("word", "")).to_upper().trim_suffix("!") != name.to_upper():
 		b.word(name.to_upper() + "!", b._head(att), col, 0.8, 1.0)
 	pose(b, att, mo.keys)
 	var hits: Array = mo.hits
@@ -795,6 +795,9 @@ static func _deliver(b: Node, att: String, def: String, r: Dictionary, col: Colo
 			for k in n:
 				var p := AttackFx.prop(fx, kind, col)
 				p.scale = Vector3.ONE * float(r.get("scale", 1.3))
+				_flap(p, 10)
+				if b.F[att].facing < 0.0:
+					p.rotation.y = PI
 				var start := from
 				if r.get("ring", false):
 					var a := TAU * k / n
@@ -872,9 +875,9 @@ static func _trail_of(kind: String) -> String:
 	match kind:
 		"cannonball", "barrel": return "smoke"
 		"ember", "rock": return "fire"
-		"bubble", "water": return "drops"
+		"bubble", "water", "drip": return "drops"
 		"bolt", "star", "firefly", "potion", "note", "anchor": return "sparkle"
-		"shadow": return "shadow"
+		"shadow", "bat": return "shadow"
 		"parrot": return "feather"
 	return ""
 
@@ -988,3 +991,19 @@ const HIT_WORDS := {"Stomp Quake": "RUMBLE!", "Dino Dash": "CRASH!", "Thorn Voll
 
 const SPECIALS := ["rex", "tree", "rockfish", "arthur", "witch", "nightwing", "roo", "bass", "crookhook", "jackknife", "wolfgang", "payne",
 	"rexlet", "sprout", "minnow", "squire", "frog", "imp", "bones", "squirrel", "crab"]
+
+## Flap any wings a prop has (children tagged "wing"): parrot, bats.
+static func _flap(p: Node3D, loops: int) -> void:
+	var wings := []
+	for ch in p.get_children():
+		if ch.has_meta("wing"):
+			wings.append(ch)
+	if wings.is_empty():
+		return
+	var flap := p.create_tween().set_loops(loops)
+	flap.tween_method(func(v: float):
+		for w in wings:
+			if is_instance_valid(w): w.rotation.x = v * float(w.get_meta("wing")), -0.9, 0.9, 0.05)
+	flap.tween_method(func(v: float):
+		for w in wings:
+			if is_instance_valid(w): w.rotation.x = v * float(w.get_meta("wing")), 0.9, -0.9, 0.05)

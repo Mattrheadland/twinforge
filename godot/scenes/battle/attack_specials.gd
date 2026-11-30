@@ -33,7 +33,7 @@ static func play(b: Node, att: String, def: String, move: Dictionary, dmg: Dicti
 ## Plain letters only: the hit-word font has nothing else.
 const SUPER_WORDS := {"rex": "KA-BOOM!", "tree": "CRUNCH!", "rockfish": "SPLOOSH!", "arthur": "SHING!",
 	"witch": "HEXED!", "nightwing": "KRAKOOM!", "roo": "STOMP!", "bass": "BOOGIE!", "crookhook": "KABLAM!",
-	"jackknife": "SPLAT!", "wolfgang": "WHOOSH!", "payne": "ZZZAP!", "rexlet": "CHOMP!", "sprout": "BOING!",
+	"jackknife": "SPLAT!", "wolfgang": "WHOOSH!", "payne": "ZZZAP!", "rexlet": "RAWR!", "sprout": "SWISH!",
 	"minnow": "SPLASH!", "squire": "TA-DA!", "frog": "RIBBIT!", "imp": "POOF!", "bones": "CLATTER!",
 	"squirrel": "THWACK!", "crab": "SNIP!"}
 
@@ -623,13 +623,13 @@ static func _payne(c: Dictionary) -> void:
 ## Board minions: a short charge-up and a recipe, with a bigger finish.
 const MINIONS := {
 	"rexlet": {"motion": "roar", "reach": "wave", "n": 3, "fx": ["bark", "stars"]},
-	"sprout": {"motion": "twirl_cast", "reach": "swarm", "prop": "leaf", "n": 7, "fx": ["leaves", "wind"]},
+	"sprout": {"motion": "twirl_cast", "reach": "swarm", "prop": "leaf", "n": 10, "fx": ["leaves", "wind"], "ring": true, "scale": 1.5, "spin": Vector3(3, 9, 2)},
 	"minnow": {"motion": "drop_on", "reach": "melee", "fx": ["splash", "bubbles"]},
 	"squire": {"motion": "trumpet", "reach": "wave", "n": 3, "fx": ["notes", "bark"]},
 	"frog": {"motion": "puff_roar", "reach": "wave", "n": 3, "fx": ["bark", "mud"]},
-	"imp": {"motion": "dance", "reach": "swarm", "prop": "shadow", "n": 4, "fx": ["shadow", "gloom"]},
-	"bones": {"motion": "dance", "reach": "sky", "prop": "bone", "n": 4, "fx": ["bone", "bonk"], "spin": Vector3(0, 0, 18)},
-	"squirrel": {"motion": "summon", "reach": "sky", "prop": "acorn", "n": 6, "fx": ["acorn", "bonk"], "scale": 1.6},
+	"imp": {"motion": "dance", "reach": "swarm", "prop": "bat", "n": 6, "fx": ["gloom", "bonk"], "scale": 1.6, "spin": Vector3.ZERO},
+	"bones": {"motion": "dance", "reach": "sky", "prop": "bone", "n": 6, "fx": ["bone", "bonk"], "spin": Vector3(0, 0, 18), "scale": 2.2, "drop_h": 6.5},
+	"squirrel": {"motion": "summon", "reach": "sky", "prop": "acorn", "n": 8, "fx": ["acorn", "bonk"], "scale": 2.6, "drop_h": 6.5, "spin": Vector3(4, 6, 2)},
 	"crab": {"motion": "crab_dance", "reach": "swarm", "prop": "bubble", "n": 6, "fx": ["bubbles", "claw"], "ring": true},
 }
 
@@ -642,6 +642,7 @@ static func _minion(c: Dictionary, r: Dictionary) -> void:
 	_glow_light(b, b._center(att), c.col, 4.0, 0.6)
 	await b.wait(0.7)
 	var rr := r.duplicate()
+	rr["quiet"] = true   # play() already called out the super's name
 	var mname := String(r.motion)
 	var custom := _minion_motion(mname, AttackKit._ctx(b, att, c.def))
 	if not custom.is_empty():

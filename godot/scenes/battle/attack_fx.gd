@@ -296,6 +296,28 @@ static func prop(fx: Fx, kind: String, col: Color) -> Node3D:
 			add.call(_sphere(0.2), plastic(Color("#1A0F24"), 1.0))
 			add.call(_torus(0.2, 0.26), glow(Color("#8A5CD8"), 2.0), Vector3.ZERO, Vector3(PI / 2, 0, 0))
 			add.call(_torus(0.17, 0.22), glow(Color("#B48CFF"), 1.5), Vector3.ZERO, Vector3(0.3, 0, PI / 2))
+		"bat":   # a little shadow bat: round body, pointed ears, glowing eyes, wings hinged at the body
+			var dark := plastic(Color("#2A1840"), 0.6)
+			var skin := plastic(Color("#5A2E8C"), 0.55, 0.0, 0.45)
+			add.call(_sphere(0.09, 1.15), dark)
+			for sz in [-1.0, 1.0]:
+				add.call(_cyl(0.0, 0.03, 0.08, 4), dark, Vector3(0.03, 0.1, sz * 0.045))
+				add.call(_sphere(0.02), glow(Color("#E6FF5A"), 4.0), Vector3(0.08, 0.03, sz * 0.035))
+				# the hinge sits on the body; the wing's two panels hang off it so a flap swings the whole wing
+				var hinge: MeshInstance3D = add.call(_sphere(0.025), dark, Vector3(-0.01, 0.03, sz * 0.07))
+				hinge.set_meta("wing", sz)
+				for seg in [[Vector3(0.0, 0.0, sz * 0.08), Vector3(0.11, 0.012, 0.15), 0.0], [Vector3(-0.03, 0.0, sz * 0.2), Vector3(0.09, 0.012, 0.12), -sz * 0.5]]:
+					var pm := MeshInstance3D.new()
+					pm.mesh = _box(seg[1])
+					pm.material_override = skin
+					pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					pm.position = seg[0]
+					pm.rotation = Vector3(0, float(seg[2]), 0)
+					hinge.add_child(pm)
+		"drip":   # a fat drop of gloom: dark violet glass with a pale glint, no rings
+			add.call(_sphere(0.11, 1.0), glass(Color("#4B2470"), 0.75), Vector3(0, -0.02, 0))
+			add.call(_cyl(0.0, 0.08, 0.16, 10), glass(Color("#4B2470"), 0.75), Vector3(0, 0.1, 0))
+			add.call(_sphere(0.03), glow(Color("#D9C2FF"), 2.5), Vector3(0.04, 0.02, 0.06))
 		"thorn":
 			var bark := plastic(Color("#5A3A24"), 0.85)
 			add.call(_cyl(0.0, 0.05, 0.34, 5), bark, Vector3.ZERO, Vector3(0, 0, -PI / 2))
@@ -327,8 +349,12 @@ static func prop(fx: Fx, kind: String, col: Color) -> Node3D:
 		"water":   # a water slug for the cannons: a fat drop with a white cap
 			add.call(_sphere(0.14, 1.6), glass(Color("#4EA8DE"), 0.55), Vector3.ZERO, Vector3(0, 0, PI / 2))
 			add.call(_sphere(0.08), glow(Color("#CFF4FF"), 1.6), Vector3(0.06, 0, 0))
-		"leaf":
-			add.call(_quad(0.22, 0.12), plastic(Color("#5FA83A"), 0.6))
+		"leaf":   # two crossed blades so it reads from any angle, a bright vein and a stem
+			var green := plastic(Color("#6CC23A"), 0.5, 0.0, 0.35)
+			add.call(_sphere(0.1, 0.35), green, Vector3.ZERO, Vector3(PI / 2, 0, 0), Vector3(1.7, 1.0, 1.0))
+			add.call(_sphere(0.1, 0.35), green, Vector3.ZERO, Vector3(0, 0, 0), Vector3(1.7, 1.0, 1.0))
+			add.call(_box(Vector3(0.3, 0.012, 0.012)), glow(Color("#D8FF7A"), 1.6))
+			add.call(_cyl(0.008, 0.012, 0.08, 4), plastic(Color("#5A3A24"), 0.8), Vector3(-0.2, 0, 0), Vector3(0, 0, PI / 2))
 		_:
 			add.call(_sphere(0.14), plastic(col, 0.4, 0.0, 0.5))
 	return root
@@ -534,8 +560,10 @@ static func hit(b: Node, kind: String, at: Vector3, col: Color, s := 1.0, foot :
 			fx.burst(at, {"amount": 40, "life": 1.2, "speed": 3.0, "size": 1.0, "quad": 0.25, "energy": 5.0, "gravity": Vector3(0, 0.5, 0), "turb": 2.0, "damp": 1.0,
 				"cols": [Color(1, 1, 0.7, 1), Color("#C8FF3A"), Color(0.5, 0.8, 0.1, 0)]})
 			_glint(b, at, 0.8 * s)
-		"gloom":
-			hit(b, "shadow", at, col, 0.8 * s)
+		"gloom":   # a dark splat and dripping goo, no ring: the shadow hit owns the ring
+			fx.burst(at, {"amount": 18, "life": 1.0, "speed": 2.0, "size": 1.8, "quad": 0.9, "add": false, "energy": 1.0, "damp": 2.5, "turb": 0.8, "spin": 40.0, "gravity": Vector3(0, 0.4, 0),
+				"cols": [Color(0.1, 0.03, 0.15, 0.0), Color(0.16, 0.05, 0.26, 0.85), Color(0.05, 0.0, 0.1, 0.0)], "offs": [0.0, 0.15, 1.0]})
+			fx.ground_ring(Vector3(foot.x, 0.02, foot.z), Color("#6A3CB0"), 1.6 * s)
 			fx.burst(at + Vector3(0, 0.6, 0), {"amount": 20, "life": 0.5, "speed": 6.0, "dir": Vector3.DOWN, "spread": 20.0, "size": 0.6, "trail": true, "trail_life": 0.08, "energy": 3.0,
 				"cols": [Color(0.7, 0.6, 1, 1), Color(0.4, 0.2, 0.7, 1), Color(0.2, 0.1, 0.4, 0)]})
 		"wind":
@@ -755,7 +783,7 @@ static func warm(b: Node) -> void:
 	var at := Vector3(0, 1.2, 0.5)
 	var col := Color(1.0, 0.55, 0.15)
 	for k in ["pumpkin", "cannonball", "anchor", "acorn", "bone", "bubble", "mud", "pebble", "rock", "potion", "seed", "note", "bolt", "shadow",
-			"thorn", "ember", "barrel", "star", "parrot", "firefly", "water", "leaf"]:
+			"thorn", "ember", "barrel", "star", "parrot", "firefly", "water", "leaf", "bat", "drip"]:
 		var p := prop(fx, k, col)
 		p.global_position = at
 		b.later(0.3, p.queue_free)
