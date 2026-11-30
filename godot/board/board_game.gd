@@ -409,7 +409,7 @@ func _build_die_mesh(golden: bool) -> MeshInstance3D:
 		var b: Basis = faces[f]
 		for p in _pip_layout(vals[f]):
 			var pos: Vector3 = b * Vector3(p.x * 0.24, p.y * 0.24, 0.452)
-			Art.add_prism(st, pos, 0.085, 0.085, 0.02, 10, pipc, Color(0, 0, 0, 0), 0.0, b * Basis(Vector3.RIGHT, PI / 2))
+			Art.add_prism(st, pos, 0.1, 0.1, 0.02, 12, pipc, Color(0, 0, 0, 0), 0.0, b * Basis(Vector3.RIGHT, PI / 2))
 	var mi := Art.mesh_instance(st.commit(), Art.vmat(0.3, 0.4), die)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return mi
@@ -711,15 +711,22 @@ func _roll_die(n: int, golden: bool) -> void:
 	tw2.tween_property(die, "quaternion", q, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await tw2.finished
 	sfx("land", 1.2)
-	say(["", "One!", "Two!", "Three!", "Four!", "Five!", "Six!"][n], 1.2)
+	say(["", "One!", "Two!", "Three!", "Four!", "Five!", "Six!"][n], 1.6)
+	_bounce(die, 1.35)
+	# let the face be read before anything covers it (on a phone the old 0.45 s flash
+	# was easy to miss, and the hop count then always ended on 1)
+	await get_tree().create_timer(0.6).timeout
 	count3d.text = str(n)
+	count3d.modulate = UIStyle.GOLD
 	count3d.visible = true
-	_bounce(count3d, 1.5)
+	_bounce(count3d, 1.6)
 	var tw3 := create_tween()
-	tw3.tween_interval(0.45)
+	tw3.tween_interval(0.7)
 	tw3.tween_property(die, "scale", Vector3.ZERO, 0.2)
 	await tw3.finished
 	die.visible = false
+	count3d.visible = false
+	count3d.modulate = Color.WHITE
 
 func _bounce(n: Node3D, big: float = 1.3) -> void:
 	n.scale = Vector3.ONE * big
@@ -752,7 +759,9 @@ func _move(steps: int) -> void:
 			sfx("gem")
 			_refresh_hud()
 		left -= 1
-		count3d.text = str(left)
+		# count the hops up (1, 2, 3) so the last number shown is the roll itself
+		count3d.text = str(steps - left)
+		count3d.visible = true
 		_bounce(count3d, 1.25)
 		var w: int = board.spaces[to].world
 		if w != last_world:
@@ -760,6 +769,10 @@ func _move(steps: int) -> void:
 			_world_banner(w)
 		if BoardLogic.is_gate(board, run, to):
 			break
+		if left > 0:
+			await get_tree().create_timer(0.1).timeout
+	if count3d.visible:
+		await get_tree().create_timer(0.45).timeout
 	count3d.visible = false
 
 func _world_banner(w: int) -> void:
