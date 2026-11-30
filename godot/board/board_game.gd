@@ -1001,7 +1001,7 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 		if run.done:
 			_play_music("victory")
 			say("You won the whole board!")
-			await hud.tap_card("You won the whole board!", "", UIStyle.GOLD)
+			await hud.tap_card("You won the whole board!", "Pick another toy to play again.", UIStyle.GOLD)
 		elif sp.type == "boss" and not sp.giant or (sp.type == "boss" and sp.giant and _is_world_end(sp)):
 			if _is_world_end(sp):
 				say("On to the next world!")
@@ -1035,10 +1035,14 @@ func _minigame() -> void:
 	say("Minigame time!")
 	hud.banner("Minigame!", UIStyle.ORANGE)
 	await get_tree().create_timer(1.3).timeout
+	# learning off: the counting game sits out. Level follows the player's learning
+	# pathway (early 1, growing 2, older 3), the same setting the fights use.
 	var kinds := ["star_catch", "pop_count", "cup_shuffle"]
+	if not bool(Save.setting("learning", true)):
+		kinds = ["star_catch", "cup_shuffle"]
 	var kind: String = kinds[minigame_turn % kinds.size()]
 	minigame_turn += 1
-	var mg = Minigames.create(kind, 1)
+	var mg = Minigames.create(kind, _minigame_level())
 	# the minigame covers the board: show a still of it and stop drawing the 3D board
 	_freeze_board(true)
 	hud.root.add_child(mg)
@@ -1047,6 +1051,14 @@ func _minigame() -> void:
 	mg.queue_free()
 	_freeze_board(false)
 	await _star_burst(clampi(stars, 1, 3))
+
+func _minigame_level() -> int:
+	match Game.pathway():
+		"growing":
+			return 2
+		"older":
+			return 3
+	return 1
 
 func _event(sp: Dictionary) -> void:
 	var ev := BoardLogic.do_event(board, run)
