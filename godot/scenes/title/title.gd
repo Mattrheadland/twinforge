@@ -1,33 +1,146 @@
-# Title: Battle Rex on the plinth, the name, one big Play button, and the
-# grown-up gear (hold it for 1.5 s) that opens settings.
+# Title: the name in gold on a ribbon under slow sun rays, the toys lined up either
+# side of one big PLAY button, and the grown-up gear (hold it for 1.5 s) for settings.
 extends Node
 
-var stage: ToyStage
 var gear_ring: Control
 var _gear_tick: Callable
 var _gear_p := 0.0
+
+const RAYS := """
+shader_type canvas_item;
+// slow sunburst behind the logo: soft-edged rays fading out from a point
+uniform vec2 center = vec2(0.5, 0.3);
+uniform float aspect = 1.78;
+uniform float rays = 16.0;
+uniform vec4 tint : source_color = vec4(1.0, 0.82, 0.35, 0.16);
+void fragment() {
+	vec2 p = (UV - center) * vec2(aspect, 1.0);
+	float a = atan(p.y, p.x) / 6.28318 * rays + TIME * 0.04;
+	float f = fract(a);
+	float w = fwidth(a) * 1.5;
+	float band = smoothstep(0.25 - w, 0.25 + w, f) - smoothstep(0.75 - w, 0.75 + w, f);
+	float fall = 1.0 - smoothstep(0.05, 1.05, length(p));
+	COLOR = vec4(tint.rgb, tint.a * band * fall);
+}
+"""
+
+const LOGO := """
+shader_type canvas_item;
+// gold that runs light at the top of the letters to deep amber at the bottom
+varying float y;
+void vertex() { y = VERTEX.y; }
+void fragment() {
+	float t = clamp((y - 70.0) / 90.0, 0.0, 1.0);
+	COLOR.rgb *= mix(vec3(1.25, 1.18, 0.95), vec3(1.0, 0.62, 0.22), t);
+}
+"""
+
+# the line-up either side of PLAY: [id, feet x, feet y, height]; the outer ones
+# only show on wide (phone) screens
+const LINEUP := [
+	["rex", 515, 1050, 560], ["arthur", 300, 1062, 400], ["roo", 120, 1072, 250], ["crookhook", -120, 1060, 420], ["tree", -330, 1060, 500],
+	["nightwing", 1420, 1050, 640], ["witch", 1640, 1062, 430], ["bass", 1820, 1078, 240], ["wolfgang", 2050, 1060, 440], ["rockfish", 2260, 1060, 460],
+]
 
 func _ready() -> void:
 	var back := CanvasLayer.new()
 	back.layer = -1
 	add_child(back)
 	back.add_child(Backdrop.new())
-	stage = ToyStage.mount(self)
-	stage.focus = Vector3(0, 1.0, 0)
-	stage.show_toy(Data.playable_ids()[0] if Data.playable_ids().size() > 0 else "rex")
+	var rays := ColorRect.new()
+	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = RAYS
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	rays.material = mat
+	back.add_child(rays)
+	var fit := func():
+		var vs := rays.get_viewport_rect().size
+		mat.set_shader_parameter("aspect", vs.x / maxf(vs.y, 1.0))
+	rays.resized.connect(fit)
+	fit.call_deferred()
 	var ui := CanvasLayer.new()
 	Glass.center_layer(ui)
 	add_child(ui)
-	var logo := Glass.label("TWINFORGE", 150, Glass.GOLD, 34)
+	# the toys, back to front, each bobbing on its own beat
+	var order := LINEUP.duplicate()
+	order.sort_custom(func(a, b): return a[3] > b[3])
+	for i in order.size():
+		var e: Array = order[i]
+		var tex := Tile.toy_tex_full(e[0])
+		if tex == null:
+			continue
+		var r := TextureRect.new()
+		r.texture = tex
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var h: float = e[3]
+		var w: float = h * tex.get_width() / maxf(1.0, tex.get_height())
+		r.size = Vector2(w, h)
+		r.position = Vector2(float(e[1]) - w * 0.5, float(e[2]) - h)
+		r.flip_h = float(e[1]) > 960.0
+		r.pivot_offset = Vector2(w * 0.5, h)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ui.add_child(r)
+		var tw := r.create_tween().set_loops()
+		tw.tween_interval(0.13 * i)
+		tw.tween_property(r, "scale", Vector2(1.0, 1.035), 0.9).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(r, "scale", Vector2.ONE, 0.9).set_trans(Tween.TRANS_SINE)
+	# floor glow under PLAY
+	var pool := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.8, 0.3, 0.5))
+	g.set_color(1, Color(1.0, 0.8, 0.3, 0.0))
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	pool.texture = gt
+	pool.position = Vector2(960 - 520, 560)
+	pool.size = Vector2(1040, 420)
+	pool.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(pool)
+	# logo: a drop in deep purple, the gold name over it, and a ribbon under it
+	var drop := Glass.label("TWINFORGE", 168, Color("#3A1670"), 40)
+	drop.position = Vector2(0, 66)
+	drop.size = Vector2(1920, 210)
+	ui.add_child(drop)
+	var logo := Glass.label("TWINFORGE", 168, Glass.GOLD, 36)
 	logo.position = Vector2(0, 50)
-	logo.size = Vector2(1920, 180)
+	logo.size = Vector2(1920, 210)
+	logo.pivot_offset = Vector2(960, 105)
 	ui.add_child(logo)
-	var sub := Glass.label("Toy Box Battles", 56, Color.WHITE, 14)
-	sub.position = Vector2(0, 205)
-	sub.size = Vector2(1920, 70)
+	var lsh := Shader.new()
+	lsh.code = LOGO
+	var lmat := ShaderMaterial.new()
+	lmat.shader = lsh
+	logo.material = lmat
+	var tl := logo.create_tween().set_loops()
+	tl.tween_property(logo, "scale", Vector2(1.02, 1.02), 1.4).set_trans(Tween.TRANS_SINE)
+	tl.tween_property(logo, "scale", Vector2.ONE, 1.4).set_trans(Tween.TRANS_SINE)
+	var ribbon := Panel.new()
+	var rb := StyleBoxFlat.new()
+	rb.bg_color = Color("#D2337A")
+	rb.border_color = Glass.INK
+	rb.set_border_width_all(7)
+	rb.set_corner_radius_all(18)
+	rb.skew = Vector2(0.18, 0)
+	rb.shadow_color = Color(0.03, 0.02, 0.09, 0.5)
+	rb.shadow_offset = Vector2(0, 8)
+	ribbon.add_theme_stylebox_override("panel", rb)
+	ribbon.position = Vector2(960 - 300, 262)
+	ribbon.size = Vector2(600, 84)
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(ribbon)
+	var sub := Glass.label("TOY BOX BATTLES", 50, Color.WHITE, 12)
+	sub.position = ribbon.position
+	sub.size = ribbon.size
 	ui.add_child(sub)
-	var play := Glass.pill("PLAY", Color("#2E9E44"), Vector2(460, 150), 80)
-	play.position = Vector2(960 - 230, 1080 - 210)
+	var play := Glass.pill("PLAY", Color("#2E9E44"), Vector2(480, 160), 86)
+	play.position = Vector2(960 - 240, 640)
 	play.pressed.connect(_play)
 	ui.add_child(play)
 	play.grab_focus.call_deferred()
