@@ -99,6 +99,23 @@ static func panel(col := Color(0.08, 0.06, 0.13, 0.88), radius := 36, border := 
 	sb.content_margin_left = 40; sb.content_margin_right = 40; sb.content_margin_top = 30; sb.content_margin_bottom = 30
 	return sb
 
+# Frosted glass panel over the menu backdrop: shows a blurred copy of the room
+# behind it, tinted (tint.a = how much colour), with a bright top edge.
+static func frost(size: Vector2, tint := Color(1, 1, 1, 0.12), radius := 26.0, edge := 0.65, lift := 0.08) -> ColorRect:
+	var r := ColorRect.new()
+	r.size = size
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://ui/menu_bg/glass.gdshader")
+	m.set_shader_parameter("frost", load("res://ui/menu_bg/bedroom_frost.jpg"))
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("rect_size", size)
+	m.set_shader_parameter("radius", radius)
+	m.set_shader_parameter("edge", edge)
+	m.set_shader_parameter("lift", lift)
+	r.material = m
+	return r
+
 # Press-and-hold helper for grown-up gates (1.5 s, like the three.js gear).
 static func hold_gate(ctrl: Control, seconds: float, on_done: Callable, on_progress := Callable()) -> void:
 	var state := {"t": -1.0}

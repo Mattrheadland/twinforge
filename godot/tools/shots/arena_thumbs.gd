@@ -25,6 +25,17 @@ func _run(args: Array) -> void:
 			if n is CanvasLayer:
 				(n as CanvasLayer).visible = false
 		b.set_process(false)   # hold the camera where it is
+		var cam := root.get_viewport().get_camera_3d()
+		print("CAM ", id, " ", cam.global_position, " fwd ", -cam.global_basis.z, " fov ", cam.fov)
+		var cs := OS.get_environment("CAM")   # "px,py,pz,tx,ty,tz,fov" for a menu backdrop shot
+		if cs != "":
+			var v := Array(cs.split_floats(","))
+			var c2 := Camera3D.new()   # our own camera, so the fight camera can't pull it back
+			b.add_child(c2)
+			c2.global_position = Vector3(v[0], v[1], v[2])
+			c2.look_at(Vector3(v[3], v[4], v[5]))
+			c2.fov = v[6]
+			c2.make_current()
 		for i in 8: await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_viewport().get_texture().get_image().save_png(out.path_join(String(id) + ".png"))
