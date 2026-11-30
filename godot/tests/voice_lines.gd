@@ -29,18 +29,68 @@ func _main() -> void:
 	TFWords.set_words(words)
 	TFChallenges.set_favorite_letters("")
 	var n := 0
+	# Upper math (levels 6-9): every question each maker can produce, not a sample.
+	for a in range(4, 13):
+		for b in range(maxi(1, 11 - a), 20 - a + 1):
+			add("%d plus %d?" % [a, b])
+	for a in range(11, 21):
+		for b in range(2, 10):
+			add("%d take away %d?" % [a, b])
+	for total in range(8, 21):
+		for a in range(1, total):
+			add("%d plus what makes %d?" % [a, total])
+	for t in range(2, 9):
+		for o in range(0, 20):
+			var ones := "%d %s" % [o, "one" if o == 1 else "ones"]
+			var tens := "%d tens" % t
+			add("%s and %s. What number?" % [tens, ones])
+			if o >= 1 and o <= 9:
+				add("%s and %s. What number?" % [ones, tens])
+	for a in range(12, 69):
+		for b in range(5, 99 - a + 1):
+			add("%d plus %d?" % [a, b])
+	for a in range(30, 100):
+		for b in range(5, a - 10 + 1):
+			add("%d take away %d?" % [a, b])
+	for g in range(2, 6):
+		for per in range(2, 6):
+			add("%d groups of %d. How many in all?" % [g, per])
+	for a in range(2, 11):
+		for b in range(2, 11):
+			add("%d times %d?" % [a, b])
+			add("%d shared into %d equal groups. How many in each?" % [a * b, a])
+	for d in TFChallengesUpper.FRACTIONS:
+		for k in range(2, 11):
+			add("What is %s of %d?" % [TFChallengesUpper.FRACTIONS[d], d * k])
+	for step in [2, 5, 10]:
+		add("Count by %ds. What number is missing?" % step)
+	print("upper math exhaustive: ", need.size())
+	# Everything else: sample each kind until 4000 seeds in a row add nothing new.
+	var words_seen := {}
 	for lv in range(1, 10):
 		var before := need.size()
 		for dom in ["math", "reading"]:
 			for kind in TFChallenges.kinds_at(dom, lv):
-				for seed in (1500 if lv <= 6 else 300):
+				var seed := 0
+				var quiet := 0
+				while quiet < 4000 and seed < 200000:
 					var rng := TFQRng.new(seed * 7919 + lv * 131 + 17)
+					seed += 1
 					var ch: Dictionary = TFChallenges.make_math(lv, rng, kind) if dom == "math" else TFChallenges.make_reading(lv, rng, kind)
 					n += 1
+					var before_n := need.size() + words_seen.size()
 					var line := str(ch.get("say", ""))
 					add(line if line != "" else str(ch.get("prompt", "")))
-					if str(ch.get("say", "")) != "":
-						add(str(ch.get("say", "")))
+					var w := str(ch.get("word", ""))
+					if w != "" and not words_seen.has(w):
+						words_seen[w] = true
+						add(w)
+						add(w + ".")
+					if str(ch.get("kind", "")) == "spell":
+						for st in ch.get("steps", []):
+							if st is Dictionary:
+								add(str(st.get("answer", "")) + ".")
+					quiet = 0 if need.size() + words_seen.size() > before_n else quiet + 1
 		for seed in 200:
 			if lv <= 5:
 				var r1 := TFQRng.new(seed + 5000)
@@ -86,6 +136,17 @@ func _main() -> void:
 		for b in D.playable_ids():
 			if a != b:
 				fixed.append("%s versus %s!" % [D.char_def(a).get("name", ""), D.char_def(b).get("name", "")])
+	fixed.append_array(["The Bedroom!", "The Castle!", "The Fishing Pier!", "The Bog Shack!", "The Haunted Forest!",
+		"Catch the falling stars!", "How many balloons? Tap the number!", "Watch the star. Where did it go?", "Great job!", "Nice try!"])
+	for path in _gd_files("res://board") + _gd_files("res://scenes") + _gd_files("res://ui"):
+		var src := FileAccess.get_file_as_string(path)
+		var rx := RegEx.create_from_string('(?:say|_say|Sound\\.say|say\\.emit|_nudge\\([^,]*,)\\s*\\(?"([^"%]+)"')
+		for m in rx.search_all(src):
+			fixed.append(m.get_string(1))
+	for a in D.playable_ids():
+		for b in D.characters:
+			if a != b:
+				fixed.append("%s versus %s!" % [D.char_def(a).get("name", ""), D.char_def(b).get("name", "")])
 	for t in fixed:
 		add(str(t))
 	var jobs := []
@@ -97,3 +158,17 @@ func _main() -> void:
 	f.close()
 	print("questions sampled: ", n, "  question lines needing a whole clip: ", qn, "  total jobs: ", jobs.size())
 	quit()
+
+
+func _gd_files(dir: String) -> Array:
+	var out := []
+	var d := DirAccess.open(dir)
+	if d == null:
+		return out
+	for f in d.get_files():
+		if f.ends_with(".gd"):
+			out.append(dir + "/" + f)
+	for sub in d.get_directories():
+		if sub != "tests":
+			out.append_array(_gd_files(dir + "/" + sub))
+	return out
