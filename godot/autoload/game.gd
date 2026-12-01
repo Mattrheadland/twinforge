@@ -22,7 +22,21 @@ const SCENES := {
 	"gear": "res://scenes/gear/gear.gd",
 	"gallery": "res://scenes/gallery/gallery.gd", "report": "res://scenes/report/report.gd",
 	"zoo": "res://scenes/zoo/zoo.gd",
+	"gate": "res://scenes/grownup/gate.gd", "setup": "res://scenes/grownup/setup.gd",
+	"rest": "res://scenes/grownup/rest.gd", "more_time": "res://scenes/grownup/more_time.gd",
 }
+
+const PlayTime := preload("res://core/play_time.gd")
+# Grown-up screens only open through the grown-up check (scenes/grownup/gate.gd),
+# however they are asked for: a button, the quick setup, or a ?scene= link.
+const GROWN_UP := ["settings", "report", "profile_edit", "setup", "more_time"]
+# Screens that start or lead into a fight; once the day's play time is used up
+# they show the rest screen instead (the fight already under way still finishes).
+const PLAY_SCREENS := ["modes", "toy_pick", "vs", "battle", "ladder", "arcade", "board"]
+# Screens where the play clock doesn't run (menus, grown-up screens, resting).
+const NO_CLOCK := ["", "title", "profiles", "gate", "rest"]
+const IDLE_S := 90.0   # no touch for this long: not playing, so the clock stops
+const FLUSH_S := 10.0
 
 var current: Node
 var current_name := ""
@@ -33,6 +47,10 @@ var warmed := false       # every effect and shader compiled once (scenes/boot)
 var query := ""
 var _changed_at := -100000   # msec of the last screen change
 var _changed_frame := -100   # and its frame: a heavy screen can take one long frame to open
+var grown_up_open := false   # the grown-up check was passed; ends on the next kid screen
+var _args := {}              # what the screen showing now was opened with
+var _touched_at := 0         # msec of the last touch, click or key
+var _play_acc := 0.0         # seconds played and not yet added to the save
 
 # A child's quick double tap used to land its second tap on the next screen:
 # BACK twice went two screens back. Taps that start in the first moments after a
@@ -43,6 +61,8 @@ const TAP_GUARD_MS := 300
 const TAP_GUARD_FRAMES := 3
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventKey:
+		_touched_at = Time.get_ticks_msec()
 	if Time.get_ticks_msec() - _changed_at >= TAP_GUARD_MS and Engine.get_process_frames() - _changed_frame >= TAP_GUARD_FRAMES:
 		return
 	if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
@@ -88,6 +108,38 @@ func pathway() -> String:
 	return p if p in Save.PATHWAYS else "early"
 
 func goto(name: String, args := {}) -> void:
+	_flush_play()
+	if name in GROWN_UP:
+		if not grown_up_open:
+			_open("gate", {"next": name, "args": args, "back": _gate_back()})
+			return
+	elif name != "gate":
+		grown_up_open = false
+	# the quick grown-up setup is offered once per player, on the way out of the
+	# result screen after a win; "Later" (or backing out) never asks again
+	if current_name == "result" and name != "result" and str(last_result.get("result", "")) == "win" \
+			and not bool(Save.setting("setupOffered", false)):
+		Save.set_setting("setupOffered", true)
+		_open("gate", {"next": "setup", "args": {"then": [name, args]}, "back": [name, args], "later": true})
+		return
+	if name in PLAY_SCREENS and time_up() and not (name == "board" and args.has("result")):
+		_open("rest", {})
+		return
+	_open(name, args)
+
+## The grown-up check was passed: open the screen it was guarding.
+func pass_gate(next: String, args: Dictionary) -> void:
+	grown_up_open = true
+	goto(next, args)
+
+# Where the grown-up check goes back to when it's backed out of or failed: the
+# kid screen it was opened from, if that screen can simply be shown again.
+func _gate_back() -> Array:
+	if current_name in ["title", "profiles", "rest", "modes"]:
+		return [current_name, _args]
+	return ["title", {}]
+
+func _open(name: String, args: Dictionary) -> void:
 	var path: String = SCENES.get(name, "")
 	if path == "" or not ResourceLoader.exists(path):
 		push_warning("Game.goto: no scene '%s' yet" % name)
@@ -104,10 +156,39 @@ func goto(name: String, args := {}) -> void:
 		current.queue_free()
 	current = scene
 	current_name = name
+	_args = args
 	_changed_at = Time.get_ticks_msec()
 	_changed_frame = Engine.get_process_frames()
 	root.add_child.call_deferred(scene)
 	screen_changed.emit(name)
+
+# ---------------------------------------------------------------- play time
+# Counts time actually played by the player playing now: the clock runs on play
+# screens while someone has touched the screen in the last 90 s, and stops on
+# menus, grown-up screens and while the app is in the background (a long frame on
+# coming back counts as half a second at most).
+func _process(dt: float) -> void:
+	if current_name in NO_CLOCK or current_name in GROWN_UP or Time.get_ticks_msec() - _touched_at > IDLE_S * 1000.0:
+		return
+	_play_acc += minf(dt, 0.5)
+	if _play_acc >= FLUSH_S:
+		_flush_play()
+
+func _flush_play() -> void:
+	if _play_acc <= 0.0:
+		return
+	var d := PlayTime.clean(Save.data.get("play"))
+	PlayTime.add(d, PlayTime.today(), _play_acc)
+	Save.data["play"] = d
+	_play_acc = 0.0
+	Save.mark_dirty()   # written with the next save, or when the app closes or hides
+
+func daily_limit() -> int:
+	return PlayTime.minutes(Save.setting("dailyMinutes", 0))
+
+## The grown-up's daily limit is set and today's time (with any added) is used up.
+func time_up() -> bool:
+	return PlayTime.time_up(Save.data.get("play"), PlayTime.today(), daily_limit())
 
 # opts: hero, foe, arena ("haunted-forest"), boss, from ("menu" | "board" | "first"), guided
 func start_battle(opts: Dictionary) -> void:

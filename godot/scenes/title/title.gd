@@ -1,10 +1,7 @@
 # Title: the name in gold on a ribbon under slow sun rays, the toys lined up either
-# side of one big PLAY button, and the grown-up gear (hold it for 1.5 s) for settings.
+# side of one big PLAY button, and the grown-up gear for settings (behind the
+# grown-up check, scenes/grownup/gate.gd).
 extends Node
-
-var gear_ring: Control
-var _gear_tick: Callable
-var _gear_p := 0.0
 
 # one Shader each for the whole session: a new one every visit recompiled both
 static var _rays_sh: Shader
@@ -194,26 +191,14 @@ func _ready() -> void:
 	gear.size = Vector2(110, 110)
 	gear.position = Vector2(1920 - 150, 40)
 	gear.focus_mode = Control.FOCUS_NONE
+	gear.pressed.connect(func(): Sound.sfx("tap"); Game.goto("settings"))
 	ui.add_child(gear)
-	gear_ring = Control.new()
-	gear_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gear_ring.size = gear.size
-	gear_ring.draw.connect(func():
-		if _gear_p > 0.0:
-			gear_ring.draw_arc(gear_ring.size * 0.5, 62, -PI / 2, -PI / 2 + TAU * _gear_p, 48, Glass.GOLD, 10, true))
-	gear.add_child(gear_ring)
-	Glass.hold_gate(gear, 1.5, func(): Game.goto("settings"), func(p): _gear_p = p; gear_ring.queue_redraw())
-	_gear_tick = gear.get_meta("hold_tick")
-	var hint := Glass.label("Grown-ups: hold", 26, Color(1, 1, 1, 0.55), 6, false)
+	var hint := Glass.label("Grown-ups", 26, Color(1, 1, 1, 0.55), 6, false)
 	hint.position = Vector2(1920 - 330, 158)
 	hint.size = Vector2(300, 40)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ui.add_child(hint)
 	Sound.music("title")
-
-func _process(dt: float) -> void:
-	if _gear_tick.is_valid():
-		_gear_tick.call(dt)
 
 func _play() -> void:
 	Sound.sfx("select")

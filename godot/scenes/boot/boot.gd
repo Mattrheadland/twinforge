@@ -1,6 +1,8 @@
 # First screen. Shows the name while the autoloads settle, then goes straight
 # into the guided first fight for a brand-new player (0 taps to the first action)
-# or to the title for everyone else. ?scene=<name> jumps to a screen for testing.
+# or to the title for everyone else. ?scene=<name> jumps to a screen for testing;
+# grown-up screens (settings, report...) still open behind the grown-up check,
+# because Game.goto puts it in front of them whoever asks.
 extends Node
 
 func _ready() -> void:
