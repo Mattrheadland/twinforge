@@ -611,6 +611,28 @@
             "who": "pip",
             "text": "We did it! Every toy is home!"
           }
+        ],
+        "payne": [
+          {
+            "who": "narrator",
+            "text": "The Gloom Forge breaks, and every shadow left in the worlds pops at once."
+          },
+          {
+            "who": "witch",
+            "text": "Ha! Starlight never did like chains."
+          },
+          {
+            "who": "narrator",
+            "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."
+          },
+          {
+            "who": "pip",
+            "text": "And the real Hunter guards the Star Bridge now. No more shadows on our bridge!"
+          },
+          {
+            "who": "pip",
+            "text": "We did it! Every toy is home!"
+          }
         ]
       }
     },
