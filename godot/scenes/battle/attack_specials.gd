@@ -272,7 +272,7 @@ static func _wave(b: Node, att: String, def: String, size: float, crash: bool) -
 	if crash:
 		b.shake = maxf(b.shake, 0.6)
 
-## Sword in the Stone: a beam of light from the sky, a giant sword plunges
+## Sacred Slice (was Sword in the Stone): a beam of light from the sky, a giant sword plunges
 ## down onto them and golden stone spikes burst up.
 static func _arthur(c: Dictionary) -> void:
 	var b: Node = c.b

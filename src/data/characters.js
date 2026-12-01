@@ -112,7 +112,7 @@ export const CHARACTERS = {
       { slot: 'quick', id: 'swordSwipe', name: 'Sword Swipe', icon: 'sword', color: '#DDE6F2', anim: 'lunge', word: 'SWISH!' },
       { slot: 'power', id: 'knightCharge', name: "Knight's Charge", icon: 'charge', color: '#FFC914', anim: 'lunge', dash: true, word: 'CLANG!' },
       { slot: 'guard', id: 'merlinsWard', name: "Merlin's Ward", icon: 'ward', color: '#4EA8DE', guard: 'block' },
-      { slot: 'special', id: 'swordInStone', name: 'Sword in the Stone', icon: 'stone', color: '#FFC914', power: 1.1, effect: 'shield' },
+      { slot: 'special', id: 'swordInStone', name: 'Sacred Slice', icon: 'stone', color: '#FFC914', power: 1.1, effect: 'shield' },
     ],
     foePattern: ['quick', 'quick', 'charge', 'slam'],
     art: {
@@ -324,7 +324,7 @@ export const MINIONS = {
     lore: 'a little horned shadow that dances on the mountaintop',
     moves: [
       { slot: 'quick', id: 'impScratch', name: 'Scratch', icon: 'claw', color: '#FF5A8A', anim: 'lunge', word: 'SKRITCH!' },
-      { slot: 'power', id: 'shadowBall', name: 'Shadow Ball', icon: 'ghost', color: '#B98CFF', anim: 'shot', word: 'POOF!' },
+      { slot: 'power', id: 'shadowBall', name: 'Spook Bomb', icon: 'ghost', color: '#B98CFF', anim: 'shot', word: 'POOF!' },
       { slot: 'guard', id: 'fadeAway', name: 'Fade Away', icon: 'wings', color: '#6A3FA0', guard: 'dodge' },
       { slot: 'special', id: 'impJig', name: 'Imp Jig', icon: 'flames', color: '#FF5A8A', power: 1 },
     ],

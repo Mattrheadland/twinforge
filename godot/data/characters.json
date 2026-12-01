@@ -768,7 +768,7 @@
     {
      "slot": "special",
      "id": "swordInStone",
-     "name": "Sword in the Stone",
+     "name": "Sacred Slice",
      "icon": "stone",
      "color": "#FFC914",
      "power": 1.1,
@@ -1819,7 +1819,7 @@
     {
      "slot": "power",
      "id": "shadowBall",
-     "name": "Shadow Ball",
+     "name": "Spook Bomb",
      "icon": "ghost",
      "color": "#B98CFF",
      "anim": "shot",
@@ -2362,7 +2362,7 @@
     {
      "slot": "power",
      "id": "shadowBall",
-     "name": "Shadow Ball",
+     "name": "Spook Bomb",
      "icon": "ghost",
      "color": "#B98CFF",
      "anim": "shot",

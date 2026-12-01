@@ -124,7 +124,7 @@ const MOVES := {
 	},
 	"imp": {
 		"Scratch": {"motion": "claw", "reach": "melee", "fx": ["claw"], "small": true},
-		"Shadow Ball": {"motion": "throw", "reach": "throw", "prop": "shadow", "path": "line", "fx": ["shadow"], "speed": 9.0, "trail": "shadow"},
+		"Spook Bomb": {"motion": "throw", "reach": "throw", "prop": "shadow", "path": "line", "fx": ["shadow"], "speed": 9.0, "trail": "shadow"},
 		"Sneaky Swipe": {"motion": "sneak", "reach": "melee", "fx": ["claw", "shadow"]},
 		"Gloom Rain": {"motion": "summon", "reach": "sky", "prop": "drip", "n": 4, "fx": ["gloom"], "scale": 1.6},
 	},
