@@ -1571,7 +1571,7 @@ func _story_won(sp: Dictionary) -> void:
 		if cards:
 			voice.stop()
 			var ls: Array = [{"who": id, "text": TFStory.line("home") % nm}]   # the toy's own picture, its cage bursting open
-			ls.append_array(TFStory.home_lines(id))
+			ls.append_array(TFStory.home_lines(id, hero_id))
 			if _locks_on() and playable.has(id):
 				ls.append({"who": "pip", "text": TFStory.line("can_play") % nm})
 				if id == new_play.back() and nxt != "":

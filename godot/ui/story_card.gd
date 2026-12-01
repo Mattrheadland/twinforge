@@ -13,17 +13,18 @@ signal done
 
 const W := 1920.0
 const H := 1080.0
-const NAMES := {"pip": "PIP", "narrator": "", "hunter": "THE HUNTER", "payne": "THE HUNTER", "nightwing": "CZERNOBOG"}
-const VILLAINS := ["hunter", "payne", "nightwing"]
+## "gloom" is the hidden voice in the dark (Czernobog when you play him: nobody names him, eyes only)
+const NAMES := {"pip": "PIP", "narrator": "", "hunter": "THE HUNTER", "payne": "THE HUNTER", "nightwing": "CZERNOBOG", "gloom": ""}
+const VILLAINS := ["hunter", "payne", "nightwing", "gloom"]
 # Pacing (Matt, Dec 1: "I don't want the cadence to be rushed at all", classic Nintendo):
 # the picture settles before a line, and each line is held after it ends: longer after a
 # question, longest after the villain or a dramatic line.
 const SETTLE := 0.6
 # the story characters with their own voices (Emma reads everyone else)
-const VOICE_OF := {"pip": "pip", "hunter": "hunter", "payne": "hunter", "nightwing": "czernobog"}
+const VOICE_OF := {"pip": "pip", "hunter": "hunter", "payne": "hunter", "nightwing": "czernobog", "gloom": "czernobog"}
 static func hold_after(who: String, text: String) -> float:
 	var t := text.strip_edges()
-	if who == "nightwing" or t.ends_with("...") or (t.ends_with("!") and who == "hunter"):
+	if who == "nightwing" or who == "gloom" or t.ends_with("...") or (t.ends_with("!") and who == "hunter"):
 		return 1.8
 	if t.ends_with("?"):
 		return 1.3
@@ -229,7 +230,7 @@ func _next() -> void:
 		_caged = true
 		_burst_cage()
 	_line_done = false
-	if who == "nightwing":
+	if who == "nightwing" or who == "gloom":
 		Sound.sfx("thunder", 0.9)
 	# the picture settles before anyone speaks (classic-Nintendo cadence, not rushed)
 	await get_tree().create_timer(SETTLE).timeout
@@ -263,7 +264,7 @@ func _show_speaker(who: String) -> void:
 	_pip = null
 	var villain := VILLAINS.has(who)
 	var nm: String = NAMES.get(who, "")
-	if nm == "" and who != "narrator" and who != "pip":
+	if nm == "" and who != "narrator" and who != "pip" and who != "gloom":
 		nm = String(Data.char_def(who).get("name", who)).to_upper()
 	_name_l.text = nm
 	_name_l.add_theme_color_override("font_color", Color("#D6B4FF") if villain else Glass.GOLD)
@@ -274,7 +275,7 @@ func _show_speaker(who: String) -> void:
 		_pic_box.add_child(p)
 		_pip = p
 		return
-	var id: String = "payne" if who == "hunter" else who
+	var id: String = "payne" if who == "hunter" else ("nightwing" if who == "gloom" else who)
 	var ring := Ring.new()
 	ring.size = _pic_box.size
 	ring.col = Color("#7A3FD0") if villain else tint
@@ -288,6 +289,10 @@ func _show_speaker(who: String) -> void:
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if who == "nightwing":
 		pic.modulate = Color(0.62, 0.5, 0.85)
+	elif who == "gloom":
+		_add_gloom_eyes(pic)   # only eyes in the dark: no picture, no name
+		pic.queue_free()
+		return
 	_pic_box.add_child(pic)
 	pic.pivot_offset = pic.size * 0.5
 	var tw := pic.create_tween()
@@ -381,3 +386,23 @@ class Cage extends Control:
 			var rail := Color(0.22, 0.1, 0.36, 1.0 - open * 2.5)
 			draw_line(Vector2(size.x * 0.08, size.y * 0.06 - open * 200), Vector2(size.x * 0.92, size.y * 0.06 - open * 200), rail, 18.0, true)
 			draw_line(Vector2(size.x * 0.08, size.y * 0.94 + open * 200), Vector2(size.x * 0.92, size.y * 0.94 + open * 200), rail, 18.0, true)
+
+## Two glowing eyes over the dark, for the voice nobody names.
+func _add_gloom_eyes(pic: Control) -> void:
+	var ew := maxf(pic.size.x * 0.16, 18.0)
+	var eh := maxf(ew * 0.38, 7.0)
+	for x in [0.36, 0.64]:
+		var glow := Panel.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#FFD86B")
+		sb.set_corner_radius_all(int(eh))
+		sb.shadow_color = Color(1.0, 0.75, 0.25, 0.75)
+		sb.shadow_size = int(eh * 1.2)
+		glow.add_theme_stylebox_override("panel", sb)
+		glow.size = Vector2(ew, eh)
+		glow.position = pic.position + Vector2(pic.size.x * x - ew * 0.5, pic.size.y * 0.4)
+		glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pic_box.add_child(glow)
+		var tw := glow.create_tween().set_loops()
+		tw.tween_property(glow, "modulate:a", 0.55, 1.2).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(glow, "modulate:a", 1.0, 1.2).set_trans(Tween.TRANS_SINE)

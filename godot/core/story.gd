@@ -224,7 +224,12 @@ static func boss_intro(foe: String, giant: bool) -> String:
 	var b: Dictionary = data().get("boss_intro", {})
 	return str(b.get("giant", "")) if giant else str(b.get(foe, ""))
 
-static func home_lines(id: String) -> Array:
+## A toy's lines on its "Rescued!" card. A few change with the toy you play
+## (home_variants[toy][hero], e.g. "that Shadow Hunter" when you are the real Hunter).
+static func home_lines(id: String, hero := "") -> Array:
+	var alt = data().get("home_variants", {}).get(id, {})
+	if hero != "" and alt is Dictionary and alt.get(hero) is Array and not alt.get(hero).is_empty():
+		return alt.get(hero)
 	return data().get("home", {}).get(id, [])
 
 ## For the toy you're playing: the card that plays in place of its "Rescued!" card, or {}

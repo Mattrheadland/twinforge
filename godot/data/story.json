@@ -70,7 +70,35 @@
           "who": "pip",
           "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
         }
-      ]
+      ],
+      "as": {
+        "payne": [
+          {
+            "who": "narrator",
+            "text": "Every toy in the toy box was made by the TwinForge, a magic workbench lit by the Forge Star."
+          },
+          {
+            "who": "narrator",
+            "text": "One night, a gloom storm rolled out of the Star Bridge door."
+          },
+          {
+            "who": "narrator",
+            "text": "Boom! The thunder cracked the Forge Star. Its shards flew everywhere, and the toys tumbled into the wrong worlds."
+          },
+          {
+            "who": "narrator",
+            "text": "A shadowy space hunter rode in on the storm. He grabbed one shard and a net full of toys, and he was gone."
+          },
+          {
+            "who": "pip",
+            "text": "Hi! I'm Pip, the last spark of the Forge Star."
+          },
+          {
+            "who": "pip",
+            "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+          }
+        ]
+      }
     },
     "ch1": {
       "kicker": "Chapter 1",
@@ -179,6 +207,28 @@
             "who": "pip",
             "text": "Hey, that's your Shadow Twin, Arthur! Let's pop it!"
           }
+        ],
+        "payne": [
+          {
+            "who": "narrator",
+            "text": "The Shadow Hunter has made the castle his base."
+          },
+          {
+            "who": "hunter",
+            "text": "Cages loaded, Master. Just like you asked."
+          },
+          {
+            "who": "hunter",
+            "text": "Huh. The spark made it. And it brought my good twin."
+          },
+          {
+            "who": "pip",
+            "text": "A Shadow Hunter! So who's the Master?"
+          },
+          {
+            "who": "pip",
+            "text": "That's Arthur's Shadow Twin. Let's bring the real Arthur home!"
+          }
         ]
       }
     },
@@ -243,6 +293,28 @@
           {
             "who": "narrator",
             "text": "And the hunter stole Capt'n Crookhook's treasure."
+          },
+          {
+            "who": "pip",
+            "text": "Ha! Pop! Okay. Focus."
+          },
+          {
+            "who": "pip",
+            "text": "William Bassford lives here. He sees everything that happens on this pier."
+          }
+        ],
+        "payne": [
+          {
+            "who": "narrator",
+            "text": "Waves slap the boards of the old fishing pier."
+          },
+          {
+            "who": "narrator",
+            "text": "Ragin' Rockfish's Shadow Twin guards the pier."
+          },
+          {
+            "who": "narrator",
+            "text": "And Capt'n Crookhook got caught trying to steal the Shadow Hunter's treasure."
           },
           {
             "who": "pip",
@@ -344,6 +416,24 @@
             "who": "narrator",
             "text": "Past the forest, the path climbs to the Star Bridge."
           }
+        ],
+        "payne": [
+          {
+            "who": "narrator",
+            "text": "The Shadow Hunter's nets hang in the trees of the Haunted Forest."
+          },
+          {
+            "who": "pip",
+            "text": "Jack-Knife and Big Bad Wolfgang are up there!"
+          },
+          {
+            "who": "pip",
+            "text": "That's Wolfgang. He's not bad. I think?"
+          },
+          {
+            "who": "narrator",
+            "text": "Past the forest, the path climbs to the Star Bridge."
+          }
         ]
       }
     },
@@ -399,6 +489,32 @@
             "who": "pip",
             "text": "The Forge Star is whole! It lights the Star Bridge. Let's stop Czernobog!"
           }
+        ],
+        "payne": [
+          {
+            "who": "narrator",
+            "text": "At the top of the mountain, the Shadow Hunter stands in your way one last time."
+          },
+          {
+            "who": "narrator",
+            "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"
+          },
+          {
+            "who": "nightwing",
+            "text": "You failed me, Shadow. Take their shards!"
+          },
+          {
+            "who": "narrator",
+            "text": "Arthur pops the Shadow Hunter, and the stolen shard drops at your feet."
+          },
+          {
+            "who": "pip",
+            "text": "There's Wanda! Hang on, Wanda! We're coming!"
+          },
+          {
+            "who": "pip",
+            "text": "The Forge Star is whole! It lights the Star Bridge. Let's stop Czernobog!"
+          }
         ]
       }
     },
@@ -412,7 +528,7 @@
           "text": "At the top of the mountain, the hunter stands in your way one last time."
         },
         {
-          "who": "nightwing",
+          "who": "gloom",
           "text": "You failed me, Hunter. Now you will be my shadow too!"
         },
         {
@@ -425,7 +541,7 @@
         },
         {
           "who": "pip",
-          "text": "Czernobog is hiding! His Gloom Forge sends one last giant shadow. Let's pop it!"
+          "text": "The Master is hiding! His Gloom Forge sent one last giant shadow. Let's pop it!"
         }
       ]
     },
@@ -609,6 +725,98 @@
             "who": "pip",
             "text": "So we need every shard. Even the one the hunter took."
           }
+        ],
+        "payne": [
+          {
+            "who": "pip",
+            "text": "Her shadow popped. But Wanda didn't come home."
+          },
+          {
+            "who": "witch",
+            "text": "Dearies! Can you hear me? It's Wanda!"
+          },
+          {
+            "who": "witch",
+            "text": "The Shadow Hunter took me to Mount Gloom. Czernobog makes me forge his shadows."
+          },
+          {
+            "who": "witch",
+            "text": "But I hid a tiny star in every one. That's why they pop!"
+          },
+          {
+            "who": "witch",
+            "text": "On Mount Gloom, nobody plays. Not ever. He wants every world just like it."
+          },
+          {
+            "who": "witch",
+            "text": "And remember. Czernobog never keeps a promise."
+          },
+          {
+            "who": "nightwing",
+            "text": "Who... are you talking to, witch?"
+          },
+          {
+            "who": "pip",
+            "text": "That was Czernobog. He's the Shadow Hunter's Master!"
+          },
+          {
+            "who": "pip",
+            "text": "We have to save Wanda!"
+          },
+          {
+            "who": "pip",
+            "text": "She's past the Star Bridge. It only lights up when the Forge Star is whole."
+          },
+          {
+            "who": "pip",
+            "text": "So we need every shard. Even the one the Shadow Hunter took."
+          }
+        ],
+        "nightwing": [
+          {
+            "who": "pip",
+            "text": "Her shadow popped. But Wanda didn't come home."
+          },
+          {
+            "who": "witch",
+            "text": "Dearies! Can you hear me? It's Wanda!"
+          },
+          {
+            "who": "witch",
+            "text": "The hunter took me to Mount Gloom. The Master makes me forge his shadows."
+          },
+          {
+            "who": "witch",
+            "text": "But I hid a tiny star in every one. That's why they pop!"
+          },
+          {
+            "who": "witch",
+            "text": "On Mount Gloom, nobody plays. Not ever. He wants every world just like it."
+          },
+          {
+            "who": "witch",
+            "text": "And remember. He never keeps a promise."
+          },
+          {
+            "who": "gloom",
+            "text": "Who... are you talking to, witch?"
+          },
+          {
+            "who": "pip",
+            "text": "Whoever that was, he's the hunter's Master!"
+          },
+          {
+            "who": "pip",
+            "text": "We have to save Wanda!"
+          },
+          {
+            "who": "pip",
+            "text": "She's past the Star Bridge. It only lights up when the Forge Star is whole."
+          },
+          {
+            "who": "pip",
+            "text": "So we need every shard. Even the one the hunter took."
+          }
         ]
       }
     }
@@ -770,6 +978,33 @@
         {
           "who": "crookhook",
           "text": "Arr! That hunter stole my treasure. Now he's in trouble!"
+        },
+        {
+          "who": "crookhook",
+          "text": "Cages! Headed past the bog, to that dark mountain."
+        },
+        {
+          "who": "pip",
+          "text": "We're gonna need a bigger spark."
+        }
+      ]
+    }
+  },
+  "home_variants": {
+    "note": "Home lines that change with the toy you play (grown-up all-unlocked runs). home_variants[toy][hero] replaces home[toy].",
+    "arthur": {
+      "payne": [
+        {
+          "who": "arthur",
+          "text": "Thank you! Someday I'll stand up to that Shadow Hunter, like a real knight."
+        }
+      ]
+    },
+    "crookhook": {
+      "payne": [
+        {
+          "who": "crookhook",
+          "text": "Arr! That Shadow Hunter stole my treasure. I'm with you, matey!"
         },
         {
           "who": "crookhook",

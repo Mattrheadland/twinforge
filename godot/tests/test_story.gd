@@ -98,6 +98,24 @@ func _main() -> void:
 	ok(Story.card_for("ch3", "crookhook").lines.any(func(l): return str(l.text).contains("stole Capt'n Crookhook's treasure")), "as Crookhook, the Pier says the hunter robbed you")
 	ok(not Story.home_as("crookhook").is_empty(), "as Crookhook, the spyglass clue still plays")
 	ok(Story.home_as("roo").is_empty() and Story.home_as("arthur").is_empty(), "as Remy or Arthur, your home card is just skipped")
+	# as the Galactic Hunter: a Shadow Hunter plays the villain, every card says so
+	for cid in ["prologue", "ch2", "ch3", "ch5", "ch6", "lore_wanda"]:
+		var pl: Array = Story.card_for(cid, "payne").lines
+		ok(pl.any(func(l): return str(l.text).to_lower().contains("shadow") and str(l.text).to_lower().contains("hunter")), cid + " as the Hunter names the Shadow Hunter")
+		ok(not pl.any(func(l): return str(l.text).contains("the hunter's") or str(l.text).begins_with("The hunter")), cid + " as the Hunter never blames you")
+	ok(Story.card_for("ch6", "payne").lines.any(func(l): return str(l.text).contains("Arthur pops the Shadow Hunter")), "as the Hunter, Arthur pops the Shadow Hunter")
+	ok(Story.home_lines("arthur", "payne")[0].text.contains("Shadow Hunter") and Story.home_lines("crookhook", "payne")[0].text.contains("Shadow Hunter"), "as the Hunter, Arthur and Crookhook blame the Shadow Hunter")
+	ok(Story.home_lines("crookhook", "payne").size() == Story.home_lines("crookhook").size(), "Crookhook's spyglass clue still plays as the Hunter")
+	ok(Story.home_lines("arthur") == Story.home_lines("arthur", "rex"), "other runs keep the usual home lines")
+	# as Czernobog: the villain is a voice nobody names
+	var nwl: Array = Story.card_for("lore_wanda", "nightwing").lines
+	ok(not nwl.any(func(l): return str(l.text).contains("Czernobog") or l.who == "nightwing"), "as Czernobog, Wanda's Message never names or shows him")
+	ok(nwl.any(func(l): return l.who == "gloom"), "as Czernobog, the hidden voice speaks")
+	var hid: Array = Story.card("ch6_hiding").lines
+	ok(not hid.any(func(l): return str(l.text).contains("Czernobog") or l.who == "nightwing"), "ch6_hiding never names or shows Czernobog")
+	ok(hid.any(func(l): return str(l.text).begins_with("The Master is hiding!")), "ch6_hiding: the Master is hiding")
+	var sc_src := FileAccess.get_file_as_string("res://ui/story_card.gd")
+	ok(sc_src.contains("\"gloom\": \"\"") and sc_src.contains("\"gloom\": \"czernobog\""), "the hidden voice has no name and Czernobog's voice")
 	var bg_src := FileAccess.get_file_as_string("res://board/board_game.gd")
 	ok(bg_src.contains("if id == hero_id:") and bg_src.contains("i != hero_id"), "the board never rescues the toy you're playing")
 
