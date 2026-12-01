@@ -1,0 +1,782 @@
+{
+ "a wild capt'n crookhook wants to battle|!": [
+  "8593a9c261",
+  "727ff948df"
+ ],
+ "a wild ragin' rockfish wants to battle|!": [
+  "75863018e2",
+  "51e41587a7"
+ ],
+ "a wild remy roo wants to battle|!": [
+  "d559144a34",
+  "4cb86e7edf"
+ ],
+ "a wild rexlet wants to battle|!": [
+  "7977e4084e",
+  "209655ed12"
+ ],
+ "a wild william bassford wants to battle|!": [
+  "ec135aac76",
+  "b84a8afb7e"
+ ],
+ "battle rex versus capt'n crookhook|!": [
+  "06a446c972",
+  "8afa4c3727"
+ ],
+ "battle rex versus ragin' rockfish|!": [
+  "561a73a18b",
+  "89016efec8"
+ ],
+ "battle rex versus remy roo|!": [
+  "bda7d3251e",
+  "acb17fc67b"
+ ],
+ "battle rex versus rexlet|!": [
+  "3b91b6674d",
+  "15afe21242"
+ ],
+ "battle rex versus william bassford|!": [
+  "620a58a27d",
+  "af34e5a720"
+ ],
+ "big bad wolfgang versus capt'n crookhook|!": [
+  "5367394186",
+  "29b4258b61"
+ ],
+ "big bad wolfgang versus ragin' rockfish|!": [
+  "f9b85202fb",
+  "9cc612bfb2"
+ ],
+ "big bad wolfgang versus remy roo|!": [
+  "152d950cdd",
+  "088a20402e"
+ ],
+ "big bad wolfgang versus rexlet|!": [
+  "61b24457cf",
+  "86f7863e21"
+ ],
+ "big bad wolfgang versus william bassford|!": [
+  "372cb9a091",
+  "35dc81a6d2"
+ ],
+ "capt'n crookhook is here|!": [
+  "dbce819d09",
+  "bd0db1638b"
+ ],
+ "capt'n crookhook versus battle rex|!": [
+  "13d8c786e1",
+  "951f57f878"
+ ],
+ "capt'n crookhook versus big bad wolfgang|!": [
+  "e57996bebf",
+  "34c3e07470"
+ ],
+ "capt'n crookhook versus bog frog|!": [
+  "016a51c170",
+  "0e9fc35d39"
+ ],
+ "capt'n crookhook versus bubble crab|!": [
+  "1c080cd2d9",
+  "4c65445f61"
+ ],
+ "capt'n crookhook versus czernobog|!": [
+  "75f890dfec",
+  "a19c9361f1"
+ ],
+ "capt'n crookhook versus galactic hunter|!": [
+  "036fc30e0f",
+  "46905046d5"
+ ],
+ "capt'n crookhook versus jack-knife|!": [
+  "88f9bbe641",
+  "30d6a878ef"
+ ],
+ "capt'n crookhook versus jitterbones|!": [
+  "9334a36e99",
+  "c0c213bb9f"
+ ],
+ "capt'n crookhook versus ragin' rockfish|!": [
+  "8ed42eebcc",
+  "c7399f4239"
+ ],
+ "capt'n crookhook versus remy roo|!": [
+  "8c2a9da6b8",
+  "dee5f0fc48"
+ ],
+ "capt'n crookhook versus rexlet|!": [
+  "7a6b0df15a",
+  "161208c192"
+ ],
+ "capt'n crookhook versus rock minnow|!": [
+  "e98c82d9c7",
+  "2696a9bb33"
+ ],
+ "capt'n crookhook versus shadow imp|!": [
+  "931bcd537f",
+  "c9f13ce75b"
+ ],
+ "capt'n crookhook versus sneaky squirrel|!": [
+  "51947cc3b9",
+  "573c7916c1"
+ ],
+ "capt'n crookhook versus spooky sprout|!": [
+  "46be6ad6b4",
+  "aae674b4b5"
+ ],
+ "capt'n crookhook versus spooky tree|!": [
+  "1004ac0f44",
+  "0dd3a6c5d9"
+ ],
+ "capt'n crookhook versus tin squire|!": [
+  "9780157325",
+  "05aa1ae6af"
+ ],
+ "capt'n crookhook versus wicked wanda|!": [
+  "7cca23d630",
+  "1dece121be"
+ ],
+ "capt'n crookhook versus william bassford|!": [
+  "2d21da9fb4",
+  "a6786b30b1"
+ ],
+ "capt'n crookhook versus young arthur|!": [
+  "c32557ecd4",
+  "d53394961c"
+ ],
+ "capt'n crookhook|.": [
+  "2d9ede873d",
+  "80c98a4715"
+ ],
+ "count by 10s|.": [
+  "439af2fab9",
+  "011cdeac87"
+ ],
+ "count by 2s|.": [
+  "23e2829050",
+  "b4d9290b77"
+ ],
+ "count by 5s|.": [
+  "52dfa3567f",
+  "6b5f2832cf"
+ ],
+ "czernobog versus capt'n crookhook|!": [
+  "d10b945e5d",
+  "3e240958a5"
+ ],
+ "czernobog versus ragin' rockfish|!": [
+  "8ffbf8aabe",
+  "6ab62312b1"
+ ],
+ "czernobog versus remy roo|!": [
+  "78c6402658",
+  "43717dc9f6"
+ ],
+ "czernobog versus rexlet|!": [
+  "d455e7f75c",
+  "aa08590bd9"
+ ],
+ "czernobog versus william bassford|!": [
+  "673123d2d9",
+  "a8caf2c938"
+ ],
+ "evolution ii|.": [
+  "7341d02198",
+  "1c11b554b0"
+ ],
+ "find the letter z|.": [
+  "43e69bc580",
+  "1f7097abba"
+ ],
+ "find the small letter z|.": [
+  "06cef1030c",
+  "4909fdefe6"
+ ],
+ "galactic hunter versus capt'n crookhook|!": [
+  "8b1a14bf90",
+  "ff1842b6e7"
+ ],
+ "galactic hunter versus ragin' rockfish|!": [
+  "74e47eae57",
+  "6f08bd797d"
+ ],
+ "galactic hunter versus remy roo|!": [
+  "8d1ac80025",
+  "9ef0ddba89"
+ ],
+ "galactic hunter versus rexlet|!": [
+  "5bf28a9f1f",
+  "545df1a96e"
+ ],
+ "galactic hunter versus william bassford|!": [
+  "da0065fc7d",
+  "baba6411e4"
+ ],
+ "jack-knife versus capt'n crookhook|!": [
+  "65897ca22f",
+  "f8e9334e24"
+ ],
+ "jack-knife versus ragin' rockfish|!": [
+  "634d371cd6",
+  "0e5b930ce5"
+ ],
+ "jack-knife versus remy roo|!": [
+  "a8750d5811",
+  "6b3d9184d4"
+ ],
+ "jack-knife versus rexlet|!": [
+  "1ff65c4e0e",
+  "e0dbe6c4c1"
+ ],
+ "jack-knife versus william bassford|!": [
+  "a90379f228",
+  "93012b5939"
+ ],
+ "ragin' rockfish is here|!": [
+  "2d2057cfa6",
+  "433b1904d6"
+ ],
+ "ragin' rockfish versus battle rex|!": [
+  "41f78631db",
+  "037d4e4996"
+ ],
+ "ragin' rockfish versus big bad wolfgang|!": [
+  "8c9ed66107",
+  "52dd14d385"
+ ],
+ "ragin' rockfish versus bog frog|!": [
+  "2eea447ff2",
+  "a3a6d406bb"
+ ],
+ "ragin' rockfish versus bubble crab|!": [
+  "33fa87da12",
+  "cf82bbb488"
+ ],
+ "ragin' rockfish versus capt'n crookhook|!": [
+  "bc0f1031d0",
+  "af3afb89f8"
+ ],
+ "ragin' rockfish versus czernobog|!": [
+  "bbb118ad95",
+  "af3466115d"
+ ],
+ "ragin' rockfish versus galactic hunter|!": [
+  "f88712622b",
+  "268e0a48a7"
+ ],
+ "ragin' rockfish versus jack-knife|!": [
+  "f0855fd8bd",
+  "8e61301ba5"
+ ],
+ "ragin' rockfish versus jitterbones|!": [
+  "fedbbcc3ca",
+  "6b09c0d504"
+ ],
+ "ragin' rockfish versus remy roo|!": [
+  "8187bd17c7",
+  "f07567d3dc"
+ ],
+ "ragin' rockfish versus rexlet|!": [
+  "f3fa867246",
+  "5540b45632"
+ ],
+ "ragin' rockfish versus rock minnow|!": [
+  "b309281a36",
+  "bc96f8e3be"
+ ],
+ "ragin' rockfish versus shadow imp|!": [
+  "fb13ca9a5d",
+  "8237f5ff71"
+ ],
+ "ragin' rockfish versus sneaky squirrel|!": [
+  "f22e8a189c",
+  "6d0af82861"
+ ],
+ "ragin' rockfish versus spooky sprout|!": [
+  "ed8e091016",
+  "d40a0edd28"
+ ],
+ "ragin' rockfish versus spooky tree|!": [
+  "1d79907ff6",
+  "52ea25dc2e"
+ ],
+ "ragin' rockfish versus tin squire|!": [
+  "81fbfeecc4",
+  "50a09d038e"
+ ],
+ "ragin' rockfish versus wicked wanda|!": [
+  "04e674de24",
+  "15d59eae41"
+ ],
+ "ragin' rockfish versus william bassford|!": [
+  "1fcb4319e0",
+  "157e0e7dbd"
+ ],
+ "ragin' rockfish versus young arthur|!": [
+  "ebb1dea535",
+  "446b21fd08"
+ ],
+ "ragin' rockfish|.": [
+  "308801fd40",
+  "4f37c76e00"
+ ],
+ "remy finds four more|.": [
+  "309fcae78e",
+  "db4a438e1e"
+ ],
+ "remy finds one more|.": [
+  "bf057e7429",
+  "a28a845db6"
+ ],
+ "remy finds three more|.": [
+  "4e70839147",
+  "b7f9373f03"
+ ],
+ "remy finds two more|.": [
+  "7a768b91cd",
+  "39ae98d001"
+ ],
+ "remy finds|": [
+  "e1c380a5f5",
+  "51396ece34"
+ ],
+ "remy has eight balls|.": [
+  "27ca0c3565",
+  "f4cafb21aa"
+ ],
+ "remy has eight blocks|.": [
+  "12fa47f3fd",
+  "4cbde289f9"
+ ],
+ "remy has eight ducks|.": [
+  "0b317db08f",
+  "aa1c83c5cf"
+ ],
+ "remy has eight stars|.": [
+  "bccd4610d4",
+  "b0bf223ec3"
+ ],
+ "remy has five balls|.": [
+  "aae159c90a",
+  "c399e3c988"
+ ],
+ "remy has five blocks|.": [
+  "efbbfba0be",
+  "74037d8509"
+ ],
+ "remy has five ducks|.": [
+  "d876970d73",
+  "67e4429ada"
+ ],
+ "remy has five stars|.": [
+  "45bcf99135",
+  "2f9134c6d8"
+ ],
+ "remy has four balls|.": [
+  "0291f98440",
+  "c3ee6ca0ec"
+ ],
+ "remy has four blocks|.": [
+  "e5b6d899fe",
+  "55e137c8e4"
+ ],
+ "remy has four ducks|.": [
+  "04cfac576d",
+  "7834a2ecb1"
+ ],
+ "remy has four stars|.": [
+  "74946984d7",
+  "150a417b92"
+ ],
+ "remy has nine balls|.": [
+  "bca3b14b3f",
+  "23fdb8bf21"
+ ],
+ "remy has nine blocks|.": [
+  "5861f96bd9",
+  "9412a7dc46"
+ ],
+ "remy has nine ducks|.": [
+  "18deb6b896",
+  "3a68e19dcd"
+ ],
+ "remy has nine stars|.": [
+  "7ef9438e4c",
+  "53d7d62561"
+ ],
+ "remy has one ball|.": [
+  "050bd54d0f",
+  "31f3b3a4d2"
+ ],
+ "remy has one block|.": [
+  "b2d5408f2b",
+  "058d089cfb"
+ ],
+ "remy has one duck|.": [
+  "a5aedf35f9",
+  "5e0f875e94"
+ ],
+ "remy has one star|.": [
+  "f1073ee4db",
+  "03f068c8fb"
+ ],
+ "remy has seven balls|.": [
+  "2d9059e451",
+  "2ccd78dcd3"
+ ],
+ "remy has seven blocks|.": [
+  "64304163b9",
+  "0fae04fc97"
+ ],
+ "remy has seven ducks|.": [
+  "940863d2ee",
+  "c2722a2363"
+ ],
+ "remy has seven stars|.": [
+  "219985c813",
+  "f2772e814f"
+ ],
+ "remy has six balls|.": [
+  "9fb01e6041",
+  "242561de90"
+ ],
+ "remy has six blocks|.": [
+  "66680f49bf",
+  "246c7c9c9a"
+ ],
+ "remy has six ducks|.": [
+  "30554b773e",
+  "ce7274f1dc"
+ ],
+ "remy has six stars|.": [
+  "9c0f4326c8",
+  "ef39ce81cd"
+ ],
+ "remy has ten balls|.": [
+  "d618fd89e4",
+  "27e89f0a23"
+ ],
+ "remy has ten blocks|.": [
+  "6938907404",
+  "53740475d8"
+ ],
+ "remy has ten ducks|.": [
+  "0cc0f980e0",
+  "3da7577004"
+ ],
+ "remy has ten stars|.": [
+  "72e850f1d0",
+  "5e96bc76d7"
+ ],
+ "remy has three balls|.": [
+  "176ef8b312",
+  "e966aa17f1"
+ ],
+ "remy has three blocks|.": [
+  "eeabb3bfee",
+  "953dc4f782"
+ ],
+ "remy has three ducks|.": [
+  "aae7ec9bfb",
+  "749c7d5ab3"
+ ],
+ "remy has three stars|.": [
+  "9b3a1b2179",
+  "94133ebed4"
+ ],
+ "remy has two balls|.": [
+  "165d735296",
+  "9df51ee9ab"
+ ],
+ "remy has two blocks|.": [
+  "dbb2f04c24",
+  "cf65df99c3"
+ ],
+ "remy has two ducks|.": [
+  "0947d645f1",
+  "f54405285a"
+ ],
+ "remy has two stars|.": [
+  "778b778de6",
+  "7f9150b779"
+ ],
+ "remy has|": [
+  "0b68bf2707",
+  "78267aeaec"
+ ],
+ "remy roo is here|!": [
+  "98f5fc5510",
+  "745285a3aa"
+ ],
+ "remy roo versus battle rex|!": [
+  "76eeae10ec",
+  "d24c854cb0"
+ ],
+ "remy roo versus big bad wolfgang|!": [
+  "8f5d7ad29d",
+  "1ab5d491c8"
+ ],
+ "remy roo versus bog frog|!": [
+  "0a8c5cc264",
+  "ab9af7b5fa"
+ ],
+ "remy roo versus bubble crab|!": [
+  "1f54145770",
+  "29e8179c2e"
+ ],
+ "remy roo versus capt'n crookhook|!": [
+  "026bccd518",
+  "7da3103d45"
+ ],
+ "remy roo versus czernobog|!": [
+  "aea62ed692",
+  "9a550867a8"
+ ],
+ "remy roo versus galactic hunter|!": [
+  "ca52afe5c8",
+  "9bfc0e539d"
+ ],
+ "remy roo versus jack-knife|!": [
+  "e132b8b5bd",
+  "aa602ec283"
+ ],
+ "remy roo versus jitterbones|!": [
+  "1224ab37a8",
+  "3bec1db647"
+ ],
+ "remy roo versus ragin' rockfish|!": [
+  "932e5fcc76",
+  "5da21dfce7"
+ ],
+ "remy roo versus rexlet|!": [
+  "e0fcaaa516",
+  "5844c05cb8"
+ ],
+ "remy roo versus rock minnow|!": [
+  "3def46bdb2",
+  "3eb1923b97"
+ ],
+ "remy roo versus shadow imp|!": [
+  "fed19489d6",
+  "c12d8e811a"
+ ],
+ "remy roo versus sneaky squirrel|!": [
+  "f48b8fe002",
+  "56cf877304"
+ ],
+ "remy roo versus spooky sprout|!": [
+  "8a6758b136",
+  "23ec81290d"
+ ],
+ "remy roo versus spooky tree|!": [
+  "46204b0a1d",
+  "96fbf966e2"
+ ],
+ "remy roo versus tin squire|!": [
+  "63ca895e27",
+  "6d9a7323e0"
+ ],
+ "remy roo versus wicked wanda|!": [
+  "e00d0e68f8",
+  "247415244e"
+ ],
+ "remy roo versus william bassford|!": [
+  "3d9807b07f",
+  "331b609289"
+ ],
+ "remy roo versus young arthur|!": [
+  "0ad515969e",
+  "7d61ad5fe7"
+ ],
+ "remy roo|.": [
+  "2ecd2b1a4d",
+  "20bb023b84"
+ ],
+ "rexlet is here|!": [
+  "80065e50e7",
+  "8849d8d1c5"
+ ],
+ "rexlet|.": [
+  "86e61b8f7d",
+  "513c3607d4"
+ ],
+ "spooky tree versus capt'n crookhook|!": [
+  "fd8f4c3bf1",
+  "3cb294ca33"
+ ],
+ "spooky tree versus ragin' rockfish|!": [
+  "95cd27a308",
+  "c9708b5ed4"
+ ],
+ "spooky tree versus remy roo|!": [
+  "3dbce135a0",
+  "abbb0d524b"
+ ],
+ "spooky tree versus rexlet|!": [
+  "019d9e22d1",
+  "0e200dd7af"
+ ],
+ "spooky tree versus william bassford|!": [
+  "f50f383ff4",
+  "ce04246ef0"
+ ],
+ "what color was remy's ball|?": [
+  "1602ddc642",
+  "89976d5ae2"
+ ],
+ "what color was remy's boat|?": [
+  "596cafc841",
+  "30aa4d9ce5"
+ ],
+ "what color was remy's cup|?": [
+  "093e631b68",
+  "93b473cef7"
+ ],
+ "what color was remy's drum|?": [
+  "13433af82f",
+  "9633d8dfa6"
+ ],
+ "what color was remy's hat|?": [
+  "eea8bd7c1d",
+  "02e257649a"
+ ],
+ "what color was remy's kite|?": [
+  "bd68f6c82d",
+  "e63ddd68ba"
+ ],
+ "what does remy have|?": [
+  "7227d47696",
+  "8ca48eadc2"
+ ],
+ "which picture starts with z|?": [
+  "cf6562db3c",
+  "ca7c2813ac"
+ ],
+ "wicked wanda versus capt'n crookhook|!": [
+  "dc546da5a4",
+  "ac77f73fd7"
+ ],
+ "wicked wanda versus ragin' rockfish|!": [
+  "77860d47a3",
+  "a70e0c394b"
+ ],
+ "wicked wanda versus remy roo|!": [
+  "9a4fc434e9",
+  "8e20f3c92a"
+ ],
+ "wicked wanda versus rexlet|!": [
+  "8eb60320ea",
+  "6880a81ff6"
+ ],
+ "wicked wanda versus william bassford|!": [
+  "e4c29f4c2b",
+  "830eb7946c"
+ ],
+ "william bassford is here|!": [
+  "3c1c25d18b",
+  "ea5494b1b7"
+ ],
+ "william bassford versus battle rex|!": [
+  "739359a8b6",
+  "f5bce63363"
+ ],
+ "william bassford versus big bad wolfgang|!": [
+  "a92fcdc50f",
+  "afe7b7319c"
+ ],
+ "william bassford versus bog frog|!": [
+  "4f7361cc93",
+  "7c032e4e00"
+ ],
+ "william bassford versus bubble crab|!": [
+  "d3a92ae21a",
+  "1d6541ab4c"
+ ],
+ "william bassford versus capt'n crookhook|!": [
+  "5eab5b6aa3",
+  "f9e5b95051"
+ ],
+ "william bassford versus czernobog|!": [
+  "055fad0cf5",
+  "4de6143722"
+ ],
+ "william bassford versus galactic hunter|!": [
+  "7e8803425f",
+  "19617689c4"
+ ],
+ "william bassford versus jack-knife|!": [
+  "b96c08a484",
+  "ae26120775"
+ ],
+ "william bassford versus jitterbones|!": [
+  "e8d0964d60",
+  "6d62d6da8b"
+ ],
+ "william bassford versus ragin' rockfish|!": [
+  "722cbf4787",
+  "c788248084"
+ ],
+ "william bassford versus remy roo|!": [
+  "de89676d89",
+  "9f9336d6b3"
+ ],
+ "william bassford versus rexlet|!": [
+  "33741b0b35",
+  "2263fdff8b"
+ ],
+ "william bassford versus rock minnow|!": [
+  "dbb5ac958f",
+  "9a87df628b"
+ ],
+ "william bassford versus shadow imp|!": [
+  "c356e2ebe1",
+  "bd9ee5fbe3"
+ ],
+ "william bassford versus sneaky squirrel|!": [
+  "18147c1e77",
+  "ee95b8e5a7"
+ ],
+ "william bassford versus spooky sprout|!": [
+  "2cdd0872cf",
+  "241b315c69"
+ ],
+ "william bassford versus spooky tree|!": [
+  "8fbf754271",
+  "82eb97f114"
+ ],
+ "william bassford versus tin squire|!": [
+  "5f0de45d38",
+  "fb29660405"
+ ],
+ "william bassford versus wicked wanda|!": [
+  "83fafba60b",
+  "b8d09880fe"
+ ],
+ "william bassford versus young arthur|!": [
+  "b23ac6e60b",
+  "ff3b460aea"
+ ],
+ "william bassford|.": [
+  "3f10cf4cdb",
+  "3f8a03ba39"
+ ],
+ "young arthur versus capt'n crookhook|!": [
+  "37483c2c00",
+  "e74425fd5b"
+ ],
+ "young arthur versus ragin' rockfish|!": [
+  "cac817bc37",
+  "184c3d0c4d"
+ ],
+ "young arthur versus remy roo|!": [
+  "e80052812a",
+  "fc40c3e1a9"
+ ],
+ "young arthur versus rexlet|!": [
+  "6eeb7bc732",
+  "4fa76e7ee4"
+ ],
+ "young arthur versus william bassford|!": [
+  "245c49fa6c",
+  "7e62154a6f"
+ ]
+}
