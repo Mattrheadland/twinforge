@@ -19,6 +19,8 @@ const VILLAINS := ["hunter", "payne", "nightwing"]
 # the picture settles before a line, and each line is held after it ends: longer after a
 # question, longest after the villain or a dramatic line.
 const SETTLE := 0.6
+# the story characters with their own voices (Emma reads everyone else)
+const VOICE_OF := {"pip": "pip", "hunter": "hunter", "payne": "hunter", "nightwing": "czernobog"}
 static func hold_after(who: String, text: String) -> float:
 	var t := text.strip_edges()
 	if who == "nightwing" or t.ends_with("...") or (t.ends_with("!") and who == "hunter"):
@@ -233,7 +235,7 @@ func _next() -> void:
 	await get_tree().create_timer(SETTLE).timeout
 	if my != _line_gen or not is_inside_tree():
 		return
-	var spoke := Sound.say(text)
+	var spoke := Sound.say(text, false, VOICE_OF.get(who, ""))
 	if _pip:
 		_pip.talking = spoke and who == "pip"
 	# move on when the voice ends (or after a reading pause when there's no recording)

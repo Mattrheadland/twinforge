@@ -39,6 +39,11 @@ var _music_cache := {}
 var _duck := 1.0
 const MANIFEST_PATH := "res://data/emma_manifest.json"   # copy of the site's voice/emma/manifest.json
 var manifest := {}
+# The story's own character voices (Pip, the Galactic Hunter, Czernobog), each a small list
+# of clips shipped with the game (data/voice_<name>.json) and served from voice/<name>/c/.
+# A line they have no clip for is read by Emma, as before.
+const CHAR_VOICES := ["pip", "hunter", "czernobog"]
+var voices := {}      # name -> {"clips": {key: hash}}
 var _clips := {}      # key -> AudioStream (LRU, newest last)
 var _pending := {}    # key -> Array[Callable]
 var _voice_player: AudioStreamPlayer
@@ -68,6 +73,12 @@ func _ready() -> void:
 	# The list of Emma's clips ships inside the game, so the very first line can speak.
 	# (It used to be downloaded at start; when that download was slow or timed out
 	# during a heavy loading moment, every spoken line stayed silent all session.)
+	for vn in CHAR_VOICES:
+		var path := "res://data/voice_%s.json" % vn
+		if FileAccess.file_exists(path):
+			var vm = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if vm is Dictionary and vm.get("clips") is Dictionary and not (vm.clips as Dictionary).is_empty():
+				voices[vn] = vm
 	var m = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST_PATH))
 	if m is Dictionary and m.has("clips"):
 		manifest = m
@@ -243,12 +254,30 @@ func battle_track(arena: String, boss: bool) -> String:
 # Speak a line. Returns false when it can't be played from recorded clips.
 var dbg := {"says": 0, "silent": 0, "last": "", "why": ""}   # read by the ?probe test hook
 
-func say(text: String, slow := false) -> bool:
+## voice: a story character's own voice ("pip", "hunter", "czernobog"); a line it has no
+## recording for falls back to Emma.
+func say(text: String, slow := false, voice := "") -> bool:
 	dbg.says += 1
 	dbg.last = text
 	if not Save.setting("readAloud", true) and not text.is_empty():
 		pass  # readAloud covers questions; callers decide. Fixed lines always play.
 	stop_voice()
+	if voice != "" and voices.has(voice):
+		var vclips: Dictionary = voices[voice].clips
+		var vkeys := []
+		for ph in phrases(text):
+			var plan = plan_phrase(ph, vclips)
+			if plan == null or plan.is_empty():
+				vkeys = []
+				break
+			for k in plan:
+				vkeys.append(voice + ":" + k)
+			vkeys.append("|gap")
+		if not vkeys.is_empty():
+			vkeys.pop_back()
+			_line_gen += 1
+			_play_keys(vkeys, _line_gen, slow)
+			return true
 	if manifest.is_empty():
 		dbg.silent += 1
 		dbg.why = "no manifest"
@@ -345,12 +374,19 @@ func _clip(key: String, cb: Callable) -> void:
 	if _pending.has(key):
 		_pending[key].append(cb)
 		return
-	var h = manifest.get("clips", {}).get(key)
+	var folder := "emma"
+	var h = null
+	var cut := key.find(":")
+	if cut > 0 and voices.has(key.substr(0, cut)):
+		folder = key.substr(0, cut)
+		h = voices[folder].clips.get(key.substr(cut + 1))
+	else:
+		h = manifest.get("clips", {}).get(key)
 	if h == null:
 		cb.call(null)
 		return
 	_pending[key] = [cb]
-	_fetch_bytes("voice/emma/c/%s.mp3" % h, func(bytes: PackedByteArray):
+	_fetch_bytes("voice/%s/c/%s.mp3" % [folder, h], func(bytes: PackedByteArray):
 		var st: AudioStream = null
 		if bytes.size() > 0:
 			var mp3 := AudioStreamMP3.new()
@@ -480,11 +516,11 @@ static func _end_of(e: String) -> String:
 static func _words(toks: Array) -> String:
 	return " ".join(toks.map(func(t): return t.w))
 
-func plan_phrase(phrase: String):
+func plan_phrase(phrase: String, clips_in = null):
 	var t := tokens(phrase)
 	if t.is_empty():
 		return []
-	var clips: Dictionary = manifest.get("clips", {})
+	var clips: Dictionary = clips_in if clips_in is Dictionary else manifest.get("clips", {})
 	var whole := _words(t) + "|" + (_end_of(t[-1].end) if _end_of(t[-1].end) != "" else ".")
 	if clips.has(whole):
 		return [whole]
