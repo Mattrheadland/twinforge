@@ -15,8 +15,8 @@ static var grids := {}
 
 static func build_world(t: Terrain, wi: int) -> ArrayMesh:
 	var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
-	var xa := o.x - BoardData.WORLD_GAP * 0.5 - (6.0 if wi == 0 else 0.0)
-	var xb := o.x + BoardData.WORLD_GAP * 0.5 + (6.0 if wi == 4 else 0.0)
+	var xa := o.x - BoardData.WORLD_GAP * 0.5 - (6.0 * BoardData.LAYOUT if wi == 0 else 0.0)
+	var xb := o.x + BoardData.WORLD_GAP * 0.5 + (6.0 * BoardData.LAYOUT if wi == 4 else 0.0)
 	var nx := int(round((xb - xa) / CELL))
 	var nz := int(round((Terrain.Z1 - Terrain.Z0) / CELL))
 	var w := nx + 1
@@ -172,10 +172,10 @@ static func sample(wi: int, x: float, z: float, which: String) -> float:
 ## worked in 32-bit floats as the GPU did, stored as half floats (exact for these values),
 ## and linear filtering at the smoothstepped fraction gives the same bilinear blend.
 ## The window covers every noise call over the whole board's ground (see ground.gdshader).
-const LAT_X0 := -112
-const LAT_Y0 := -110
-const LAT_W := 1248
-const LAT_H := 232
+const LAT_X0 := -146   # the window grew with the bigger board (BoardData.LAYOUT 1.3)
+const LAT_Y0 := -143
+const LAT_W := 1624
+const LAT_H := 302
 
 static func noise_lattice() -> Image:
 	var f := PackedFloat32Array()

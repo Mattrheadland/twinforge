@@ -7,10 +7,10 @@ extends RefCounted
 
 const WATER := -0.9
 const CELL := 0.5
-const X0 := -22.0
-const X1 := 162.0
-const Z0 := -16.0
-const Z1 := 17.0
+const X0 := -22.0 * BoardData.LAYOUT
+const X1 := 162.0 * BoardData.LAYOUT
+const Z0 := -16.0 * BoardData.LAYOUT
+const Z1 := 17.0 * BoardData.LAYOUT
 const TERRACE := 0.75
 
 const PALETTES := [
@@ -57,13 +57,13 @@ func _init(b: Dictionary) -> void:
 	for wi in BoardData.WORLD_DEFS.size():
 		var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
 		for q in [Vector3(-8, 0, -3), Vector3(-2, 0, -6), Vector3(5, 0, -6), Vector3(10, 0, -5), Vector3(0, 0, 3), Vector3(-10, 0, 7), Vector3(8, 0, 8)]:
-			extra.append([o + q + Vector3(0, -0.45, 0), 3.6, 0.55])
+			extra.append([BoardData.at(o, q.x, -0.45, q.z), 3.6 * BoardData.LAYOUT, 0.55])
 	# castle keep mound, forest mountain
 	var oc: Vector3 = BoardData.WORLD_DEFS[1].origin
-	extra.append([oc + Vector3(1, 3.0, -0.5), 2.2, 0.9])
+	extra.append([BoardData.at(oc, 1, 3.0, -0.5), 2.2 * BoardData.LAYOUT, 0.9])
 	var of: Vector3 = BoardData.WORLD_DEFS[4].origin
-	extra.append([of + Vector3(14, 5.6, -7), 2.0, 1.1])
-	extra.append([of + Vector3(17.5, 7.5, -9.5), 1.4, 1.0])
+	extra.append([BoardData.at(of, 14, 5.6, -7), 2.0 * BoardData.LAYOUT, 1.1])
+	extra.append([BoardData.at(of, 17.5, 7.5, -9.5), 1.4 * BoardData.LAYOUT, 1.0])
 	_bucket()
 
 static func _is_wet(sp: Dictionary) -> bool:
@@ -149,8 +149,8 @@ func world_at(x: float) -> int:
 ## One chunk of terrain (world wi) as a faceted vertex-coloured mesh, or null.
 func build_world(wi: int) -> ArrayMesh:
 	var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
-	var xa := o.x - BoardData.WORLD_GAP * 0.5 - (6.0 if wi == 0 else 0.0)
-	var xb := o.x + BoardData.WORLD_GAP * 0.5 + (6.0 if wi == 4 else 0.0)
+	var xa := o.x - BoardData.WORLD_GAP * 0.5 - (6.0 * BoardData.LAYOUT if wi == 0 else 0.0)
+	var xb := o.x + BoardData.WORLD_GAP * 0.5 + (6.0 * BoardData.LAYOUT if wi == 4 else 0.0)
 	var nx := int((xb - xa) / CELL)
 	var nz := int((Z1 - Z0) / CELL)
 	var hs := PackedFloat32Array()

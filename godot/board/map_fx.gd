@@ -202,7 +202,7 @@ func _spots(o: Vector3, x0: float, x1: float, z0: float, z1: float, n: int, apar
 	for _try in 400:
 		if out.size() >= n:
 			break
-		var p := Vector3(o.x + rnd.randf_range(x0, x1), 0, o.z + rnd.randf_range(z0, z1))
+		var p := BoardData.at(o, rnd.randf_range(x0, x1), 0, rnd.randf_range(z0, z1))   # box in the old units
 		if not ok.call(p):
 			continue
 		var clear := true
@@ -402,13 +402,13 @@ func _bedroom(o: Vector3) -> void:
 	]
 	for i in balloons.size():
 		var b: Array = balloons[i]
-		var xz: Vector2 = b[0]
+		var xz: Vector2 = b[0] * BoardData.LAYOUT
 		var p := Vector3(o.x + xz.x, _land(o.x + xz.x, o.z + xz.y) + b[1], o.z + xz.y)
 		_add("balloons", _xf(p, rnd.randf_range(0.9, 1.1), rnd.randf() * TAU), Color(i * 1.37, b[2], 0, 0))
 	var blocks := [[Vector2(-12.4, -1.6), 2.7, 0], [Vector2(8.3, -9.8), 4.0, 1], [Vector2(-3.2, -10.8), 4.3, 2], [Vector2(15.7, -3.2), 3.0, 3], [Vector2(-6.6, -9.6), 3.4, 4]]
 	for i in blocks.size():
 		var b: Array = blocks[i]
-		var xz: Vector2 = b[0]
+		var xz: Vector2 = b[0] * BoardData.LAYOUT
 		var p := Vector3(o.x + xz.x, _land(o.x + xz.x, o.z + xz.y) + b[1], o.z + xz.y)
 		_add("blocks", _xf(p, rnd.randf_range(0.55, 0.72)), Color(i * 2.1, b[2], 0.7 + 0.25 * i, 0))
 		_sprite(p + Vector3(0.35, 0.45, 0.2), 0.5, M_TWINKLE, S_WHITE, i * 1.9, 1.2)
@@ -418,7 +418,7 @@ func _castle(o: Vector3) -> void:
 	var tops := [[Vector2(1, -0.5), 5.6 + 1.25 * 1.6 - 0.4, 1.25], [Vector2(-7, -7), 3.4 + 0.9 * 1.6, 0.9], [Vector2(9, -7), 3.4 + 0.9 * 1.6, 0.9]]
 	var k := 0
 	for t in tops:
-		var xz: Vector2 = t[0]
+		var xz: Vector2 = t[0] * BoardData.LAYOUT
 		var apex := Vector3(o.x + xz.x, _g(o.x + xz.x, o.z + xz.y) + t[1], o.z + xz.y)
 		var r: float = t[2]
 		for off in [Vector3(0.08, 0.15, 0.1), Vector3(-0.55, -0.85, 0.55), Vector3(0.6, -1.25, 0.6)]:
@@ -427,7 +427,7 @@ func _castle(o: Vector3) -> void:
 	var spots := [Vector2(-11.2, 5.0), Vector2(-7.4, 7.8), Vector2(-2.4, 9.4), Vector2(3.2, 9.8), Vector2(7.6, 8.6),
 		Vector2(11.6, 5.2), Vector2(-6.2, 2.4), Vector2(8.6, 0.8), Vector2(12.2, -0.6), Vector2(-10.0, -1.6)]
 	for i in spots.size():
-		var xz: Vector2 = spots[i]
+		var xz: Vector2 = spots[i] * BoardData.LAYOUT
 		var p := Vector3(o.x + xz.x, _land(o.x + xz.x, o.z + xz.y) + 1.0, o.z + xz.y)
 		# drawn at 1.5x (a toy-sized butterfly would be a speck from the board camera);
 		# the path radius is in local units, so it is divided back down
@@ -441,7 +441,7 @@ func _pier(o: Vector3) -> void:
 		if _g(p.x, p.z) > Terrain.WATER - 0.04 or _path_dist(p.x, p.z) < 1.1:
 			return false
 		for bt: Vector2 in boats:
-			if Vector2(p.x - o.x, p.z - o.z).distance_to(bt) < 2.5:
+			if Vector2(p.x - o.x, p.z - o.z).distance_to(bt * BoardData.LAYOUT) < 2.5:
 				return false
 		return true
 	var wet := func(p: Vector3) -> bool:
@@ -478,7 +478,7 @@ func _pier(o: Vector3) -> void:
 	var gulls := [[Vector2(-6, -1), 6.6, 4.5, 0.32], [Vector2(5, 2), 7.6, 5.5, -0.26], [Vector2(12, -5.5), 6.2, 2.8, 0.42], [Vector2(-11, 7), 5.6, 3.4, -0.36], [Vector2(1, 9), 7.0, 4.0, 0.3]]
 	for i in gulls.size():
 		var gd: Array = gulls[i]
-		var xz: Vector2 = gd[0]
+		var xz: Vector2 = gd[0] * BoardData.LAYOUT
 		_add("gulls", _xf(Vector3(o.x + xz.x, gd[1], o.z + xz.y)), Color(i * 2.4, gd[2], gd[3], -1))
 
 ## Bog: lily pads bob on the pond, frogs hop pad to pad, bubble rings rise and spread.
@@ -493,7 +493,7 @@ func _bog(o: Vector3) -> void:
 			if Vector2(s.pos.x - p.x, s.pos.z - p.z).length() < 1.7:
 				return false
 		return true
-	var pads := _spots(o, -6, 8, -2.5, 5.5, 10, 1.15, pond)
+	var pads := _spots(o, -6, 8, -2.5, 5.5, 13, 1.15, pond)
 	for i in pads.size():
 		var p: Vector3 = pads[i]
 		p.y = Terrain.WATER + 0.02
@@ -516,7 +516,7 @@ func _bog(o: Vector3) -> void:
 				_add("frogs", _xf(Vector3(p.x, Terrain.WATER + 0.07, p.z)), Color(frogs * 1.7, frogs % 4, d.x, d.z))
 				frogs += 1
 				break
-	var bubbles := _spots(o, -6, 8, -2.5, 5.5, 8, 1.0, pond)
+	var bubbles := _spots(o, -6, 8, -2.5, 5.5, 10, 1.0, pond)
 	for i in bubbles.size():
 		var p: Vector3 = bubbles[i]
 		_add("rings", _xf(Vector3(p.x, Terrain.WATER + 0.04, p.z), rnd.randf_range(0.35, 0.55)), Color(i * 1.3, 2 + 8 * R_BUBBLE, rnd.randf_range(2.4, 4.4), 0))

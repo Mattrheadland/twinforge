@@ -7,7 +7,8 @@ uniform sampler2D shore : filter_linear, repeat_disable;
 uniform sampler2D ripple_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D foam_m : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform vec3 sky_top : source_color = vec3(0.3, 0.58, 0.95);
-uniform vec4 rect = vec4(-22.0, -16.0, 184.0, 33.0); // x0, z0, width, depth
+uniform vec4 rect = vec4(-28.6, -20.8, 239.2, 42.9); // x0, z0, width, depth (set from Terrain by BoardWorld)
+uniform float world_gap = 44.2; // BoardData.WORLD_GAP
 uniform vec3 sky_col : source_color = vec3(0.62, 0.8, 1.0);
 uniform float night = 0.0;
 
@@ -41,7 +42,7 @@ void fragment() {
 		h = texture(shore, uv).r * 4.2 - 3.2;
 	}
 	float depth = clamp((-0.9 - h) / 2.3, 0.0, 1.0);
-	float w = wpos.x / 34.0;
+	float w = wpos.x / world_gap;
 	vec3 shallow = pick(w, vec3(0.45, 0.86, 0.95), vec3(0.42, 0.85, 0.85), vec3(0.38, 0.92, 0.86), vec3(0.4, 0.52, 0.4), vec3(0.42, 0.42, 0.66));
 	vec3 deep = pick(w, vec3(0.1, 0.42, 0.85), vec3(0.08, 0.36, 0.72), vec3(0.04, 0.45, 0.7), vec3(0.11, 0.22, 0.2), vec3(0.12, 0.1, 0.3));
 	vec3 col = lin(mix(shallow, deep, smoothstep(0.0, 1.0, depth)));

@@ -59,8 +59,9 @@ func free_at(p: Vector2, r: float) -> bool:
 func reserve(p: Vector3, r: float) -> void:
 	placed.append([Vector2(p.x, p.z), r])
 
+## A spot written in the old (smaller board) units, spread by BoardData.LAYOUT.
 func gp(o: Vector3, x: float, z: float) -> Vector3:
-	var p := o + Vector3(x, 0, z)
+	var p := BoardData.at(o, x, 0, z)
 	p.y = ground(p.x, p.z)
 	return p
 
@@ -405,7 +406,7 @@ func _bedroom(o: Vector3) -> void:
 		reserve(base, 0.9)
 	# a pile of crayons and a ball
 	for k in 5:
-		var p := gp(o, -13 + k * 0.45, -2 + (k % 2) * 0.4)
+		var p := gp(o, -13 + k * 0.45 / BoardData.LAYOUT, -2 + (k % 2) * 0.4 / BoardData.LAYOUT)
 		crayon(p, 0.9, cols[k], 0.2 + 0.1 * k)
 	reserve(gp(o, -12, -2), 1.6)
 	var ball := gp(o, -15, -5.5)
@@ -434,8 +435,8 @@ func _castle(o: Vector3) -> void:
 		tower(p, 0.9, 3.4, Color("#A8A2AE"), Color("#C8323A"))
 		reserve(p, 1.2)
 	# wall between back towers
-	for k in 14:
-		var x := -6.0 + k * 1.1
+	for k in 18:
+		var x := -6.0 + k * 1.1 / BoardData.LAYOUT - 0.6   # segments stay 1.1 apart on the ground
 		var p := gp(o, x, -7.4)
 		var wc := Color("#9A94A2").lightened(0.03 * (k % 2))
 		# wall_a carries the merlon; every other pair is mirrored so the brick bond never repeats
@@ -446,7 +447,7 @@ func _castle(o: Vector3) -> void:
 				Art.add_bevel_box(st, p + Vector3(0, 1.8, 0), Vector3(0.5, 0.4, 0.7), 0.04, Color("#A49EAC"))
 		reserve(p, 0.6)
 	for k in 3:
-		var p := gp(o, -11 + k * 1.2, -4.5)
+		var p := gp(o, -11 + k * 1.2 / BoardData.LAYOUT, -4.5)
 		if not _model("hay_bale", p, k * 1.3, Vector3.ONE):
 			Art.add_prism(st, p, 0.45, 0.45, 0.55, 10, Color("#E2C468"), Color("#F0D884"), 0.0, Basis(Vector3.RIGHT, PI / 2) if false else Basis())
 		reserve(p, 0.5)
@@ -476,7 +477,7 @@ func _pier(o: Vector3) -> void:
 	house(bh, 1.4, Color("#B07A48"), Color("#3E62C8"), 0.0, "boat")
 	reserve(bh, 2.0)
 	for k in 6:
-		var p := gp(o, -12.5 + (k % 3) * 0.7, -4 + (k / 3) * 0.7)
+		var p := gp(o, -12.5 + (k % 3) * 0.7 / BoardData.LAYOUT, -4 + (k / 3) * 0.7 / BoardData.LAYOUT)
 		if _model("barrel" if k % 3 == 1 else "crate", p, 0.2 * k, Vector3.ONE):
 			continue
 		Art.add_bevel_box(st, p + Vector3(0, 0.3, 0), Vector3(0.6, 0.6, 0.6), 0.05, Color("#B88A56").darkened(0.05 * (k % 2)), Color(0, 0, 0, 0), Basis(Vector3.UP, 0.2 * k))
@@ -504,7 +505,7 @@ func _bog(o: Vector3) -> void:
 		Art.add_ball(st, cauldron + Vector3(0, 0.5, 0), Vector3(0.7, 0.55, 0.7), Color("#2A2A30"), 10, 5)
 		Art.add_prism(gl, cauldron + Vector3(0, 0.82, 0), 0.6, 0.6, 0.05, 12, Color("#7CFF6A"))
 	reserve(cauldron, 1.0)
-	for k in 8:
+	for k in 13:
 		var p := gp(o, rnd.randf_range(-13, 14), rnd.randf_range(-9, -4))
 		if p.y > Terrain.WATER + 0.2 and free_at(Vector2(p.x, p.z), 0.4):
 			if PropLib.has("cattails"):
@@ -609,12 +610,13 @@ func _spot(o: Vector3, xr: Vector2, zr: Vector2, rad: float, score: Callable, ma
 ## n props at random spots in a box with ground between ylo and yhi; place(p, k) draws one.
 ## Tall ones stay out of the camera's line in front of the path.
 func _sprinkle(o: Vector3, n: int, xr: Vector2, zr: Vector2, ylo: float, yhi: float, rad: float, tall: bool, place: Callable, path_gap := 1.4) -> int:
+	n = roundi(n * BoardData.LAYOUT * BoardData.LAYOUT)   # the same density over the bigger islands
 	var made := 0
 	for t in n * 12:
 		if made >= n:
 			break
-		var x := o.x + rv.randf_range(xr.x, xr.y)
-		var z := o.z + rv.randf_range(zr.x, zr.y)
+		var x := o.x + rv.randf_range(xr.x, xr.y) * BoardData.LAYOUT
+		var z := o.z + rv.randf_range(zr.x, zr.y) * BoardData.LAYOUT
 		var y := ground(x, z)
 		if y < ylo or y > yhi:
 			continue
@@ -652,8 +654,9 @@ _pl_bog_low)
 	_sprinkle(o, 26, Vector2(-17, 17), Vector2(-13, 15), W - 0.25, W + 0.45, 0.45, false,
 _pl_cattail, 0.6)
 	# mangroves standing on their roots where the shore meets the water (sides and back)
+	# (kept well off the path: on the bigger board the pond's inner banks come close to the spaces)
 	var mg := _sprinkle(o, 7, Vector2(-18, 18), Vector2(-14, 7), W - 0.9, W + 0.35, 1.1, true,
-_pl_mangrove, 1.6)
+_pl_mangrove, 3.4)
 	if OS.has_environment("TF_DEBUG_DRESS"):
 		print("bog mangroves: ", mg)
 	# flowering water lilies on the open water near the shore
@@ -661,7 +664,7 @@ _pl_mangrove, 1.6)
 _pl_lily, 0.9)
 	# a half-sunk rowboat off the front shore
 	for t in 60:
-		var p := o + Vector3(rv.randf_range(-12, 12), 0, rv.randf_range(6, 14))
+		var p := BoardData.at(o, rv.randf_range(-12, 12), 0, rv.randf_range(6, 14))
 		var g := ground(p.x, p.z)
 		if g < W - 0.25 and g > W - 1.6 and _near_land(Vector3(p.x, 0, p.z), 2.2) and free_at(Vector2(p.x, p.z), 1.4):
 			var b := Basis(Vector3.UP, rv.randf() * TAU) * Basis(Vector3.RIGHT, 0.22) * Basis(Vector3.FORWARD, 0.12)
@@ -679,7 +682,7 @@ func _rv_bedroom(o: Vector3) -> void:
 		_model("ball_pit", bowl - Vector3(0, 0.05, 0), 0.3, Vector3(sc, sc, sc))
 		reserve(bowl, 2.35 * sc)
 	# hero toys on the back hill: a giant spinning top and a jack-in-the-box
-	var top_p := _spot(o, Vector2(-4, 10), Vector2(-11, -4), 1.0, func(p): return p.y - absf(p.x - o.x - 3) * 0.05)
+	var top_p := _spot(o, Vector2(-4, 10), Vector2(-11, -4), 1.0, func(p): return p.y - absf((p.x - o.x) / BoardData.LAYOUT - 3) * 0.05)
 	if top_p != Vector3.INF:
 		_model("spin_top", top_p, 0.4, Vector3.ONE * 1.25)
 		reserve(top_p, 1.1)
@@ -700,7 +703,7 @@ func _rv_bedroom(o: Vector3) -> void:
 _pl_beach_toys, 1.0)
 	# scale cues: a giant pencil cup of crayons, crayons and a pencil dropped on the beach,
 	# stacks of picture books, and an open book laid over a water inlet as a bridge
-	var cup := _spot(o, Vector2(-16, 16), Vector2(-9, 8), 1.2, func(p): return -_slope(p.x, p.z) * 3.0 - absf(p.y - Terrain.WATER - 0.6) - absf(p.x - o.x + 13) * 0.08, 0.3)
+	var cup := _spot(o, Vector2(-16, 16), Vector2(-9, 8), 1.2, func(p): return -_slope(p.x, p.z) * 3.0 - absf(p.y - Terrain.WATER - 0.6) - absf((p.x - o.x) / BoardData.LAYOUT + 13) * 0.08, 0.3)
 	if cup != Vector3.INF:
 		_model("crayon_cup", cup - Vector3(0, 0.05, 0), rv.randf() * TAU, Vector3.ONE * 1.6, cols[4])
 		for k in 5:
@@ -727,10 +730,10 @@ _pl_beach_toys, 1.0)
 	_book_bridge(o)
 	# toy boats bobbing just offshore
 	var boats := 0
-	for t in 80:
-		if boats >= 3:
+	for t in 140:
+		if boats >= 4:
 			break
-		var p := o + Vector3(rv.randf_range(-15, 15), 0, rv.randf_range(-12, 14))
+		var p := BoardData.at(o, rv.randf_range(-15, 15), 0, rv.randf_range(-12, 14))
 		var g := ground(p.x, p.z)
 		if g < Terrain.WATER - 0.4 and _near_land(Vector3(p.x, 0, p.z), 2.0) and free_at(Vector2(p.x, p.z), 1.4):
 			_model("toy_boat", Vector3(p.x, Terrain.WATER - 0.12, p.z), rv.randf() * TAU, Vector3.ONE * 1.2, cols[boats + 1])
@@ -740,7 +743,7 @@ _pl_beach_toys, 1.0)
 func _rv_forest(o: Vector3) -> void:
 	var W := Terrain.WATER
 	# the haunted tower crowns the right-hand hill
-	var ht := _spot(o, Vector2(5, 15), Vector2(-11, 2), 1.8, func(p): return p.y - absf(p.z + 4) * 0.05, 0.45)
+	var ht := _spot(o, Vector2(5, 15), Vector2(-11, 2), 1.8, func(p): return p.y - absf(p.z / BoardData.LAYOUT + 4) * 0.05, 0.45)
 	if ht != Vector3.INF:
 		_model("haunted_tower", ht - Vector3(0, 0.15, 0), -0.3, Vector3.ONE * 0.92)
 		reserve(ht, 1.9)
@@ -802,7 +805,7 @@ func _path_angle(p: Vector3) -> float:
 func _rv_pier(o: Vector3) -> void:
 	var W := Terrain.WATER
 	# harbour cluster by the huts: market stall, crates, barrels, pots and a rope coil
-	var hb := _spot(o, Vector2(-14, -3), Vector2(-9, 2), 1.5, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x + 7) * 0.08, 0.25)
+	var hb := _spot(o, Vector2(-14, -3), Vector2(-9, 2), 1.5, func(p): return -_slope(p.x, p.z) * 5.0 - absf((p.x - o.x) / BoardData.LAYOUT + 7) * 0.08, 0.25)
 	if hb != Vector3.INF:
 		_model("market_stall", hb, 0.25, Vector3.ONE, Color("#3E9AD8"))
 		reserve(hb, 1.6)
@@ -813,7 +816,7 @@ func _rv_pier(o: Vector3) -> void:
 			if free_at(Vector2(cp.x, cp.z), 0.45) and terrain.path_dist(cp.x, cp.z) > 1.4:
 				_model(["crate", "barrel", "lobster_pot", "crate", "barrel"][k], cp, rv.randf() * TAU, Vector3.ONE)
 				reserve(cp, 0.5)
-	var hb2 := _spot(o, Vector2(2, 14), Vector2(-9, 0), 1.0, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x - 9) * 0.08, 0.25)
+	var hb2 := _spot(o, Vector2(2, 14), Vector2(-9, 0), 1.0, func(p): return -_slope(p.x, p.z) * 5.0 - absf((p.x - o.x) / BoardData.LAYOUT - 9) * 0.08, 0.25)
 	if hb2 != Vector3.INF:
 		_model("lobster_pot", hb2, rv.randf() * TAU, Vector3.ONE)
 		reserve(hb2, 0.9)
@@ -832,10 +835,10 @@ func _rv_pier(o: Vector3) -> void:
 	# rowboats moored along the boardwalk, each tied to a post (gulls sit on some posts)
 	var bcols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#3DBA5A"), Color("#F4F1EA")]
 	var moored := 0
-	for t in 500:
-		if moored >= 5:
+	for t in 850:
+		if moored >= 7:
 			break
-		var p := o + Vector3(rv.randf_range(-15, 15), 0, rv.randf_range(-11, 14))
+		var p := BoardData.at(o, rv.randf_range(-15, 15), 0, rv.randf_range(-11, 14))
 		var g := ground(p.x, p.z)
 		var pd := terrain.path_dist(p.x, p.z)
 		if g > W - 0.4 or pd < 1.45 or pd > 2.3 or not free_at(Vector2(p.x, p.z), 1.25):
@@ -854,7 +857,7 @@ func _rv_pier(o: Vector3) -> void:
 		moored += 1
 	# a fishing boat lying off the back of the island
 	for t in 300:
-		var p := o + Vector3(rv.randf_range(-15, 15), 0, rv.randf_range(-15, -6))
+		var p := BoardData.at(o, rv.randf_range(-15, 15), 0, rv.randf_range(-15, -6))
 		if ground(p.x, p.z) > W - 1.0 or _near_land(Vector3(p.x, 0, p.z), 2.6) or not _near_land(Vector3(p.x, 0, p.z), 6.0) or not free_at(Vector2(p.x, p.z), 2.2):
 			continue
 		var a := rv.randf_range(-0.6, 0.6) + PI * 0.5
@@ -865,14 +868,14 @@ func _rv_pier(o: Vector3) -> void:
 	# sea rocks just offshore, and channel buoys
 	var rocks := 0
 	var buoys := 0
-	for t in 160:
-		if rocks >= 6 and buoys >= 3:
+	for t in 270:
+		if rocks >= 10 and buoys >= 5:
 			break
-		var p := o + Vector3(rv.randf_range(-17, 17), 0, rv.randf_range(-13, 15))
+		var p := BoardData.at(o, rv.randf_range(-17, 17), 0, rv.randf_range(-13, 15))
 		var g := ground(p.x, p.z)
 		if g > W - 0.3 or not free_at(Vector2(p.x, p.z), 1.2):
 			continue
-		if rocks < 6 and _near_land(Vector3(p.x, 0, p.z), 1.6):
+		if rocks < 10 and _near_land(Vector3(p.x, 0, p.z), 1.6):
 			var s := 0.8 + 0.7 * rv.randf()
 			_model("rock_a" if rocks % 2 == 0 else "rock_b", Vector3(p.x, W - 0.35 * s, p.z), rv.randf() * TAU, Vector3(s, s * 1.3, s), Color(0.62, 0.58, 0.55))
 			if rocks % 3 == 0:
@@ -880,8 +883,8 @@ func _rv_pier(o: Vector3) -> void:
 				_model("gull_perched", rt + Vector3(0, _top_of(rt, s), 0), rv.randf() * TAU, Vector3.ONE * 1.3)
 			reserve(Vector3(p.x, 0, p.z), 1.2)
 			rocks += 1
-		elif buoys < 3 and not _near_land(Vector3(p.x, 0, p.z), 2.5) and _near_land(Vector3(p.x, 0, p.z), 4.5):
-			_model("buoy", Vector3(p.x, W - 0.05, p.z), rv.randf() * TAU, Vector3.ONE, [Color("#E8473A"), Color("#3DBA5A"), Color("#F3C21E")][buoys])
+		elif buoys < 5 and not _near_land(Vector3(p.x, 0, p.z), 2.5) and _near_land(Vector3(p.x, 0, p.z), 4.5):
+			_model("buoy", Vector3(p.x, W - 0.05, p.z), rv.randf() * TAU, Vector3.ONE, [Color("#E8473A"), Color("#3DBA5A"), Color("#F3C21E"), Color("#3DBA5A"), Color("#E8473A")][buoys])
 			reserve(Vector3(p.x, 0, p.z), 1.2)
 			buoys += 1
 
@@ -893,12 +896,12 @@ func _rv_castle(o: Vector3) -> void:
 	_sprinkle(o, 10, Vector2(-16, 16), Vector2(-12, 13), W + 0.2, 9.0, 0.55, false,
 		func(p, k): bush(p, 0.75 + 0.2 * rv.randf(), Color("#4E9A3E")), 1.2)
 	# tournament camp: tents with pennants, a dummy, a weapon rack
-	var camp := _spot(o, Vector2(-15, -3), Vector2(-6, 6), 1.4, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x + 10) * 0.1, 0.22)
+	var camp := _spot(o, Vector2(-15, -3), Vector2(-6, 6), 1.4, func(p): return -_slope(p.x, p.z) * 5.0 - absf((p.x - o.x) / BoardData.LAYOUT + 10) * 0.1, 0.22)
 	var tcols := [Color("#E8473A"), Color("#3E62C8"), Color("#F3C21E")]
 	if camp != Vector3.INF:
 		_model("tent", camp, rv.randf() * TAU, Vector3.ONE, tcols[0])
 		reserve(camp, 1.4)
-	var camp2 := _spot(o, Vector2(4, 15), Vector2(-5, 7), 1.4, func(p): return -_slope(p.x, p.z) * 5.0 - absf(p.x - o.x - 11) * 0.1, 0.22)
+	var camp2 := _spot(o, Vector2(4, 15), Vector2(-5, 7), 1.4, func(p): return -_slope(p.x, p.z) * 5.0 - absf((p.x - o.x) / BoardData.LAYOUT - 11) * 0.1, 0.22)
 	if camp2 != Vector3.INF:
 		_model("tent", camp2, rv.randf() * TAU, Vector3.ONE * 0.9, tcols[1])
 		reserve(camp2, 1.3)
@@ -945,7 +948,7 @@ func _pl_giant_crayon(p: Vector3, k: int) -> void:
 func _book_bridge(o: Vector3) -> void:
 	var W := Terrain.WATER
 	for t in 400:
-		var p := o + Vector3(rv.randf_range(-16, 16), 0, rv.randf_range(-12, 14))
+		var p := BoardData.at(o, rv.randf_range(-16, 16), 0, rv.randf_range(-12, 14))
 		var g := ground(p.x, p.z)
 		if g > W - 0.1 or g < W - 1.2 or not free_at(Vector2(p.x, p.z), 1.8):
 			continue
@@ -1024,9 +1027,9 @@ func _scatter(wi: int, o: Vector3) -> void:
 		3: kinds = ["cypress", "cypress", "bush", "mushroom", "grass", "grass", "rock"]
 		4: kinds = ["twisted", "twisted", "pine-dark", "mushroom-glow", "pumpkin", "crystal", "grass"]
 	var leaf := Color("#5FA640")
-	for k in 260:
-		var x := o.x + rnd.randf_range(-16, 16)
-		var z := rnd.randf_range(-12, 14)
+	for k in roundi(260 * BoardData.LAYOUT * BoardData.LAYOUT):
+		var x := o.x + rnd.randf_range(-16, 16) * BoardData.LAYOUT
+		var z := rnd.randf_range(-12, 14) * BoardData.LAYOUT
 		var y := ground(x, z)
 		if y < Terrain.WATER + 0.25:
 			continue

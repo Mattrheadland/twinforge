@@ -17,6 +17,7 @@ func _init() -> void:
 	test_board_shape()
 	test_board_rules()
 	test_full_runs()
+	test_bigger_board_saves()
 	print("tests: %d passed, %d failed" % [passes, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -181,3 +182,31 @@ func test_full_runs() -> void:
 				if ev == "shop" and randf() < 0.5:
 					run.items["key"] = 1
 			ok(run.done and not bad, "%s run %d reached the end (%d turns)" % [hero, trial, turns])
+
+# the board was spread out (Dec 2026): a run saved on the old, smaller board lands on the same kind
+# of space in the same world, and boss, gate and fork spaces map exactly
+func test_bigger_board_saves() -> void:
+	var b: Dictionary = BoardData.build(Roster.HEROES.keys()[0])
+	var m: Array = BoardData.old_ids()
+	ok(m.size() == 69, "old board had 69 spaces (%d mapped)" % m.size())
+	var old_codes := ""
+	var new_codes := ""
+	for wd in BoardData.WORLD_DEFS:
+		for sd in wd.segs:
+			old_codes += str(sd.get("was", sd.codes))
+			new_codes += str(sd.codes)
+	var same := 0
+	for i in m.size():
+		if new_codes[int(m[i])] == old_codes[i]:
+			same += 1
+		if i > 0:
+			ok(int(m[i]) > int(m[i - 1]), "old space %d maps past old space %d" % [i, i - 1])
+	ok(same == m.size(), "every old space maps to the same kind of space (%d of %d)" % [same, m.size()])
+	var run := {"v": BoardLogic.VERSION, "pos": 68, "cleared": [3, 10, 68], "flags": {"key_used_20": true, "seen_story": true}}
+	BoardLogic.upgrade(run, b)
+	ok(int(run.pos) == int(m[68]) and b.spaces[run.pos].type == "boss", "a run parked at the last boss is still at the last boss")
+	ok(run.flags.has("key_used_%d" % int(m[20])) and run.flags.has("seen_story"), "used keys follow their gate, other flags stay")
+	ok(int(run.layout) == BoardLogic.LAYOUT and BoardLogic.valid(run, b), "upgraded run is valid")
+	var again := run.duplicate(true)
+	BoardLogic.upgrade(again, b)
+	ok(again == run, "upgrading twice changes nothing")

@@ -137,8 +137,8 @@ func _sky() -> void:
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://board/sky.gdshader")
 	var sm := SphereMesh.new()
-	sm.radius = 240.0
-	sm.height = 480.0
+	sm.radius = 240.0 * BoardData.LAYOUT
+	sm.height = 480.0 * BoardData.LAYOUT
 	sm.radial_segments = 24
 	sm.rings = 12
 	sky_dome = Art.mesh_instance(sm, sky_mat, self, Vector3.ZERO, false)
@@ -152,10 +152,12 @@ func _sea() -> void:
 	water_mat.set_shader_parameter("ripple_n", load("res://board/assets/tex/water_n.png"))
 	water_mat.set_shader_parameter("foam_m", load("res://board/assets/tex/water_m.png"))
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(320, 140)
-	pm.subdivide_width = 160
-	pm.subdivide_depth = 56
-	var w := Art.mesh_instance(pm, water_mat, self, Vector3(70, Terrain.WATER, 0), false)
+	pm.size = Vector2(320, 140) * BoardData.LAYOUT
+	pm.subdivide_width = 208
+	pm.subdivide_depth = 73
+	water_mat.set_shader_parameter("rect", Vector4(Terrain.X0, Terrain.Z0, Terrain.X1 - Terrain.X0, Terrain.Z1 - Terrain.Z0))
+	water_mat.set_shader_parameter("world_gap", BoardData.WORLD_GAP)
+	var w := Art.mesh_instance(pm, water_mat, self, Vector3(70 * BoardData.LAYOUT, Terrain.WATER, 0), false)
 	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _clouds() -> void:
@@ -163,9 +165,9 @@ func _clouds() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rnd := RandomNumberGenerator.new()
 	rnd.seed = 99
-	for k in 22:
-		var cx := -40.0 + k * 10.5 + rnd.randf_range(-3, 3)
-		var cz := rnd.randf_range(-48, -24) if k % 3 != 0 else rnd.randf_range(26, 40)
+	for k in 29:
+		var cx := (-40.0 + k * 10.5 / BoardData.LAYOUT + rnd.randf_range(-3, 3)) * BoardData.LAYOUT
+		var cz := (rnd.randf_range(-48, -24) if k % 3 != 0 else rnd.randf_range(26, 40)) * BoardData.LAYOUT
 		var cy := rnd.randf_range(13, 20)
 		var speed := rnd.randf()
 		var tmp := SurfaceTool.new()
@@ -196,12 +198,12 @@ func _train() -> void:
 	var o: Vector3 = BoardData.WORLD_DEFS[0].origin
 	train_curve = Curve3D.new()
 	train_curve.bake_interval = 0.1
-	var n := 48
+	var n := roundi(48 * BoardData.LAYOUT)
 	var pts: Array = []
 	for k in n:
 		var a := TAU * k / n
-		var x := o.x + 2.0 + cos(a) * 11.0
-		var z := -10.6 + sin(a) * 2.3
+		var x := o.x + (2.0 + cos(a) * 11.0) * BoardData.LAYOUT
+		var z := (-10.6 + sin(a) * 2.3) * BoardData.LAYOUT
 		var y := maxf(ground(x, z), Terrain.WATER + 0.35) + 0.22
 		pts.append(Vector3(x, y, z))
 	# smooth the heights so the train glides
@@ -304,7 +306,7 @@ func _flags() -> void:
 	pole.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var apex: Array = []
 	for t in tops:
-		var base := o + Vector3(t[0].x, 0, t[0].y)
+		var base := BoardData.at(o, t[0].x, 0, t[0].y)
 		base.y = ground(base.x, base.z) + float(t[1]) - (0.4 if t[0].x == 1 else 0.0)
 		apex.append(base)
 		Art.add_prism(pole, base, 0.05, 0.035, 2.1, 6, Color("#4A3A2A"))
@@ -316,7 +318,7 @@ func _flags() -> void:
 	for side in [1, 2]:
 		var a0: Vector3 = apex[side] + Vector3(0, 0.9, 0)
 		var a1: Vector3 = apex[0] + Vector3(0, -0.9, 0)
-		var n := 12
+		var n := roundi(12 * BoardData.LAYOUT)
 		for k in n:
 			var t0 := (k + 0.15) / float(n)
 			var t1 := (k + 0.85) / float(n)
@@ -574,7 +576,7 @@ func set_open(lock: String, open: bool, instant: bool = false) -> void:
 ## Pier: a turning lighthouse beam.
 func _lighthouse() -> void:
 	var o: Vector3 = BoardData.WORLD_DEFS[2].origin
-	var p := o + Vector3(13.5, 0, -6.5)
+	var p := BoardData.at(o, 13.5, 0, -6.5)
 	p.y = ground(p.x, p.z) + 4.8
 	beam = Node3D.new()
 	beam.position = p
@@ -598,7 +600,7 @@ func _boats_and_fish() -> void:
 	var cols := [Color("#E8473A"), Color("#3E7FE0"), Color("#F3C21E"), Color("#F4F1EA")]
 	var k := 0
 	for s in spots:
-		var p := o + Vector3(s.x, Terrain.WATER, s.y)
+		var p := BoardData.at(o, s.x, Terrain.WATER, s.y)
 		if ground(p.x, p.z) > Terrain.WATER - 0.8:
 			continue
 		var st := SurfaceTool.new()
@@ -624,14 +626,15 @@ func _boats_and_fish() -> void:
 
 func _particles() -> void:
 	# fireflies over the bog and the haunted forest
-	for spec in [[3, 26, Vector3(0, 1.4, 1), Vector3(14, 1.2, 9)], [4, 70, Vector3(0, 1.8, 0), Vector3(17, 2.0, 11)]]:
+	for spec in [[3, 44, Vector3(0, 1.4, 1), Vector3(14, 1.2, 9)], [4, 118, Vector3(0, 1.8, 0), Vector3(17, 2.0, 11)]]:
 		var o: Vector3 = BoardData.WORLD_DEFS[spec[0]].origin
 		var p := CPUParticles3D.new()
 		p.amount = spec[1]
 		p.lifetime = 5.0
 		p.preprocess = 5.0
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		p.emission_box_extents = spec[3]
+		var ext: Vector3 = spec[3] * Vector3(BoardData.LAYOUT, 1, BoardData.LAYOUT)
+		p.emission_box_extents = ext
 		p.direction = Vector3.UP
 		p.spread = 180.0
 		p.gravity = Vector3.ZERO
@@ -644,16 +647,16 @@ func _particles() -> void:
 		curve.add_point(Vector2(0.8, 1))
 		curve.add_point(Vector2(1, 0))
 		p.scale_amount_curve = curve
-		p.position = o + spec[2]
-		p.visibility_aabb = AABB(-spec[3] - Vector3.ONE * 2, spec[3] * 2 + Vector3.ONE * 4)
+		p.position = BoardData.at(o, spec[2].x, spec[2].y, spec[2].z)
+		p.visibility_aabb = AABB(-ext - Vector3.ONE * 2, ext * 2 + Vector3.ONE * 4)
 		add_child(p)
 	# surface detail: dust motes and pollen drifting through the sunlight
 	if Look.detail():
 		for wi in BoardData.WORLD_DEFS.size():
 			var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
-			var ext := Vector3(17, 1.6, 11)
+			var ext := Vector3(17 * BoardData.LAYOUT, 1.6, 11 * BoardData.LAYOUT)
 			var p := CPUParticles3D.new()
-			p.amount = 60
+			p.amount = 100
 			p.lifetime = 9.0
 			p.preprocess = 9.0
 			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -677,7 +680,7 @@ func _particles() -> void:
 		_shafts_and_mist()
 	# bubbles in the bog pond and the cauldron
 	var ob: Vector3 = BoardData.WORLD_DEFS[3].origin
-	for spot in [[ob + Vector3(1.5, Terrain.WATER, 2.5), Vector3(3, 0, 1.5), Color("#CFF7A8"), 10], [ob + Vector3(8, 0, -6.5), Vector3(0.4, 0, 0.4), Color("#9CFF8A"), 8]]:
+	for spot in [[BoardData.at(ob, 1.5, Terrain.WATER, 2.5), Vector3(3 * BoardData.LAYOUT, 0, 1.5 * BoardData.LAYOUT), Color("#CFF7A8"), 16], [BoardData.at(ob, 8, 0, -6.5), Vector3(0.4, 0, 0.4), Color("#9CFF8A"), 8]]:
 		var b := CPUParticles3D.new()
 		b.amount = spot[3]
 		b.lifetime = 1.4
@@ -718,7 +721,8 @@ func _shafts_and_mist() -> void:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for xz: Vector2 in sp[3]:
-			var hpos := o + Vector3(xz.x, ground(o.x + xz.x, o.z + xz.y) + 3.6, xz.y)
+			var hp0 := BoardData.at(o, xz.x, 0, xz.y)
+			var hpos := Vector3(hp0.x, ground(hp0.x, hp0.z) + 3.6, hp0.z)
 			var hxf := Transform3D(Basis.from_euler(Vector3(deg_to_rad(-24), deg_to_rad(-30), deg_to_rad(10))), hpos)
 			for k in 2:
 				_add_quad(st, qa, hxf * Transform3D(Basis(Vector3.UP, k * PI * 0.5), Vector3.ZERO), Vector2(hpos.x, 0.0))
@@ -753,11 +757,11 @@ func _shafts_and_mist() -> void:
 		q.size = Vector2(4.5, 2.2)
 		q.material = mat
 		var p := CPUParticles3D.new()
-		p.amount = 34 if mw[0] == 3 else 22
+		p.amount = 57 if mw[0] == 3 else 37
 		p.lifetime = 16.0
 		p.preprocess = 16.0
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		p.emission_box_extents = Vector3(17, 0.2, 11)
+		p.emission_box_extents = Vector3(17 * BoardData.LAYOUT, 0.2, 11 * BoardData.LAYOUT)
 		p.direction = Vector3(1, 0, 0.2)
 		p.spread = 30.0
 		p.gravity = Vector3.ZERO
@@ -795,10 +799,10 @@ func _bog_mist_patches() -> void:
 	rng.seed = 3303
 	var patches: Array = [] # [Transform3D, PlaneMesh arrays]
 	for t in 200:
-		if made >= 11:
+		if made >= 18:
 			break
-		var x := o.x + rng.randf_range(-16, 16)
-		var z := o.z + rng.randf_range(-12, 13)
+		var x := o.x + rng.randf_range(-16, 16) * BoardData.LAYOUT
+		var z := o.z + rng.randf_range(-12, 13) * BoardData.LAYOUT
 		if ground(x, z) > Terrain.WATER - 0.1:
 			continue
 		var q := PlaneMesh.new()
@@ -988,7 +992,7 @@ func _animate(dt: float) -> void:
 	var ft := fmod(fish_t, cycle)
 	if ft < 1.0:
 		var o: Vector3 = BoardData.WORLD_DEFS[2].origin
-		var start := o + Vector3(-1.0 + 6.0 * fmod(floor(fish_t / cycle) * 0.37, 1.0), Terrain.WATER, 12.5)
+		var start := BoardData.at(o, -1.0 + 6.0 * fmod(floor(fish_t / cycle) * 0.37, 1.0), Terrain.WATER, 12.5)
 		fish.visible = true
 		fish.position = start + Vector3(ft * 1.6, sin(ft * PI) * 1.4, 0)
 		fish.rotation = Vector3(0, PI / 2, -cos(ft * PI) * 1.1)

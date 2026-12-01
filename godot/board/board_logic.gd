@@ -5,6 +5,7 @@ class_name BoardLogic
 extends RefCounted
 
 const VERSION := 1
+const LAYOUT := 2         # 2: the bigger board (Dec 2026), more spaces per path
 const DIE_MAX := 3        # small numbers: the kid counts the hops
 const GOLDEN_DIE_MAX := 6
 
@@ -16,7 +17,33 @@ const SHOP := [
 ]
 
 static func new_run(hero: String) -> Dictionary:
-	return {"v": VERSION, "hero": hero, "pos": 0, "cleared": [0], "flags": {}, "items": {}, "rolls": 0, "done": false}
+	return {"v": VERSION, "layout": LAYOUT, "hero": hero, "pos": 0, "cleared": [0], "flags": {}, "items": {}, "rolls": 0, "done": false}
+
+## A run saved on the first, smaller board keeps its place on the bigger one: its spot,
+## the spaces it cleared and the shortcuts it unlocked move to the same spaces there.
+static func upgrade(run, board: Dictionary) -> void:
+	if not (run is Dictionary) or int(run.get("layout", 1)) >= LAYOUT:
+		return
+	var m: Array = BoardData.old_ids()
+	var mv := func(id) -> int: return int(m[int(id)]) if int(id) >= 0 and int(id) < m.size() else 0
+	run["pos"] = mv.call(run.get("pos", 0))
+	if run.get("cleared") is Array:
+		var c: Array = []
+		for id in run.cleared:
+			var n: int = mv.call(id)
+			if not c.has(n):
+				c.append(n)
+		run["cleared"] = c
+	if run.get("flags") is Dictionary:
+		var f := {}
+		for k in run.flags.keys():
+			var ks := str(k)
+			if ks.begins_with("key_used_") and ks.substr(9).is_valid_int():
+				f["key_used_%d" % mv.call(int(ks.substr(9)))] = run.flags[k]
+			else:
+				f[k] = run.flags[k]
+		run["flags"] = f
+	run["layout"] = LAYOUT
 
 static func valid(run, board: Dictionary) -> bool:
 	return run is Dictionary and int(run.get("v", 0)) == VERSION and int(run.get("pos", -1)) >= 0 \

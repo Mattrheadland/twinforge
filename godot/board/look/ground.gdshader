@@ -56,12 +56,12 @@ void vertex() {
 
 vec3 unpack_n(vec4 t) { vec2 xy = t.xy * 2.0 - 1.0; return vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))); }
 // Value noise. The lattice corner hashes, fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453),
-// are baked into `lattice` (GroundBake.noise_lattice: texel (x, y) = corner (x - 112, y - 110)),
+// are baked into `lattice` (GroundBake.noise_lattice: texel (x, y) = corner (x - 146, y - 143)),
 // so one linear-filtered fetch at the smoothstepped fraction replaces four sin() hashes and
 // the bilinear blend, with the same result.
 uniform sampler2D lattice : filter_linear, repeat_disable;
-const vec2 LAT_ORIGIN = vec2(-112.0, -110.0);
-const vec2 LAT_SIZE = vec2(1248.0, 232.0);
+const vec2 LAT_ORIGIN = vec2(-146.0, -143.0);
+const vec2 LAT_SIZE = vec2(1624.0, 302.0);
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);

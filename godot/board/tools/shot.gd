@@ -30,12 +30,13 @@ func _init() -> void:
 	cam.current = true
 	for wi in 5:
 		var o: Vector3 = BoardData.WORLD_DEFS[wi].origin
-		shots.append(["world%d" % wi, o + Vector3(0, 17, 22), o + Vector3(0, 0, 0)])
-		shots.append(["world%d_close" % wi, o + Vector3(-6, 7, 13), o + Vector3(-3, 0.5, 3)])
-	shots.append(["overview", Vector3(70, 58, 72), Vector3(70, 0, -2)])
+		shots.append(["world%d" % wi, o + Vector3(0, 17, 22) * BoardData.LAYOUT, o + Vector3(0, 0, 0)])
+		shots.append(["world%d_close" % wi, BoardData.at(o, -6, 7, 13), BoardData.at(o, -3, 0.5, 3)])
+	var L := BoardData.LAYOUT
+	shots.append(["overview", Vector3(70, 58, 72) * L, Vector3(70 * L, 0, -2)])
 	# angled overviews down the island chain (optional 4th value: field of view)
 	# panoramic overview: the island chain fills a 4:1 frame (render with --size=2880x720)
-	shots.append(["overview_pano", Vector3(68, 106.5, 74.6), Vector3(68, 0, 0), 20.0])
+	shots.append(["overview_pano", Vector3(68, 106.5, 74.6) * L, Vector3(68 * L, 0, 0), 20.0])
 	# --only=name1,name2 renders just those shots
 	for a in args:
 		if a.begins_with("--only="):

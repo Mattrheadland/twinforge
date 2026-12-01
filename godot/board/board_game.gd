@@ -118,6 +118,7 @@ func start_board(hero: String) -> void:
 	var runs: Dictionary = Progress.state.get("board_runs", {})
 	var saved = runs.get(hero, null)
 	# a finished board starts fresh next time, so it can be played again with the same toy
+	BoardLogic.upgrade(saved, board)
 	run = saved if BoardLogic.valid(saved, board) and not bool(saved.get("done", false)) else BoardLogic.new_run(hero)
 	# The world (islands, sea, sky, gates) is the same for every toy: build it once and,
 	# on a toy switch, only set its gates to this run's state.
@@ -190,7 +191,7 @@ func _warm_up() -> void:
 		_warm_view(o + Vector3(0, 24, 25), o + Vector3(0, 0, -1))
 		await get_tree().process_frame
 		await get_tree().process_frame
-		_warm_view(o + Vector3(-6, 7, 13), o + Vector3(-3, 0.5, 3))
+		_warm_view(BoardData.at(o, -6, 7, 13), BoardData.at(o, -3, 0.5, 3))
 		await get_tree().process_frame
 	# 2. everything that only appears on an event, in front of the camera at the token
 	var at := token.global_position
