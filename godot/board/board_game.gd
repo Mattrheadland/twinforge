@@ -1277,7 +1277,7 @@ func _shop() -> void:
 	say("Welcome to the star shop!")
 	sfx("gem")
 	var st: Dictionary = Progress.state
-	var pick := await hud.shop(BoardLogic.SHOP, int(st.stars), func(it): return BoardLogic.can_buy(run, it, int(Progress.state.stars)))
+	var pick := await hud.shop(BoardLogic.SHOP, int(st.stars), func(it): return BoardLogic.can_buy(run, it, int(Progress.state.stars), board))
 	if pick == "":
 		return
 	for it in BoardLogic.SHOP:

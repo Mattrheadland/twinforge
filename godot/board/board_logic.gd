@@ -166,12 +166,33 @@ static func roll(run: Dictionary, rnd: Callable) -> int:
 		return 1 + int(rnd.call() * GOLDEN_DIE_MAX)
 	return 1 + int(rnd.call() * DIE_MAX)
 
-static func can_buy(run: Dictionary, item: Dictionary, stars: int) -> bool:
+static func can_buy(run: Dictionary, item: Dictionary, stars: int, board: Dictionary = {}) -> bool:
 	if stars < int(item.cost):
 		return false
 	if item.get("once", false) and int(run.items.get(item.id, 0)) > 0:
 		return false
+	# a key is only worth stars while you hold none and a locked gate is still ahead of you
+	if item.id == "key":
+		if int(run.items.get("key", 0)) > 0:
+			return false
+		if not board.is_empty() and not key_gate_ahead(board, run):
+			return false
 	return true
+
+## Is there a key-locked gate, not yet opened, that the toy can still reach from where it stands?
+static func key_gate_ahead(board: Dictionary, run: Dictionary) -> bool:
+	var seen := {int(run.pos): true}
+	var todo: Array = [int(run.pos)]
+	while not todo.is_empty():
+		var id: int = todo.pop_back()
+		var sp: Dictionary = board.spaces[id]
+		if sp.lock == "key" and not run.flags.get("key_used_%d" % id, false):
+			return true
+		for n in sp.next:
+			if not seen.has(int(n)):
+				seen[int(n)] = true
+				todo.append(int(n))
+	return false
 
 static func buy(run: Dictionary, item: Dictionary) -> void:
 	run.items[item.id] = int(run.items.get(item.id, 0)) + 1

@@ -139,8 +139,21 @@ func test_board_rules() -> void:
 	ok(not BoardLogic.is_open(b, run, boathouse), "boathouse needs a key")
 	run.items["key"] = 1
 	ok(BoardLogic.is_open(b, run, boathouse), "key opens the boathouse")
+	var key_item: Dictionary = {}
+	for it in BoardLogic.SHOP:
+		if it.id == "key":
+			key_item = it
+	ok(not BoardLogic.can_buy(run, key_item, 99, b), "no second key while one is in the pocket")
 	BoardLogic.hop(b, run, boathouse)
 	ok(int(run.items.key) == 0 and BoardLogic.is_open(b, run, boathouse), "key is used once and the gate stays open")
+	var fresh: Dictionary = BoardLogic.new_run("rex")
+	ok(BoardLogic.can_buy(fresh, key_item, 99, b), "a key sells at the start, with the boathouse ahead")
+	ok(not BoardLogic.can_buy(fresh, key_item, 1, b), "a key still costs its stars")
+	ok(not BoardLogic.can_buy(run, key_item, 99, b), "no key once the boathouse is open")
+	var past: Dictionary = BoardLogic.new_run("rex")
+	past.pos = b.spaces.size() - 1
+	ok(not BoardLogic.key_gate_ahead(b, past), "no key gate ahead at the last space")
+	ok(not BoardLogic.can_buy(past, key_item, 99, b), "no key once the boathouse is behind you")
 	var r2: Dictionary = BoardLogic.new_run("rex")
 	var rolls := []
 	for i in 200:
