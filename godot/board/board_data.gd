@@ -198,19 +198,43 @@ static func _fill_type(sp: Dictionary, code: String, world: Dictionary, hero: St
 		"e": sp.type = "event"
 		"M":
 			sp.type = "boss"
-			sp.foe = world.mid
-			if sp.foe == hero or sp.foe == "":
-				sp.foe = world.minions[0]
-				sp.giant = true
+			sp.foe = _mid_foe(world, hero)
 		"B":
 			sp.type = "boss"
 			sp.foe = world.boss
 			sp.final = final_world
 			sp.giant = final_world
 			if sp.foe == hero:
-				# you ARE this boss: fight a giant of your own wild creature (or the tree on the mountain)
-				sp.foe = "tree" if final_world else world.minions[0]
-				sp.giant = true
+				if final_world:
+					sp.foe = "tree"   # (Czernobog isn't a toy you can play; kept for safety)
+				else:
+					# you ARE this world's boss: its Shadow Twin can't be you, so another toy's
+					# Shadow Twin from the Gloom Forge takes the gate (never a giant little toy)
+					sp.foe = _standin(world, hero, [_mid_foe(world, hero)])
+
+## Bosses are villains only (Matt, Dec 1): Czernobog, or the Shadow Twins the Gloom Forge
+## makes of the toys. A gate that would be the player's own toy, or a world with no mid
+## boss, gets another toy's Shadow Twin, never a giant copy of a little wild toy.
+const STANDIN := {
+	"bedroom": ["bass", "tree", "arthur"],
+	"castle": ["roo", "bass", "tree"],
+	"fishing-pier": ["roo", "arthur", "tree"],
+	"bog-shack": ["tree", "roo", "bass"],
+	"haunted-forest": ["witch", "rockfish", "arthur"],
+}
+
+static func _mid_foe(world: Dictionary, hero: String) -> String:
+	var mid: String = world.mid
+	if mid == "" or mid == hero:
+		return _standin(world, hero, [])
+	return mid
+
+static func _standin(world: Dictionary, hero: String, avoid: Array) -> String:
+	var order: Array = STANDIN.get(world.id, []) + Roster.HEROES.keys()
+	for id in order:
+		if id != hero and id != "nightwing" and id != world.boss and id != world.mid and not avoid.has(id):
+			return id
+	return "tree"
 
 ## The curve an edge a -> b travels along (for hopping and drawing the path).
 ## Inside a segment it is that segment's curve; between segments a gentle bezier.

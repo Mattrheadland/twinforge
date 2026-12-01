@@ -1484,8 +1484,12 @@ func _story_won(sp: Dictionary) -> void:
 		var wid := str(Roster.WORLDS[int(sp.world)].id)
 		var gate := "boss" if sp.final or _is_world_end(sp) else "mid"
 		freed += TFStory.bring_home(st, TFStory.rescues(wid, gate))
-		if not Roster.MINIONS.has(foe):
-			freed += TFStory.bring_home(st, [foe])   # the boss's own real toy (Remy, Rex, Arthur...)
+		var wd: Dictionary = Roster.WORLDS[int(sp.world)]
+		if not Roster.MINIONS.has(foe) and (foe == wd.boss or foe == wd.mid):
+			# the boss's own real toy (Remy, Rex, Arthur...). A stand-in Shadow Twin at this gate
+			# (your own toy's gate, or a world with no mid boss) frees no one early, so the
+			# story's rescue order holds.
+			freed += TFStory.bring_home(st, [foe])
 		if sp.final:
 			freed += TFStory.bring_home(st, TFStory.still_caught(st))
 	_story_write()
