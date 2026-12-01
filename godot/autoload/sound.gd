@@ -112,26 +112,63 @@ func sfx(id: String, arg := 0.0) -> void:
 		p.volume_db = linear_to_db(max(0.0001, vol * layer.get("gain", 1.0)))
 		p.play()
 
-# ---- character move sounds ----
-# data/move_sounds.json (own work, from the special-move sounds task). Only the
-# two fighters in the current battle are loaded; the rest stay on disk.
+# ---- character sounds ----
+# data/move_sounds.json (own work, from the special-move sounds task): every
+# character's own sounds (cues: cry, win, attack, hurt, charge, ...). Only the
+# two fighters in the current battle are loaded; the rest stay on disk. No two
+# characters share a sound file (tests/test_char_sounds.gd).
 var move_table := {}
 var _move_streams := {}
 
-func load_fighters(ids: Array) -> void:
+func _load_move_table() -> void:
 	if move_table.is_empty():
 		var f := FileAccess.open("res://data/move_sounds.json", FileAccess.READ)
 		if f:
 			var d = JSON.parse_string(f.get_as_text())
 			if d is Dictionary:
 				move_table = d
+
+## The sound key a character plays at a beat ("" when it has none). "select" (the
+## toy pick) falls back to the character's "cry".
+func cue_key(id: String, beat: String) -> String:
+	_load_move_table()
+	var cues: Dictionary = move_table.get("cues", {}).get(id, {})
+	var k = cues.get(beat, cues.get("cry", "") if beat == "select" else "")
+	return String(k) if k != null else ""
+
+## Every file a sound key plays.
+func sound_files(key: String) -> Array:
+	_load_move_table()
+	var out := []
+	for layer in move_table.get("sounds", {}).get(key, []):
+		for file in layer.get("files", [layer.get("file", "")]):
+			if file != "" and not out.has(file):
+				out.append(file)
+	return out
+
+## Play a character's own sound for a beat outside a fight (the toy pick's cry):
+## loads its files on demand. False when the character has no sound there.
+func char_sound(id: String, beat: String) -> bool:
+	var k := cue_key(id, beat)
+	if k == "":
+		return false
+	for file in sound_files(k):
+		if not _move_streams.has(file):
+			var st = load("res://audio/moves/%s.mp3" % file)
+			if st:
+				_move_streams[file] = st
+	move(k)
+	return true
+
+func load_fighters(ids: Array) -> void:
+	_load_move_table()
 	var want := {}
 	for id in ids:
-		for key in move_table.get("fighters", {}).get(id, []):
-			for layer in move_table.get("sounds", {}).get(key, []):
-				for file in layer.get("files", [layer.get("file", "")]):
-					if file != "":
-						want[file] = true
+		var keys: Array = move_table.get("fighters", {}).get(id, []).duplicate()
+		keys.append_array(move_table.get("cues", {}).get(id, {}).values())
+		for key in keys:
+			for file in sound_files(String(key)):
+				want[file] = true
 	for file in _move_streams.keys():
 		if not want.has(file):
 			_move_streams.erase(file)

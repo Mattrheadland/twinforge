@@ -12,33 +12,11 @@ const HERO_X := -2.4
 const FOE_X := 2.4
 const CALLS := {"fight": "Ready? Fight!", "boss": "Boss battle! You can do it!", "special": "Super move!",
 	"hangOn": "Hang on!", "win": "You win!", "lose": "Nice try! Let's go again!"}
-# Which character move sound plays at which beat (timings from the sounds
-# task's sheet). charge = special charge-up, fire = special release, each = every
-# shot that lands, end = last hit, attack = plain strike, roar = intro/victory.
-const CUES := {
-	"rex": {"charge": "rexRoar", "fire": "rexCannon", "roar": "rexRoar"},
-	"tree": {"charge": "hauntedForest"},
-	"rockfish": {"charge": "tidalRage", "each": "splashSmall", "end": "splash"},
-	"arthur": {"charge": "stoneRumble", "fire": "swordDraw"},
-	"witch": {"charge": "potionStorm", "each": "glassPop"},
-	"nightwing": {"charge": "midnightStorm"},
-	"roo": {"charge": "powerPaws", "each": "pawStamp"},
-	"bass": {"charge": "freshBatteries", "attack": "plaqueSwing"},
-	"crookhook": {"charge": "squawk", "attack": "hookShing", "each": "cannonShot", "end": "splash"},
-	"jackknife": {"charge": "giggle", "fire": "slideWhistle", "each": "pumpkinThonk", "attack": "snikt", "roar": "boneRattle"},
-	"wolfgang": {"charge": "huffPuff", "attack": "pawThud", "roar": "howl"},
-	"payne": {"charge": "orbitalStrike", "attack": "halberdHum", "guard": "shieldZap", "roar": "servoStep"},
-	# minions: their one signature sound on the intro roar and their super move
-	"rexlet": {"roar": "babyRoar", "charge": "babyRoar"},
-	"sprout": {"roar": "leafSwirl", "charge": "leafSwirl"},
-	"minnow": {"roar": "splash", "end": "splash"},
-	"squire": {"roar": "toyTrumpet", "charge": "toyTrumpet"},
-	"frog": {"roar": "ribbit", "charge": "ribbit"},
-	"imp": {"roar": "impJig", "charge": "impJig"},
-	"bones": {"roar": "boneRattle", "charge": "boneRattle"},
-	"squirrel": {"roar": "nutStash", "charge": "nutStash"},
-	"crab": {"roar": "crabClack", "charge": "crabClack"},
-}
+# Which character sound plays at which beat lives in data/move_sounds.json
+# ("cues", read through Sound.cue_key): cry = intro, win = victory, attack =
+# plain strike, hurt = taking a hit, charge = special charge-up, fire = special
+# release, each = every shot that lands, end = last hit, guard. Every character
+# has its own files (tests/test_char_sounds.gd).
 const HIT_WORDS := ["WHAP!", "BAM!", "POW!", "BONK!"]
 
 static var warmed := false
@@ -1047,16 +1025,21 @@ func wait(sec: float) -> void:
 	await get_tree().create_timer(sec, false).timeout
 
 func cue(side: String, beat: String) -> bool:
-	var k = CUES.get(info[side].id, {}).get(beat)
-	if k == null:
+	var k := Sound.cue_key(String(info[side].id), beat)
+	if k == "":
 		return false
 	Sound.move(k)
 	return true
 
-func _roar(side: String) -> void:
+## The toy rears up and gives its own cry (beat "cry" on the intro, "win" on a victory).
+func _roar(side: String, beat := "cry") -> void:
 	swing(side, "roar", 0.4, 0.25, 0.18, 0.45, 0.45)
-	if not cue(side, "roar"):
+	if not cue(side, beat) and not cue(side, "cry"):
 		Sound.sfx("whoosh")
+
+## The toy that took a hit says ouch in its own voice, just after the impact.
+func _hurt(side: String) -> void:
+	later(0.06, func(): cue(side, "hurt"))
 
 # Plain attacks: lunge (dash in and strike), shot (fire one or more bolts),
 # ground (leap and stomp a quake along the floor). Special anims fall back to
@@ -1178,6 +1161,7 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 		Sound.sfx("bigHit")
 	else:
 		Sound.sfx("hit")
+	_hurt(side)
 	MoveFx.play(self, side, at, col, power, move)
 	var sig := String(move.get("sig", ""))
 	match sig:
@@ -1218,6 +1202,7 @@ func _impact_own(side: String, at: Vector3, col: Color, power: float, big: bool,
 	if move.get("super", false):
 		fx.ground_ring(Vector3(F[side].global_position.x, 0.02, 0), col, 4.5)
 	Sound.sfx("bigHit" if big else "hit")
+	_hurt(side)
 	var w: String = move.get("word", "") if move.get("word", "") != "" else HIT_WORDS[randi() % HIT_WORDS.size()]
 	word(w, at + Vector3(0, 0.9, 0.3), Color("#FFC914") if not big else Color(1.0, 0.8, 0.15), 0.9 + 0.25 * power)
 	F[side].flash = 1.0
@@ -1410,7 +1395,7 @@ func _victory(side: String) -> void:
 	var tw := create_tween().set_loops(3)
 	tw.tween_method(func(v): D[side].cheer = v, 0.0, 1.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(v): D[side].cheer = v, 1.0, 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_roar(side)
+	_roar(side, "win")
 	if side == "hero":
 		fx.confetti(_center(side) + Vector3(0, 1.5, 0))
 		fx.stars(_center(side), 40)

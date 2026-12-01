@@ -109,7 +109,9 @@ func _pick(id: String, speak: bool) -> void:
 	name_l.text = String(Data.char_def(id).get("name", id)).to_upper()
 	name_l.add_theme_color_override("font_color", TFLook.color(id).lightened(0.35))
 	if speak:
-		Sound.sfx("select")
+		# each toy answers with its own sound (Remy barks, Rex roars, Wanda cackles)
+		if not Sound.char_sound(id, "select"):
+			Sound.sfx("select")
 		Sound.say(String(Data.char_def(id).get("name", "")))
 
 ## A toy still caught: its picture as a dark silhouette behind the Gloom Zoo's bars.
