@@ -5,6 +5,10 @@ config_version=5
 config/name="TwinForge"
 run/main_scene="res://scenes/boot/boot.tscn"
 config/features=PackedStringArray("4.7")
+config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.0706, 0.0588, 0.1647, 1)
+boot_splash/image="res://icon.png"
+boot_splash/fullsize=false
 
 [autoload]
 Data="*res://autoload/data.gd"
