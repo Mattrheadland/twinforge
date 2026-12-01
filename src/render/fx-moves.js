@@ -391,7 +391,7 @@ export function wisp({ x, y, rise = 300, size = 14, color = '#E6D8FF', life = 22
   };
 }
 
-// The stone with the sword in it (Sword in the Stone). `pullAt` = when the sword leaves.
+// The stone with the sword in it (Sacred Slice). `pullAt` = when the sword leaves.
 export function stone({ x, y, pullAt = 0.55, life = 1500, delay = 0 }) {
   return {
     max: life, delay,

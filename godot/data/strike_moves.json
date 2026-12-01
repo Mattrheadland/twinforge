@@ -1019,7 +1019,7 @@
    {
     "slot": "power",
     "id": "shadowBall",
-    "name": "Shadow Ball",
+    "name": "Spook Bomb",
     "icon": "ghost",
     "color": "#B98CFF",
     "anim": "shot",

@@ -60,7 +60,7 @@ test('special is refused without full energy and spends it all', () => {
   s.hero.energy = RULES.maxEnergy;
   const r = heroAct(s, 'special', 'indep', C);
   assert.equal(r.state.hero.energy, 0);
-  assert.equal(r.state.hero.guard, 'block'); // Sword in the Stone shields
+  assert.equal(r.state.hero.guard, 'block'); // Sacred Slice shields
 });
 
 test('energy never exceeds max', () => {

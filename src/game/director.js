@@ -784,7 +784,7 @@ export class Director {
     this.stage.flash(0.45, '#FFE77A');
     att.cheer = true;
     this.fx.burst(sx, att.y - 150, { count: 24, colors: ['#FFC914', '#ffffff'], kind: 'star', speed: 320 });
-    this.fx.word('SWORD IN THE STONE!', this.stage.W / 2, 130, { size: 40, color: '#FFC914', life: 1200 });
+    this.fx.word('SACRED SLICE!', this.stage.W / 2, 130, { size: 40, color: '#FFC914', life: 1200 });
     await this.wait(600);
     att.cheer = false;
     att.oy = 0;
