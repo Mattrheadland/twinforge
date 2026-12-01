@@ -26,6 +26,7 @@ FIXES = {
     "z":         ("zˈɛd", "zˈiː"),            # letter Z for an American kid
     "lives":     ("lˈaɪvz", "lˈɪvz"),          # story: "Wanda lives here" (not "nine lives")
     "yeah":      ("jˈɛh", "jˈeə"),
+    "ava":       ("ˈɑːvə", "ˈeɪvə"),           # AY-vuh, the usual US way
 }
 
 # whole lines read from a respelled text (for words a per-word swap cannot fix, like the numeral I)
