@@ -14,6 +14,11 @@ const BUILDERS := {
 	"star-bridge": preload("res://scenes/battle/arenas/star_bridge.gd"),
 }
 
+## Menus list arenas from arena_ids.gd (cheap to load); keep it in step with BUILDERS.
+static func ids_match() -> bool:
+	var ids: Array = preload("res://scenes/battle/arena_ids.gd").IDS
+	return ids.size() == BUILDERS.size() and ids.all(func(i): return BUILDERS.has(i))
+
 static func make(arena_id: String) -> Arena:
 	if OS.get_environment("TF_ARENA") != "":
 		arena_id = OS.get_environment("TF_ARENA")

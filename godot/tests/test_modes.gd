@@ -141,6 +141,7 @@ func _main() -> void:
 	arun = S.data["runs"]["arcade"]
 	ok(ids.has(arun.path[0].foeId) and arun.path[0].foeId != hero, "surprise foe is playable")
 	ok(load("res://scenes/battle/arenas.gd").BUILDERS.has(arun.path[0].arenaId), "surprise arena has a 3D build")
+	ok(load("res://scenes/battle/arenas.gd").ids_match(), "arena_ids.gd lists exactly the arenas with a 3D build")
 
 	# title PLAY goes to the modes menu
 	G.goto("title")
