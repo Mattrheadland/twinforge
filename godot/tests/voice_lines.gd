@@ -140,7 +140,7 @@ func _main() -> void:
 		"Catch the falling stars!", "How many balloons? Tap the number!", "Watch the star. Where did it go?", "Great job!", "Nice try!"])
 	for path in _gd_files("res://board") + _gd_files("res://scenes") + _gd_files("res://ui"):
 		var src := FileAccess.get_file_as_string(path)
-		var rx := RegEx.create_from_string('(?:say|_say|Sound\\.say|say\\.emit|_nudge\\([^,]*,)\\s*\\(?"([^"%]+)"')
+		var rx := RegEx.create_from_string('(?:say|_say|Sound\\.say|say\\.emit|_nudge\\([^,]*,)\\s*\\(?"([^"%\\n]+)"')
 		for m in rx.search_all(src):
 			fixed.append(m.get_string(1))
 	for a in D.playable_ids():

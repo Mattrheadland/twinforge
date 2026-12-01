@@ -10,7 +10,7 @@ var passed := 0
 var failed := 0
 var G: Node
 var S: Node
-const FILES := ["user://profiles.json", "user://save.json", "user://save.json.bak", "user://save_1.json",
+const FILES := ["user://profiles.json", "user://profiles.json.bak", "user://save.json", "user://save.json.bak", "user://save_1.json",
 	"user://save_1.json.bak", "user://save_2.json", "user://save_2.json.bak"]
 
 
