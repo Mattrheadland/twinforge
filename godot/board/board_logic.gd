@@ -9,11 +9,11 @@ const LAYOUT := 2         # 2: the bigger board (Dec 2026), more spaces per path
 const DIE_MAX := 3        # small numbers: the kid counts the hops
 const GOLDEN_DIE_MAX := 6
 
-const SHOP := [
-	{"id": "golden_die", "name": "Golden Die", "cost": 3, "says": "Roll up to six next turn"},
-	{"id": "key", "name": "Gate Key", "cost": 2, "says": "Opens a locked shortcut"},
-	{"id": "clover", "name": "Lucky Clover", "cost": 2, "says": "One extra star from your next win"},
-	{"id": "trail", "name": "Sparkle Trail", "cost": 5, "says": "Your toy leaves sparkles as it hops", "once": true},
+const SHOP := [   # "says" shows under each name in the shop, short enough for a young reader
+	{"id": "golden_die", "name": "Golden Die", "cost": 3, "says": "Roll up to 6 next turn, not just 3!"},
+	{"id": "key", "name": "Gate Key", "cost": 2, "says": "Opens a locked gate to a shortcut"},
+	{"id": "clover", "name": "Lucky Clover", "cost": 2, "says": "Win your next fight, get a bonus star"},
+	{"id": "trail", "name": "Sparkle Trail", "cost": 5, "says": "Your toy leaves sparkles when it hops", "once": true},
 ]
 
 static func new_run(hero: String) -> Dictionary:
