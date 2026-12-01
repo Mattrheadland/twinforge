@@ -5,9 +5,13 @@
 # stays visible behind (no dim), and the answers float near the bottom as crystal gems.
 #   right gem   gem_right(center, quality, color) fires (the battle flies it into the toy
 #               as a bolt), then a little praise
-#   1st wrong   the gem cracks and greys out, a gentle hint plays, the question is said again
-#   2nd wrong   only the right gem is left, glowing (full support)
-#   quality     0 wrong = "indep", 1 = "hint", 2+ = "support" (challenges.js qualityFor)
+#   wrong       the gem cracks and greys out
+#   hint        a gentle hint plays and the question is said again: after the 1st wrong
+#               for ages 3-5, after the 2nd for ages 6+ (they try once more on their own)
+#   answer      only the right gem is left, glowing (full support): after the 2nd wrong for
+#               ages 3-5, the 3rd for ages 6+, or once one gem is left after a 2nd wrong
+#   quality     right first time = "indep", answer shown = "support", between = "hint"
+#               (TFChallenges.help_for / quality_with_help)
 # Answer gate: nothing counts before 800 ms after the gems appear, and taps within a 450 ms
 # burst of the tap before are ignored (kids hammer the move button that opened this).
 #
@@ -62,6 +66,8 @@ var _gate_last := 0.0
 var _gate_burst := true
 var _may_answer := false
 var _support := false
+var _shown := false  # the answer was shown on some step
+var _help := {}
 var _solved := false
 var _cover_tok := 0
 var _last_say := -1000.0
@@ -116,6 +122,8 @@ func run(ch: Dictionary, opts := {}) -> String:
 	_step_wrongs = 0
 	_busy = false
 	_support = false
+	_shown = false
+	_help = TFChallenges.help_for(opts.get("pathway"))
 	_solved = false
 	_first_ms = -1.0
 	_wrong_picks = []
@@ -268,17 +276,26 @@ func _on_gem_pressed(g) -> void:
 	g.set_state("gone")
 	var kind := str(_ch.get("kind", ""))
 	var countable := kind in COUNTABLE
-	if _step_wrongs == 1:
+	var left := _gems.filter(func(x): return x.state != "gone").size()
+	# the first wrong tap never goes straight to the answer; after that the answer shows
+	# as soon as it's the only gem left
+	if _step_wrongs < int(_help.show) and (left > 1 or _step_wrongs == 1):
+		if _step_wrongs != int(_help.hint):
+			_busy = false  # ages 6+: one more try on their own before any help
+			return
 		if countable:
 			_pulse_items(my)  # the hint plays while the gems stay tappable
 		elif _cover:
 			_flash_for(float(_ch.get("ms", 1200)))
 		elif _target:
 			_wiggle(_target)
-		var say_txt := str(_ch.get("say", ""))
-		if say_txt != "" and not countable and kind != "flash":
-			_say(("%s. %s." % [_ch.get("word", ""), _s(step.get("answer"))]) if kind == "spell" else say_txt)
+		if str(_ch.get("say", "")) != "" and not countable and kind != "flash":
+			if kind == "spell":
+				_say("%s. %s." % [_ch.get("word", ""), _s(step.get("answer"))])
+			else:
+				_say_question()
 	else:
+		_shown = true
 		if countable:
 			await _count_along(my, 0.26)
 			if my != _gen:
@@ -296,7 +313,7 @@ func _on_gem_pressed(g) -> void:
 func _finish(g, my: int) -> void:
 	_busy = true
 	_cover_tok += 1
-	var q := quality_for(mini(2, _wrongs))
+	var q := "support" if _shown else TFChallenges.quality_with_help(_wrongs, _help)
 	var total := _now() - _t0
 	last_stats = {"ms": int(total), "wrongs": _wrongs, "firstMs": int(_first_ms), "totalMs": int(total), "wrongPicks": _wrong_picks.duplicate()}
 	g.set_state("right")
@@ -332,10 +349,6 @@ func _finish(g, my: int) -> void:
 	_gen += 1
 	_teardown()
 	_finished.emit(q)
-
-
-static func quality_for(wrongs: int) -> String:
-	return "indep" if wrongs == 0 else ("hint" if wrongs == 1 else "support")
 
 
 func _teardown() -> void:
@@ -380,6 +393,8 @@ func _say_question() -> void:
 	if line == "":
 		line = str(_ch.get("prompt", ""))
 	var ok := _say(line)
+	if not ok and _ch.has("cue"):
+		ok = _say(str(_ch.cue))  # no clip for the whole line yet: a short one that has one (the card shows it all)
 	# a listening question with no voice can't be answered: put the line up for a grown-up
 	if not ok and _speech_on() and _ch.has("reveal"):
 		_show_line()

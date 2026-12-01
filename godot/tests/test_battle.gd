@@ -39,6 +39,7 @@ func _init() -> void:
 	_section("sims", func(): _check_sims(fx.sims, fx.rates, fx.roster))
 	_section("strike_sets", func(): _check_strike_sets())
 	_section("packs", func(): _check_packs())
+	_section("little", func(): _check_little(fx.roster))
 
 	var total_pass := 0
 	var total := 0
@@ -327,3 +328,62 @@ func _check_packs() -> void:
 	for e in ev:
 		kinds.append(e.type)
 	_ok(s.result == "win" and kinds.has("pack_ko") and kinds.find("pack_ko") < kinds.find("ko"), "the pack falls before the KO", str(kinds))
+
+
+func _check_little(roster: Array) -> void:
+	# little-kid fights, ages 3-5 (core/battle.gd LITTLE; Godot-only, so no fixture)
+	var base := {"heroId": "rex", "foeId": "tree", "chars": chars, "pathway": "early", "strike": true}
+	var s: Dictionary = TFBattle.create_battle(base.merged({"little": true}))
+	_ok(s.get("little", false), "little is set")
+	_ok(int(s.foe.maxHp) == int(round(float(chars.tree.maxHp) * TFBattle.LITTLE.foeHp)), "foe has 0.8 of its health", str(s.foe.maxHp))
+	var plain: Dictionary = TFBattle.create_battle(base)
+	_ok(not plain.has("little") and plain.foe.maxHp > s.foe.maxHp, "little is opt-in; older fights unchanged")
+	var guided: Dictionary = TFBattle.create_battle(base.merged({"little": true, "guided": true}))
+	_ok(not guided.has("little"), "the guided first fight keeps its own rules")
+	# the hero's health stops at 1: no knockout
+	var ev: Array = []
+	TFBattle._damage(s.duplicate(true), "hero", 9999, ev)
+	_ok(ev[0].hp == 1 and not ev.any(func(e): return e.type == "ko"), "the hero is never knocked out", str(ev))
+	# three first-try answers win every matchup (Attack, Attack, Special)
+	var slow := []
+	for h in roster:
+		for f in roster:
+			if h == f:
+				continue
+			var b: Dictionary = TFBattle.create_battle(base.merged({"heroId": h, "foeId": f, "little": true}))
+			for i in 3:
+				if b.result != null:
+					break
+				b = TFBattle.hero_act(b, "special" if TFBattle.can_act(b, "special") else "power", "indep", chars).state
+				if b.result == null:
+					b = TFBattle.foe_act(b, chars).state
+			if b.result != "win" or b.get("tired", false):
+				slow.append("%s v %s" % [h, f])
+	_ok(slow.is_empty(), "three first-try answers win", str(slow))
+	# the 4th hero turn ends it: the foe gets tired
+	var t: Dictionary = s.duplicate(true)
+	t.stats["turns"] = TFBattle.LITTLE.turns - 1
+	t.foe["hp"] = int(t.foe.maxHp * 0.2)
+	var r: Dictionary = TFBattle.hero_act(t, "guard", "none", chars)
+	_ok(r.state.result == "win" and r.state.get("tired", false), "nearly beaten and tired: a win", str(r.state.result))
+	_ok(r.events.any(func(e): return e.type == "tired" and e.result == "win"), "tired event")
+	t.foe["hp"] = t.foe.maxHp
+	r = TFBattle.hero_act(t, "guard", "none", chars)
+	_ok(r.state.result == "lose" and r.state.get("tired", false) and r.state.hero.hp > 0, "not beaten: a kind let's-try-again")
+	_ok(not r.events.any(func(e): return e.type == "ko"), "nobody knocked out on a tired ending")
+	t.stats["turns"] = TFBattle.LITTLE.turns - 2
+	_ok(TFBattle.hero_act(t, "guard", "none", chars).state.result == null, "turn 3 goes on")
+	# winnable but not a free win; learning off judged like an answer, so both stay fair
+	_ok(TFSkillInput.off_input_for("early", {"little": true}) == "match", "little fights tap the glowing target")
+	_ok(TFSkillInput.judge_match(0) == "indep" and TFSkillInput.judge_match(1) == "hint" and TFSkillInput.judge_match(2) == "support", "judge_match")
+	var o := {"chars": chars, "roster": roster, "pathway": "early", "strike": true, "little": true, "rounds": 2, "seed": 1}
+	var good := TFSim.win_rate(o.merged({"accuracy": 0.9}))
+	var half := TFSim.win_rate(o.merged({"accuracy": 0.5}))
+	var rnd := TFSim.win_rate(o.merged({"accuracy": "random"}))
+	var rnd_off := TFSim.win_rate(o.merged({"accuracy": "random", "mode": "off"}))
+	var good_off := TFSim.win_rate(o.merged({"accuracy": 0.9, "mode": "off"}))
+	_ok(good.rate >= 0.97 and good.turns <= 3.5, "90% wins in about 3 turns", str(good))
+	_ok(half.rate >= 0.9, "50% still wins nearly always", str(half))
+	_ok(rnd.rate > 0.2 and rnd.rate < 0.8, "random tapping sometimes wins, not always", str(rnd))
+	_ok(absf(rnd_off.rate - rnd.rate) < 0.05 and absf(good_off.rate - good.rate) < 0.05, "learning off as fair as on", "%s / %s" % [rnd_off, good_off])
+	print("  little: 90%% %.1f%% (%.1f turns), 50%% %.1f%%, random %.1f%%, off random %.1f%%" % [good.rate * 100, good.turns, half.rate * 100, rnd.rate * 100, rnd_off.rate * 100])

@@ -1,17 +1,27 @@
 class_name TFDifficulty
 extends RefCounted
-## Port of src/logic/difficulty.js. Gentle adaptive difficulty, tracked separately for
-## math and letters. Three first-try answers in a row ('indep') step up; needing the
-## answer shown ('support') twice in four steps down. Pathway bands clamp the level
-## that's played without rewriting the stored level.
+## Gentle adaptive difficulty, tracked separately for math and letters. Started as a port
+## of src/logic/difficulty.js; on Dec 1 2026 (Matt) it moved on from the JS so a child who
+## gets 60% right no longer climbs:
+##   step up     4 of the last 5 answers right first try ('indep')
+##   step down   under 60% right first try over the last 5 (2 or fewer of 5)
+## After a step either way the window starts again, so every level gets at least 5 questions.
+## Pathway bands clamp the level that's played without rewriting the stored level. A stored
+## level below the band's floor means the skill hasn't moved on this band yet (a new player,
+## or one moved up a pathway): it plays at the band's `start`.
+## Old saves load as they are: `recent` keeps the same quality words, only the last 5 count.
 
 const MIN_LEVEL := 1
-const MAX_LEVEL := 8
+const MAX_LEVEL := 10
+
+const WINDOW := 5  # answers the decision looks at
+const UP_AT := 4  # first-try answers in the window to step up
+const DOWN_AT := 2  # this many first-try answers or fewer (under 60%) steps down
 
 const PATHWAY_BANDS := {
 	"early": {"min": 1, "max": 4},  # Early learner, 3-5 (L1-L3)
 	"growing": {"min": 3, "max": 6},  # Growing learner, 5-7 (L3-L4)
-	"older": {"min": 5, "max": 8},  # Older learner, 8-10 (L3-L6)
+	"older": {"min": 6, "max": 10, "start": 7},  # Older learner, 8-10: starts at grade 2, floor grade 1, top grade 4
 }
 
 
@@ -43,29 +53,35 @@ static func _plus(v: Variant) -> float:
 	return NAN
 
 
-static func _clamp_to(lvl: Variant, lo: int, hi: int) -> int:
+## A stored level as played between lo and hi: a missing level, or one under lo, plays at start.
+static func _level_in(lvl: Variant, lo: int, hi: int, start: int) -> int:
 	var f := _plus(lvl)
-	var v: float = floor(f) if not (is_nan(f) or is_inf(f)) else float(lo)
-	return int(maxf(lo, minf(hi, v)))
+	if is_nan(f) or is_inf(f) or floor(f) < lo:
+		return start
+	return int(minf(hi, floor(f)))
+
+
+static func _band_level(lvl: Variant, band: Dictionary) -> int:
+	return _level_in(lvl, int(band.min), int(band.max), int(band.get("start", band.min)))
 
 
 ## The level questions are asked at for this skill on this pathway.
 static func play_level(skill: Variant, pathway: Variant) -> int:
-	var b := band_for(pathway)
 	var lvl: Variant = skill.get("level", NAN) if skill is Dictionary else NAN
-	return _clamp_to(lvl, int(b.min), int(b.max))
+	return _band_level(lvl, band_for(pathway))
 
 
-## band: an optional pathway band { min, max }; without one the full 1-8 range applies.
-## Returns a new Dictionary (the input is not changed), like the JS.
+## band: an optional pathway band { min, max, start }; without one the full range applies.
+## Returns a new Dictionary (the input is not changed).
 static func record_result(skill: Dictionary, quality: String, band: Variant = null) -> Dictionary:
-	var has_band := band is Dictionary
-	var lo: int = maxi(MIN_LEVEL, int(band.min)) if has_band else MIN_LEVEL
-	var hi: int = mini(MAX_LEVEL, int(band.max)) if has_band else MAX_LEVEL
+	var b: Dictionary = band if band is Dictionary else {"min": MIN_LEVEL, "max": MAX_LEVEL}
+	var lo: int = maxi(MIN_LEVEL, int(b.min))
+	var hi: int = mini(MAX_LEVEL, int(b.max))
 	var s := skill.duplicate()
-	var recent: Array = (skill.get("recent", []) as Array).duplicate() if skill.get("recent") is Array else []
+	var recent: Array = (skill.recent as Array).duplicate() if skill.get("recent") is Array else []
 	recent.append(quality)
-	s["recent"] = recent.slice(-6)
+	recent = recent.slice(-WINDOW)
+	s["recent"] = recent
 	if quality == "indep":
 		s["streak"] = (int(s.get("streak", 0)) if TFQRng.truthy(s.get("streak")) else 0) + 1
 	else:
@@ -73,18 +89,18 @@ static func record_result(skill: Dictionary, quality: String, band: Variant = nu
 	if not TFQRng.truthy(s.get("auto")):
 		return s
 
-	var at = _clamp_to(s.get("level", NAN), lo, hi) if has_band else s.get("level")
-	if s.streak >= 3 and at < hi:
+	var at := _level_in(s.get("level", NAN), lo, hi, clampi(int(b.get("start", lo)), lo, hi))
+	var firsts := recent.count("indep")
+	var full := recent.size() >= WINDOW
+	if full and firsts >= UP_AT and at < hi:
 		s["level"] = at + 1
 		s["streak"] = 0
 		s["recent"] = []
 		s["changed"] = "up"
+	elif full and firsts <= DOWN_AT and at > lo:
+		s["level"] = at - 1
+		s["recent"] = []
+		s["changed"] = "down"
 	else:
-		var last_four: Array = (s.recent as Array).slice(-4)
-		if last_four.count("support") >= 2 and at > lo:
-			s["level"] = at - 1
-			s["recent"] = []
-			s["changed"] = "down"
-		else:
-			s.erase("changed")
+		s.erase("changed")
 	return s

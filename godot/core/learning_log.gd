@@ -3,7 +3,8 @@ extends RefCounted
 ## Port of src/logic/learning-log.js. What the player was asked, how it went and how
 ## long they thought about it. Plain data kept in the save (save.data.learning); pure
 ## functions only. Times are JS-style epoch milliseconds (ints).
-## quality: 'indep' = right first try · 'hint' = one wrong tap · 'support' = needed help
+## quality: 'indep' = right first try · 'hint' = right after a wrong tap (ages 6+ get two
+## tries before the answer shows) · 'support' = needed the answer shown
 ##
 ## Godot differences: day_key() uses the system's current UTC offset (JS uses the
 ## offset in force on that date, so they can differ across a DST change), and the first
@@ -25,6 +26,9 @@ const KIND_LABEL := {
 	"times": "Times tables", "divide": "Sharing (division)", "fraction": "Fractions", "twoStep": "Two-step stories",
 	"digraph": "sh / ch / th sounds", "sentence": "Read a sentence", "bigWord": "Longer words", "comprehend": "Story questions",
 	"vocab": "Same / opposite words", "paragraph": "Read a paragraph",
+	"addBig": "Adding big numbers (regrouping)", "subBig": "Take away big numbers (regrouping)", "missingTimes": "Missing factor (4 × ? = 28)",
+	"timesBig": "Times a 2-digit number", "divideBig": "Dividing bigger numbers",
+	"spellBig": "Tricky spellings", "infer": "Reading between the lines", "affix": "Prefixes and suffixes",
 }
 
 
@@ -187,6 +191,8 @@ static func describe(ch: Dictionary) -> String:
 		"spell":
 			var verb: String = {"copy": "Copy", "peek": "Peek and spell", "sound": "Spell"}.get(ch.get("mode"), "Spell")
 			return "%s “%s”" % [verb, TFQRng.jstr(ch.word)]
+		"addBig", "subBig", "missingTimes", "timesBig", "divideBig": return TFQRng.jstr(ch.show)
+		"spellBig": return "Spell “%s”" % TFQRng.jstr(ch.word)
 	return TFQRng.jstr(ch.prompt) if TFQRng.truthy(ch.get("prompt")) else TFQRng.jstr(ch.get("kind"))
 
 
@@ -324,7 +330,7 @@ static func tips_for(rows: Array, domains: Array) -> Array:
 		if not d.auto:
 			tips.append("%s level is pinned at %s (Auto off)." % [d.name, TFQRng.jstr(d.level)])
 		if d.auto and _lt(d.level, 5) and d.askedAtLevel >= 25 and _ge(d.firstTryAtLevel, 70):
-			tips.append("%s has sat at level %s for %s questions with %s%% first try. Auto needs 3 in a row to move up; you can bump it by hand." % [d.name, TFQRng.jstr(d.level), TFQRng.jstr(d.askedAtLevel), TFQRng.jstr(d.firstTryAtLevel)])
+			tips.append("%s has sat at level %s for %s questions with %s%% first try. Auto moves up after 4 of 5 right first try; you can bump it by hand." % [d.name, TFQRng.jstr(d.level), TFQRng.jstr(d.askedAtLevel), TFQRng.jstr(d.firstTryAtLevel)])
 		if not live.is_empty() and live.all(func(r): return r.status == "solid") and _lt(d.level, 5):
 			tips.append("%s: everything he's seen is solid. Ready for level %s." % [d.name, TFQRng.jstr(d.level + 1)])
 	return tips

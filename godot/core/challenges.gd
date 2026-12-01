@@ -26,6 +26,8 @@ const MATH_KINDS := {
 	6: ["add20", "sub20", "missingAdd", "tens", "add20", "sub20"],
 	7: ["add100", "sub100", "groups", "skip", "missingAdd", "tens"],
 	8: ["times", "times", "divide", "fraction", "twoStep", "groups"],
+	9: ["addBig", "subBig", "times", "times", "divide", "missingTimes"],
+	10: ["addBig", "subBig", "timesBig", "divideBig", "missingTimes", "twoStep"],
 }
 const READ_KINDS := {
 	1: ["letter"],
@@ -36,15 +38,19 @@ const READ_KINDS := {
 	6: ["digraph", "sentence", "digraph", "sentence", "word", "sight", "spell"],
 	7: ["bigWord", "comprehend", "comprehend", "sentence", "digraph", "spell"],
 	8: ["vocab", "vocab", "paragraph", "paragraph", "comprehend", "spell"],
+	9: ["spellBig", "spellBig", "infer", "infer", "vocab", "paragraph"],
+	10: ["spellBig", "affix", "affix", "infer", "infer", "paragraph"],
 }
 
-## The ladder a grown-up sees: L1-L6 over the eight levels.
+## The ladder a grown-up sees: L1-L8 over the ten levels. Levels 9-10 (grades 3-4) are
+## Godot-only (Dec 1 2026); 1-8 still match src/logic/challenges.js.
 const LADDER := {
 	1: {"rung": "L1", "ages": "3-4"}, 2: {"rung": "L2", "ages": "4-5"},
 	3: {"rung": "L3", "ages": "5-6"}, 4: {"rung": "L3", "ages": "5-6"}, 5: {"rung": "L3", "ages": "5-6"},
 	6: {"rung": "L4", "ages": "6-7"}, 7: {"rung": "L5", "ages": "7-8"}, 8: {"rung": "L6", "ages": "8-10"},
+	9: {"rung": "L7", "ages": "8-9"}, 10: {"rung": "L8", "ages": "9-10"},
 }
-const MAX_CHALLENGE_LEVEL := 8
+const MAX_CHALLENGE_LEVEL := 10
 
 const SHAPES_L1 := ["circle", "square", "triangle", "star", "heart"]
 const FAMILY := {"round": "COGQDUS", "straight": "EFHILT", "diagonal": "AKMNVWXYZ", "mixed": "BPRJ"}
@@ -878,6 +884,23 @@ static func is_correct(ch: Dictionary, choice: Variant) -> bool:
 ## Wrong-answer count -> quality used by the battle rules.
 static func quality_for(wrongs: int) -> String:
 	return "indep" if wrongs == 0 else ("hint" if wrongs == 1 else "support")
+
+
+## When a wrong tap brings help (Matt, Dec 1): ages 3-5 hear the hint after the first wrong
+## tap and see the answer after the second; older children get one more try on their own
+## first (hint after the second wrong tap, answer after the third).
+static func help_for(pathway: Variant) -> Dictionary:
+	if pathway is String and (pathway == "growing" or pathway == "older"):
+		return {"hint": 2, "show": 3}
+	return {"hint": 1, "show": 2}
+
+
+## Wrong taps -> quality with that help: first try 'indep', the answer shown 'support',
+## anything between 'hint'. For ages 3-5 this is quality_for.
+static func quality_with_help(wrongs: int, help: Dictionary) -> String:
+	if wrongs <= 0:
+		return "indep"
+	return "support" if wrongs >= int(help.show) else "hint"
 
 
 ## Every question type -> { domain, from } (the first level it shows up at).

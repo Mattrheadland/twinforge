@@ -59,6 +59,14 @@ const PACK := {"crab": 3, "frog": 3, "imp": 3, "sprout": 3, "minnow": 3, "rexlet
 const PACK_HP := {2: 0.65, 3: 0.6}   # each member's share of one minion's health
 const PACK_POWER := 0.4              # foe power drops by up to this as the pack thins
 
+## Little-kid fights, ages 3-5 (Matt, Dec 1; Godot-only): about three exchanges and never a
+## knockout. The foe has LITTLE.foeHp of its health (three first-try answers win), the hero's
+## health stops at 1, and after LITTLE.turns hero turns the foe "gets tired" and the fight ends
+## kindly: a win if the foe is down to LITTLE.tiredWin of its health, otherwise a friendly
+## "let's try again" (result "lose" with `tired`, nobody knocked out). Opt in with
+## create_battle's "little": true; the guided first fight keeps its own rules.
+const LITTLE := {"foeHp": 0.8, "turns": 4, "tiredWin": 0.25, "heroFloor": 1}
+
 
 static func _t(v: Variant) -> bool:
 	return TFUtil.truthy(v)
@@ -121,7 +129,8 @@ static func learning_for(slot: Variant) -> Variant:
 
 
 ## opts: heroId, foeId, chars, arenaId='bedroom', boss=false, pathway='early',
-## startEnergy=0, guided=false, strike=false. Returns the new state ({"error"} on bad ids).
+## startEnergy=0, guided=false, strike=false, pack=false, little=false.
+## Returns the new state ({"error"} on bad ids).
 static func create_battle(opts: Dictionary) -> Dictionary:
 	var hero_id = opts.get("heroId")
 	var foe_id = opts.get("foeId")
@@ -141,7 +150,12 @@ static func create_battle(opts: Dictionary) -> Dictionary:
 	var strike_hp = TFUtil.jor(RULES.strike.foeHp.get(pathway), 1) if _t(strike) else 1
 	var pack := pack_size(foe_id, chars, boss, guided) if _t(opts.get("pack")) else 1
 	var pack_hp = pack * PACK_HP[pack] if pack > 1 else 1
-	var foe_hp = TFUtil.jround(f.maxHp * (1.35 if _t(boss) else 1) * RULES.stakes[pathway].foeHp * (TFFirstSession.GUIDED.foeHp if _t(guided) else 1) * strike_hp * pack_hp)
+	var little: bool = _t(opts.get("little")) and not _t(guided)
+	var foe_hp
+	if little:
+		foe_hp = TFUtil.jround(f.maxHp * (1.35 if _t(boss) else 1) * LITTLE.foeHp * pack_hp)
+	else:
+		foe_hp = TFUtil.jround(f.maxHp * (1.35 if _t(boss) else 1) * RULES.stakes[pathway].foeHp * (TFFirstSession.GUIDED.foeHp if _t(guided) else 1) * strike_hp * pack_hp)
 	var special_move = TFUtil.jor(move_for(h, "special"), {})
 	var s := {
 		"v": BATTLE_VERSION,
@@ -164,6 +178,8 @@ static func create_battle(opts: Dictionary) -> Dictionary:
 		s["guided"] = true
 	if _t(strike):
 		s["strike"] = true
+	if little:
+		s["little"] = true
 	s["foe"] = {"hp": foe_hp, "maxHp": foe_hp, "charged": false, "dizzy": false, "step": 0, "meter": 0, "windup": false, "windupFresh": false}
 	if pack > 1:
 		s.foe["pack"] = pack
@@ -224,8 +240,12 @@ static func _damage(s: Dictionary, target: String, amount: Variant, events: Arra
 	var t: Dictionary = s[target]
 	var amt = max(0, TFUtil.jround(amount))
 	var pack_before := _pack_alive(s) if target == "foe" and t.has("pack") else 0
-	# a guided battle's foe "gets tired" before the hero falls
-	var floor_hp = TFFirstSession.GUIDED.heroFloor if _t(s.get("guided")) and target == "hero" else 0
+	# a guided or little-kid battle's foe "gets tired" before the hero falls
+	var floor_hp = 0
+	if target == "hero" and _t(s.get("guided")):
+		floor_hp = TFFirstSession.GUIDED.heroFloor
+	elif target == "hero" and _t(s.get("little")):
+		floor_hp = LITTLE.heroFloor
 	t["hp"] = max(min(floor_hp, t.hp), t.hp - amt)
 	var ev := {"type": "damage", "target": target, "amount": amt, "hp": t.hp, "maxHp": t.maxHp}
 	for k in extra:
@@ -423,12 +443,23 @@ static func hero_act(s0: Dictionary, action: Variant, quality: Variant, chars: D
 				s.hero["hp"] = min(s.hero.maxHp, s.hero.hp + RULES.heal)
 				ev.append({"type": "heal", "target": "hero", "amount": s.hero.hp - before, "hp": s.hero.hp, "maxHp": s.hero.maxHp})
 
+	if not _t(s.result) and _t(s.get("little")) and s.stats.turns >= LITTLE.turns:
+		_tire(s, ev)
 	if not _t(s.result) and quality != "none":
 		_charge_meter(s, quality, ev)
 	s.hero["lastSlot"] = slot
 	if not _t(s.result):
 		s["turn"] = "foe"
 	return {"state": s, "events": ev}
+
+
+## A little-kid fight's last turn: the foe gets tired. A win if it's nearly beaten, otherwise
+## a kind "let's try again" (result "lose", but nobody is knocked out).
+static func _tire(s: Dictionary, ev: Array) -> void:
+	var win: bool = float(s.foe.hp) <= float(s.foe.maxHp) * LITTLE.tiredWin
+	s["result"] = "win" if win else "lose"
+	s["tired"] = true
+	ev.append({"type": "tired", "target": "foe", "result": s.result})
 
 
 ## Once per battle: the first time the hero is left at or under RULES.secondWind.at of

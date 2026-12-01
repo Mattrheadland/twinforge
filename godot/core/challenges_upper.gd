@@ -1,29 +1,38 @@
 class_name TFChallengesUpper
 extends RefCounted
-## Port of src/logic/challenges-upper.js. Upper rungs of the question ladder: levels 6-8
+## Port of src/logic/challenges-upper.js. Upper rungs of the question ladder: levels 6-10
 ## (ages 6-10). Every question here has FOUR choices. Each is validated before it is
 ## shown; make_upper retries (up to 20) exactly like the JS, so rng sequences match.
+## Levels 9-10 (grades 3-4: regrouping, times tables, division, tricky spellings, reading
+## between the lines, prefixes and suffixes) are Godot-only, added Dec 1 2026.
 ## rng: any object with next() or a Callable returning [0,1) (see TFQRng.rnext).
 
 const UPPER_MATH := {
 	6: ["add20", "sub20", "missingAdd", "tens", "add20", "sub20"],
 	7: ["add100", "sub100", "groups", "skip", "missingAdd", "tens"],
 	8: ["times", "times", "divide", "fraction", "twoStep", "groups"],
+	9: ["addBig", "subBig", "times", "times", "divide", "missingTimes"],
+	10: ["addBig", "subBig", "timesBig", "divideBig", "missingTimes", "twoStep"],
 }
 const UPPER_READ := {
 	6: ["digraph", "sentence", "digraph", "sentence", "word", "sight", "spell"],
 	7: ["bigWord", "comprehend", "comprehend", "sentence", "digraph", "spell"],
 	8: ["vocab", "vocab", "paragraph", "paragraph", "comprehend", "spell"],
+	9: ["spellBig", "spellBig", "infer", "infer", "vocab", "paragraph"],
+	10: ["spellBig", "affix", "affix", "infer", "infer", "paragraph"],
 }
 ## Sets as Dictionaries (kind -> true), in JS insertion order.
 const UPPER_MATH_KINDS := {
 	"add20": true, "sub20": true, "missingAdd": true, "tens": true, "add100": true, "sub100": true,
 	"groups": true, "skip": true, "times": true, "divide": true, "fraction": true, "twoStep": true,
+	"addBig": true, "subBig": true, "missingTimes": true, "timesBig": true, "divideBig": true,
 }
 const UPPER_KINDS := {
 	"add20": true, "sub20": true, "missingAdd": true, "tens": true, "add100": true, "sub100": true,
 	"groups": true, "skip": true, "times": true, "divide": true, "fraction": true, "twoStep": true,
 	"digraph": true, "sentence": true, "bigWord": true, "comprehend": true, "vocab": true, "paragraph": true,
+	"addBig": true, "subBig": true, "missingTimes": true, "timesBig": true, "divideBig": true,
+	"spellBig": true, "infer": true, "affix": true,
 }
 
 const OPTS := 4
@@ -41,6 +50,63 @@ const THINGS := ["ball", "hat", "kite", "boat", "cup", "drum"]
 const PLACES := ["park", "beach", "farm", "zoo", "shop"]
 const SAME := [["big", "large"], ["small", "tiny"], ["happy", "glad"], ["fast", "quick"], ["start", "begin"], ["shout", "yell"], ["scared", "afraid"], ["tired", "sleepy"], ["smart", "clever"], ["jump", "leap"]]
 const OPPOSITE := [["hot", "cold"], ["up", "down"], ["full", "empty"], ["loud", "quiet"], ["open", "closed"], ["early", "late"], ["wet", "dry"], ["day", "night"], ["first", "last"], ["push", "pull"]]
+
+## Levels 9-10. Lines the voice can't say yet (numbers past 99, new wording) fall back to
+## `cue`, a short line that has a clip; the card always shows the whole question.
+## Tricky spellings: [word, sentence with a gap, three misspellings that aren't words].
+const SPELL_BIG := {
+	9: [
+		["because", "I wore a hat ___ it was sunny.", ["becuase", "becaus", "beacause"]],
+		["friend", "My best ___ came over to play.", ["freind", "frend", "friennd"]],
+		["again", "Can we play that game ___?", ["agian", "agen", "aggain"]],
+		["people", "Lots of ___ came to the show.", ["peeple", "poeple", "pepole"]],
+		["said", "The teacher ___ it was time to line up.", ["sed", "siad", "saide"]],
+		["would", "I ___ like some juice, please.", ["wuld", "whould", "woud"]],
+		["before", "Wash your hands ___ you eat.", ["befor", "bifore", "befour"]],
+		["thought", "I ___ it would rain today.", ["thougt", "thot", "thaught"]],
+		["always", "The sun ___ comes up in the morning.", ["allways", "alway", "alwayz"]],
+		["enough", "Is there ___ cake for everyone?", ["enuff", "enogh", "enouf"]],
+	],
+	10: [
+		["beautiful", "What a ___ sunset!", ["beautifull", "beutiful", "beatiful"]],
+		["different", "Every snowflake is ___.", ["diffrent", "differant", "diferent"]],
+		["favorite", "Blue is my ___ color.", ["favrite", "faverite", "favorit"]],
+		["probably", "It will ___ rain later.", ["probly", "probaly", "propably"]],
+		["surprise", "We planned a ___ party.", ["suprise", "surprize", "serprise"]],
+		["library", "We borrowed books from the ___.", ["libary", "liberry", "librery"]],
+		["believe", "I ___ you can do it!", ["beleive", "belive", "beleve"]],
+		["tomorrow", "See you ___ morning!", ["tommorow", "tomorow", "tommorrow"]],
+		["interesting", "That book about sharks was very ___.", ["intresting", "interisting", "intersting"]],
+		["separate", "Keep the red blocks ___ from the blue ones.", ["seperate", "separete", "seprate"]],
+	],
+}
+## Reading between the lines: [story, question, answer, three wrong answers]. The answer is
+## never in the story, so it has to be worked out. {n} is a name; no he or she needed.
+const INFER := [
+	["{n} put on boots, a scarf and a warm hat, then rolled a big snowman.", "What season was it?", "winter", ["summer", "spring", "fall"]],
+	["{n} built a sandcastle while the waves splashed and the gulls called.", "Where was {n}?", "beach", ["farm", "zoo", "shop"]],
+	["{n} fed the cows, then picked up warm eggs from the hens.", "Where was {n}?", "farm", ["beach", "zoo", "library"]],
+	["{n} heard a loud bang in the dark and hid under the blanket.", "How did {n} feel?", "scared", ["proud", "sleepy", "bored"]],
+	["{n} practiced for weeks. When the judge gave {n} the gold medal, {n} grinned.", "How did {n} feel?", "proud", ["scared", "sleepy", "angry"]],
+	["{n} yawned, rubbed both eyes and could hardly keep them open.", "How did {n} feel?", "sleepy", ["proud", "angry", "scared"]],
+	["{n} looked up at the moon and counted the twinkling stars.", "When did this happen?", "night", ["morning", "lunchtime", "noon"]],
+	["{n} found a book about sharks, sat at a quiet table and read in a whisper.", "Where was {n}?", "library", ["beach", "farm", "kitchen"]],
+	["{n} grabbed an umbrella and jumped over every puddle on the way to school.", "What was the weather like?", "rainy", ["sunny", "snowy", "hot"]],
+	["{n}'s ice cream melted fast, so {n} sat in the shade and drank lots of water.", "What was the weather like?", "hot", ["snowy", "rainy", "cold"]],
+	["The bell rang. {n} hung up a coat, opened a reading book and sat at a desk.", "Where was {n}?", "school", ["beach", "farm", "zoo"]],
+]
+const INFER_NAMES := ["Mia", "Leo", "Ava", "Sam", "Zoe", "Max"]
+## Prefixes and suffixes: four words built on one base, each with what it means.
+const AFFIX := [
+	{"unhappy": "not happy", "happily": "in a happy way", "happier": "more happy", "happiness": "being happy"},
+	{"unkind": "not kind", "kindly": "in a kind way", "kinder": "more kind", "kindness": "being kind"},
+	{"useful": "full of use", "useless": "of no use", "user": "a person who uses something", "reuse": "use again"},
+	{"helpful": "full of help", "helpless": "with no help", "helper": "a person who helps", "unhelpful": "not helpful"},
+	{"repaint": "paint again", "painter": "a person who paints", "unpainted": "not painted", "painting": "a picture made with paint"},
+	{"careful": "full of care", "careless": "without care", "carefully": "in a careful way", "uncaring": "not caring"},
+	{"reread": "read again", "reader": "a person who reads", "unread": "not read yet", "readable": "easy to read"},
+	{"replay": "play again", "player": "a person who plays", "playful": "full of fun", "playable": "able to be played"},
+]
 
 
 static func _n(rng) -> float: return TFQRng.rnext(rng)
@@ -316,6 +382,101 @@ static func _vocab(lv: int, rng) -> Dictionary:
 		"say": ("Which word means the same as %s?" % word) if same else ("Which word is the opposite of %s?" % word)}
 
 
+# ---------------- grades 3-4 (levels 9-10) ----------------
+## Digit-by-digit sums and differences: what a child gets by forgetting to regroup.
+static func _digitwise(a: int, b: int, add: bool) -> int:
+	var out := 0
+	var place := 1
+	while a > 0 or b > 0:
+		var x := a % 10
+		var y := b % 10
+		out += ((x + y) % 10 if add else absi(x - y)) * place
+		a /= 10
+		b /= 10
+		place *= 10
+	return out
+
+
+## True when some column of a + b (add) or a - b (take away) needs regrouping.
+static func _regroups(a: int, b: int, add: bool) -> bool:
+	while a > 0 or b > 0:
+		if (a % 10 + b % 10 >= 10) if add else (a % 10 < b % 10):
+			return true
+		a /= 10
+		b /= 10
+	return false
+
+
+static func _add_big(lv: int, rng) -> Dictionary:
+	var big := lv >= 10
+	var top := 9999 if big else 999
+	var a := _i(rng, 1200, 7800) if big else _i(rng, 120, 780)
+	var b := _i(rng, 150 if big else 105, top - a)
+	var n := a + b
+	return {"kind": "addBig", "show": "%d + %d = ?" % [a, b], "say": "%d plus %d?" % [a, b], "cue": "What number?", "a": a, "b": b, "n": n, "answer": n,
+		"options": _num_opts(n, rng, [10, 100, 1], 0, 99999, [_digitwise(a, b, true), n - 10, n + 10])}
+
+
+static func _sub_big(lv: int, rng) -> Dictionary:
+	var big := lv >= 10
+	var a := _i(rng, 2000, 9999) if big else _i(rng, 300, 999)
+	var b := _i(rng, 150, a - 500) if big else _i(rng, 102, a - 50)
+	var n := a - b
+	return {"kind": "subBig", "show": "%d − %d = ?" % [a, b], "say": "%d take away %d?" % [a, b], "cue": "What number?", "a": a, "b": b, "n": n, "answer": n,
+		"options": _num_opts(n, rng, [10, 100, 1], 0, 99999, [_digitwise(a, b, false), n - 10, n + 10])}
+
+
+static func _missing_times(lv: int, rng) -> Dictionary:
+	var lo := 3 if lv >= 10 else 2
+	var hi := 12 if lv >= 10 else 10
+	var a := _i(rng, lo, hi)
+	var n := _i(rng, lo, hi)
+	var total := a * n
+	return {"kind": "missingTimes", "show": "%d × ? = %d" % [a, total], "say": "%d times what makes %d?" % [a, total], "cue": "What number is missing?",
+		"a": a, "b": total, "n": n, "answer": n, "options": _num_opts(n, rng, [1, 2], 1, 144, [a, n + 2])}
+
+
+static func _times_big(lv: int, rng) -> Dictionary:
+	var a := _i(rng, 12, 49)
+	var b := _i(rng, 3, 9)
+	var n := a * b
+	return {"kind": "timesBig", "show": "%d × %d = ?" % [a, b], "say": "%d times %d?" % [a, b], "cue": "What number?", "a": a, "b": b, "n": n, "answer": n,
+		"options": _num_opts(n, rng, [10, 1, 2], 0, 999, [a / 10 * 10 * b + a % 10, a * (b - 1), n + 10])}
+
+
+static func _divide_big(lv: int, rng) -> Dictionary:
+	var b := _i(rng, 3, 9)
+	var n := _i(rng, 12, 30)
+	var a := b * n
+	return {"kind": "divideBig", "show": "%d ÷ %d = ?" % [a, b], "say": "%d shared into %d equal groups. How many in each?" % [a, b], "cue": "How many in each?",
+		"a": a, "b": b, "n": n, "answer": n, "options": _num_opts(n, rng, [1, 2], 1, 99, [n + 10, n - 10, b])}
+
+
+static func _spell_big(lv: int, rng) -> Dictionary:
+	var e: Array = _p(rng, SPELL_BIG[10 if lv >= 10 else 9])
+	var word: String = e[0]
+	return {"kind": "spellBig", "word": word, "answer": word, "show": e[1], "options": _s(rng, [word] + e[2]),
+		"prompt": "Which spelling is right?", "say": "Read it. Which spelling is right?", "cue": "Read it."}
+
+
+static func _infer(lv: int, rng) -> Dictionary:
+	var t: Array = _p(rng, INFER)
+	var name: String = _p(rng, INFER_NAMES)
+	var answer: String = t[2]
+	var prompt := String(t[1]).replace("{n}", name)
+	return {"kind": "infer", "show": String(t[0]).replace("{n}", name), "answer": answer, "options": _s(rng, [answer] + t[3]),
+		"prompt": prompt, "say": prompt, "cue": "Read it."}
+
+
+static func _affix(lv: int, rng) -> Dictionary:
+	var fam: Dictionary = _p(rng, AFFIX)
+	var words: Array = fam.keys()
+	var word: String = _p(rng, words)
+	var means: String = fam[word]
+	return {"kind": "affix", "word": word, "answer": word, "show": means, "options": _s(rng, words),
+		"prompt": "Which word means “%s”?" % means, "say": "Which word means %s?" % means, "cue": "Find the word."}
+
+
 static func _maker(kind: String) -> Callable:
 	match kind:
 		"add20": return _add20
@@ -336,6 +497,14 @@ static func _maker(kind: String) -> Callable:
 		"comprehend": return _comprehend
 		"paragraph": return _paragraph
 		"vocab": return _vocab
+		"addBig": return _add_big
+		"subBig": return _sub_big
+		"missingTimes": return _missing_times
+		"timesBig": return _times_big
+		"divideBig": return _divide_big
+		"spellBig": return _spell_big
+		"infer": return _infer
+		"affix": return _affix
 	return Callable()
 
 
@@ -447,6 +616,30 @@ static func validate_upper(ch: Variant) -> bool:
 						cnt += 1
 						break
 			return cnt == 1
+		"addBig": return a + b == ans and ans <= 9999 and _regroups(int(a), int(b), true) and _nums(ch)
+		"subBig": return a - b == ans and ans >= 1 and _regroups(int(a), int(b), false) and _nums(ch)
+		"missingTimes": return a * ans == b and ans >= 1 and _nums(ch, 1)
+		"timesBig": return a * b == ans and a >= 10 and _nums(ch)
+		"divideBig": return b * ans == a and ans >= 10 and _nums(ch, 1)
+		"spellBig":
+			for bank in SPELL_BIG.values():
+				for e in bank:
+					if e[0] == ans and ch.get("word") == ans and ch.get("show") == e[1] and String(e[1]).contains("___"):
+						return ch.options.all(func(o): return o == ans or e[2].has(o))
+			return false
+		"infer":
+			var show = ch.get("show")
+			if typeof(show) != TYPE_STRING or show.contains("{") or _in_text(ans, show):
+				return false
+			for t in INFER:
+				if t[2] == ans:
+					return ch.options.all(func(o): return o == ans or t[3].has(o))
+			return false
+		"affix":
+			for fam in AFFIX:
+				if fam.has(ans) and ch.get("show") == fam[ans]:
+					return ch.options.all(func(o): return fam.has(o))
+			return false
 	return false
 
 
@@ -474,6 +667,6 @@ static func make_upper(kind: String, lv: int, rng) -> Dictionary:
 static func opt_type_of(kind: String) -> String:
 	if kind in ["sentence", "bigWord"]:
 		return "pic"
-	if kind in ["digraph", "vocab", "paragraph", "comprehend"]:
+	if kind in ["digraph", "vocab", "paragraph", "comprehend", "spellBig", "infer", "affix"]:
 		return "word"
 	return "num"
