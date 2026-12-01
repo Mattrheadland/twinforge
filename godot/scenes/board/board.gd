@@ -82,7 +82,7 @@ func _hook_home() -> void:
 		hud.home_pressed.connect(_home)
 
 func _home() -> void:
-	if game.get("busy"):
+	if game.get("busy") or game.get("extra_roll"):
 		return
 	Sound.sfx("select")
 	Game.goto("modes")

@@ -693,12 +693,21 @@ func _on_action(slot: String) -> void:
 
 func _ask(domain: String, slot: String) -> String:
 	var skill_key := "math" if domain == "math" else "letters"
+	if not (Save.data.get("skills") is Dictionary):
+		Save.data["skills"] = {}
 	var skills: Dictionary = Save.data.get("skills", {})
 	var lvl := TFDifficulty.play_level(skills.get(skill_key, {}), pathway)
-	var L: Dictionary = Save.data.get("learning", {})
+	# tidy a saved learning record before use: a broken one used to crash the picker
+	var L: Dictionary = TFLearningLog.normalize_learning(Save.data.get("learning"))
+	Save.data["learning"] = L
 	var off = Save.setting("offKinds", [])
 	var ch: Dictionary = TFQuestionPicker.pick_question("math" if domain == "math" else "reading", lvl, rng,
 		{"off": off if off is Array else [], "mem": L.get("mem"), "pathway": pathway})
+	if ch.is_empty():
+		# a maker that couldn't build a valid question returns {}: that showed a card
+		# with no gems and the turn never came back. Ask an easy one instead.
+		ch = TFQuestionPicker.pick_question("math" if domain == "math" else "reading", 1, rng, {"pathway": pathway})
+		ch["eased"] = true
 	_bolt_pending = false
 	var quality: String = await cview.run(ch, {"kind": "special" if slot == "special" else "attack", "move": _move_of(slot), "pathway": pathway})
 	if gone: return quality
@@ -1786,5 +1795,7 @@ func _pause() -> void:
 	home.position = Vector2(960 + 40, 560)
 	home.pressed.connect(func():
 		get_tree().paused = false
-		Game.goto("title"))
+		# same place the result screen's HOME goes: back to the modes for a
+		# tournament or quick fight, the title otherwise
+		Game.goto("modes" if String(Game.battle_opts.get("from", "menu")) in ["tournament", "arcade"] else "title"))
 	_pause_layer.add_child(home)

@@ -21,7 +21,10 @@ func setup(args: Dictionary) -> void:
 	var start := String(args.get("hero", ""))
 	roster = Data.roster.duplicate()
 	if start == "":
+		# toy pick saves the last toy as lastToy; older saves may still have lastHero
 		var last = Save.data.get("progress", {}).get("lastHero")
+		if not (last is String) or String(last) == "":
+			last = Save.data.get("lastToy", "")
 		start = String(last) if last is String else ""
 	index = max(0, roster.find(start))
 

@@ -36,6 +36,7 @@ var cam_target_pos := Vector3.ZERO
 var cam_target_look := Vector3.ZERO
 var cam_look := Vector3.ZERO
 var busy := false
+var extra_roll := false   # waiting on a Lucky space's extra roll: menus stay shut
 var music: AudioStreamPlayer
 var voice: AudioStreamPlayer
 var sfx_pool: Array = []
@@ -108,7 +109,8 @@ func start_board(hero: String) -> void:
 	board = BoardData.build(hero)
 	var runs: Dictionary = Progress.state.get("board_runs", {})
 	var saved = runs.get(hero, null)
-	run = saved if BoardLogic.valid(saved, board) else BoardLogic.new_run(hero)
+	# a finished board starts fresh next time, so it can be played again with the same toy
+	run = saved if BoardLogic.valid(saved, board) and not bool(saved.get("done", false)) else BoardLogic.new_run(hero)
 	# The world (islands, sea, sky, gates) is the same for every toy: build it once and,
 	# on a toy switch, only set its gates to this run's state.
 	var opened := {"drawbridge": bool(run.flags.get("drawbridge", false)), "lilies": bool(run.flags.get("lilies", false)), "key": false}
@@ -775,6 +777,11 @@ func _turn() -> void:
 		return
 	# a fight left from last time (lost battle): fight again before rolling
 	var golden := int(run.items.get("golden_die", 0)) > 0
+	if BoardLogic.is_gate(board, run, run.pos):
+		# still on a boss gate after a lost fight: the button starts the fight, no die
+		hud.show_roll(true, false, "FIGHT!")
+		say("Let's go again!")
+		return
 	hud.show_roll(true, golden)
 	if said_turn < 2 or rnd.randf() < 0.2:
 		say("Your turn! Tap roll!")
@@ -983,10 +990,12 @@ func _land() -> void:
 			hud.show_roll(true, int(run.items.get("golden_die", 0)) > 0)
 			# wait for the extra roll, which runs a full move and landing of its own
 			busy = false
+			extra_roll = true
 			await hud.roll_pressed
 			await get_tree().process_frame
 			while busy:
 				await get_tree().process_frame
+			extra_roll = false
 			busy = true
 		"shop":
 			await _shop()
@@ -1141,7 +1150,7 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 		if run.done:
 			_play_music("victory")
 			say("You won the whole board!")
-			await hud.tap_card("You won the whole board!", "Pick another toy to play again.", UIStyle.GOLD)
+			await hud.tap_card("You won the whole board!", "Come back to play it again, or try another toy!", UIStyle.GOLD)
 		elif sp.type == "boss" and not sp.giant or (sp.type == "boss" and sp.giant and _is_world_end(sp)):
 			if _is_world_end(sp):
 				say("On to the next world!")
@@ -1274,7 +1283,7 @@ func _on_map() -> void:
 		_start_roam()
 
 func _on_book() -> void:
-	if busy:
+	if busy or extra_roll:
 		return
 	busy = true
 	hud.show_roll(false)
@@ -1284,7 +1293,7 @@ func _on_book() -> void:
 	_turn()
 
 func _on_heroes() -> void:
-	if busy:
+	if busy or extra_roll:
 		return
 	busy = true
 	hud.show_roll(false)

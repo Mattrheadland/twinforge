@@ -41,6 +41,8 @@ func _load_slot(s: int) -> Dictionary:
 # before profiles simply becomes player 1), other slots exist if their file does.
 func _load_index() -> Dictionary:
 	var raw := _load(INDEX)
+	if not (raw.get("profiles") is Array):
+		raw = _load(INDEX + ".bak")
 	var profiles := []
 	var list: Array = raw.get("profiles", []) if raw.get("profiles") is Array else []
 	for i in SLOTS:
@@ -73,9 +75,9 @@ func _clean_profile(p: Dictionary, i: int) -> Dictionary:
 		"pathway": pw if pw in PATHWAYS else "early", "created": p.get("created", Time.get_unix_time_from_system())}
 
 func write_index() -> void:
-	var f := FileAccess.open(INDEX, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(index))
+	# same safe write as the saves (temp file + swap, with a .bak copy), so a broken
+	# index never loses the players' names and pictures
+	_write_file(INDEX, index)
 
 func profile(s := -1) -> Variant:
 	return index.profiles[slot if s < 0 else s]
@@ -237,11 +239,23 @@ func _write_file(p: String, d: Dictionary) -> void:
 	if FileAccess.file_exists(p) and (not _bak_at.has(p) or now - int(_bak_at[p]) >= BAK_EVERY_MS):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(p), ProjectSettings.globalize_path(p + ".bak"))
 		_bak_at[p] = now
-	var f := FileAccess.open(p, FileAccess.WRITE)
+	# write a temp file and swap it in, so a crash or closed tab mid-write never
+	# leaves the main save empty
+	var tmp := p + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_warning("Save: could not write (%s)" % FileAccess.get_open_error())
 		return
 	f.store_string(txt)
+	f.close()
+	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(p))
+	if err != OK:
+		# rename failed (some file systems): fall back to the old direct write
+		var g := FileAccess.open(p, FileAccess.WRITE)
+		if g:
+			g.store_string(txt)
+			g.close()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 
 # Start over for the player playing now; the other players and the device
 # settings are kept.
@@ -277,6 +291,10 @@ func _load(path: String) -> Dictionary:
 func _merge(base: Dictionary, raw: Dictionary) -> Dictionary:
 	var out := base.duplicate(true)
 	for k in raw:
+		# a broken save with settings/progress/player set to null or a non-table would
+		# replace the default and crash later; keep the default instead
+		if k in ["settings", "progress", "player"] and not (raw[k] is Dictionary):
+			continue
 		if out.get(k) is Dictionary and raw[k] is Dictionary and k in ["settings", "progress", "player"]:
 			for k2 in raw[k]:
 				out[k][k2] = raw[k][k2]

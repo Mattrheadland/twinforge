@@ -138,9 +138,9 @@ func _banner() -> void:
 
 # ------------------------------------------------------------------ updates
 
-func show_roll(on: bool, golden: bool = false) -> void:
+func show_roll(on: bool, golden: bool = false, label: String = "ROLL") -> void:
 	roll_btn.disabled = not on
-	roll_btn.text = "ROLL"
+	roll_btn.text = label
 	var tint := UIStyle.GOLD if golden else UIStyle.ORANGE
 	roll_btn.add_theme_stylebox_override("normal", UIStyle.glass(tint, 0.7))
 	if on:

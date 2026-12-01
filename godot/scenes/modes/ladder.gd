@@ -142,7 +142,12 @@ func _start_over(b: Button) -> void:
 	Sound.sfx("tap")
 	if b.text != "SURE?":
 		b.text = "SURE?"
+		b.set_meta("asked_at", Time.get_ticks_msec())
 		get_tree().create_timer(3.0).timeout.connect(func(): if is_instance_valid(b): b.text = "START OVER")
+		return
+	# a child's quick double tap lands both taps inside a moment: only a second,
+	# deliberate tap clears the run
+	if Time.get_ticks_msec() - int(b.get_meta("asked_at", 0)) < 700:
 		return
 	Save.data["runs"]["tournament"] = null
 	Save.write()
