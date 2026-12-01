@@ -147,8 +147,11 @@ func sound_files(key: String) -> Array:
 	return out
 
 ## Play a character's own sound for a beat outside a fight (the toy pick's cry):
-## loads its files on demand. False when the character has no sound there.
+## loads its files on demand. False when the character has no sound there. The last
+## toy's cry stops first, so fast taps through the toys never pile cries up.
+var _cry_players: Array = []
 func char_sound(id: String, beat: String) -> bool:
+	stop_cry()
 	var k := cue_key(id, beat)
 	if k == "":
 		return false
@@ -157,8 +160,33 @@ func char_sound(id: String, beat: String) -> bool:
 			var st = load("res://audio/moves/%s.mp3" % file)
 			if st:
 				_move_streams[file] = st
-	move(k)
+	for p in move(k):
+		_cry_players.append([p, p.stream])   # the stream too: a pooled player may move on to another sound
 	return true
+
+## The cry's players that are still playing that cry.
+func _cry_live() -> Array:
+	var out := []
+	for pair in _cry_players:
+		var p = pair[0]
+		if is_instance_valid(p) and p.playing and p.stream == pair[1]:
+			out.append(p)
+	return out
+
+## Stop the toy pick's cry (another toy was picked, or the screen is leaving).
+func stop_cry() -> void:
+	for p in _cry_live():
+		p.stop()
+	_cry_players = []
+
+## Turn the cry down under a spoken name, so the name is heard over a big roar.
+func duck_cry(db := -12.0, secs := 0.2) -> void:
+	for p in _cry_live():
+		p.create_tween().tween_property(p, "volume_db", p.volume_db + db, secs)
+
+## True while the toy pick's cry is still sounding.
+func cry_playing() -> bool:
+	return not _cry_live().is_empty()
 
 func load_fighters(ids: Array) -> void:
 	_load_move_table()
@@ -181,11 +209,12 @@ func load_fighters(ids: Array) -> void:
 		register_samples()   # a later fight's new toys; the first fight registers in its warm-up
 
 ## Play a character move sound by its name in move_sounds.json (e.g. "rexCannon").
-func move(key: String) -> void:
+func move(key: String) -> Array:
 	var vol := float(Save.setting("sfx", 0.9))
 	var layers: Array = move_table.get("sounds", {}).get(key, [])
+	var started := []
 	if vol <= 0.0:
-		return
+		return started
 	for layer in layers:
 		var files: Array = layer.get("files", [layer.get("file", "")])
 		var st = _move_streams.get(files[randi() % files.size()])
@@ -197,6 +226,8 @@ func move(key: String) -> void:
 		p.pitch_scale = max(0.1, float(layer.get("rate", 1.0)) * (1.0 + randf_range(-j, j)))
 		p.volume_db = linear_to_db(max(0.0001, vol * float(layer.get("gain", 1.0))))
 		p.play()
+		started.append(p)
+	return started
 
 # On the web every effect plays as a browser "sample", and the browser decodes
 # the whole MP3 the first time one plays, which can stall a phone mid-hit.

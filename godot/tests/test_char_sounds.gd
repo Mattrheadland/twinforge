@@ -65,5 +65,29 @@ func _main() -> void:
 		else:
 			bad += 1
 			print("FAIL %-10s %s" % [id, "; ".join(fails)])
+	# the toy pick: a new toy's cry stops the last one, so fast taps never pile cries up
+	if snd.has_method("char_sound"):
+		snd.char_sound("rex", "select")
+		var rex_live: Array = snd._cry_live()
+		var rex_streams := rex_live.map(func(p): return p.stream)
+		snd.char_sound("roo", "select")
+		var still := 0
+		for i in rex_live.size():
+			var p = rex_live[i]
+			if p.playing and p.stream == rex_streams[i]:   # a pooled player may now be playing Remy's bark
+				still += 1
+		if rex_live.is_empty() or still > 0:
+			bad += 1
+			print("FAIL toy pick: picking Remy didn't stop Rex's cry (%d of %d still playing)" % [still, rex_live.size()])
+		else:
+			ok += 1
+			print("ok   toy pick: a new pick stops the last cry")
+		snd.stop_cry()
+		if snd.cry_playing():
+			bad += 1
+			print("FAIL toy pick: stop_cry left a cry playing")
+		else:
+			ok += 1
+			print("ok   toy pick: stop_cry stops it")
 	print("character sounds: %d passed, %d failed (%d characters, %d files)" % [ok, bad, ids.size(), owner.size()])
 	quit(1 if bad else 0)

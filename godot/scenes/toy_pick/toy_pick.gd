@@ -101,6 +101,10 @@ func _ready() -> void:
 	Sound.music("title")
 	Sound.say("Pick your toy!")
 
+## Emma says a toy's name this long into its cry (the cry ducks under her).
+const NAME_AFTER := 0.5
+var _say_gen := 0
+
 func _pick(id: String, speak: bool) -> void:
 	picked = id
 	stage.show_toy(id)
@@ -109,10 +113,21 @@ func _pick(id: String, speak: bool) -> void:
 	name_l.text = String(Data.char_def(id).get("name", id)).to_upper()
 	name_l.add_theme_color_override("font_color", TFLook.color(id).lightened(0.35))
 	if speak:
-		# each toy answers with its own sound (Remy barks, Rex roars, Wanda cackles)
+		# each toy answers with its own sound (Remy barks, Rex roars, Wanda cackles), then
+		# Emma says its name: a moment into the cry, with the cry turned down under her
+		_say_gen += 1
+		var my := _say_gen
+		var nm := String(Data.char_def(id).get("name", ""))
+		Sound.stop_voice()
 		if not Sound.char_sound(id, "select"):
 			Sound.sfx("select")
-		Sound.say(String(Data.char_def(id).get("name", "")))
+			Sound.say(nm)
+			return
+		await get_tree().create_timer(NAME_AFTER).timeout
+		if my != _say_gen or not is_inside_tree():
+			return   # another toy was picked meanwhile: its own cry and name take over
+		Sound.duck_cry()
+		Sound.say(nm)
 
 ## A toy still caught: its picture as a dark silhouette behind the Gloom Zoo's bars.
 func _cage(t: Button) -> void:
