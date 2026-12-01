@@ -92,7 +92,10 @@ func _main() -> void:
 	var res := {"result": "win", "hero": "arthur", "foe": "tree", "from": "menu"}
 	G.battle_finished.emit(res)
 	ok(res.get("forge") is Dictionary and int(res.forge.wins) == wins0 + 1, "a quick fight win counts on the Forge-Up track")
-	ok(int(S.data.toys.arthur.forge) == P.tier_for_wins(wins0 + 1), "the toy record gets the stage the fights read")
+	# a toy gets a record only once it has a stage to show (progress.gd sync_gear), so on a
+	# fresh save Arthur's first win leaves him without one: read it with a default
+	var arec = S.data.toys.get("arthur", {})
+	ok(int(arec.get("forge", 0) if arec is Dictionary else 0) == P.tier_for_wins(wins0 + 1), "the toy record gets the stage the fights read")
 	var board_res := {"result": "win", "hero": "arthur", "foe": "tree", "from": "board"}
 	G.battle_finished.emit(board_res)
 	ok(not board_res.has("forge") and int(P.toy_rec(P.state, "arthur").wins) == wins0 + 1, "a board fight is left for the board to count")
