@@ -1033,8 +1033,12 @@ func _ask_fork(opts: Array) -> int:
 		var sp: Dictionary = board.spaces[o]
 		var a := _arrow(sp.pos)
 		arrows.append(a)
+		# the way that spends the key shows it: a gold arrow and its own button word
+		var keyed: bool = sp.lock == "key" and not run.flags.get("key_used_%d" % int(o), false)
+		if keyed:
+			(a as GeometryInstance3D).material_override = Art.glow_mat(UIStyle.GOLD, 0.9)
 		var sp2 := cam.unproject_position(sp.pos + Vector3(0, 1.4, 0))
-		dirs.append({"id": o, "label": "This way!", "screen": sp2})
+		dirs.append({"id": o, "label": "Use key!" if keyed else "This way!", "screen": sp2})
 	var pick := await hud.ask_fork(dirs)
 	for a in arrows:
 		a.queue_free()
@@ -1277,7 +1281,15 @@ func _shop() -> void:
 	say("Welcome to the star shop!")
 	sfx("gem")
 	var st: Dictionary = Progress.state
-	var pick := await hud.shop(BoardLogic.SHOP, int(st.stars), func(it): return BoardLogic.can_buy(run, it, int(Progress.state.stars), board))
+	# what can't be bought for a reason other than stars leaves the shelf, rather than sitting
+	# greyed out with nothing to say why: a Gate Key while one is in the pocket or no locked
+	# gate is left ahead, and a one-time prize (the Sparkle Trail) once it's yours
+	var shelf: Array = []
+	for it in BoardLogic.SHOP:
+		if not BoardLogic.can_buy(run, it, 999999, board):
+			continue
+		shelf.append(it)
+	var pick := await hud.shop(shelf, int(st.stars), func(it): return BoardLogic.can_buy(run, it, int(Progress.state.stars), board))
 	if pick == "":
 		return
 	for it in BoardLogic.SHOP:

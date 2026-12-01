@@ -154,6 +154,13 @@ func test_board_rules() -> void:
 	past.pos = b.spaces.size() - 1
 	ok(not BoardLogic.key_gate_ahead(b, past), "no key gate ahead at the last space")
 	ok(not BoardLogic.can_buy(past, key_item, 99, b), "no key once the boathouse is behind you")
+	var trail_item: Dictionary = {}
+	for it in BoardLogic.SHOP:
+		if it.id == "trail":
+			trail_item = it
+	ok(BoardLogic.can_buy(fresh, trail_item, 99, b), "the Sparkle Trail sells before it's yours")
+	BoardLogic.buy(fresh, trail_item)
+	ok(not BoardLogic.can_buy(fresh, trail_item, 999999, b), "and leaves the shelf once it is")
 	var r2: Dictionary = BoardLogic.new_run("rex")
 	var rolls := []
 	for i in 200:

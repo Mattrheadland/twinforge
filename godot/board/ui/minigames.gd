@@ -519,7 +519,8 @@ func _spawn_star() -> void:
 	_stage.bind(s, "plane")
 	_falling.append(s)
 	_spawned += 1
-	_snd("twinkle", _rng.randf_range(0.92, 1.12), -7.0)
+	# soft, so a busy level 3 sky never crowds the catch chime
+	_snd("twinkle", _rng.randf_range(0.92, 1.12), -10.0)
 
 
 func _process_star_catch(dt: float) -> void:
