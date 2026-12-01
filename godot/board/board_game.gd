@@ -774,6 +774,11 @@ func _save() -> void:
 	var runs: Dictionary = Progress.state.get("board_runs", {})
 	runs[hero_id] = run
 	Progress.state["board_runs"] = runs
+	# the save slot remembers where this board stands and when it was last played
+	var w := 0
+	if board and int(run.get("pos", 0)) < board.spaces.size():
+		w = int(board.spaces[int(run.pos)].world)
+	Progress.stash(Progress.state, w, int(Time.get_unix_time_from_system()))
 	Progress.save_game()
 
 # ------------------------------------------------------------------ turn flow

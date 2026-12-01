@@ -11,6 +11,7 @@
 extends Node
 
 const BOARD_GAME := "res://board/board_game.gd"
+const SLOT_PICK := preload("res://scenes/board/slot_pick.gd")
 const PACK := "board.pck"
 # a file only the board's pack has: the board's code ships in the game's pack (so its
 # class names are known), its art in board.pck
@@ -67,6 +68,15 @@ func _ready() -> void:
 	_keep = null
 	if not await _mount():
 		return
+	# three save slots: pick one (or start a new board) each time the board opens
+	if not _args.has("result"):
+		var pick: int = await SLOT_PICK.choose(self)
+		if pick < 0 or not is_inside_tree():
+			if is_inside_tree():
+				Game.goto("modes")
+			return
+		Progress.use_slot(Progress.state, pick)
+		Progress.save_game()
 	game = load(BOARD_GAME).new()
 	game.name = "BoardGame"
 	add_child(game)

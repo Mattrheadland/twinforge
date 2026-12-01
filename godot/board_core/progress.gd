@@ -220,6 +220,94 @@ static func shown_tier(s: Dictionary, toy: String) -> int:
 static func valid(s) -> bool:
 	return s is Dictionary and int(s.get("v", 0)) == VERSION and s.get("toys") is Dictionary and s.get("book") is Dictionary
 
+# ---------------------------------------------------------------- save slots
+## Three board save slots (Dec 1 2026). Each slot keeps its own board: the toy on it,
+## that toy's run (and the runs of any other toy played in that slot) and the board's
+## stars. Everything else (Forge-Ups, the collection book, the story's rescued toys) is
+## the player's and the same in every slot. The active slot's board lives in the state's
+## usual keys, so the board code reads and writes it as before; stash() copies it into
+## state.slots[state.slot] (save_game does it on every save) and use_slot() swaps another in.
+## An older save's board becomes slot 1.
+const SLOTS := 3
+const SLOT_KEYS := ["board_runs", "hero", "stars"]
+
+static func ensure_slots(s: Dictionary) -> void:
+	if s.get("slots") is Array and (s.slots as Array).size() == SLOTS:
+		return
+	var first := {}
+	var runs = s.get("board_runs")
+	if runs is Dictionary and not runs.is_empty():
+		first = {"board_runs": runs.duplicate(true), "hero": str(s.get("hero", "")), "stars": int(s.get("stars", 0)), "world": 0, "played": 0}
+	var list := [first]
+	for i in SLOTS - 1:
+		list.append({})
+	s["slots"] = list
+	s["slot"] = 0
+
+static func slot_index(s: Dictionary) -> int:
+	return clampi(int(s.get("slot", 0)), 0, SLOTS - 1)
+
+## Copy the board in play into its slot. `world` (the world the toy stands in) is kept
+## for the slot list; -1 leaves the last one.
+static func stash(s: Dictionary, world := -1, now := -1) -> void:
+	ensure_slots(s)
+	var runs = s.get("board_runs")
+	if not (runs is Dictionary and not runs.is_empty()):
+		return   # nothing played in this slot yet: it stays empty
+	var sl: Dictionary = s.slots[slot_index(s)]
+	sl["board_runs"] = runs.duplicate(true)
+	sl["hero"] = str(s.get("hero", ""))
+	sl["stars"] = int(s.get("stars", 0))
+	if world >= 0:
+		sl["world"] = world
+	if now >= 0:
+		sl["played"] = now
+
+## Put slot i's board in play (the one in play is stashed first). An empty slot starts
+## a new board with no stars; the toy stays the last one played until the kid picks.
+static func use_slot(s: Dictionary, i: int) -> void:
+	ensure_slots(s)
+	stash(s)
+	i = clampi(i, 0, SLOTS - 1)
+	s["slot"] = i
+	var sl: Dictionary = s.slots[i]
+	if sl.is_empty():
+		s["board_runs"] = {}
+		s["stars"] = 0
+		return
+	s["board_runs"] = (sl.get("board_runs", {}) as Dictionary).duplicate(true)
+	s["hero"] = str(sl.get("hero", s.get("hero", "")))
+	s["stars"] = int(sl.get("stars", 0))
+
+## What the slot list shows: [{empty, hero, world, stars, played}] for each slot.
+static func slot_info(s: Dictionary) -> Array:
+	ensure_slots(s)
+	var out := []
+	for i in SLOTS:
+		var sl: Dictionary = s.slots[i]
+		if i == slot_index(s) and s.get("board_runs") is Dictionary and not (s.board_runs as Dictionary).is_empty():
+			sl = sl.duplicate()
+			sl["hero"] = str(s.get("hero", sl.get("hero", "")))
+			sl["stars"] = int(s.get("stars", 0))
+			if not sl.has("board_runs"):
+				sl["board_runs"] = s.board_runs
+		var empty := not (sl.get("board_runs") is Dictionary and not (sl.board_runs as Dictionary).is_empty())
+		out.append({"empty": empty, "hero": str(sl.get("hero", "")), "world": int(sl.get("world", 0)),
+			"stars": int(sl.get("stars", 0)), "played": int(sl.get("played", 0))})
+	return out
+
+## "Today", "Yesterday", "3 days ago", or "" when never stamped (an older save's board).
+static func played_words(played: int, now: int) -> String:
+	if played <= 0:
+		return ""
+	var day := 86400
+	var d := int(floor(now / float(day))) - int(floor(played / float(day)))
+	if d <= 0:
+		return "Today"
+	if d == 1:
+		return "Yesterday"
+	return "%d days ago" % d
+
 # ---------------------------------------------------------------- autoload wrapper
 
 func award_battle(toy: String, foe: String, result: Dictionary) -> Dictionary:
@@ -248,6 +336,7 @@ func _save_node() -> Node:
 	return get_node_or_null("/root/Save") if is_inside_tree() else null
 
 func save_game() -> void:
+	stash(state)
 	var sv := _save_node()
 	if sv:
 		_toys_of(sv)
