@@ -64,4 +64,4 @@ export const VOWELS = ['a', 'e', 'i', 'o', 'u'];
 export const CONSONANTS = 'bcdfghjklmnprstvwz'.split('');
 
 // Toy names for little story problems.
-export const STORY_NAMES = ['Rex', 'Remy', 'Billy', 'Arthur', 'Wanda'];
+export const STORY_NAMES = ['Rex', 'Remy', 'Pip', 'Arthur', 'Wanda'];
