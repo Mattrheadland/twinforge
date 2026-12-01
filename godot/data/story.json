@@ -221,11 +221,11 @@
       "tint": "#FFD86B",
       "lines": [
         {
-          "who": "hunter",
+          "who": "narrator",
           "text": "At the top of the mountain, the hunter stands in your way one last time."
         },
         {
-          "who": "nightwing",
+          "who": "narrator",
           "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"
         },
         {
@@ -238,9 +238,37 @@
         },
         {
           "who": "pip",
+          "text": "There's Wanda! Hang on, Wanda! We're coming!"
+        },
+        {
+          "who": "pip",
           "text": "The Forge Star is whole! It lights the Star Bridge. Let's stop Czernobog!"
         }
-      ]
+      ],
+      "as": {
+        "witch": [
+          {
+            "who": "narrator",
+            "text": "At the top of the mountain, the hunter stands in your way one last time."
+          },
+          {
+            "who": "narrator",
+            "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"
+          },
+          {
+            "who": "nightwing",
+            "text": "You failed me, Hunter. Now you will be my shadow too!"
+          },
+          {
+            "who": "narrator",
+            "text": "Your friends pull the hunter free. He hands back the stolen shard."
+          },
+          {
+            "who": "pip",
+            "text": "The Forge Star is whole! It lights the Star Bridge. Let's stop Czernobog!"
+          }
+        ]
+      }
     },
     "ch6_hiding": {
       "kicker": "Chapter 6",
@@ -248,7 +276,7 @@
       "tint": "#FFD86B",
       "lines": [
         {
-          "who": "hunter",
+          "who": "narrator",
           "text": "At the top of the mountain, the hunter stands in your way one last time."
         },
         {
@@ -258,6 +286,10 @@
         {
           "who": "narrator",
           "text": "Your friends pull the hunter free. He hands back the stolen shard."
+        },
+        {
+          "who": "pip",
+          "text": "There's Wanda! Hang on, Wanda! We're coming!"
         },
         {
           "who": "pip",
@@ -275,7 +307,11 @@
           "text": "The Gloom Forge breaks, and every shadow left in the worlds pops at once."
         },
         {
-          "who": "nightwing",
+          "who": "witch",
+          "text": "Ha! Starlight never did like chains."
+        },
+        {
+          "who": "narrator",
           "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."
         },
         {
@@ -286,7 +322,27 @@
           "who": "pip",
           "text": "We did it! Every toy is home!"
         }
-      ]
+      ],
+      "as": {
+        "witch": [
+          {
+            "who": "narrator",
+            "text": "The Gloom Forge breaks, and every shadow left in the worlds pops at once."
+          },
+          {
+            "who": "narrator",
+            "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."
+          },
+          {
+            "who": "hunter",
+            "text": "Thank you, little ones. I'll guard the Star Bridge from now on."
+          },
+          {
+            "who": "pip",
+            "text": "We did it! Every toy is home!"
+          }
+        ]
+      }
     },
     "epilogue": {
       "kicker": "Epilogue",

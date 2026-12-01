@@ -60,6 +60,14 @@ func _main() -> void:
 	ok(Story.card("lore_wanda").get("title", "") == "Wanda's Message", "Wanda's Message card")
 	ok(Story.card_for("lore_wanda", "witch").lines.size() < Story.card("lore_wanda").lines.size(), "playing Wanda skips her own lines")
 	ok(not Story.card_for("lore_wanda", "witch").lines.any(func(l): return l.who == "witch"), "no second Wanda when you play her")
+	# the second tester (Dec 1): Wanda is freed with the final win, so the board's finale shows it
+	ok(Story.card("finale").lines.any(func(l): return l.who == "witch"), "the finale card shows Wanda freed")
+	ok(not Story.card_for("finale", "witch").lines.any(func(l): return l.who == "witch"), "no second Wanda in the finale when you play her")
+	for cid in ["ch6", "ch6_hiding"]:
+		ok(Story.card(cid).lines.any(func(l): return str(l.text).begins_with("There's Wanda!")), cid + ": Pip spots Wanda before the last fight")
+	ok(not Story.card_for("ch6", "witch").lines.any(func(l): return str(l.text).contains("Wanda")), "ch6 as Wanda: nobody calls out to her")
+	for cid in ["ch6", "ch6_hiding", "finale"]:
+		ok(not Story.card(cid).lines.any(func(l): return l.who in ["hunter", "nightwing"] and str(l.text).contains("the hunter")), cid + ": narration isn't tagged as a villain")
 
 	# a rescue opens the toy; opening twice changes nothing
 	Story.bring_home(st, ["roo"])
