@@ -71,8 +71,9 @@ func _side(id: String, is_left: bool) -> Control:
 	var c := Control.new()
 	c.size = Vector2(960, 1080)
 	var col := TFLook.color(id)
-	# campaign story: on the board the foe is a Shadow Twin (core/story.gd), except Czernobog;
-	# everywhere else it's a Spark Twin, a friendly light copy Pip makes for practice
+	# campaign story: on the board the foe is a Shadow Twin (core/story.gd), except Czernobog.
+	# Off the board (practice fights) the foe gets no tag at all: "Spark Twin" was never
+	# explained in the game, so it's gone (Matt left it to us, Dec 1)
 	var board_foe := not is_left and String(opts.get("from", "")) == "board"
 	var shadow := board_foe and TFStory.is_shadow(id)
 	if shadow:
@@ -119,11 +120,12 @@ func _side(id: String, is_left: bool) -> Control:
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	c.add_child(name)
-	var tag := "YOU" if is_left else ("SHADOW TWIN" if shadow else ("GLOOM LORD" if board_foe else "SPARK TWIN"))
-	var who := Glass.label(tag, 54, Color("#D6B4FF") if shadow else Glass.GOLD, 14)
-	who.size = Vector2(900, 80)
-	who.position = Vector2(30, 912)
-	c.add_child(who)
+	var tag := "YOU" if is_left else ("SHADOW TWIN" if shadow else ("GLOOM LORD" if board_foe else ""))
+	if tag != "":
+		var who := Glass.label(tag, 54, Color("#D6B4FF") if shadow else Glass.GOLD, 14)
+		who.size = Vector2(900, 80)
+		who.position = Vector2(30, 912)
+		c.add_child(who)
 	return c
 
 func _portrait(id: String) -> Texture2D:
