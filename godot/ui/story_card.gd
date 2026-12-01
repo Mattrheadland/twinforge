@@ -15,6 +15,17 @@ const W := 1920.0
 const H := 1080.0
 const NAMES := {"pip": "PIP", "narrator": "", "hunter": "THE HUNTER", "payne": "THE HUNTER", "nightwing": "CZERNOBOG"}
 const VILLAINS := ["hunter", "payne", "nightwing"]
+# Pacing (Matt, Dec 1: "I don't want the cadence to be rushed at all", classic Nintendo):
+# the picture settles before a line, and each line is held after it ends: longer after a
+# question, longest after the villain or a dramatic line.
+const SETTLE := 0.6
+static func hold_after(who: String, text: String) -> float:
+	var t := text.strip_edges()
+	if who == "nightwing" or t.ends_with("...") or (t.ends_with("!") and who == "hunter"):
+		return 1.8
+	if t.ends_with("?"):
+		return 1.3
+	return 1.0
 
 var kicker := ""
 var title := ""
@@ -34,6 +45,7 @@ var _reveal: Tween
 var _line_gen := 0
 var _tap_ok_at := 0
 var _finished := false
+var _line_done := false   # the current line has been read out: only then does a tap move on
 var _back: Button
 var _manual := false     # BACK was used: lines wait for a tap instead of moving on alone
 var _caged := false
@@ -171,6 +183,9 @@ func _on_input(e: InputEvent) -> void:
 	if _reveal and _reveal.is_valid() and _reveal.is_running():
 		_reveal.kill()
 		_text_l.visible_ratio = 1.0
+	# Matt's pacing (Dec 1): nothing rushed, every line lands before the next. A tap only
+	# moves on once the current line has been read out; SKIP always works.
+	if not _line_done:
 		return
 	_next()
 
@@ -211,8 +226,13 @@ func _next() -> void:
 	if _i == 0 and cage != "" and not _caged:
 		_caged = true
 		_burst_cage()
+	_line_done = false
 	if who == "nightwing":
 		Sound.sfx("thunder", 0.9)
+	# the picture settles before anyone speaks (classic-Nintendo cadence, not rushed)
+	await get_tree().create_timer(SETTLE).timeout
+	if my != _line_gen or not is_inside_tree():
+		return
 	var spoke := Sound.say(text)
 	if _pip:
 		_pip.talking = spoke and who == "pip"
@@ -227,10 +247,11 @@ func _next() -> void:
 		return
 	if _pip:
 		_pip.talking = false
+	_line_done = true
 	_next_arrow.visible = true
 	if _manual:
 		return   # after BACK the reader sets the pace: a tap moves on
-	await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(hold_after(who, text)).timeout
 	if my == _line_gen and is_inside_tree():
 		_next()
 
