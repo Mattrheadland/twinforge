@@ -252,6 +252,40 @@ static func after_home(id: String) -> String:
 static func shadow_name(name: String) -> String:
 	return name if name.begins_with("Shadow") else "Shadow " + name
 
+## Every story line spoken by a character with their own voice (story_card VOICE_OF), as
+## [{"voice", "text"}], for tools/char_voice_story.gd. Includes "playing as" versions and
+## Pip's home-card lines for every toy.
+static func voiced_lines(names: Dictionary) -> Array:
+	const VOICE := {"pip": "pip", "hunter": "hunter", "payne": "hunter", "nightwing": "czernobog", "gloom": "czernobog"}
+	var d := data()
+	var out: Array = []
+	var groups: Array = []
+	for cid in d.get("cards", {}):
+		var c: Dictionary = d.cards[cid]
+		groups.append(c.get("lines", []))
+		if c.get("as") is Dictionary:
+			for hero in c.as:
+				groups.append(c.as[hero])
+	for k in d.get("home", {}):
+		groups.append(d.home[k])
+	for k in d.get("home_variants", {}):
+		if d.home_variants[k] is Dictionary:
+			for hero in d.home_variants[k]:
+				groups.append(d.home_variants[k][hero])
+	for k in d.get("home_as", {}):
+		if d.home_as[k] is Dictionary:
+			groups.append(d.home_as[k].get("lines", []))
+	for g in groups:
+		for l in g:
+			if l is Dictionary and VOICE.has(str(l.get("who", ""))):
+				out.append({"voice": VOICE[str(l.who)], "text": str(l.text)})
+	var lines: Dictionary = d.get("lines", {})
+	for id in WHERE:
+		if names.has(id):
+			out.append({"voice": "pip", "text": next_line(id, names[id])})
+			out.append({"voice": "pip", "text": str(lines.get("can_play", "")) % names[id]})
+	return out
+
 ## Every line the story can speak, for the voice recorder and the coverage test.
 static func all_lines(names: Dictionary) -> Array:
 	var d := data()
@@ -260,7 +294,23 @@ static func all_lines(names: Dictionary) -> Array:
 		var c: Dictionary = d.cards[cid]
 		for l in c.get("lines", []):
 			out.append(str(l.text))
+		# the "playing as" versions (grown-up runs)
+		var alts = c.get("as", {})
+		if alts is Dictionary:
+			for hero in alts:
+				for l in alts[hero]:
+					out.append(str(l.text))
 		out.append("%s. %s." % [c.get("kicker", ""), c.get("title", "")])
+	for k in d.get("home_variants", {}):
+		if d.home_variants[k] is Dictionary:
+			for hero in d.home_variants[k]:
+				for l in d.home_variants[k][hero]:
+					out.append(str(l.text))
+	for k in d.get("home_as", {}):
+		if d.home_as[k] is Dictionary:
+			out.append(str(d.home_as[k].get("title", "")))
+			for l in d.home_as[k].get("lines", []):
+				out.append(str(l.text))
 	for k in d.get("boss_intro", {}):
 		out.append(str(d.boss_intro[k]))
 	for k in d.get("home", {}):

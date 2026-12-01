@@ -24,12 +24,14 @@
   "stay out of my way tiny|.": "f82ed8787a",
   "tell the master i want my ride home|.": "1a04c1ddbc",
   "thank you little ones|.": "9d09c5a0e7",
+  "the galactic hunter is on your team now|!": "d13ee66c8b",
   "the master needs you|.": "2999eb76e3",
   "the spark made it|.": "f21258c0cc",
   "you can help|.": "d66b740a19",
   "you promised me a way home|.": "a9660feb39",
   "you saved me|.": "299f4a7138"
  },
+ "picked": "round 2 B brute tracker",
  "recipe": "hb1",
  "voice": "hunter"
 }
