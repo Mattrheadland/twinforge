@@ -11,8 +11,10 @@ extends RefCounted
 const PATH := "res://data/story.json"
 const VERSION := 1
 ## the twelve main toys and nine little toys, in Gloom Zoo order (story chapter order)
+## (Wanda, the captured forge-keeper, comes home with the final win, so she's last but
+## the villains: the Forest's toys are rescued before her.)
 const ZOO_ORDER := ["roo", "rex", "rexlet", "squirrel", "arthur", "squire", "bass", "rockfish", "crookhook",
-	"minnow", "crab", "witch", "frog", "tree", "jackknife", "wolfgang", "sprout", "imp", "bones", "payne", "nightwing"]
+	"minnow", "crab", "frog", "tree", "jackknife", "wolfgang", "sprout", "imp", "bones", "witch", "payne", "nightwing"]
 ## real villains: never drawn or named as a Shadow Twin
 const REAL_FOES := ["nightwing", "payne"]
 ## The toys every new player can pick before rescuing anyone (Matt, Dec 1: "toys locked

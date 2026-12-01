@@ -75,6 +75,13 @@ func _main() -> void:
 	Story.open(d)
 	ok(not Story.can_play(d, "arthur"), "opening again doesn't free anyone")
 	ok(Story.next_rescue(st, playable) == "arthur", "next is Young Arthur")
+	# Wanda option 2 (the second tester, Dec 1): after the Pier, the Forest's toys come before Wanda
+	var walk: Dictionary = st.duplicate(true)
+	Story.bring_home(walk, ["arthur", "bass", "rockfish", "crookhook"])
+	var nx: String = Story.next_rescue(walk, playable)
+	ok(nx != "witch" and nx in ["tree", "jackknife", "wolfgang"], "after the Pier, next is a Forest toy, not Wanda (got %s)" % nx)
+	Story.bring_home(walk, ["tree", "jackknife", "wolfgang"])
+	ok(Story.next_rescue(walk, playable) == "witch", "Wanda is the last toy to rescue")
 
 	# the grown-up switch
 	d.settings["allToysOpen"] = true
