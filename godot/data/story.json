@@ -897,13 +897,13 @@
     ],
     "payne": [
       {
-        "who": "payne",
+        "who": "narrator",
         "text": "The Galactic Hunter is on your team now!"
       }
     ],
     "nightwing": [
       {
-        "who": "nightwing",
+        "who": "narrator",
         "text": "Even tiny Czernobog can play now. He's still a little grumpy."
       }
     ]
@@ -1013,6 +1013,14 @@
         {
           "who": "pip",
           "text": "We're gonna need a bigger spark."
+        }
+      ]
+    },
+    "bass": {
+      "payne": [
+        {
+          "who": "bass",
+          "text": "Bless my fins! I saw the Shadow Hunter's cages flying off toward the bog."
         }
       ]
     }

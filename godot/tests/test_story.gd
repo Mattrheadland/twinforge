@@ -114,6 +114,11 @@ func _main() -> void:
 	var hid: Array = Story.card("ch6_hiding").lines
 	ok(not hid.any(func(l): return str(l.text).contains("Czernobog") or l.who == "nightwing"), "ch6_hiding never names or shows Czernobog")
 	ok(hid.any(func(l): return str(l.text).begins_with("The Master is hiding!")), "ch6_hiding: the Master is hiding")
+	var bg_src_v := FileAccess.get_file_as_string("res://board/board_game.gd")
+	ok(Story.home_lines("bass", "payne")[0].text.contains("Shadow Hunter's cages"), "as the Hunter, Bassford saw the Shadow Hunter's cages")
+	for hv in ["payne", "nightwing"]:
+		ok(not Story.home_lines(hv).any(func(l): return l.who == hv), hv + "'s home card doesn't make him talk about himself")
+	ok(bg_src_v.contains("TFStory.line(\"home\") % nm, \"voice\": \"emma\""), "Emma says '<toy> is home!', never the Hunter's own voice")
 	var sc_src := FileAccess.get_file_as_string("res://ui/story_card.gd")
 	ok(sc_src.contains("\"gloom\": \"\"") and sc_src.contains("\"gloom\": \"czernobog\""), "the hidden voice has no name and Czernobog's voice")
 	var bg_src := FileAccess.get_file_as_string("res://board/board_game.gd")

@@ -24,7 +24,9 @@ const SETTLE := 0.6
 const VOICE_OF := {"pip": "pip", "hunter": "hunter", "payne": "hunter", "nightwing": "czernobog", "gloom": "czernobog"}
 static func hold_after(who: String, text: String) -> float:
 	var t := text.strip_edges()
-	if who == "nightwing" or who == "gloom" or t.ends_with("...") or (t.ends_with("!") and who == "hunter"):
+	if who == "nightwing" or who == "gloom":
+		return 1.0   # his own echo already rings out about a second: ~2 s of quiet in all
+	if t.ends_with("...") or (t.ends_with("!") and who == "hunter"):
 		return 1.8
 	if t.ends_with("?"):
 		return 1.3
@@ -236,7 +238,8 @@ func _next() -> void:
 	await get_tree().create_timer(SETTLE).timeout
 	if my != _line_gen or not is_inside_tree():
 		return
-	var spoke := Sound.say(text, false, VOICE_OF.get(who, ""))
+	# a line can name its voice ("emma": the narrator reads it under a character's picture)
+	var spoke := Sound.say(text, false, str(l.get("voice", VOICE_OF.get(who, ""))))
 	if _pip:
 		_pip.talking = spoke and who == "pip"
 	# move on when the voice ends (or after a reading pause when there's no recording)
