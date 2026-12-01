@@ -32,7 +32,7 @@ func _ready() -> void:
 	# first download finds the site's folder): do both here, behind the name, rather
 	# than as a hiccup on the title. Waits at most a second for the song to arrive.
 	Sound.prefetch_music(["title"])
-	if _query_value("scene") == "" and not Game.is_first_session():
+	if _query_value("scene") == "" and _query_value("cine") == "" and not Game.is_first_session():
 		# The menus' toy stage and the title's rays and logo compile their shaders the
 		# first time they're drawn (a second-long draw on the test GPU, a visible
 		# freeze as a menu opened): draw them here, under the name (layer 0 sits below
@@ -51,7 +51,11 @@ func _ready() -> void:
 				await get_tree().process_frame
 			Sound.ready_music(["title"])
 	var jump := _query_value("scene")
-	if jump != "":
+	if _query_value("cine") != "":
+		# the Prologue cutscene on its own (cine/cine_screen.gd): ?cine=prologue (or the old
+		# ?cine=a), with &hero=<toy id> for the toy tucked in with the kid
+		Game.goto("cine", {"hero": _query_value("hero", "rex")})
+	elif jump != "":
 		if jump == "battle":
 			Game.start_battle({"hero": _query_value("hero", "rex"), "foe": _query_value("foe", "tree"), "arena": "haunted-forest", "from": "menu", "vs": false, "boss": "boss" in Game.query})
 		elif jump == "gear":

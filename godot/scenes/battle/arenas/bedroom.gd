@@ -480,7 +480,8 @@ func _bed(at: Vector3) -> void:
 	for k in 5:
 		cyl(at + Vector3(-1.6 + k * 0.8, 2.2, -3.38), 0.07, 0.07, 1.6, wood, 8)
 	box(at + Vector3(0, 3.25, -3.5), Vector3(4.9, 0.18, 0.42), wood, Vector3.ZERO, 0.06)
-	_bear(at + Vector3(1.05, 1.45, -0.9), Vector3(0.5, 0, 0.86))
+	# its own mesh (tag "bear"), so the prologue film can put it away from the tucked-in toys
+	front_prop("bear", func(): _bear(at + Vector3(1.05, 1.45, -0.9), Vector3(0.5, 0, 0.86)))
 
 ## A worn teddy bear sitting up, facing f.
 func _bear(at: Vector3, f: Vector3) -> void:

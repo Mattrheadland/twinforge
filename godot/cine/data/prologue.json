@@ -1,0 +1,368 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json v3 (scene prologue: Wanda option 2 plus the tester fixes to shots 11 and 16) and as-variants.json, copied Dec 1 2026",
+ "id": "prologue",
+ "est_seconds": 113,
+ "plays_at_card": "prologue",
+ "skip_if_player_is_witch": [
+  13,
+  14
+ ],
+ "as_variants": {
+  "roo": {
+   "action": [
+    {
+     "scene": "prologue",
+     "shot": 12,
+     "text": "His net swoops over a pile of toys (Remy isn't in it: the Boom bounced him onto the kid's pillow). He snatches one big shard."
+    }
+   ],
+   "lines": []
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Black screen",
+   "action": "A soft music-box tune starts.",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "When the lights go out, the toy box wakes up.",
+    "say_as": "When the lights go out, the toy box wakes up.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.8,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 6.4
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Slow drift through the dark bedroom to the toy box at the foot of the bed",
+   "action": "Moonlight. A warm glow leaks from a crack under the lid.",
+   "line": null,
+   "sound": "music only",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 3,
+   "camera": "Push in under the lid",
+   "action": "The TwinForge: two little anvils under a glowing star.",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "Inside is the TwinForge, under the glowing Forge Star.",
+    "say_as": "Inside is the TwinForge, under the glowing Forge Star.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.4,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 6.0
+   }
+  },
+  {
+   "n": 4,
+   "camera": "Close on the anvils",
+   "action": "Wanda hammers a shower of sparks into a brand new toy. It blinks awake and hops off the anvil.",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "Wanda, the forge-keeper, made every toy in the box.",
+    "say_as": "Wanda, the forge-keeper, made every toy in the box.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.4,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 6.0
+   }
+  },
+  {
+   "n": 5,
+   "camera": "Wide on the toy box world",
+   "action": "Board night. Battle Rex rolls a giant die; it bonks Ragin' Rockfish. Capt'n Crookhook sneaks a coin. Remy Roo chases his own tail. Wanda claps along from the TwinForge. Everyone laughs.",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "Every night, the toys play. And every night, the star shines a little brighter.",
+    "say_as": "Every night, the toys play. And every night, the star shines a little brighter.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 8.3
+   }
+  },
+  {
+   "n": 6,
+   "camera": "Over the toys' shoulders to a small door at the back of the box",
+   "action": "The Star Bridge door creaks open. A boot steps through. Music stops.",
+   "line": null,
+   "sound": "creak",
+   "pace": {
+    "settle_s": 2.1,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 4.1
+   }
+  },
+  {
+   "n": 7,
+   "camera": "Low angle, slow tilt up",
+   "action": "The Galactic Hunter. He holds up a jar of swirling purple.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "Sorry, little toys. Orders are orders.",
+    "say_as": "Sorry, little toys. Orders are orders.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 2.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.3
+   }
+  },
+  {
+   "n": 8,
+   "camera": "Close on the jar",
+   "action": "Pop. Gloom pours out and boils into a storm cloud inside the toy box. Lightning.",
+   "line": null,
+   "sound": "thunder",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 2.6
+   }
+  },
+  {
+   "n": 9,
+   "camera": "Fast push on Remy",
+   "action": "Remy Roo leaps in front of the Forge Star.",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "Remy Roo jumped to guard the star...",
+    "say_as": "Remmy Roo jumped to guard the star...",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 10,
+   "camera": "White flash, then a held beat of silence",
+   "action": "BOOM. The Forge Star cracks. Shards shoot out like fireworks through every door.",
+   "line": null,
+   "sound": "one beat of silence, then the crack",
+   "pace": {
+    "settle_s": 2.1,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.8,
+    "shot_total_est_s": 4.9
+   }
+  },
+  {
+   "n": 11,
+   "camera": "Three quick shots",
+   "action": "Toy silhouettes tumble through spinning doors, spinning, twirling and flipping (no starters, so no toy reads as caught that is safe).",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "Shards flew. Doors spun. And the toys tumbled into all the wrong worlds.",
+    "say_as": "Shards flew. Doors spun. And the toys tumbled into all the wrong worlds.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.2,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 7.8
+   }
+  },
+  {
+   "n": 12,
+   "camera": "Medium on the Hunter",
+   "action": "His net swoops over Remy and a pile of toys. He snatches one big shard.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "One shard for the Master. And a net full of toys.",
+    "say_as": "One shard for the Master. And a net full of toys.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 6.3
+   }
+  },
+  {
+   "n": 13,
+   "camera": "The TwinForge",
+   "action": "Wanda swings her ladle at him. Whump! A second net drops over her.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "And the forge-keeper. The Master needs you.",
+    "say_as": "And the forge-keeper. The Master needs you.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.7
+   }
+  },
+  {
+   "n": 14,
+   "camera": "Close on the net",
+   "action": "Wanda kicks and wriggles as the Hunter drags both nets back through the Star Bridge door.",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "Let go of me, you big tin can!",
+    "say_as": "Let go of me, you big tin can!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.9,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.5
+   }
+  },
+  {
+   "n": 15,
+   "camera": "Wide",
+   "action": "The door slams. The bridge's lights go out one by one.",
+   "line": null,
+   "sound": "distant thunder",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 16,
+   "camera": "Slow pan to the kid's pillow",
+   "action": "Quiet. Battle Rex, Ragin' Rockfish and Spooky Tree are tucked under the kid's arm, with your toy among them if it's someone else (never show the kid's face).",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "A few toys stayed safe, tucked in tight with the kid. One of them was you.",
+    "say_as": "A few toys stayed safe, tucked in tight with the kid. One of them was you.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 7.6,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 9.2
+   }
+  },
+  {
+   "n": 17,
+   "camera": "Low on the floor by the empty anvils",
+   "action": "A tiny glow flickers awake. It's Pip.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Ow. Hi! I'm Pip. The last spark off Wanda's anvil.",
+    "say_as": "Ow. Hi! I'm Pip. The last spark off Wanda's anvil.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.9
+   }
+  },
+  {
+   "n": 18,
+   "camera": "Pip's view of the cracked star, the empty box and the empty TwinForge",
+   "action": "Pip spins around, worried.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Everyone's gone. Even Wanda! We have to get them home before the kid wakes up.",
+    "say_as": "Everyone's gone. Even Wanda! We have to get them home before the kid wakes up.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 7.9
+   }
+  },
+  {
+   "n": 19,
+   "camera": "Two-shot",
+   "action": "Pip hops onto your toy's shoulder.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "I'll ask the questions. You do the bopping. Deal?",
+    "say_as": "I'll ask the questions. You do the bopping. Deal?",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.9,
+    "hold_after_s": 1.3,
+    "shot_total_est_s": 5.8
+   }
+  },
+  {
+   "n": 20,
+   "camera": "Title",
+   "action": "TWINFORGE: The Great Toy Box Mix-Up",
+   "line": null,
+   "sound": "title sting",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 4.8,
+    "shot_total_est_s": 5.4
+   }
+  }
+ ]
+}

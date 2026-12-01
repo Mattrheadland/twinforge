@@ -1,0 +1,56 @@
+## The dev screen for the Prologue cutscene: Game.goto("cine", {"hero": "rex"}), or open the
+## game with ?cine=prologue (?cine=a still works) and optionally &hero=<toy id>. Plays the film
+## through Prologue.play (the same call story mode uses), then offers WATCH AGAIN and DONE.
+## Render helpers: TF_CINE_FROM / TF_CINE_TO / TF_CINE_SCALE / TF_CINE_LOG, and TF_CINE_QUIT
+## quits when the film ends.
+extends Node
+
+var hero := "rex"
+var _end: CanvasLayer
+
+func setup(args: Dictionary) -> void:
+	hero = str(args.get("hero", "rex")).to_lower()
+	if hero == "":
+		hero = "rex"
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color.BLACK
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	await get_tree().process_frame
+	var skipped: bool = await Prologue.play(self, {"hero": hero})
+	if OS.get_environment("TF_CINE_LOG") != "":
+		print("cine done frame %d skipped %s" % [Engine.get_frames_drawn(), skipped])
+	if OS.get_environment("TF_CINE_QUIT") != "":
+		get_tree().quit()
+		return
+	_end_menu()
+
+func _end_menu() -> void:
+	_end = CanvasLayer.new()
+	_end.layer = 60
+	add_child(_end)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.08, 0.0)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end.add_child(dim)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 34)
+	box.anchor_left = 0.5; box.anchor_right = 0.5; box.anchor_top = 0.5; box.anchor_bottom = 0.5
+	box.offset_left = -560; box.offset_right = 560; box.offset_top = -260; box.offset_bottom = 260
+	_end.add_child(box)
+	box.add_child(Glass.label("PROLOGUE", 64, Glass.GOLD, 14))
+	var again := Glass.pill("WATCH AGAIN", Color("#3CB25A"), Vector2(560, 120), 50)
+	again.pressed.connect(func(): Sound.sfx("tap"); Game.goto("cine", {"hero": hero}))
+	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(again)
+	var done := Glass.pill("DONE", Color("#6A6F86"), Vector2(320, 104), 44)
+	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	done.pressed.connect(func(): Sound.sfx("tap"); Game.goto("title"))
+	box.add_child(done)
+	box.modulate.a = 0.0
+	var tw: Tween = create_tween()
+	tw.tween_property(dim, "color:a", 0.7, 0.5)
+	tw.parallel().tween_property(box, "modulate:a", 1.0, 0.5)
