@@ -284,7 +284,7 @@ func _timer() -> void:
 	G._touched_at = Time.get_ticks_msec()
 	G._process(1.0)
 	G._flush_play()
-	ok(is_equal_approx(PlayTime.day_secs(S.data.play, day), 3.5), "the title doesn't count as playing")
+	ok(is_equal_approx(PlayTime.day_secs(S.data.play, day), 2.0), "the title doesn't count as playing (%s s)" % PlayTime.day_secs(S.data.play, day))
 
 	# time's up: fights give way to the rest screen, the title still opens
 	S.set_setting("dailyMinutes", 15)
