@@ -104,9 +104,10 @@ func _main() -> void:
 	var fixed := ["Tap the number!", "Tap the cup with the star!", "How do you want to play?", "Who's playing?", "Pick your toy!",
 		"Gear up!", "Evolved!", "Champion! You won the tournament!", "Who do you want to fight?", "Surprise!",
 		"Tap when the ring lands!", "Tap the star to cheer!", "Next, a giant!", "Next up:",
-		"Tournament", "Quick fight", "Board game", "Toy box", "Base", "Evolution I", "Evolution II", "Ultimate",
+		"Tournament", "Quick fight", "Board game", "Toy box", "Base", "Spark", "Gold", "Crown",
 		"Classic", "Tough", "Speedy", "Mighty", "Legend"]
 	fixed.append_array(TFFirstSession.COACH.values())
+	fixed.append_array(load("res://board_core/progress.gd").forge_lines())
 	for v in load("res://scenes/battle/battle.gd").CALLS.values():
 		fixed.append(v)
 	fixed.append_array(load("res://ui/challenge_view.gd").PRAISE)

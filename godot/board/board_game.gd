@@ -156,6 +156,7 @@ func start_board(hero: String) -> void:
 	if run.done:
 		hud.tap_card("You won the whole board!", "Pick another toy to play again.", UIStyle.GOLD)
 	await _story_start(sp)
+	await _forge_next()
 	_turn()
 
 # ------------------------------------------------------------------ warm-up
@@ -1176,6 +1177,19 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 	else:
 		say("Good try! Let's keep going!")
 	_refresh_hud()
+	await _forge_next()
+
+## What's next for this toy, in one short line ("2 more wins to Forge-Up!"): when the
+## board opens and after each fight. Nothing once the toy is fully forged.
+func _forge_next() -> void:
+	var line := Progress.forge_line(int(Progress.toy_rec(Progress.state, hero_id).wins))
+	if line == "":
+		return
+	if _renders:
+		await get_tree().create_timer(1.0).timeout   # the line before it finishes first
+	say(line, 3.0)
+	if _renders:
+		await get_tree().create_timer(2.4).timeout
 
 func _is_world_end(sp: Dictionary) -> bool:
 	for n in sp.next:
