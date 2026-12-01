@@ -291,21 +291,47 @@ static func _rain(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> v
 		_sweep(mi, m, 0.2, 0.04 * i, 0.02, 0.18)
 
 static func _spikes(fx: Fx, foot: Vector3, facing: float, col: Color, s: float) -> void:
-	var bm := fx.beam_mat(col, 1.7)
+	# seven thorns in one MultiMesh: one draw call instead of seven
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _prism()
+	mm.instance_count = 7
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = fx.beam_mat(col, 1.7)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.add_child(mmi)
+	mmi.global_transform = Transform3D()
+	fx._free_later(mmi, 1.1)
+	var sp := []
 	for i in 7:
 		var x := foot.x + (-1.5 + i * 0.5) * s
-		var h := randf_range(1.1, 2.0) * s * (1.0 - absf(i - 3) * 0.12)
-		var mi := _node(fx, _prism(), bm, Vector3(x, 0.0, foot.z + randf_range(-0.5, 0.4)), 1.1)
-		var tilt := Vector3(randf_range(-0.2, 0.2), randf() * TAU, (x - foot.x) * -0.18)
-		mi.rotation = tilt
-		mi.scale = Vector3(1.0, 0.01, 1.0) * s
-		var tw := mi.create_tween()
-		tw.tween_interval(0.025 * absf(i - 3))
-		tw.tween_property(mi, "scale", Vector3(s, h, s), 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(mi, "position:y", h * 0.5, 0.1)
-		tw.tween_interval(0.4)
-		tw.tween_property(mi, "scale", Vector3(s * 0.3, 0.01, s * 0.3), 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(mi, "position:y", 0.0, 0.25)
+		sp.append({"x": x, "z": foot.z + randf_range(-0.5, 0.4), "h": randf_range(1.1, 2.0) * s * (1.0 - absf(i - 3) * 0.12),
+			"tilt": Vector3(randf_range(-0.2, 0.2), randf() * TAU, (x - foot.x) * -0.18), "wait": 0.025 * absf(i - 3)})
+	var place := func(time: float):
+		if not is_instance_valid(mmi): return
+		for i in 7:
+			var d: Dictionary = sp[i]
+			var t := time - float(d.wait)
+			var h: float = d.h
+			var sc := Vector3(1.0, 0.01, 1.0) * s
+			var y := 0.0
+			if t >= 0.0 and t < 0.1:   # shoot up (back ease out, as the old tween)
+				var u := t / 0.1 - 1.0
+				var e := 1.0 + 2.70158 * u * u * u + 1.70158 * u * u
+				sc = sc.lerp(Vector3(s, h, s), e)
+				y = h * 0.5 * clampf(t / 0.1, 0.0, 1.0)
+			elif t >= 0.1 and t < 0.5:
+				sc = Vector3(s, h, s)
+				y = h * 0.5
+			elif t >= 0.5:   # sink back (quad ease in)
+				var q := clampf((t - 0.5) / 0.25, 0.0, 1.0)
+				q *= q
+				sc = Vector3(s, h, s).lerp(Vector3(s * 0.3, 0.01, s * 0.3), q)
+				y = h * 0.5 * (1.0 - q)
+			mm.set_instance_transform(i, Transform3D(Basis.from_euler(d.tilt).scaled_local(sc), Vector3(d.x, y, d.z)))
+	place.call(0.0)
+	mmi.create_tween().tween_method(place, 0.0, 0.85, 0.85)
 
 static func _spiral(fx: Fx, foot: Vector3, col: Color, s: float) -> void:
 	for k in 2:

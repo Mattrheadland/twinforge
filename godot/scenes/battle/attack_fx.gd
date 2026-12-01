@@ -12,6 +12,7 @@
 # fight's warm-up (warm) so nothing compiles mid-fight on the phone.
 class_name AttackFx
 
+const STREAKS := preload("res://shaders/movefx/streaks.gdshader")
 static var _c := {}   # meshes, materials and textures, built once
 
 # ---------------------------------------------------------------- materials
@@ -376,7 +377,23 @@ static func prop(fx: Fx, kind: String, col: Color) -> Node3D:
 			add.call(_cyl(0.008, 0.012, 0.08, 4), plastic(Color("#5A3A24"), 0.8), Vector3(-0.2, 0, 0), Vector3(0, 0, PI / 2))
 		_:
 			add.call(_sphere(0.14), plastic(col, 0.4, 0.0, 0.5))
-	if kind in LIVE_PARTS or root.get_child_count() < 2:
+	if kind in LIVE_PARTS:
+		# the body bakes into one mesh; the flapping wings stay their own nodes
+		var body := Node3D.new()
+		for ch in root.get_children():
+			if not ch.has_meta("wing"):
+				ch.reparent(body, false)
+		var bk := bake_key + ":body"
+		if not _c.has(bk):
+			_c[bk] = _bake(body)
+		body.free()
+		var mi := MeshInstance3D.new()
+		mi.mesh = _c[bk]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		root.move_child(mi, 0)
+		return root
+	if root.get_child_count() < 2:
 		return root
 	var baked := _bake(root)
 	_c[bake_key] = baked
@@ -494,8 +511,7 @@ static func hit(b: Node, kind: String, at: Vector3, col: Color, s := 1.0, foot :
 			fx.debris(at, 14)
 			_ring(b, at, Color(1, 0.7, 0.3), 2.8 * s, 0.35)
 		"pumpkin":
-			_chunks(b, at, Color("#FF7A1A"), 22, 0.09)
-			_chunks(b, at, Color("#FFF1C1"), 14, 0.035)   # seeds
+			_chunks(b, at, Color("#FF7A1A"), 36, 0.07, false, false, Vector3.ZERO, Color("#FFF1C1"))   # rind and seeds, one emitter
 			fx.burst(at, {"amount": 14, "life": 0.7, "speed": 2.5, "size": 1.6, "quad": 0.8, "energy": 2.0, "damp": 2.5, "gravity": Vector3(0, 0.5, 0),
 				"cols": [Color(1, 0.85, 0.4, 1), Color(1, 0.5, 0.1, 0.8), Color(0.5, 0.2, 0.0, 0)]})
 			_pow(b, at, Color(1, 0.95, 0.6), Color("#FF7A1A"), 0.8 * s, 8)
@@ -544,8 +560,7 @@ static func hit(b: Node, kind: String, at: Vector3, col: Color, s := 1.0, foot :
 				"cols": [Color(0.9, 0.8, 1, 1), Color("#8A5CD8"), Color(0.3, 0.1, 0.5, 0)]})
 			_ring(b, at, Color("#8A5CD8"), 2.2 * s, 0.4)
 		"feathers":
-			_chunks(b, at, Color("#2E9E44"), 12, 0.07, false, true)
-			_chunks(b, at, Color("#F5F1E6"), 10, 0.06, false, true)
+			_chunks(b, at, Color("#2E9E44"), 22, 0.065, false, true, Vector3.ZERO, Color("#F5F1E6"))   # green and white, one emitter
 			_pow(b, at, Color(1, 1, 1), Color("#2E9E44"), 0.7 * s, 7)
 		"wood":   # splinters and a few leaves
 			_chunks(b, at, Color("#7A5230"), 18, 0.06, false, false, Vector3(0.035, 0.035, 0.16))
@@ -553,7 +568,7 @@ static func hit(b: Node, kind: String, at: Vector3, col: Color, s := 1.0, foot :
 			_pow(b, at, Color(1, 0.95, 0.8), col, 0.8 * s, 7)
 		"roots":
 			var rs := fx.roots(Vector3(foot.x, 0, 0), 5)
-			b.later(1.1, func(): for r in rs: if is_instance_valid(r): r.queue_free())
+			for r in rs: fx._free_later(r, 1.1)
 			fx.dust(Vector3(foot.x, 0.05, foot.z), 28)
 			fx.debris(Vector3(foot.x, 0.3, foot.z), 12)
 		"thorns":
@@ -692,7 +707,7 @@ static func _glint(b: Node, at: Vector3, s: float) -> void:
 	tw.tween_property(g, "scale", Vector3.ONE * 0.01, 0.2)
 
 ## Pieces flung from the hit: chunks, seeds, goo, feathers, splinters.
-static func _chunks(b: Node, at: Vector3, col: Color, n: int, size: float, round := false, flat := false, box := Vector3.ZERO) -> void:
+static func _chunks(b: Node, at: Vector3, col: Color, n: int, size: float, round := false, flat := false, box := Vector3.ZERO, mix := Color(0, 0, 0, 0)) -> void:
 	var key := "chunk%s%s%s%.3f%s" % [round, flat, str(box), size, ""]
 	var mesh: Mesh = _cache(key, func():
 		var mm: Mesh
@@ -719,7 +734,9 @@ static func _chunks(b: Node, at: Vector3, col: Color, n: int, size: float, round
 		return mm)
 	b.fx.burst(at, {"amount": n, "life": 1.4 if not flat else 2.4, "speed": 6.0 if not flat else 3.5, "dir": Vector3.UP, "spread": 70.0, "size": 1.3, "mesh": mesh,
 		"bounce": not flat, "spin": 500.0, "gravity": Vector3(0, -9.0 if not flat else -1.4, 0), "damp": 0.0 if not flat else 1.5, "turb": 0.0 if not flat else 1.2,
-		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0], "initial_cols": [col, col.lightened(0.15), col.darkened(0.15)]})
+		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0],
+		"initial_cols": [col, col.lightened(0.15), col.darkened(0.15)] if mix.a == 0.0 else [col, col.darkened(0.15), mix, mix],
+		"initial_offs": [0.0, 0.5, 1.0] if mix.a == 0.0 else [0.0, 0.58, 0.62, 1.0]})
 
 static func _bubbles(b: Node, at: Vector3, n: int, s: float) -> void:
 	var fx: Fx = b.fx
@@ -879,13 +896,33 @@ static func _waves(b: Node, at: Vector3, col: Color, n: int, s: float) -> void:
 
 ## Wind: long streaks blowing across, with leaves.
 static func _wind(b: Node, at: Vector3, col: Color, s: float) -> void:
+	# eight streaks in one mesh (one draw call), each sweeping 0.03 s after the last
 	var fx: Fx = b.fx
+	var basis := Basis(Vector3.BACK, -PI / 2 if b.F["hero"].global_position.x < at.x else PI / 2)
+	var ln := 2.4 * s
+	var w := 0.1
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 8:
-		var m := MoveFx._swoosh_mat(fx, Color(0.85, 0.95, 1.0).lerp(col, 0.3), 3.0, 0.8)
-		var p := at + Vector3(randf_range(-1.6, 0.4), randf_range(-0.9, 0.9), randf_range(-0.3, 0.5))
-		var mi := MoveFx._node(fx, MoveFx._streak(2.4 * s, 0.1), m, p, 0.6)
-		mi.basis = Basis(Vector3.BACK, -PI / 2 if b.F["hero"].global_position.x < at.x else PI / 2)
-		MoveFx._sweep(mi, m, 0.25, 0.03 * i, 0.02, 0.2)
+		var xf := Transform3D(basis, Vector3(randf_range(-1.6, 0.4), randf_range(-0.9, 0.9), randf_range(-0.3, 0.5)))
+		var v := [[Vector3(-w * 0.5, ln, 0), Vector2(0, 0)], [Vector3(w * 0.5, ln, 0), Vector2(0, 1)],
+			[Vector3(-w * 0.5, 0, 0), Vector2(1, 0)], [Vector3(w * 0.5, 0, 0), Vector2(1, 1)]]
+		for k in [0, 1, 3, 0, 3, 2]:
+			st.set_uv(v[k][1])
+			st.set_uv2(Vector2(0.03 * i, 0.0))
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(xf * (v[k][0] as Vector3))
+	var m := ShaderMaterial.new()
+	m.shader = STREAKS
+	m.set_shader_parameter("noise_tex", fx.noise_tex)
+	m.set_shader_parameter("col", Color(0.85, 0.95, 1.0).lerp(col, 0.3))
+	m.set_shader_parameter("energy", 3.0)
+	m.set_shader_parameter("tail", 0.8)
+	m.set_shader_parameter("dur", 0.25)
+	m.set_shader_parameter("hold", 0.02)
+	m.set_shader_parameter("fade", 0.2)
+	var mi := MoveFx._node(fx, st.commit(), m, at, 0.75)
+	mi.create_tween().tween_method(func(v: float): m.set_shader_parameter("t", v), 0.0, 0.75, 0.75)
 	fx.leaves(at, 18)
 
 # ---------------------------------------------------------------- warm-up

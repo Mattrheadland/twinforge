@@ -137,6 +137,9 @@ func burst(at: Vector3, o := {}) -> GPUParticles3D:
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	pm.emission_sphere_radius = o.get("shape_r", 0.1)
+	if o.has("box"):
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = o["box"]
 	pm.direction = o.get("dir", Vector3.UP)
 	pm.spread = o.get("spread", 180.0)
 	pm.initial_velocity_min = o.get("speed", 4.0) * 0.4
@@ -248,15 +251,27 @@ func dust(at: Vector3, amount := 30) -> void:
 	burst(at, {"amount": amount, "life": 1.6, "speed": 3.0, "dir": Vector3.UP, "spread": 70.0, "size": 1.6, "quad": 0.9, "add": false, "energy": 1.0, "damp": 2.5, "gravity": Vector3(0, -0.5, 0),
 		"cols": [Color(0.5, 0.38, 0.4, 0.0), Color(0.5, 0.38, 0.4, 0.7), Color(0.4, 0.3, 0.35, 0.0)], "offs": [0.0, 0.1, 1.0]})
 
-func debris(at: Vector3, amount := 24) -> void:
+func debris(at: Vector3, amount := 24, extra := {}) -> void:
 	var bm: BoxMesh = _meshes.get("debris")
 	if bm == null:
 		bm = BoxMesh.new()
 		bm.size = Vector3(0.06, 0.045, 0.05)
 		bm.material = arena.carved(Color(0.3, 0.2, 0.25), Color(0.45, 0.3, 0.35))
 		_meshes["debris"] = bm
-	burst(at, {"amount": amount, "life": 1.6, "speed": 6.0, "dir": Vector3.UP, "spread": 55.0, "size": 1.4, "mesh": bm, "bounce": true, "spin": 300.0,
-		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0]})
+	var o := {"amount": amount, "life": 1.6, "speed": 6.0, "dir": Vector3.UP, "spread": 55.0, "size": 1.4, "mesh": bm, "bounce": true, "spin": 300.0,
+		"cols": [Color.WHITE, Color.WHITE, Color.WHITE], "offs": [0.0, 0.5, 1.0]}
+	o.merge(extra, true)
+	burst(at, o)
+
+## Dust and chips along a floor crack from a to b, as one emitter each that
+## spreads its puffs over the first `spread` seconds (two draw calls, not ten).
+func crack_dust(a: Vector3, b: Vector3, dust_n := 50, debris_n := 20, spread := 0.25) -> void:
+	var mid := (a + b) * 0.5
+	var half := Vector3(snappedf(absf(b.x - a.x) * 0.5, 0.25), 0.05, 0.1)   # snapped so the pool reuses them
+	var ex := 1.0 - spread / 1.6
+	burst(mid, {"amount": dust_n, "life": 1.6, "explode": ex, "box": half, "speed": 3.0, "dir": Vector3.UP, "spread": 70.0, "size": 1.6, "quad": 0.9, "add": false, "energy": 1.0, "damp": 2.5, "gravity": Vector3(0, -0.5, 0),
+		"cols": [Color(0.5, 0.38, 0.4, 0.0), Color(0.5, 0.38, 0.4, 0.7), Color(0.4, 0.3, 0.35, 0.0)], "offs": [0.0, 0.1, 1.0]})
+	debris(mid + Vector3(0, 0.1, 0), debris_n, {"explode": ex, "box": half})
 
 func leaves(at: Vector3, amount := 40) -> void:
 	var q: QuadMesh = _meshes.get("leaf")
@@ -581,34 +596,46 @@ func _gem_build(col: Color) -> Node3D:
 
 # ---------- haunted roots ----------
 func roots(center: Vector3, count := 7) -> Array:
-	var out := []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-	for i in count:
-		var a := TAU * i / count + rng.randf_range(-0.3, 0.3)
-		var r0 := rng.randf_range(1.0, 1.5)
-		var base := center + Vector3(cos(a) * r0, -0.3, sin(a) * r0 * 0.8)
-		var pts := PackedVector3Array()
-		var rad := PackedFloat32Array()
-		var h := rng.randf_range(1.6, 2.6)
-		for k in 9:
-			var t := k / 8.0
-			var inward := (center - base) * Vector3(1, 0, 1) * t * 0.75
-			pts.append(base + inward + Vector3(sin(t * 5.0 + i) * 0.15, t * h, cos(t * 4.0 + i) * 0.12))
-			rad.append(lerp(0.2, 0.025, t))
-		var mk := "root%s_%d" % [center, i]
-		if not _meshes.has(mk):
-			_meshes[mk] = arena._tube(pts, rad, 7)
-		var mi: MeshInstance3D = _slot(mk, func():
-			var n := MeshInstance3D.new()
-			n.mesh = _meshes[mk]
-			var rm := ShaderMaterial.new()
-			rm.shader = preload("res://shaders/root.gdshader")
-			n.material_override = rm
-			return n)
-		mi.material_override.set_shader_parameter("grow", 0.0)
-		out.append(mi)
-	return out
+	# All roots of one burst are one mesh (one draw call), built once per count
+	# around the origin and moved into place. They grow up out of the floor,
+	# hold, then sink back (the shader's grow was never animated, so before this
+	# they were drawn but every pixel was discarded).
+	var mk := "roots_%d" % count
+	if not _meshes.has(mk):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 42
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in count:
+			var a := TAU * i / count + rng.randf_range(-0.3, 0.3)
+			var r0 := rng.randf_range(1.0, 1.5)
+			var base := Vector3(cos(a) * r0, -0.3, sin(a) * r0 * 0.8)
+			var pts := PackedVector3Array()
+			var rad := PackedFloat32Array()
+			var h := rng.randf_range(1.6, 2.6)
+			for k in 9:
+				var t := k / 8.0
+				var inward := -base * Vector3(1, 0, 1) * t * 0.75
+				pts.append(base + inward + Vector3(sin(t * 5.0 + i) * 0.15, t * h, cos(t * 4.0 + i) * 0.12))
+				rad.append(lerp(0.2, 0.025, t))
+			st.append_from(arena._tube(pts, rad, 7), 0, Transform3D())
+		_meshes[mk] = st.commit()
+	var mi: MeshInstance3D = _slot(mk, func():
+		var n := MeshInstance3D.new()
+		n.mesh = _meshes[mk]
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var rm := ShaderMaterial.new()
+		rm.shader = preload("res://shaders/root.gdshader")
+		n.material_override = rm
+		return n)
+	mi.position = center
+	var m: ShaderMaterial = mi.material_override
+	m.set_shader_parameter("grow", 0.0)
+	var tw := mi.create_tween()
+	tw.tween_method(func(v: float): m.set_shader_parameter("grow", v), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.45)
+	tw.tween_method(func(v: float): m.set_shader_parameter("grow", v), 1.0, 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	return [mi]
 
 func ghosts(center: Vector3, life := 3.0) -> GPUParticles3D:
 	var pl := pool()

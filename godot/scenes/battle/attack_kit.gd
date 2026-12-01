@@ -698,12 +698,10 @@ static func _deliver(b: Node, att: String, def: String, r: Dictionary, col: Colo
 			var g0 := Vector3(foot_a.x + b.F[att].facing * 0.5, 0.03, 0.0)
 			var g1 := Vector3(foot_d.x, 0.03, 0.0)
 			var steps := 5
+			fx.crack_dust(g0.lerp(g1, 1.0 / steps), g1, 10 * steps, 4 * steps, 0.05 * steps)
 			for k in steps:
 				var p := g0.lerp(g1, float(k + 1) / steps)
-				b.later(0.05 * k, func():
-					fx.dust(p, 10)
-					fx.debris(p + Vector3(0, 0.1, 0), 4)
-					fx.ground_ring(p, wc, 1.4, 0.4))
+				b.later(0.05 * k, func(): fx.ground_ring(p, wc, 1.4, 0.4))
 			if i == 0:
 				fx.ground_ring(g0, wc, 3.0)
 				b.shake = maxf(b.shake, 0.35)
@@ -991,6 +989,7 @@ static func warm(b: Node) -> void:
 		var o := _trail_opts(k)
 		var e: GPUParticles3D = b.fx.trail(at, o)
 		b.fx.end_trail(e, o)
+	b.fx.crack_dust(at, at + Vector3(3, 0, 0))   # floor cracks' box emitters
 	AttackSpecials.warm(b)
 
 ## Landing words for the moves that came without one, so each hit says its
