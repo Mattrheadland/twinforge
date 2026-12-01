@@ -175,13 +175,14 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"../shared/engine-fc74679e3b97","experimentalVK":false,"fileSizes":{"index.pck":6448488,"../shared/engine-fc74679e3b97.wasm":39514754,"../shared/assets-31b9e5040675.pck":41540536},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js","mainPack":"index.pck"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"../shared/engine-fc74679e3b97","experimentalVK":false,"fileSizes":{"index.pck":6452888,"../shared/engine-fc74679e3b97.wasm":39514754,"../shared/art-a324ac0790a2.pck":12677928},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js","mainPack":"index.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 // TwinForge (tools/web_share_split.py): the engine, the art pack and the board pack live in
 // ../shared/ under names that change only when they do, so a new version reuses them.
 window.tfBoardPck = '../shared/board-fb0a66cd9d4c.pck';
-const TF_ART = '../shared/assets-31b9e5040675.pck';
+const TF_ART = '../shared/art-a324ac0790a2.pck';
+const TF_REST = '../shared/rest-50f16240eacc.pck';
 // On a first visit, let this folder's service worker take the page before anything big is
 // fetched, so the downloads are saved and the next visit (or the next version) reuses them.
 const tfWorker = (async () => {
@@ -198,13 +199,52 @@ const tfWorker = (async () => {
 })();
 {
 	const startGame = engine.startGame.bind(engine);
-	engine.startGame = (o) => tfWorker.then(() => {
-		// the art pack downloads alongside the engine and the code pack; the engine starts
-		// once all three are in (packs.gd mounts the art first thing)
-		const art = engine.preloadFile(TF_ART, '/tmp/tf_assets.pck');
+	engine.startGame = (o) => tfWorker.then(async () => {
+		// the first art pack (starter toys, sounds) downloads alongside the engine and the
+		// code pack, and the engine starts once all three are in (packs.gd mounts the art
+		// first thing). The rest of the toys come with them when the phone has them saved;
+		// otherwise they download once the game is running, while the child plays.
+		let restSaved = false;
+		try { restSaved = !!(await caches.match(new URL(TF_REST, location.href).href)); } catch (e) {}
+		const art = [engine.preloadFile(TF_ART, '/tmp/tf_assets.pck')];
+		if (restSaved) art.push(engine.preloadFile(TF_REST, '/tmp/tf_rest.pck'));
+		else window.tfRest = { state: 'wait', got: 0, total: 0, err: '' };
 		const start = engine.start;
-		engine.start = (...a) => art.then(() => start.apply(engine, a));
+		engine.start = (...a) => Promise.all(art).then(() => start.apply(engine, a)).then((r) => {
+			if (!restSaved) tfFetchRest();
+			return r;
+		});
 		return startGame(o);
+	});
+}
+// The rest of the toys, fetched in the background and handed straight to the game's file
+// system (like the board pack, scenes/board/board.gd), retried until it lands.
+function tfFetchRest() {
+	const st = window.tfRest;
+	st.state = 'run';
+	(async () => {
+		const r = await fetch(new URL(TF_REST, location.href).href);
+		if (!r.ok) throw new Error('server said ' + r.status);
+		st.total = +(r.headers.get('content-length') || 0);
+		st.got = 0;
+		const rd = r.body.getReader();
+		let buf = st.total > 0 ? new Uint8Array(st.total) : null, parts = [];
+		for (;;) {
+			const { done, value } = await rd.read();
+			if (done) break;
+			if (buf && st.got + value.length <= buf.length) buf.set(value, st.got);
+			else { if (buf) { parts.push(buf.subarray(0, st.got)); buf = null; } parts.push(value); }
+			st.got += value.length;
+		}
+		if (!buf) { buf = new Uint8Array(st.got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; } parts = null; }
+		else if (st.got < buf.length) throw new Error('download stopped at ' + st.got + ' of ' + buf.length);
+		engine.copyToFS('/tmp/tf_rest.pck', buf.buffer);
+		buf = null;
+		st.state = 'done';
+	})().catch((e) => {
+		st.state = 'fail';
+		st.err = String((e && e.message) || e).slice(0, 120);
+		setTimeout(tfFetchRest, 5000);
 	});
 }
 
