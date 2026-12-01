@@ -34,7 +34,7 @@ const EASY_STARTS := ["B", "C", "D", "F", "L", "M", "P", "S", "T", "Z"]
 const VOWELS := ["a", "e", "i", "o", "u"]
 const CONSONANTS := ["b", "c", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "w", "z"]
 ## Toy names for little story problems.
-const STORY_NAMES := ["Rex", "Remy", "Billy", "Arthur", "Wanda"]
+const STORY_NAMES := ["Rex", "Remy", "Pip", "Arthur", "Wanda"]
 const WORD_LABEL := {"yoyo": "yo-yo"}
 
 
