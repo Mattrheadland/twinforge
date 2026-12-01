@@ -1,7 +1,10 @@
 ## The board's three save slots: shown each time the board opens from the menu. Each slot
 ## shows its toy, the world it stands in, its stars and when it was last played; an empty
 ## slot starts a new board. Board progress saves to the chosen slot by itself after every
-## turn (board_core/progress.gd, save slots).
+## turn (board_core/progress.gd, save slots). A filled slot has a small round erase button
+## in its corner: it asks "Erase this save?" with NO first (tapping outside, BACK or Escape
+## also mean no) and only YES clears the slot, which then shows NEW GAME. The erase button
+## never picks the slot.
 ##   var i: int = await SlotPick.choose(host)   # 0..2, or -1 for BACK
 extends CanvasLayer
 
@@ -14,6 +17,11 @@ const TINTS := [Color("#4F86E8"), Color("#2E9E44"), Color("#B45AE0")]
 
 var _root: Control
 var _done := false
+var _cards: Array = []       # the three slot cards, by slot
+var _ask: Control = null     # the "Erase this save?" box while it's up
+var _ask_slot := -1
+var _ask_at := 0.0           # when the box opened (YES waits a moment, so a double tap can't erase)
+const YES_DELAY := 0.45
 
 static func choose(host: Node) -> int:
 	var p = load("res://scenes/board/slot_pick.gd").new()
@@ -63,10 +71,11 @@ func _build() -> void:
 		var c := _card(i, info[i], now)
 		c.position = Vector2(gap + i * (CARD.x + gap), 250)
 		_root.add_child(c)
+		_cards.append(c)
 		_pop(c, 0.06 * i)
 	var back := Glass.pill("BACK", Color("#6A6F86"), Vector2(250, 104), 44)
 	back.position = Vector2(60, H - 104 - 46)
-	back.pressed.connect(func(): _pick(-1))
+	back.pressed.connect(func(): _close_ask() if _ask else _pick(-1))
 	_root.add_child(back)
 	Sound.sfx("whoosh")
 
@@ -156,7 +165,153 @@ func _card(i: int, s: Dictionary, now: int) -> Control:
 		_ignore(dl)
 		row.add_child(dl)
 	b.add_child(row)
+	b.add_child(_erase_button(i))
 	return b
+
+## the small round erase button in a filled card's top corner. It's a child of the card,
+## so it's drawn on top and takes the tap itself: the card under it never gets pressed.
+func _erase_button(i: int) -> Button:
+	var d := Vector2(104, 104)
+	var e := Button.new()
+	e.name = "Erase"
+	e.size = d
+	e.custom_minimum_size = d
+	e.position = Vector2(CARD.x - d.x - 18, 16)
+	e.focus_mode = Control.FOCUS_NONE
+	e.mouse_filter = Control.MOUSE_FILTER_STOP
+	e.tooltip_text = "Erase this save"
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#C9384A") if st != "pressed" else Color("#A02A3A")
+		if st == "hover": sb.bg_color = Color("#D94A5C")
+		sb.border_color = Glass.INK
+		sb.set_border_width_all(6)
+		sb.set_corner_radius_all(int(d.x * 0.5))
+		e.add_theme_stylebox_override(st, sb)
+	var icon := TrashIcon.new()
+	icon.size = d
+	e.add_child(icon)
+	e.pivot_offset = d * 0.5
+	e.button_down.connect(func(): e.scale = Vector2.ONE * 0.9)
+	e.button_up.connect(func(): e.scale = Vector2.ONE)
+	e.pressed.connect(func(): _open_ask(i))
+	return e
+
+## "Erase this save?" over everything: NO is the big safe answer and has the focus.
+func _open_ask(i: int) -> void:
+	if _done or _ask:
+		return
+	Sound.sfx("warn")
+	_ask_slot = i
+	_ask_at = Time.get_ticks_msec() / 1000.0
+	var info: Dictionary = Progress.slot_info(Progress.state)[i]
+	var a := Control.new()
+	a.name = "EraseAsk"
+	a.size = Vector2(W, H)
+	a.mouse_filter = Control.MOUSE_FILTER_STOP
+	# a dim over the whole screen (past the page's edges); a tap on it means no
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.08, 0.72)
+	dim.position = Vector2(-W, -H)
+	dim.size = Vector2(W * 3, H * 3)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_close_ask())
+	a.add_child(dim)
+	var box_size := Vector2(980, 560)
+	var box := Control.new()
+	box.size = box_size
+	box.position = (Vector2(W, H) - box_size) * 0.5
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tint: Color = TINTS[i]
+	box.add_child(Glass.frost(box_size, Color(tint.r, tint.g, tint.b, 0.30), 48.0))
+	var rim := Panel.new()
+	rim.size = box_size
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = tint.lightened(0.3)
+	sb.set_border_width_all(6)
+	sb.set_corner_radius_all(48)
+	rim.add_theme_stylebox_override("panel", sb)
+	box.add_child(rim)
+	var q := Glass.label("Erase this save?", 84, Glass.GOLD, 18)
+	q.position = Vector2(0, 50)
+	q.size = Vector2(box_size.x, 110)
+	_ignore(q)
+	box.add_child(q)
+	var hero := str(info.get("hero", ""))
+	var who := "SLOT %d" % (i + 1)
+	if hero != "":
+		who += "  " + Roster.display_name(hero).to_upper()
+	var w := Glass.label(who, 48, Color.WHITE, 12)
+	w.position = Vector2(30, 170)
+	w.size = Vector2(box_size.x - 60, 70)
+	w.clip_text = true
+	_ignore(w)
+	box.add_child(w)
+	var warn := Glass.label("Its board and stars will be gone.", 38, Color(1, 1, 1, 0.85), 8, false)
+	warn.position = Vector2(30, 248)
+	warn.size = Vector2(box_size.x - 60, 60)
+	_ignore(warn)
+	box.add_child(warn)
+	var no := Glass.pill("NO", Color("#2E9E44"), Vector2(380, 132), 60)
+	no.name = "No"
+	no.position = Vector2(box_size.x * 0.5 + 30, 360)
+	no.pressed.connect(_close_ask)
+	box.add_child(no)
+	var yes := Glass.pill("YES, ERASE", Color("#C9384A"), Vector2(380, 132), 46)
+	yes.name = "Yes"
+	yes.position = Vector2(box_size.x * 0.5 - 30 - 380, 360)
+	yes.pressed.connect(_erase_yes)
+	box.add_child(yes)
+	a.add_child(box)
+	_root.add_child(a)
+	_ask = a
+	box.pivot_offset = box_size * 0.5
+	box.scale = Vector2.ONE * 0.85
+	a.modulate.a = 0.0
+	var tw := a.create_tween().set_parallel(true)
+	tw.tween_property(a, "modulate:a", 1.0, 0.15)
+	tw.tween_property(box, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	no.grab_focus.call_deferred()
+
+## No (or a tap outside, BACK, Escape): the box goes, nothing changes.
+func _close_ask() -> void:
+	if _ask == null:
+		return
+	Sound.sfx("tap")
+	_ask.queue_free()
+	_ask = null
+	_ask_slot = -1
+
+## Yes: clear the slot, save, and show it as NEW GAME. Waits out a double tap.
+func _erase_yes() -> void:
+	if _ask == null or _ask_slot < 0:
+		return
+	if Time.get_ticks_msec() / 1000.0 - _ask_at < YES_DELAY:
+		return
+	var i := _ask_slot
+	Progress.clear_slot(Progress.state, i)
+	Progress.save_game()
+	Sound.sfx("pop")
+	_ask.queue_free()
+	_ask = null
+	_ask_slot = -1
+	var old: Control = _cards[i]
+	var c := _card(i, Progress.slot_info(Progress.state)[i], _local(int(Time.get_unix_time_from_system())))
+	c.position = old.position
+	_root.add_child(c)
+	_root.move_child(c, old.get_index())
+	_cards[i] = c
+	old.queue_free()
+	_pop(c, 0.0)
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if _ask and ev.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close_ask()
 
 func _ignore(c: Control) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -172,7 +327,7 @@ func _pop(c: Control, delay: float) -> void:
 	tw.tween_property(c, "modulate:a", 1.0, 0.2)
 
 func _pick(i: int) -> void:
-	if _done:
+	if _done or _ask:
 		return
 	_done = true
 	Sound.sfx("select" if i >= 0 else "tap")
@@ -197,6 +352,24 @@ class Plus extends Control:
 		draw_line(c - Vector2(0, a), c + Vector2(0, a), Glass.INK, 34.0)
 		draw_line(c - Vector2(a - 4, 0), c + Vector2(a - 4, 0), col, 22.0)
 		draw_line(c - Vector2(0, a - 4), c + Vector2(0, a - 4), col, 22.0)
+
+## a drawn trash can for the erase button
+class TrashIcon extends Control:
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var u := minf(size.x, size.y) / 100.0
+		var c := size * 0.5
+		var white := Color.WHITE
+		# lid and handle
+		draw_rect(Rect2(c + Vector2(-26, -26) * u, Vector2(52, 8) * u), white)
+		draw_rect(Rect2(c + Vector2(-9, -33) * u, Vector2(18, 8) * u), white)
+		# can, slightly narrower at the bottom
+		var can := PackedVector2Array([c + Vector2(-21, -14) * u, c + Vector2(21, -14) * u,
+			c + Vector2(17, 30) * u, c + Vector2(-17, 30) * u])
+		draw_colored_polygon(can, white)
+		for x in [-9.0, 0.0, 9.0]:
+			draw_line(c + Vector2(x, -7) * u, c + Vector2(x * 0.85, 23) * u, Color("#C9384A"), 4.0 * u)
 
 ## a small drawn star (the game font has no star glyph)
 class Star extends Control:

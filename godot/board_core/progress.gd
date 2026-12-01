@@ -279,6 +279,18 @@ static func use_slot(s: Dictionary, i: int) -> void:
 	s["hero"] = str(sl.get("hero", s.get("hero", "")))
 	s["stars"] = int(sl.get("stars", 0))
 
+## Erase slot i's board: it shows as empty / New Game again. If it's the slot in play,
+## the board in play goes too (no board, no stars), so the next save can't write it back.
+## Forge-Ups, the story and the grown-up settings are the player's, not the slot's: kept.
+static func clear_slot(s: Dictionary, i: int) -> void:
+	ensure_slots(s)
+	if i < 0 or i >= SLOTS:
+		return
+	s.slots[i] = {}
+	if i == slot_index(s):
+		s["board_runs"] = {}
+		s["stars"] = 0
+
 ## What the slot list shows: [{empty, hero, world, stars, played}] for each slot.
 static func slot_info(s: Dictionary) -> Array:
 	ensure_slots(s)
