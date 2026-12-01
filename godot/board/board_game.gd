@@ -1546,12 +1546,20 @@ func _story_won(sp: Dictionary) -> void:
 	var cards := _story_cards_on()
 	# the last newly playable toy's card also says who to rescue next (the next reward)
 	var playable := _playable()
-	var new_play: Array = freed.filter(func(i): return playable.has(i) and not (sp.final and i != "payne"))
+	var new_play: Array = freed.filter(func(i): return playable.has(i) and i != hero_id and not (sp.final and i != "payne"))
 	var nxt := TFStory.next_rescue(st, playable)
 	for id in freed:
 		if sp.final and id != "payne":
 			continue   # the finale brings everyone else home at once
 		var nm := _story_name(id)
+		if id == hero_id:
+			# the toy you're playing is never "rescued" (grown-up "all toys" runs); a few
+			# still carry a clue the story needs, played as a plain card (locked as-variants)
+			var alt := TFStory.home_as(id)
+			if cards and not alt.is_empty():
+				voice.stop()
+				await StoryCard.play_lines(self, "", str(alt.get("title", "")), Color("#7FE08A"), alt.lines)
+			continue
 		if TFStory.home_lines(id).is_empty():
 			# a little toy: a quick cheer on the board, no card
 			hud.banner(TFStory.line("little_home") % nm, UIStyle.GREEN, 1.2)

@@ -227,6 +227,12 @@ static func boss_intro(foe: String, giant: bool) -> String:
 static func home_lines(id: String) -> Array:
 	return data().get("home", {}).get(id, [])
 
+## For the toy you're playing: the card that plays in place of its "Rescued!" card, or {}
+## (most have none: their home card is just skipped).
+static func home_as(id: String) -> Dictionary:
+	var h = data().get("home_as", {}).get(id, {})
+	return h if h is Dictionary and h.get("lines", []) is Array and not h.get("lines", []).is_empty() else {}
+
 static func line(key: String) -> String:
 	return str(data().get("lines", {}).get(key, ""))
 

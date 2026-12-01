@@ -101,7 +101,35 @@
           "who": "pip",
           "text": "Grab every Star Shard. Each one makes the Forge Star brighter. Let's go!"
         }
-      ]
+      ],
+      "as": {
+        "roo": [
+          {
+            "who": "pip",
+            "text": "Hello? Who's there?"
+          },
+          {
+            "who": "narrator",
+            "text": "Shadow Twins. Copies made of gloom."
+          },
+          {
+            "who": "pip",
+            "text": "Somebody built a gloomy copy machine. It can copy every toy. Even you!"
+          },
+          {
+            "who": "pip",
+            "text": "But here's the good part. Pop a shadow, and its real toy zooms home!"
+          },
+          {
+            "who": "pip",
+            "text": "Hey, that's your Shadow Twin, Remy! You never growl at me."
+          },
+          {
+            "who": "pip",
+            "text": "Grab every Star Shard. Each one makes the Forge Star brighter. Let's go!"
+          }
+        ]
+      }
     },
     "ch2": {
       "kicker": "Chapter 2",
@@ -128,7 +156,31 @@
           "who": "pip",
           "text": "That's Arthur's Shadow Twin. Let's bring the real Arthur home!"
         }
-      ]
+      ],
+      "as": {
+        "arthur": [
+          {
+            "who": "narrator",
+            "text": "The hunter has made the castle his base."
+          },
+          {
+            "who": "hunter",
+            "text": "Cages loaded. Tell the Master I want my ride home."
+          },
+          {
+            "who": "hunter",
+            "text": "Huh. The spark made it. Stay out of my way, tiny."
+          },
+          {
+            "who": "pip",
+            "text": "His ride home? And who's the Master?"
+          },
+          {
+            "who": "pip",
+            "text": "Hey, that's your Shadow Twin, Arthur! Let's pop it!"
+          }
+        ]
+      }
     },
     "ch3": {
       "kicker": "Chapter 3",
@@ -141,7 +193,7 @@
         },
         {
           "who": "narrator",
-          "text": "Ragin' Rockfish was caught guarding the pier."
+          "text": "Ragin' Rockfish's Shadow Twin guards the pier."
         },
         {
           "who": "narrator",
@@ -155,7 +207,53 @@
           "who": "pip",
           "text": "William Bassford lives here. He sees everything that happens on this pier."
         }
-      ]
+      ],
+      "as": {
+        "bass": [
+          {
+            "who": "narrator",
+            "text": "Waves slap the boards of the old fishing pier."
+          },
+          {
+            "who": "narrator",
+            "text": "Ragin' Rockfish's Shadow Twin guards the pier."
+          },
+          {
+            "who": "narrator",
+            "text": "And Capt'n Crookhook got caught trying to steal the hunter's treasure."
+          },
+          {
+            "who": "pip",
+            "text": "Ha! Pop! Okay. Focus."
+          },
+          {
+            "who": "pip",
+            "text": "Home sweet pier, Bassford! You see everything that happens here."
+          }
+        ],
+        "crookhook": [
+          {
+            "who": "narrator",
+            "text": "Waves slap the boards of the old fishing pier."
+          },
+          {
+            "who": "narrator",
+            "text": "Ragin' Rockfish's Shadow Twin guards the pier."
+          },
+          {
+            "who": "narrator",
+            "text": "And the hunter stole Capt'n Crookhook's treasure."
+          },
+          {
+            "who": "pip",
+            "text": "Ha! Pop! Okay. Focus."
+          },
+          {
+            "who": "pip",
+            "text": "William Bassford lives here. He sees everything that happens on this pier."
+          }
+        ]
+      }
     },
     "ch4": {
       "kicker": "Chapter 4",
@@ -203,7 +301,7 @@
         },
         {
           "who": "pip",
-          "text": "Spooky Tree, Jack-Knife and Big Bad Wolfgang are up there!"
+          "text": "Jack-Knife and Big Bad Wolfgang are up there!"
         },
         {
           "who": "pip",
@@ -213,7 +311,41 @@
           "who": "narrator",
           "text": "Past the forest, the path climbs to the Star Bridge."
         }
-      ]
+      ],
+      "as": {
+        "jackknife": [
+          {
+            "who": "narrator",
+            "text": "The hunter's nets hang in the trees of the Haunted Forest."
+          },
+          {
+            "who": "pip",
+            "text": "Big Bad Wolfgang is up there!"
+          },
+          {
+            "who": "pip",
+            "text": "That's Wolfgang. He's not bad. I think?"
+          },
+          {
+            "who": "narrator",
+            "text": "Past the forest, the path climbs to the Star Bridge."
+          }
+        ],
+        "wolfgang": [
+          {
+            "who": "narrator",
+            "text": "The hunter's nets hang in the trees of the Haunted Forest."
+          },
+          {
+            "who": "pip",
+            "text": "Jack-Knife is up there!"
+          },
+          {
+            "who": "narrator",
+            "text": "Past the forest, the path climbs to the Star Bridge."
+          }
+        ]
+      }
     },
     "ch6": {
       "kicker": "Chapter 6",
@@ -341,6 +473,28 @@
             "who": "pip",
             "text": "We did it! Every toy is home!"
           }
+        ],
+        "nightwing": [
+          {
+            "who": "narrator",
+            "text": "The Gloom Forge breaks, and every shadow left in the worlds pops at once."
+          },
+          {
+            "who": "witch",
+            "text": "Ha! Starlight never did like chains."
+          },
+          {
+            "who": "narrator",
+            "text": "And the last giant shadow shrank down, down, down... and popped."
+          },
+          {
+            "who": "hunter",
+            "text": "Thank you, little ones. I'll guard the Star Bridge from now on."
+          },
+          {
+            "who": "pip",
+            "text": "We did it! Every toy is home!"
+          }
         ]
       }
     },
@@ -361,7 +515,23 @@
           "who": "pip",
           "text": "Psst. A new door. More worlds are waiting!"
         }
-      ]
+      ],
+      "as": {
+        "nightwing": [
+          {
+            "who": "narrator",
+            "text": "In the morning, the kid woke up. Every toy was back in the toy box."
+          },
+          {
+            "who": "narrator",
+            "text": "On the shelf sat an empty jar. Just in case."
+          },
+          {
+            "who": "pip",
+            "text": "Psst. A new door. More worlds are waiting!"
+          }
+        ]
+      }
     },
     "lore_wanda": {
       "kicker": "Chapter 4",
@@ -505,20 +675,6 @@
         "text": "Free at last! Thank you, dearies."
       }
     ],
-    "tree": [
-      {
-        "who": "tree",
-        "text": "Thank you! Now help me get my friends down from those nets!"
-      },
-      {
-        "who": "wolfgang",
-        "text": "I'm not bad, I'm just big."
-      },
-      {
-        "who": "jackknife",
-        "text": "Ha! My best tricks are back!"
-      }
-    ],
     "jackknife": [
       {
         "who": "jackknife",
@@ -528,7 +684,7 @@
     "wolfgang": [
       {
         "who": "wolfgang",
-        "text": "I'm not bad, I'm just big. Grandma will be so happy!"
+        "text": "I'm not bad, I'm just big."
       }
     ],
     "payne": [
@@ -605,5 +761,25 @@
     "haunted-forest": "in the Haunted Forest",
     "final": "at the end of the board"
   },
-  "shadow_pops_for_skin": 3
+  "shadow_pops_for_skin": 3,
+  "home_as": {
+    "note": "The toy you are playing is never \"rescued\": its home card is skipped, except these, which play as a clue card instead (locked as-variants.json).",
+    "crookhook": {
+      "title": "Spyglass Clue",
+      "lines": [
+        {
+          "who": "crookhook",
+          "text": "Arr! That hunter stole my treasure. Now he's in trouble!"
+        },
+        {
+          "who": "crookhook",
+          "text": "Cages! Headed past the bog, to that dark mountain."
+        },
+        {
+          "who": "pip",
+          "text": "We're gonna need a bigger spark."
+        }
+      ]
+    }
+  }
 }

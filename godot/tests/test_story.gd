@@ -82,6 +82,24 @@ func _main() -> void:
 	ok(nx != "witch" and nx in ["tree", "jackknife", "wolfgang"], "after the Pier, next is a Forest toy, not Wanda (got %s)" % nx)
 	Story.bring_home(walk, ["tree", "jackknife", "wolfgang"])
 	ok(Story.next_rescue(walk, playable) == "witch", "Wanda is the last toy to rescue")
+	# the starters are home from the start, so no card calls them caught (locked v3, Dec 1)
+	for cid in ["ch3", "ch5"]:
+		for l in Story.card(cid).lines:
+			ok(not (str(l.text).contains("Rockfish was caught") or str(l.text).contains("Spooky Tree")), cid + ": no starter is called caught")
+	ok(not Story.home_lines("jackknife").is_empty() and not Story.home_lines("wolfgang").is_empty(), "Jack-Knife and Wolfgang each come home with a line")
+	ok(Story.home_lines("tree").is_empty(), "no home card for Spooky Tree (a starter, never caught)")
+	# playing as a toy the story talks about (grown-up "all toys" runs)
+	var pv := {"ch1": ["roo", "Shadow Twin, Remy"], "ch2": ["arthur", "Shadow Twin, Arthur"], "ch3": ["bass", "Home sweet pier"],
+		"epilogue": ["nightwing", "empty jar"], "finale": ["nightwing", "last giant shadow"]}
+	for cid in pv:
+		ok(Story.card_for(cid, pv[cid][0]).lines.any(func(l): return str(l.text).contains(pv[cid][1])), "%s as %s reads right" % [cid, pv[cid][0]])
+	ok(not Story.card_for("finale", "nightwing").lines.any(func(l): return str(l.text).contains("jar")), "as Czernobog, nobody jars you")
+	ok(not Story.card_for("ch5", "wolfgang").lines.any(func(l): return str(l.text).contains("Wolfgang")), "as Wolfgang, Pip doesn't wonder about you")
+	ok(Story.card_for("ch3", "crookhook").lines.any(func(l): return str(l.text).contains("stole Capt'n Crookhook's treasure")), "as Crookhook, the Pier says the hunter robbed you")
+	ok(not Story.home_as("crookhook").is_empty(), "as Crookhook, the spyglass clue still plays")
+	ok(Story.home_as("roo").is_empty() and Story.home_as("arthur").is_empty(), "as Remy or Arthur, your home card is just skipped")
+	var bg_src := FileAccess.get_file_as_string("res://board/board_game.gd")
+	ok(bg_src.contains("if id == hero_id:") and bg_src.contains("i != hero_id"), "the board never rescues the toy you're playing")
 
 	# the grown-up switch
 	d.settings["allToysOpen"] = true
