@@ -1,5 +1,5 @@
 // Plays each world's theme (src/audio/music.js) on sampled instruments and saves loopable
-// audio for the game: node tools/music_render.mjs <GeneralUser.sf2> <out dir>
+// audio for the game: node tools/music_render.mjs <GeneralUser.sf2> <out dir> [track names, default all]
 // Needs spessasynth_core (Apache 2.0) installed next to this repo, not in package.json:
 //   npm i --no-save --ignore-scripts spessasynth_core@4.4.5 generaluser@1.47.1
 // The tunes are the game's own (Matt's brief, Oct 15); only the instruments change. Each loop
@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { TRACKS } from '../src/audio/music.js';
 import { loopSeconds } from '../src/audio/recorded.js';
 
-const [sf2, outDir] = process.argv.slice(2);
+const [sf2, outDir, ...only] = process.argv.slice(2);
 const { BasicMIDI, SoundBankLoader, SpessaSynthProcessor, SpessaSynthSequencer } = await import('spessasynth_core');
 
 // General MIDI programs (0-based) for each synth voice, per track. ROCK is the default band.
@@ -95,6 +95,7 @@ const bank = SoundBankLoader.fromArrayBuffer(fs.readFileSync(sf2).buffer);
 fs.mkdirSync(outDir, { recursive: true });
 const report = {};
 for (const [name, tr] of Object.entries(TRACKS)) {
+  if (only.length && !only.includes(name)) continue;
   const loop = tr.loop !== false;
   const { bytes, seconds } = toMidi(name, tr, loop ? 2 : 1);
   const synth = new SpessaSynthProcessor(SR, { eventsEnabled: false });
