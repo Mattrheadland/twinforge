@@ -1,5 +1,5 @@
 {
- "note": "TwinForge character move sounds (own work, docs/ASSET_RIGHTS.md 3h). Each sound is one or more layers played together: file (public/sfx/<file>.mp3), gain (linear), rate (playback speed), jitter (random +/- on rate). files = pick one at random.",
+ "note": "TwinForge character sounds (own work, docs/ASSET_RIGHTS.md 3h). Each sound is one or more layers played together: file (godot/audio/moves/<file>.mp3), gain (linear), rate (playback speed), jitter (random +/- on rate). files = pick one at random. cues: which sound each character plays at each beat (cry = fight intro and toy pick, select = toy pick when it differs, win, attack, hurt, charge, fire, each, end, guard). No two characters share a sound file (tests/test_char_sounds.gd).",
  "sounds": {
   "rexRoar": [
    {
@@ -163,9 +163,9 @@
   ],
   "pawThud": [
    {
-    "file": "paw-stamp",
+    "file": "wolf-swipe",
     "gain": 0.75,
-    "rate": 0.78,
+    "rate": 0.95,
     "jitter": 0.05
    }
   ],
@@ -221,9 +221,8 @@
   ],
   "babyRoar": [
    {
-    "file": "rex-roar",
-    "gain": 0.5,
-    "rate": 1.7
+    "file": "rexlet-rawr",
+    "gain": 0.6
    }
   ],
   "leafSwirl": [
@@ -261,94 +260,641 @@
     "file": "crab-clack",
     "gain": 0.8
    }
+  ],
+  "rexWin": [
+   {
+    "file": "rex-roar",
+    "gain": 0.7,
+    "rate": 1.06
+   }
+  ],
+  "rexChomp": [
+   {
+    "file": "rex-chomp",
+    "gain": 0.8,
+    "jitter": 0.04
+   }
+  ],
+  "rexGrunt": [
+   {
+    "file": "rex-grunt",
+    "gain": 0.55,
+    "jitter": 0.04
+   }
+  ],
+  "rexletWin": [
+   {
+    "file": "rexlet-rawr",
+    "gain": 0.6,
+    "rate": 1.12
+   }
+  ],
+  "rexletNibble": [
+   {
+    "file": "rexlet-nibble",
+    "gain": 0.7,
+    "jitter": 0.05
+   }
+  ],
+  "rexletEep": [
+   {
+    "file": "rexlet-eep",
+    "gain": 0.45,
+    "jitter": 0.05
+   }
+  ],
+  "treeGroan": [
+   {
+    "file": "tree-groan",
+    "gain": 0.6
+   }
+  ],
+  "treeWin": [
+   {
+    "file": "tree-groan",
+    "gain": 0.6,
+    "rate": 1.15
+   }
+  ],
+  "treeSwat": [
+   {
+    "file": "tree-swat",
+    "gain": 0.7,
+    "jitter": 0.04
+   }
+  ],
+  "treeCreak": [
+   {
+    "file": "tree-creak",
+    "gain": 0.6,
+    "jitter": 0.05
+   }
+  ],
+  "leafSwirlWin": [
+   {
+    "file": "leaf-swirl",
+    "gain": 0.6,
+    "rate": 1.12
+   }
+  ],
+  "sproutPoke": [
+   {
+    "file": "sprout-poke",
+    "gain": 0.6,
+    "jitter": 0.05
+   }
+  ],
+  "sproutCrackle": [
+   {
+    "file": "sprout-crackle",
+    "gain": 0.5,
+    "jitter": 0.05
+   }
+  ],
+  "rockfishBlub": [
+   {
+    "file": "rockfish-blub",
+    "gain": 0.65
+   }
+  ],
+  "rockfishWin": [
+   {
+    "file": "rockfish-blub",
+    "gain": 0.65,
+    "rate": 1.12
+   }
+  ],
+  "rockfishSlap": [
+   {
+    "file": "rockfish-slap",
+    "gain": 0.75,
+    "jitter": 0.04
+   }
+  ],
+  "rockfishGulp": [
+   {
+    "file": "rockfish-gulp",
+    "gain": 0.5,
+    "jitter": 0.05
+   }
+  ],
+  "minnowBlip": [
+   {
+    "file": "minnow-blip",
+    "gain": 0.7,
+    "jitter": 0.04
+   }
+  ],
+  "minnowWin": [
+   {
+    "file": "minnow-blip",
+    "gain": 0.7,
+    "rate": 1.15
+   }
+  ],
+  "minnowFlick": [
+   {
+    "file": "minnow-flick",
+    "gain": 0.65,
+    "jitter": 0.05
+   }
+  ],
+  "minnowBloop": [
+   {
+    "file": "minnow-bloop",
+    "gain": 0.45,
+    "jitter": 0.05
+   }
+  ],
+  "arthurHup": [
+   {
+    "file": "arthur-hup",
+    "gain": 0.6
+   }
+  ],
+  "arthurWin": [
+   {
+    "file": "arthur-hup",
+    "gain": 0.6,
+    "rate": 1.06
+   }
+  ],
+  "arthurClang": [
+   {
+    "file": "arthur-clang",
+    "gain": 0.6,
+    "jitter": 0.04
+   }
+  ],
+  "arthurOof": [
+   {
+    "file": "arthur-oof",
+    "gain": 0.45,
+    "jitter": 0.05
+   }
+  ],
+  "toyTrumpetWin": [
+   {
+    "file": "toy-trumpet",
+    "gain": 0.55,
+    "rate": 1.12
+   }
+  ],
+  "squireTap": [
+   {
+    "file": "squire-tap",
+    "gain": 0.7,
+    "jitter": 0.05
+   }
+  ],
+  "squireClank": [
+   {
+    "file": "squire-clank",
+    "gain": 0.5,
+    "jitter": 0.05
+   }
+  ],
+  "wandaCackle": [
+   {
+    "file": "wanda-cackle",
+    "gain": 0.6
+   }
+  ],
+  "wandaWin": [
+   {
+    "file": "wanda-cackle",
+    "gain": 0.6,
+    "rate": 1.08
+   }
+  ],
+  "wandaZap": [
+   {
+    "file": "wanda-zap",
+    "gain": 0.55,
+    "jitter": 0.05
+   }
+  ],
+  "wandaEek": [
+   {
+    "file": "wanda-eek",
+    "gain": 0.45,
+    "jitter": 0.05
+   }
+  ],
+  "ribbitWin": [
+   {
+    "file": "ribbit",
+    "gain": 0.7,
+    "rate": 1.15
+   }
+  ],
+  "frogThwip": [
+   {
+    "file": "frog-thwip",
+    "gain": 0.7,
+    "jitter": 0.05
+   }
+  ],
+  "frogCroak": [
+   {
+    "file": "frog-croak",
+    "gain": 0.5,
+    "jitter": 0.05
+   }
+  ],
+  "czernobogWings": [
+   {
+    "file": "czernobog-wings",
+    "gain": 0.6
+   }
+  ],
+  "czernobogWin": [
+   {
+    "file": "czernobog-wings",
+    "gain": 0.6,
+    "rate": 1.08
+   }
+  ],
+  "czernobogSwoop": [
+   {
+    "file": "czernobog-swoop",
+    "gain": 0.65,
+    "jitter": 0.04
+   }
+  ],
+  "czernobogHuff": [
+   {
+    "file": "czernobog-huff",
+    "gain": 0.55,
+    "jitter": 0.04
+   }
+  ],
+  "impJigWin": [
+   {
+    "file": "imp-jig",
+    "gain": 0.55,
+    "rate": 1.1
+   }
+  ],
+  "impScratch": [
+   {
+    "file": "imp-scratch",
+    "gain": 0.7,
+    "jitter": 0.05
+   }
+  ],
+  "impPoof": [
+   {
+    "file": "imp-poof",
+    "gain": 0.45,
+    "jitter": 0.05
+   }
+  ],
+  "jitterbonesClack": [
+   {
+    "file": "jitterbones-clack",
+    "gain": 0.6,
+    "jitter": 0.03
+   }
+  ],
+  "jitterbonesWin": [
+   {
+    "file": "jitterbones-clack",
+    "gain": 0.6,
+    "rate": 1.12
+   }
+  ],
+  "bonesBonk": [
+   {
+    "file": "bones-bonk",
+    "gain": 0.65,
+    "jitter": 0.05
+   }
+  ],
+  "bonesScatter": [
+   {
+    "file": "bones-scatter",
+    "gain": 0.6,
+    "jitter": 0.05
+   }
+  ],
+  "remyBark": [
+   {
+    "file": "remy-bark",
+    "gain": 0.6,
+    "jitter": 0.03
+   }
+  ],
+  "remyHappy": [
+   {
+    "file": "remy-happy",
+    "gain": 0.6
+   }
+  ],
+  "remyGrowl": [
+   {
+    "file": "remy-growl",
+    "gain": 0.6,
+    "jitter": 0.04
+   }
+  ],
+  "remyYelp": [
+   {
+    "file": "remy-yelp",
+    "gain": 0.5,
+    "jitter": 0.05
+   }
+  ],
+  "nutStashWin": [
+   {
+    "file": "nut-stash",
+    "gain": 0.6,
+    "rate": 1.1
+   }
+  ],
+  "squirrelFlick": [
+   {
+    "file": "squirrel-flick",
+    "gain": 0.6,
+    "jitter": 0.05
+   }
+  ],
+  "squirrelSqueak": [
+   {
+    "file": "squirrel-squeak",
+    "gain": 0.4,
+    "jitter": 0.05
+   }
+  ],
+  "bassJingle": [
+   {
+    "file": "bass-jingle",
+    "gain": 0.6
+   }
+  ],
+  "bassWin": [
+   {
+    "file": "bass-jingle",
+    "gain": 0.6,
+    "rate": 1.12
+   }
+  ],
+  "bassSqueak": [
+   {
+    "file": "bass-squeak",
+    "gain": 0.42,
+    "jitter": 0.05
+   }
+  ],
+  "crabClackWin": [
+   {
+    "file": "crab-clack",
+    "gain": 0.7,
+    "rate": 1.1
+   }
+  ],
+  "crabPinch": [
+   {
+    "file": "crab-pinch",
+    "gain": 0.9,
+    "jitter": 0.05
+   }
+  ],
+  "crabBloop": [
+   {
+    "file": "crab-bloop",
+    "gain": 0.45,
+    "jitter": 0.05
+   }
+  ],
+  "crookhookArr": [
+   {
+    "file": "crookhook-arr",
+    "gain": 0.7
+   }
+  ],
+  "crookhookSqueezebox": [
+   {
+    "file": "crookhook-squeezebox",
+    "gain": 0.6
+   }
+  ],
+  "crookhookOof": [
+   {
+    "file": "crookhook-oof",
+    "gain": 0.5,
+    "jitter": 0.04
+   }
+  ],
+  "crookhookSplash": [
+   {
+    "file": "crookhook-splash",
+    "gain": 0.75,
+    "jitter": 0.05
+   }
+  ],
+  "jackknifeWin": [
+   {
+    "file": "giggle",
+    "gain": 0.7,
+    "rate": 1.08
+   }
+  ],
+  "jackknifeBonk": [
+   {
+    "file": "jackknife-bonk",
+    "gain": 0.55,
+    "jitter": 0.05
+   }
+  ],
+  "wolfAwoo": [
+   {
+    "file": "wolf-awoo",
+    "gain": 0.55
+   }
+  ],
+  "wolfYowl": [
+   {
+    "file": "wolf-yowl",
+    "gain": 0.5,
+    "jitter": 0.04
+   }
+  ],
+  "howlWin": [
+   {
+    "file": "howl",
+    "gain": 0.6,
+    "rate": 1.05
+   }
+  ],
+  "hunterWin": [
+   {
+    "file": "servo-step",
+    "gain": 0.75,
+    "rate": 1.08
+   }
+  ],
+  "hunterClank": [
+   {
+    "file": "hunter-clank",
+    "gain": 0.6,
+    "jitter": 0.04
+   }
   ]
  },
  "fighters": {
   "rex": [
    "rexRoar",
+   "rexWin",
+   "rexChomp",
+   "rexGrunt",
    "rexCannon"
   ],
   "tree": [
+   "treeGroan",
+   "treeWin",
+   "treeSwat",
+   "treeCreak",
    "hauntedForest"
   ],
   "rockfish": [
+   "rockfishBlub",
+   "rockfishWin",
+   "rockfishSlap",
+   "rockfishGulp",
    "tidalRage",
-   "splash",
-   "splashSmall"
+   "splashSmall",
+   "splash"
   ],
   "arthur": [
+   "arthurHup",
+   "arthurWin",
+   "arthurClang",
+   "arthurOof",
    "stoneRumble",
    "swordDraw"
   ],
   "witch": [
+   "wandaCackle",
+   "wandaWin",
+   "wandaZap",
+   "wandaEek",
    "potionStorm",
    "glassPop"
   ],
   "nightwing": [
+   "czernobogWings",
+   "czernobogWin",
+   "czernobogSwoop",
+   "czernobogHuff",
    "midnightStorm"
   ],
   "roo": [
+   "remyBark",
+   "remyHappy",
+   "remyGrowl",
+   "remyYelp",
    "powerPaws",
    "pawStamp"
   ],
   "bass": [
-   "freshBatteries",
-   "plaqueSwing"
+   "bassJingle",
+   "bassWin",
+   "plaqueSwing",
+   "bassSqueak",
+   "freshBatteries"
   ],
   "crookhook": [
+   "crookhookArr",
+   "crookhookSqueezebox",
    "hookShing",
+   "crookhookOof",
    "squawk",
-   "barrelClonk",
    "cannonShot",
-   "splash"
+   "crookhookSplash",
+   "barrelClonk"
   ],
   "jackknife": [
    "boneRattle",
-   "giggle",
-   "pumpkinThonk",
+   "jackknifeWin",
    "snikt",
-   "slideWhistle"
+   "jackknifeBonk",
+   "giggle",
+   "slideWhistle",
+   "pumpkinThonk"
   ],
   "wolfgang": [
-   "sniff",
-   "pawThud",
    "howl",
-   "baa",
-   "huffPuff"
+   "wolfAwoo",
+   "howlWin",
+   "pawThud",
+   "wolfYowl",
+   "huffPuff",
+   "sniff",
+   "baa"
   ],
   "payne": [
+   "servoStep",
+   "hunterWin",
    "halberdHum",
-   "gravityVwoom",
-   "shieldZap",
+   "hunterClank",
    "orbitalStrike",
-   "servoStep"
+   "shieldZap",
+   "gravityVwoom"
   ],
   "rexlet": [
-   "babyRoar"
+   "babyRoar",
+   "rexletWin",
+   "rexletNibble",
+   "rexletEep"
   ],
   "sprout": [
-   "leafSwirl"
+   "leafSwirl",
+   "leafSwirlWin",
+   "sproutPoke",
+   "sproutCrackle"
   ],
   "minnow": [
-   "splash"
+   "minnowBlip",
+   "minnowWin",
+   "minnowFlick",
+   "minnowBloop"
   ],
   "squire": [
-   "toyTrumpet"
+   "toyTrumpet",
+   "toyTrumpetWin",
+   "squireTap",
+   "squireClank"
   ],
   "frog": [
-   "ribbit"
+   "ribbit",
+   "ribbitWin",
+   "frogThwip",
+   "frogCroak"
   ],
   "imp": [
-   "impJig"
+   "impJig",
+   "impJigWin",
+   "impScratch",
+   "impPoof"
   ],
   "bones": [
-   "boneRattle"
+   "jitterbonesClack",
+   "jitterbonesWin",
+   "bonesBonk",
+   "bonesScatter"
   ],
   "squirrel": [
-   "nutStash"
+   "nutStash",
+   "nutStashWin",
+   "squirrelFlick",
+   "squirrelSqueak"
   ],
   "crab": [
-   "crabClack"
+   "crabClack",
+   "crabClackWin",
+   "crabPinch",
+   "crabBloop"
   ]
  },
  "timing": {
@@ -357,7 +903,7 @@
   "hauntedForest": "As the shadow trees rise; snaps at 0.66 s line up with the first swats.",
   "tidalRage": "As the wave starts across; the crash lands at 0.62 s, on the first hit.",
   "splashSmall": "Each fish that lands.",
-  "splash": "The big final splash (Rockfish, Crookhook broadside end, Rock Minnow special).",
+  "splash": "The big final splash of Ragin’ Rockfish’s Tidal Rage.",
   "stoneRumble": "As the stone rises.",
   "swordDraw": "At the start of the 220 ms pull; the ring and chord land at 0.47 s, on the golden flash.",
   "potionStorm": "As the swirl starts.",
@@ -370,6 +916,175 @@
   "slideWhistle": "As the pumpkin bombs are lobbed.",
   "pumpkinThonk": "Each pumpkin that lands.",
   "huffPuff": "At the start of the inhale; the gale hits at 1.1 s (inhale is 1050 ms).",
-  "orbitalStrike": "As the reticle appears; beeps at 0, 0.25, 0.5 s, lock tone 0.72 s, beam 0.95 s, slam 1.05 s."
- }
+  "orbitalStrike": "As the reticle appears; beeps at 0, 0.25, 0.5 s, lock tone 0.72 s, beam 0.95 s, slam 1.05 s.",
+  "crookhookSplash": "The last cannonball of the Cannon Broadside lands in the sea."
+ },
+ "cues": {
+  "rex": {
+   "cry": "rexRoar",
+   "win": "rexWin",
+   "attack": "rexChomp",
+   "hurt": "rexGrunt",
+   "charge": "rexRoar",
+   "fire": "rexCannon"
+  },
+  "tree": {
+   "cry": "treeGroan",
+   "win": "treeWin",
+   "attack": "treeSwat",
+   "hurt": "treeCreak",
+   "charge": "hauntedForest"
+  },
+  "rockfish": {
+   "cry": "rockfishBlub",
+   "win": "rockfishWin",
+   "attack": "rockfishSlap",
+   "hurt": "rockfishGulp",
+   "charge": "tidalRage",
+   "each": "splashSmall",
+   "end": "splash"
+  },
+  "arthur": {
+   "cry": "arthurHup",
+   "win": "arthurWin",
+   "attack": "arthurClang",
+   "hurt": "arthurOof",
+   "charge": "stoneRumble",
+   "fire": "swordDraw"
+  },
+  "witch": {
+   "cry": "wandaCackle",
+   "win": "wandaWin",
+   "attack": "wandaZap",
+   "hurt": "wandaEek",
+   "charge": "potionStorm",
+   "each": "glassPop"
+  },
+  "nightwing": {
+   "cry": "czernobogWings",
+   "win": "czernobogWin",
+   "attack": "czernobogSwoop",
+   "hurt": "czernobogHuff",
+   "charge": "midnightStorm"
+  },
+  "roo": {
+   "cry": "remyBark",
+   "win": "remyHappy",
+   "attack": "remyGrowl",
+   "hurt": "remyYelp",
+   "charge": "powerPaws",
+   "each": "pawStamp"
+  },
+  "bass": {
+   "cry": "bassJingle",
+   "win": "bassWin",
+   "attack": "plaqueSwing",
+   "hurt": "bassSqueak",
+   "charge": "freshBatteries"
+  },
+  "crookhook": {
+   "cry": "crookhookArr",
+   "win": "crookhookSqueezebox",
+   "attack": "hookShing",
+   "hurt": "crookhookOof",
+   "charge": "squawk",
+   "each": "cannonShot",
+   "end": "crookhookSplash"
+  },
+  "jackknife": {
+   "cry": "boneRattle",
+   "win": "jackknifeWin",
+   "attack": "snikt",
+   "hurt": "jackknifeBonk",
+   "charge": "giggle",
+   "fire": "slideWhistle",
+   "each": "pumpkinThonk"
+  },
+  "wolfgang": {
+   "cry": "howl",
+   "select": "wolfAwoo",
+   "win": "howlWin",
+   "attack": "pawThud",
+   "hurt": "wolfYowl",
+   "charge": "huffPuff"
+  },
+  "payne": {
+   "cry": "servoStep",
+   "win": "hunterWin",
+   "attack": "halberdHum",
+   "hurt": "hunterClank",
+   "charge": "orbitalStrike",
+   "guard": "shieldZap"
+  },
+  "rexlet": {
+   "cry": "babyRoar",
+   "win": "rexletWin",
+   "attack": "rexletNibble",
+   "hurt": "rexletEep",
+   "charge": "babyRoar"
+  },
+  "sprout": {
+   "cry": "leafSwirl",
+   "win": "leafSwirlWin",
+   "attack": "sproutPoke",
+   "hurt": "sproutCrackle",
+   "charge": "leafSwirl"
+  },
+  "minnow": {
+   "cry": "minnowBlip",
+   "win": "minnowWin",
+   "attack": "minnowFlick",
+   "hurt": "minnowBloop",
+   "charge": "minnowBlip"
+  },
+  "squire": {
+   "cry": "toyTrumpet",
+   "win": "toyTrumpetWin",
+   "attack": "squireTap",
+   "hurt": "squireClank",
+   "charge": "toyTrumpet"
+  },
+  "frog": {
+   "cry": "ribbit",
+   "win": "ribbitWin",
+   "attack": "frogThwip",
+   "hurt": "frogCroak",
+   "charge": "ribbit"
+  },
+  "imp": {
+   "cry": "impJig",
+   "win": "impJigWin",
+   "attack": "impScratch",
+   "hurt": "impPoof",
+   "charge": "impJig"
+  },
+  "bones": {
+   "cry": "jitterbonesClack",
+   "win": "jitterbonesWin",
+   "attack": "bonesBonk",
+   "hurt": "bonesScatter",
+   "charge": "jitterbonesClack"
+  },
+  "squirrel": {
+   "cry": "nutStash",
+   "win": "nutStashWin",
+   "attack": "squirrelFlick",
+   "hurt": "squirrelSqueak",
+   "charge": "nutStash"
+  },
+  "crab": {
+   "cry": "crabClack",
+   "win": "crabClackWin",
+   "attack": "crabPinch",
+   "hurt": "crabBloop",
+   "charge": "crabClack"
+  }
+ },
+ "required_beats": [
+  "cry",
+  "win",
+  "attack",
+  "hurt",
+  "charge"
+ ]
 }
