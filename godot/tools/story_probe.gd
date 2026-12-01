@@ -24,6 +24,34 @@ func _run(out: String) -> void:
 	st.pops["rexlet"] = 3; st.skins["rexlet"] = true; st.wear["rexlet"] = true
 	st.pops["squirrel"] = 2; st.pops["bass"] = 1
 	save.data["story"] = st
+	if OS.get_cmdline_user_args().size() > 1 and OS.get_cmdline_user_args()[1] == "pick":
+		# locked toys: the toy pick, then a Home! card that ends on who to rescue next
+		root.get_node("Game").goto("toy_pick", {"mode": "arcade"})
+		await _wait(90)
+		await _shot(out, "pick")
+		root.get_node("Game").current.cards["witch"].pressed.emit()
+		await _wait(10)
+		await _shot(out, "pick_locked_tap")
+		var SC2 = load("res://ui/story_card.gd")
+		var host2 := Node.new()
+		root.add_child(host2)
+		SC2.play_lines(host2, "Rescued!", "Young Arthur is home!", Color("#7FE08A"),
+			[{"who": "arthur", "text": "Young Arthur is home!"},
+			{"who": "pip", "text": ST.line("can_play") % "Young Arthur"},
+			{"who": "pip", "text": ST.next_line("bass", "William Bassford")}], {"cage": "arthur"})
+		await _wait(12)
+		await _shot(out, "card_can")
+		var cc: Node = null
+		for n in host2.get_children():
+			if n.get_script() == SC2:
+				cc = n
+		if cc:
+			cc._next()
+			cc._next()
+		await _wait(8)
+		await _shot(out, "card_next")
+		quit()
+		return
 	if OS.get_cmdline_user_args().size() > 1:
 		st.skins["roo"] = true
 		st.wear["roo"] = true

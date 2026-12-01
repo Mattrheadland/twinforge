@@ -80,6 +80,13 @@ func _ready() -> void:
 	hero_id = str(st.get("hero", "rex"))
 	if not Roster.HEROES.has(hero_id):
 		hero_id = "rex"
+	var sv := get_node_or_null("/root/Save")
+	if sv and sv.data is Dictionary and not TFStory.can_play(sv.data, hero_id):
+		hero_id = "rex"   # a starter: always home
+		for id in Roster.HEROES.keys():
+			if TFStory.can_play(sv.data, id):
+				hero_id = id
+				break
 	start_board(hero_id)
 
 func _is_web() -> bool:
@@ -1329,8 +1336,17 @@ func _story() -> Dictionary:
 	var sv := get_node_or_null("/root/Save")
 	if sv == null or not sv.data is Dictionary:
 		return {}
-	sv.data["story"] = TFStory.fix(sv.data.get("story"))
-	return sv.data["story"]
+	return TFStory.open(sv.data)   # starters and older saves' toys come home the first time
+
+## Toys the Kid can pick in the fight modes (the board's own toys plus Quick Fight's).
+func _playable() -> Array:
+	var dt := get_node_or_null("/root/Data")
+	return dt.playable_ids() if dt and dt.has_method("playable_ids") else Roster.HEROES.keys()
+
+## Toys still locked show "You can play as ... now!" and who's next when they come home.
+func _locks_on() -> bool:
+	var sv := get_node_or_null("/root/Save")
+	return sv != null and sv.data is Dictionary and not TFStory.all_open(sv.data)
 
 func _story_write() -> void:
 	var sv := get_node_or_null("/root/Save")
@@ -1401,6 +1417,10 @@ func _story_won(sp: Dictionary) -> void:
 			freed += TFStory.bring_home(st, TFStory.still_caught(st))
 	_story_write()
 	var cards := _story_cards_on()
+	# the last newly playable toy's card also says who to rescue next (the next reward)
+	var playable := _playable()
+	var new_play: Array = freed.filter(func(i): return playable.has(i) and not (sp.final and i != "payne"))
+	var nxt := TFStory.next_rescue(st, playable)
 	for id in freed:
 		if sp.final and id != "payne":
 			continue   # the finale brings everyone else home at once
@@ -1417,6 +1437,10 @@ func _story_won(sp: Dictionary) -> void:
 			voice.stop()
 			var ls: Array = [{"who": id, "text": TFStory.line("home") % nm}]   # the toy's own picture, its cage bursting open
 			ls.append_array(TFStory.home_lines(id))
+			if _locks_on() and playable.has(id):
+				ls.append({"who": "pip", "text": TFStory.line("can_play") % nm})
+				if id == new_play.back() and nxt != "":
+					ls.append({"who": "pip", "text": TFStory.next_line(nxt, _story_name(nxt))})
 			await StoryCard.play_lines(self, "Rescued!", TFStory.line("home") % nm, Color("#7FE08A"), ls, {"cage": id})
 		var next := TFStory.after_home(id)
 		if next != "":
