@@ -1,3 +1,46 @@
+// TwinForge (tools/web_share_split.py): the engine, art and board packs live in ../shared/
+// and are kept in one cache that outlives this version, so the next version reuses what
+// didn't change. Files no version here names any more are dropped when this one starts.
+const TF_SHARED = 'TwinForge-shared:' + new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
+const TF_SHARED_FILES = ["assets-31b9e5040675.pck", "board-fb0a66cd9d4c.pck", "engine-fc74679e3b97.audio.position.worklet.js", "engine-fc74679e3b97.audio.worklet.js", "engine-fc74679e3b97.wasm"];
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+	event.waitUntil((async () => {
+		try {
+			const c = await caches.open(TF_SHARED);
+			for (const r of await c.keys()) {
+				if (!TF_SHARED_FILES.some((f) => r.url.endsWith('/shared/' + f))) await c.delete(r);
+			}
+			for (const k of await caches.keys()) {
+				if (k.startsWith('TwinForge-board:')) await caches.delete(k);   // board.pck copies from before the shared folder
+			}
+		} catch (e) {}
+		await self.clients.claim();
+	})());
+});
+self.addEventListener('fetch', (event) => {
+	const req = event.request;
+	if (req.method !== 'GET') return;
+	const url = new URL(req.url);
+	if (url.origin !== location.origin || !/\/shared\/[^/]+$/.test(url.pathname)) return;
+	event.stopImmediatePropagation();
+	event.respondWith((async () => {
+		let cache = null;
+		try {
+			cache = await caches.open(TF_SHARED);
+			const hit = await cache.match(url.href, { ignoreSearch: true });
+			if (hit) return hit;
+		} catch (e) {}
+		const res = await fetch(req);
+		if (res.ok && cache) {
+			// saving can fail on a phone short of storage; that must never stop the game loading
+			const copy = res.clone();
+			event.waitUntil(cache.put(url.href, copy).catch(() => {}));
+		}
+		return res;
+	})().catch(() => fetch(req)));
+});
+
 // TwinForge: keep music and voice (which live at the site root) for offline play.
 const TF_AUDIO_CACHE = 'TwinForge-audio:' + new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
 const TF_AUDIO = /\/(music|voice)\/.+\.(mp3|ogg|json)$/;
@@ -60,7 +103,7 @@ self.addEventListener('fetch', (event) => {
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1796136051|4992382';
+const CACHE_VERSION = '1796142077|5333761';
 /** @type {string} */
 const TF_FOLDER = new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
 const CACHE_PREFIX = 'TwinForge-' + TF_FOLDER + '-sw-cache-';
@@ -74,7 +117,7 @@ const ENSURE_CROSSORIGIN_ISOLATION_HEADERS = false;
 const CACHED_FILES = ["index.html","index.js","index.offline.html","index.icon.png","index.apple-touch-icon.png","index.audio.worklet.js","index.audio.position.worklet.js"];
 // Files that we might not want the user to preload, and will only be cached on first load.
 /** @type {string[]} */
-const CACHEABLE_FILES = ["index.wasm","index.pck"];
+const CACHEABLE_FILES = ["index.pck"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
 self.addEventListener('install', (event) => {

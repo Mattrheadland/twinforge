@@ -175,9 +175,38 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":78707364,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"../shared/engine-fc74679e3b97","experimentalVK":false,"fileSizes":{"index.pck":6448488,"../shared/engine-fc74679e3b97.wasm":39514754,"../shared/assets-31b9e5040675.pck":41540536},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js","mainPack":"index.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
+// TwinForge (tools/web_share_split.py): the engine, the art pack and the board pack live in
+// ../shared/ under names that change only when they do, so a new version reuses them.
+window.tfBoardPck = '../shared/board-fb0a66cd9d4c.pck';
+const TF_ART = '../shared/assets-31b9e5040675.pck';
+// On a first visit, let this folder's service worker take the page before anything big is
+// fetched, so the downloads are saved and the next visit (or the next version) reuses them.
+const tfWorker = (async () => {
+	try {
+		if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+		const mine = (w) => w && w.scriptURL === new URL(GODOT_CONFIG.serviceWorker, location.href).href;
+		if (mine(navigator.serviceWorker.controller)) return;
+		await navigator.serviceWorker.register(GODOT_CONFIG.serviceWorker);
+		await new Promise((done) => {
+			navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
+			setTimeout(done, 3000);
+		});
+	} catch (e) {}
+})();
+{
+	const startGame = engine.startGame.bind(engine);
+	engine.startGame = (o) => tfWorker.then(() => {
+		// the art pack downloads alongside the engine and the code pack; the engine starts
+		// once all three are in (packs.gd mounts the art first thing)
+		const art = engine.preloadFile(TF_ART, '/tmp/tf_assets.pck');
+		const start = engine.start;
+		engine.start = (...a) => art.then(() => start.apply(engine, a));
+		return startGame(o);
+	});
+}
 
 (function () {
 	const statusOverlay = document.getElementById('status');
