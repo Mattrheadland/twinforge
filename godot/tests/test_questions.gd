@@ -3,6 +3,10 @@ extends SceneTree
 ## from the JS modules) through the GDScript port in core/ and deep-compares everything.
 ##   /home/claude/godot/godot --headless --path godot -s res://tests/test_questions.gd
 ## Exits 1 on any mismatch.
+##
+## Where the Godot rules moved on from the JS on purpose (Dec 1 2026: levels 9-10, the older
+## band, the 4-of-5 level rule; see core/difficulty.gd), those fixture cases are skipped or
+## compared on the part the JS still defines, and tests/test_learning_rules.gd covers the rest.
 
 const FIXTURE := "res://tests/fixtures/questions.json"
 const MAX_REPORT := 25
@@ -119,6 +123,15 @@ func _check(group: String, exp: Variant, act: Variant, what: String) -> bool:
 	return false
 
 
+## act cut down to the keys exp has (Godot-only additions left out of a parity check).
+func _only(exp: Dictionary, act: Dictionary) -> Dictionary:
+	var out := {}
+	for k in act:
+		if exp.has(TFQRng.jstr(k)):
+			out[k] = act[k]
+	return out
+
+
 func _int_or_null(v: Variant) -> Variant:
 	return null if v == null else int(v)
 
@@ -151,6 +164,8 @@ func _run_make(c: Dictionary, rng) -> Dictionary:
 
 func _test_make(cases: Array) -> void:
 	for c in cases:
+		if typeof(c.args[0]) in [TYPE_INT, TYPE_FLOAT] and float(c.args[0]) > 8.0:
+			continue  # the JS clamps to level 8; Godot has levels 9-10 (test_learning_rules)
 		var rng := TFQRng.new(c.seed)
 		var ch := _run_make(c, rng)
 		var tag := "%s %s seed %d" % [c.fn, JSON.stringify(c.args), int(c.seed)]
@@ -172,15 +187,22 @@ func _test_make(cases: Array) -> void:
 
 
 func _test_tables(t: Dictionary) -> void:
-	_check("tables", t.KINDS, TFChallenges.kinds(), "KINDS")
+	# levels 1-8 match the JS; the kinds and rungs for 9-10 are Godot-only
+	var kinds := TFChallenges.kinds()
+	_check("tables", t.KINDS, _only(t.KINDS, kinds), "KINDS")
+	var extra_from := []
+	for k in kinds:
+		if not t.KINDS.has(k):
+			extra_from.append(int(kinds[k].from) >= 9)
+	_check("tables", extra_from.map(func(_x): return true), extra_from, "new kinds start at level 9+")
 	var ka := {}
 	for d in ["math", "reading"]:
-		for l in range(0, 10):
+		for l in range(0, 9):
 			ka["%s:%d" % [d, l]] = TFChallenges.kinds_at(d, l)
-	_check("tables", t.kindsAt, ka, "kindsAt")
-	_check("tables", t.LADDER, TFChallenges.LADDER, "LADDER")
-	_check("tables", t.MATH_KINDS, TFChallenges.MATH_KINDS, "MATH_KINDS")
-	_check("tables", t.READ_KINDS, TFChallenges.READ_KINDS, "READ_KINDS")
+	_check("tables", _only(ka, t.kindsAt), ka, "kindsAt 0-8")
+	_check("tables", t.LADDER, _only(t.LADDER, TFChallenges.LADDER), "LADDER")
+	_check("tables", t.MATH_KINDS, _only(t.MATH_KINDS, TFChallenges.MATH_KINDS), "MATH_KINDS")
+	_check("tables", t.READ_KINDS, _only(t.READ_KINDS, TFChallenges.READ_KINDS), "READ_KINDS")
 	_check("tables", t.REVIEW_AS, TFChallenges.REVIEW_AS, "REVIEW_AS")
 	_check("tables", t.SPELL_MODE, TFChallenges.SPELL_MODE, "SPELL_MODE")
 	var sb := {}
@@ -188,10 +210,12 @@ func _test_tables(t: Dictionary) -> void:
 		sb[str(l)] = TFChallenges.spell_bank(l)
 	_check("tables", t.spellBank, sb, "spellBank")
 	_check("tables", t.qualityFor, [0, 1, 2, 3].map(func(w): return TFChallenges.quality_for(w)), "qualityFor")
-	_check("tables", t.KIND_LABEL, TFLearningLog.KIND_LABEL, "KIND_LABEL")
-	_check("tables", t.KIND_ORDER, TFLearningLog.kind_order(), "KIND_ORDER")
+	_check("tables", t.KIND_LABEL, _only(t.KIND_LABEL, TFLearningLog.KIND_LABEL), "KIND_LABEL")
+	_check("tables", t.KIND_ORDER, TFLearningLog.kind_order().slice(0, t.KIND_ORDER.size()), "KIND_ORDER (new kinds come after)")
 	_check("tables", t.defaultSkills, TFDifficulty.default_skills(), "defaultSkills")
-	_check("tables", t.PATHWAY_BANDS, TFDifficulty.PATHWAY_BANDS, "PATHWAY_BANDS")
+	# the older band is Godot's own now (6-10, starting at 7)
+	_check("tables", {"early": t.PATHWAY_BANDS.early, "growing": t.PATHWAY_BANDS.growing},
+		{"early": TFDifficulty.PATHWAY_BANDS.early, "growing": TFDifficulty.PATHWAY_BANDS.growing}, "PATHWAY_BANDS")
 	_check("tables", t.defaultMem, TFQuestionPicker.default_mem(), "defaultMem")
 	_check("tables", t.defaultLearning, TFLearningLog.default_learning(), "defaultLearning")
 
@@ -215,16 +239,12 @@ func _decode(v: Variant) -> Variant:
 	return v
 
 
-func _test_difficulty(runs: Array, play: Array) -> void:
-	for ri in runs.size():
-		var run: Dictionary = runs[ri]
-		var skill: Dictionary = run.init.duplicate(true)
-		for si in run.steps.size():
-			var st: Dictionary = run.steps[si]
-			skill = TFDifficulty.record_result(skill, st.q, run.band)
-			if not _check("difficulty", st.skill, skill, "run %d step %d" % [ri, si]):
-				break
+## The JS level-change runs aren't replayed: Godot moves up on 4 of the last 5 first try
+## (test_learning_rules.gd). playLevel still matches for early and growing.
+func _test_difficulty(_runs: Array, play: Array) -> void:
 	for c in play:
+		if typeof(c.pathway) == TYPE_STRING and c.pathway == "older":
+			continue
 		var skill: Variant
 		if typeof(c.level) == TYPE_STRING and c.level == "__noskill":
 			skill = null
@@ -257,10 +277,17 @@ func _test_elo(e: Dictionary) -> void:
 		_check("elo.levelFor", c.levelFor, lf, "levelFor seed %d" % int(c.seed))
 	for c in e.normalize:
 		var raw = c.raw
+		var want = c.out
 		if raw is Dictionary and raw.has("inf"):
 			raw = raw.duplicate(true)
 			raw.inf.r = INF
-		_check("elo.normalize", c.out, TFElo.normalize_elo(raw), "normalizeElo %s" % JSON.stringify(c.raw))
+		if raw is Dictionary and want is Dictionary:
+			# ratings go up to RATING_TOP in Godot (levels 9-10), not the JS 9
+			want = want.duplicate(true)
+			for k in want:
+				if raw.get(k) is Dictionary and raw[k].get("r") is float and float(raw[k].r) > float(TFElo.ELO.max):
+					want[k].r = minf(float(raw[k].r), TFElo.RATING_TOP)
+		_check("elo.normalize", want, TFElo.normalize_elo(raw), "normalizeElo %s" % JSON.stringify(c.raw))
 
 
 func _test_picker(sessions: Array, plain: Dictionary, norm: Array) -> void:
@@ -303,8 +330,8 @@ func _test_learning(sessions: Array, norm: Array, days: Array, secs: Array) -> v
 			var st: Dictionary = s.steps[i]
 			var tag := "learning seed %d step %d" % [int(s.seed), i]
 			var key: String = st.key
-			var lv := TFDifficulty.play_level(skills[key], pathway)
-			ok = _check("learning.level", st.lv, lv, tag + " playLevel") and ok
+			# the level steps by Godot's own rule now, so the JS session's levels are fed in
+			var lv := int(st.lv)
 			var ch := TFQuestionPicker.pick_question(st.domain, lv, rng, {"mem": L.mem, "pathway": pathway})
 			ok = _check("learning.ch", st.ch, ch, tag + " question") and ok
 			var wrong: Array = []
@@ -320,26 +347,34 @@ func _test_learning(sessions: Array, norm: Array, days: Array, secs: Array) -> v
 			TFLearningLog.record_answer(L, ch, st.q, stats, now)
 			ok = _check("learning.entry", st.entry, L.log[L.log.size() - 1], tag + " log entry") and ok
 			var before = skills[key].level
-			skills[key] = TFDifficulty.record_result(skills[key], st.q, TFDifficulty.band_for(pathway))
+			skills[key] = st.skill.duplicate(true)
 			TFLearningLog.note_level(L, key, before, skills[key].level, "manual" if i % 17 == 0 else "auto", now)
-			ok = _check("learning.skill", st.skill, skills[key], tag + " skill") and ok
 			if not ok:
 				break
 		if not ok:
 			continue
 		var tag2 := "learning seed %d" % int(s.seed)
 		_check("learning.final", s.final, L, tag2 + " final log")
-		_check("learning.final", s.skills, skills, tag2 + " skills")
 		var R := TFLearningLog.build_report(L, skills, s.off, int(s.now))
-		_check("learning.report", s.report, R, tag2 + " report")
+		# the report also lists the new (never asked) level 9-10 kinds, and the level tip
+		# names the 4-of-5 rule
+		var js_kinds: Array = s.report.rows.map(func(r): return r.kind)
+		R.rows = R.rows.filter(func(r): return js_kinds.has(r.kind))
+		var want_r: Dictionary = s.report.duplicate(true)
+		want_r.tips = want_r.tips.map(func(x): return _new_tip(x))
+		_check("learning.report", want_r, R, tag2 + " report")
 		var lines := TFLearningLog.report_text(R).split("\n")
-		_check("learning.text", s.text, Array(lines).slice(1), tag2 + " reportText")
+		_check("learning.text", s.text.map(func(x): return _new_tip(x)), Array(lines).slice(1), tag2 + " reportText")
 	for c in norm:
 		_check("learning.normalize", c.out, TFLearningLog.normalize_learning(c.raw), "normalizeLearning %s" % JSON.stringify(c.raw).left(60))
 	for c in days:
 		_check("learning.dayKey", c.out, TFLearningLog.day_key(c.t), "dayKey %s" % str(c.t))
 	for c in secs:
 		_check("learning.secs", c.out, TFLearningLog._secs(c.ms), "toFixed %s" % str(c.ms))
+
+
+func _new_tip(line: String) -> String:
+	return line.replace("Auto needs 3 in a row to move up;", "Auto moves up after 4 of 5 right first try;")
 
 
 func _test_not_ready(cases: Array, words: Dictionary) -> void:

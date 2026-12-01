@@ -145,7 +145,7 @@ func _ready() -> void:
 		start_energy = TFOutcome.retry_hand(Save.data.get("progress", {}), foe_id)
 	s = TFBattle.create_battle({"heroId": hero_id, "foeId": foe_id, "chars": chars, "arenaId": opts.get("arena", "haunted-forest"),
 		"boss": opts.get("boss", false), "pathway": pathway, "startEnergy": start_energy, "guided": opts.get("guided", false), "strike": true,
-		"pack": Data.minions.has(foe_id)})
+		"pack": Data.minions.has(foe_id), "little": pathway == "early"})
 	xp_start = int(Save.data.get("player", {}).get("xp", 0))
 	var trec = Save.data.get("toys", {}).get(hero_id) if Save.data.get("toys") is Dictionary else null
 	toy_start = {"xp": int(trec.get("xp", 0)), "level": int(TFGear.level_of(trec))} if trec is Dictionary else {"xp": 0, "level": 1}
@@ -690,7 +690,8 @@ func _on_action(slot: String) -> void:
 	elif domain != null and sview:
 		phase = "challenge"
 		set_shot("question")
-		var input: String = TFSkillInput.off_input_for(pathway, {"timing": Save.setting("offTiming", true) != false})
+		var input: String = TFSkillInput.off_input_for(pathway, {"timing": Save.setting("offTiming", true) != false,
+			"little": s.get("little", false)})
 		quality = await sview.run(input, {"kind": "special" if slot == "special" else "attack", "move": _move_of(slot), "pathway": pathway})
 		var xp := TFProgression.xp_for_answer(TFSkillInput.xp_quality_for(quality))
 		_award(xp)
@@ -835,12 +836,23 @@ func _end() -> void:
 		print("BATTLE_END %s turns=%d stars=%d xp=%d t=%.1fs" % [s.result, int(s.stats.get("turns", 0)), stars, xp_gained, t])
 	var loser := "foe" if win else "hero"
 	var winner := "hero" if win else "foe"
+	# a little-kid fight ends with the foe getting tired: nobody falls unless the hero won
+	var tired: bool = s.get("tired", false)
 	Sound.say((TFFirstSession.COACH.win if s.get("guided", false) else CALLS.win) if win else CALLS.lose)
-	Sound.sfx("cheer" if win else "ooh")
-	await _ko(loser)
+	if win:
+		Sound.sfx("cheer")
+	elif not tired:
+		Sound.sfx("ooh")
+	if tired:
+		await _tired(win)
+	else:
+		await _ko(loser)
 	if gone: return
-	set_shot("victory", winner)
-	_victory(winner)
+	if win or not tired:
+		set_shot("victory", winner)
+		_victory(winner)
+	else:
+		set_shot("wide")
 	await wait(2.4)
 	if gone: return
 	# test hook: ?auto&again plays three fights back to back, then quits
@@ -854,7 +866,7 @@ func _end() -> void:
 	var p0 := TFProgression.xp_progress(xp_start)
 	var p1 := TFProgression.xp_progress(int(Save.data.get("player", {}).get("xp", 0)))
 	Game.finish_battle({"result": s.result, "hero": info.hero.id, "foe": info.foe.id, "stars": stars, "xp": xp_gained,
-		"turns": int(s.stats.get("turns", 0)),
+		"turns": int(s.stats.get("turns", 0)), "tired": tired,
 		"player": {"from": float(p0.into) / max(1.0, float(p0.needed)) if p0.level == p1.level else 0.0,
 			"to": float(p1.into) / max(1.0, float(p1.needed)), "level": p1.level},
 		"toy": _toy_result()})
@@ -1378,6 +1390,17 @@ func _ko(side: String) -> void:
 	fx.dust(Vector3(F[side].global_position.x, 0.02, 0), 40)
 	Sound.sfx("land")
 	await wait(0.6)
+
+# A little-kid fight's end: the foe gets tired (the dizzy stars), and only goes down if the
+# hero won. No fall sound and no foe dance on a "let's try again".
+func _tired(win: bool) -> void:
+	set_shot("close", "foe")
+	word("TIRED!", _head("foe"), Color("#FFC914"), 0.8)
+	D.foe.dizzy = 1.0
+	await wait(1.0)
+	D.foe.dizzy = 0.0
+	if win and not gone:
+		await _ko("foe")
 
 func _victory(side: String) -> void:
 	drv(side, "look", 1.0, 0.4)   # the winner turns to the camera

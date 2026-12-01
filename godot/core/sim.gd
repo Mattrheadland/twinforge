@@ -7,7 +7,9 @@ extends RefCounted
 ##                threat half the time, otherwise power (3 in 4) or quick
 ##   'random'     taps any button and any answer: 1 in 3 right first, then 1 in 2
 ## mode 'off': power moves and specials use the learning-off skill input (TFSkillInput).
-## Same rng draws in the same order as the JS, so results match it exactly.
+## little: a little-kid fight (TFBattle.LITTLE; Godot-only), whose learning-off input is the
+## glowing-target 'match', tapped like an answer.
+## Without `little`, the same rng draws in the same order as the JS, so results match it exactly.
 
 
 static func _answer(rng: TFRng, accuracy: Variant) -> String:
@@ -69,6 +71,8 @@ static func _choose(rng: TFRng, s: Dictionary, chars: Dictionary, accuracy: Vari
 static func _off_input(rng: TFRng, input: String, accuracy: Variant) -> String:
 	if input == "cheer":
 		return "cheer"
+	if input == "match":
+		return _answer(rng, accuracy)
 	if accuracy is String and accuracy == "random":
 		var R: Dictionary = TFSkillInput.RING
 		return TFSkillInput.judge_ring(350 + rng.next() * R.beat * R.loops, R)
@@ -76,7 +80,7 @@ static func _off_input(rng: TFRng, input: String, accuracy: Variant) -> String:
 
 
 ## One battle. opts: heroId, foeId, chars, pathway, accuracy, rng (TFRng), boss, mode ('on'|'off'),
-## input, guided, strike, plan ('naive'|'smart'). Returns {result, turns, charged}.
+## input, guided, strike, little, plan ('naive'|'smart'). Returns {result, turns, charged}.
 static func play_battle(opts: Dictionary) -> Dictionary:
 	var chars: Dictionary = opts.chars
 	var rng: TFRng = opts.rng
@@ -86,12 +90,13 @@ static func play_battle(opts: Dictionary) -> Dictionary:
 	var s := TFBattle.create_battle({
 		"heroId": opts.heroId, "foeId": opts.foeId, "chars": chars, "pathway": pathway,
 		"boss": opts.get("boss", false), "guided": opts.get("guided", false), "strike": opts.get("strike", false),
+		"little": opts.get("little", false),
 	})
 	var turns := 0
 	var charged := 0
 	var off = null
 	if opts.get("mode", "on") == "off":
-		off = opts.get("input") if TFUtil.truthy(opts.get("input")) else TFSkillInput.off_input_for(pathway)
+		off = opts.get("input") if TFUtil.truthy(opts.get("input")) else TFSkillInput.off_input_for(pathway, {"little": s.get("little", false)})
 	while not TFUtil.truthy(s.result):
 		turns += 1
 		if turns > 80:

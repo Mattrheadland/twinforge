@@ -1,7 +1,7 @@
 class_name TFElo
 extends RefCounted
 ## Port of src/logic/elo.js. Per-strand skill scores (Elo-style). A strand is one
-## question kind; its rating is on the level scale (1-8).
+## question kind; its rating is on the level scale (1-10).
 ##   P = g + (1 - g) * sigmoid(k * (rating - level)),   g = 1 / choices
 ## After each answer the rating moves by U(n) * (score - P), U(n) = a / (1 + b n).
 
@@ -15,6 +15,9 @@ const ELO := {
 	"floor": 0.15,
 	"min": 0, "max": 9,
 }
+## Levels 9-10 came after the JS (Dec 1): a rating may sit one level above the question it
+## was asked at, up to RATING_TOP. For levels 1-8 the ceiling is still ELO.max, as in the JS.
+const RATING_TOP := 11.0
 
 const SCORE := {"indep": 1.0, "hint": 0.5, "support": 0.0}
 
@@ -27,8 +30,8 @@ static func _sigmoid(x: float) -> float:
 	return 1.0 / (1.0 + exp(-x))
 
 
-static func _clamp_r(r: float) -> float:
-	return maxf(ELO.min, minf(ELO.max, r))
+static func _clamp_r(r: float, hi: float = RATING_TOP) -> float:
+	return maxf(ELO.min, minf(hi, r))
 
 
 static func predict(rating: float, level: float, choices: Variant = null) -> float:
@@ -56,7 +59,8 @@ static func update_elo(elo: Dictionary, kind: Variant, level: Variant, quality: 
 	var cur: Dictionary = elo[kind] if TFQRng.truthy(elo.get(kind)) else {"r": seed_for(level), "n": 0}
 	var step: float = ELO.a / (1.0 + ELO.b * float(cur.n))
 	var p := predict(float(cur.r), float(level), ch)
-	elo[kind] = {"r": TFQRng.jround(_clamp_r(float(cur.r) + step * (s - p)) * 1000.0) / 1000.0, "n": int(cur.n) + 1}
+	var hi := minf(RATING_TOP, maxf(ELO.max, float(level) + 1.0))
+	elo[kind] = {"r": TFQRng.jround(_clamp_r(float(cur.r) + step * (s - p), hi) * 1000.0) / 1000.0, "n": int(cur.n) + 1}
 	return elo
 
 
