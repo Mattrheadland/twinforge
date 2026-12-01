@@ -1,0 +1,21 @@
+{
+  "machine": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+  "threads": 8,
+  "styles": {
+    "chatterbox-warm": {
+      "work_s": 1873.0,
+      "speech_s": 12.2,
+      "work_per_speech_s": 153.02
+    },
+    "chatterbox-lively": {
+      "work_s": 1818.9,
+      "speech_s": 12.2,
+      "work_per_speech_s": 148.6
+    },
+    "chatterbox-turbo": {
+      "work_s": 349.5,
+      "speech_s": 14.9,
+      "work_per_speech_s": 23.42
+    }
+  }
+}
