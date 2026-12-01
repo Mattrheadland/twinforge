@@ -370,15 +370,37 @@ func drive(d: Dictionary, dt: float) -> void:
 			arm_b += cheer * 1.0
 			arm_out += cheer * 0.5
 			hop_y += cheer * 0.45
-	offset = Vector3(facing * d.dash * d.dash_to - facing * recoil * 0.3 - facing * float(d.get("walk", 0.0)) * 3.0, hop_y, 0)
-	tilt = fall * 1.42 + float(d.get("bounce", 0.0))
+	# an attack's own body motion (scenes/battle/attack_kit.gd): offsets on top
+	# of everything above, keyed by channel, so each move can bite, whip, stomp,
+	# flip or throw in its own way while the springs keep the weight
+	var px: Dictionary = d.get("px", {})
+	var fwd := 0.0
+	if not px.is_empty():
+		jaw += float(px.get("jaw", 0.0))
+		head += float(px.get("head", 0.0))
+		lean += float(px.get("lean", 0.0))
+		squash += float(px.get("squash", 0.0))
+		arm_f += float(px.get("arm_f", 0.0))
+		arm_b += float(px.get("arm_b", 0.0))
+		arm_out += float(px.get("arm_out", 0.0))
+		twist += float(px.get("twist", 0.0))
+		tail += float(px.get("tail", 0.0))
+		hop_y += float(px.get("hop", 0.0))
+		fwd = float(px.get("fwd", 0.0))
+	offset = Vector3(facing * d.dash * d.dash_to - facing * recoil * 0.3 - facing * float(d.get("walk", 0.0)) * 3.0 + facing * fwd, hop_y, 0)
+	tilt = fall * 1.42 + float(d.get("bounce", 0.0)) + float(px.get("pitch", 0.0))
 	sway = clamp(1.0 - d.dash * 0.7 - k_o, 0.0, 1.0)
 	look = -facing * 0.35 * float(d.get("look", 0.0))   # + yaw turns a toy away from the camera
+	look += float(px.get("look", 0.0))
 	pose(dt)
 	if prof.is_empty() and dizzy > 0.0:
 		rotate_y(sin(_t * 5.0) * 0.08 * dizzy)   # minion figures have no chest to wobble
 	if d.spin > 0.0 and d.spin < 1.0:
 		rotate_y(d.spin * TAU)
+	if px.has("yaw"):
+		rotate_y(float(px.yaw))
+	if px.has("roll"):
+		rotate_object_local(Vector3.RIGHT, float(px.roll))
 	if has_meta("base_scale"):
 		scale *= float(get_meta("base_scale"))
 

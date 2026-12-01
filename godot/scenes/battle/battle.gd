@@ -534,6 +534,7 @@ func _warm_up() -> void:
 		word_layer.add_child(wl)
 		temp.append(wl)
 	MoveFx.warm(self)
+	AttackKit.warm(self)
 	for side in F:
 		F[side].flash = 1.0
 		F[side].pose(0.016)
@@ -1022,6 +1023,11 @@ func _roar(side: String) -> void:
 func _attack(att: String, def: String, move: Dictionary, dmg: Dictionary, apply: Callable, col := Color(-1, 0, 0), quality := "none") -> void:
 	if col.r < 0.0:
 		col = Color(move.get("color", "#FF7A1A"))
+	# every toy's moves have their own motion and hit now (scenes/battle/attack_kit.gd)
+	var recipe := AttackKit.recipe(String(info[att].id), move)
+	if not recipe.is_empty():
+		await AttackKit.run(self, att, def, move, recipe, dmg, apply, 1.4 if quality == "indep" else (0.7 if move.get("slot") == "quick" else 1.0))
+		return
 	var anim := String(move.get("anim", "lunge"))
 	if anim in ["parrot", "pumpkinToss", "river", "dancers"]:
 		anim = "shot"
@@ -1117,6 +1123,9 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 		shake = max(shake, 0.15)
 		hitstop = 2.0 / 60.0
 		return
+	if move.has("afx"):
+		_impact_own(side, at, col, power, big, move)
+		return
 	fx.sparks(at, col, int(60 + 50 * power))
 	fx.stars(at, int(10 + 10 * power))
 	var fl := fx.light(at, col, 8.0 + 8.0 * power, 7.0, false)
@@ -1156,9 +1165,32 @@ func _impact(side: String, col: Color, power: float, dmg: Dictionary, move := {}
 	fov_kick = -3.0 * power
 	hitstop = floorf(2.0 + 2.0 * power) / 60.0
 
+# A hit from a move with its own effects (attack_kit / attack_specials): the
+# move's own splash, sparks, notes or slash instead of the shared sparks and stars.
+func _impact_own(side: String, at: Vector3, col: Color, power: float, big: bool, move: Dictionary) -> void:
+	var s_k := 0.85 + 0.25 * power
+	for kind in move.afx:
+		AttackFx.hit(self, String(kind), at, col, s_k, F[side].global_position)
+	var fl := fx.light(at, col.lightened(0.2), 6.0 + 6.0 * power, 6.0, false)
+	create_tween().tween_property(fl, "light_energy", 0.0, 0.4)
+	later(0.45, fl.queue_free)
+	if move.get("super", false):
+		fx.ground_ring(Vector3(F[side].global_position.x, 0.02, 0), col, 4.5)
+	Sound.sfx("bigHit" if big else "hit")
+	var w: String = move.get("word", "") if move.get("word", "") != "" else HIT_WORDS[randi() % HIT_WORDS.size()]
+	word(w, at + Vector3(0, 0.9, 0.3), Color("#FFC914") if not big else Color(1.0, 0.8, 0.15), 0.9 + 0.25 * power)
+	F[side].flash = 1.0
+	F[side].hit(power)
+	shake = max(shake, 0.25 * power)
+	fov_kick = -3.0 * power
+	hitstop = floorf(2.0 + 2.0 * power) / 60.0
+
 func _special(att: String, def: String, move: Dictionary, dmg: Dictionary, apply: Callable, col := Color(-1, 0, 0)) -> void:
 	if col.r < 0.0:
 		col = Color(move.get("color", "#FF7A1A"))
+	if AttackKit.has_special(String(info[att].id)):
+		await AttackSpecials.play(self, att, def, move, dmg, apply, Color(move.get("color", "#FF7A1A")))
+		return
 	set_shot("charge", att)
 	word(String(move.get("name", "SUPER MOVE")).to_upper() + "!", _head(att), col, 0.9, 1.3)
 	var m := _muzzle(att)
@@ -1352,14 +1384,20 @@ func _fire_bolt(from: Vector3, col: Color, big: bool) -> void:
 	_bolt_fired = true
 	_bolt_color = col.to_html()
 	Sound.sfx("select")
-	var orb := fx.orb(from, col, 0.12 if not big else 0.18)
+	# the power the answer earns flies to the hero as a spinning crystal
+	var orb := AttackFx.node(fx, fx.gem_mesh(), AttackFx.plastic(col, 0.12, 0.25, 0.9), from, 1.0)
+	orb.scale = Vector3.ONE * (0.32 if not big else 0.45)
 	var to := _center("hero")
 	var tw := create_tween()
 	tw.tween_method(func(u):
 		if is_instance_valid(orb):
 			var p := from.lerp(to, u)
 			p.y += sin(u * PI) * 0.6
-			orb.global_position = p, 0.0, 1.0, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			orb.global_position = p
+			orb.rotation = Vector3(0.4, u * 14.0, 0.2)
+			if int(u * 9.0) != int((u - 0.06) * 9.0):
+				fx.burst(p, {"amount": 3, "life": 0.35, "speed": 0.3, "size": 0.6, "quad": 0.35, "star": true, "energy": 3.0, "gravity": Vector3.ZERO,
+					"cols": [Color(1, 1, 1, 1), col, Color(col, 0)]}), 0.0, 1.0, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func():
 		if is_instance_valid(orb): orb.queue_free()
 		fx.stars(to, 24 if big else 12)

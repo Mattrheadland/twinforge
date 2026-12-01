@@ -226,21 +226,34 @@ static func _quake(fx: Fx, foot: Vector3, at: Vector3, col: Color, s: float) -> 
 	rm.roughness = 0.9
 	rm.emission_enabled = true
 	rm.emission = col * 0.4
+	# the nine rocks share one MultiMesh: one draw call instead of nine
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _rock()
+	mm.instance_count = 9
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = rm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.add_child(mmi)
+	mmi.global_transform = Transform3D(Basis(), Vector3(foot.x, 0.05, foot.z))
+	fx._free_later(mmi, 1.0)
+	var rocks := []
 	for i in 9:
-		var r := _node(fx, _rock(), rm, Vector3(foot.x + randf_range(-1.8, 1.8) * s, 0.05, foot.z + randf_range(-0.8, 0.9)), 1.0)
-		r.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-		r.scale = Vector3.ONE * randf_range(0.7, 1.6) * s
-		var up := randf_range(1.0, 2.2) * s
-		var dur := randf_range(0.45, 0.65)
-		var y0 := r.position.y
-		var spin := Vector3(randf_range(-8, 8), randf_range(-8, 8), 0)
-		var rot0 := r.rotation
-		var hop := r.create_tween()
-		hop.tween_interval(randf_range(0.0, 0.12))
-		hop.tween_method(func(t):
-			if is_instance_valid(r):
-				r.position.y = y0 + up * 4.0 * t * (1.0 - t)
-				r.rotation = rot0 + spin * t, 0.0, 1.0, dur)
+		rocks.append({"pos": Vector3(randf_range(-1.8, 1.8) * s, 0.0, randf_range(-0.8, 0.9)),
+			"rot0": Vector3(randf() * TAU, randf() * TAU, randf() * TAU), "sc": randf_range(0.7, 1.6) * s,
+			"up": randf_range(1.0, 2.2) * s, "dur": randf_range(0.45, 0.65), "wait": randf_range(0.0, 0.12),
+			"spin": Vector3(randf_range(-8, 8), randf_range(-8, 8), 0)})
+	var place := func(time: float):
+		if not is_instance_valid(mmi): return
+		for i in 9:
+			var r: Dictionary = rocks[i]
+			var t := clampf((time - float(r.wait)) / float(r.dur), 0.0, 1.0)
+			var rot: Vector3 = r.rot0 + r.spin * t
+			var pos: Vector3 = r.pos + Vector3(0, float(r.up) * 4.0 * t * (1.0 - t), 0)
+			mm.set_instance_transform(i, Transform3D(Basis.from_euler(rot).scaled_local(Vector3.ONE * float(r.sc)), pos))
+	place.call(0.0)
+	mmi.create_tween().tween_method(place, 0.0, 0.77, 0.77)
 
 static func _nova(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> void:
 	var sp := SphereMesh.new()
@@ -278,21 +291,47 @@ static func _rain(fx: Fx, cam: Camera3D, at: Vector3, col: Color, s: float) -> v
 		_sweep(mi, m, 0.2, 0.04 * i, 0.02, 0.18)
 
 static func _spikes(fx: Fx, foot: Vector3, facing: float, col: Color, s: float) -> void:
-	var bm := fx.beam_mat(col, 1.7)
+	# seven thorns in one MultiMesh: one draw call instead of seven
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _prism()
+	mm.instance_count = 7
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = fx.beam_mat(col, 1.7)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.add_child(mmi)
+	mmi.global_transform = Transform3D()
+	fx._free_later(mmi, 1.1)
+	var sp := []
 	for i in 7:
 		var x := foot.x + (-1.5 + i * 0.5) * s
-		var h := randf_range(1.1, 2.0) * s * (1.0 - absf(i - 3) * 0.12)
-		var mi := _node(fx, _prism(), bm, Vector3(x, 0.0, foot.z + randf_range(-0.5, 0.4)), 1.1)
-		var tilt := Vector3(randf_range(-0.2, 0.2), randf() * TAU, (x - foot.x) * -0.18)
-		mi.rotation = tilt
-		mi.scale = Vector3(1.0, 0.01, 1.0) * s
-		var tw := mi.create_tween()
-		tw.tween_interval(0.025 * absf(i - 3))
-		tw.tween_property(mi, "scale", Vector3(s, h, s), 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(mi, "position:y", h * 0.5, 0.1)
-		tw.tween_interval(0.4)
-		tw.tween_property(mi, "scale", Vector3(s * 0.3, 0.01, s * 0.3), 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(mi, "position:y", 0.0, 0.25)
+		sp.append({"x": x, "z": foot.z + randf_range(-0.5, 0.4), "h": randf_range(1.1, 2.0) * s * (1.0 - absf(i - 3) * 0.12),
+			"tilt": Vector3(randf_range(-0.2, 0.2), randf() * TAU, (x - foot.x) * -0.18), "wait": 0.025 * absf(i - 3)})
+	var place := func(time: float):
+		if not is_instance_valid(mmi): return
+		for i in 7:
+			var d: Dictionary = sp[i]
+			var t := time - float(d.wait)
+			var h: float = d.h
+			var sc := Vector3(1.0, 0.01, 1.0) * s
+			var y := 0.0
+			if t >= 0.0 and t < 0.1:   # shoot up (back ease out, as the old tween)
+				var u := t / 0.1 - 1.0
+				var e := 1.0 + 2.70158 * u * u * u + 1.70158 * u * u
+				sc = sc.lerp(Vector3(s, h, s), e)
+				y = h * 0.5 * clampf(t / 0.1, 0.0, 1.0)
+			elif t >= 0.1 and t < 0.5:
+				sc = Vector3(s, h, s)
+				y = h * 0.5
+			elif t >= 0.5:   # sink back (quad ease in)
+				var q := clampf((t - 0.5) / 0.25, 0.0, 1.0)
+				q *= q
+				sc = Vector3(s, h, s).lerp(Vector3(s * 0.3, 0.01, s * 0.3), q)
+				y = h * 0.5 * (1.0 - q)
+			mm.set_instance_transform(i, Transform3D(Basis.from_euler(d.tilt).scaled_local(sc), Vector3(d.x, y, d.z)))
+	place.call(0.0)
+	mmi.create_tween().tween_method(place, 0.0, 0.85, 0.85)
 
 static func _spiral(fx: Fx, foot: Vector3, col: Color, s: float) -> void:
 	for k in 2:
