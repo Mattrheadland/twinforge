@@ -9,6 +9,17 @@ extends Control
 signal say(line: String)
 ## Emitted once when the Done button is pressed. Always 1 to 3.
 signal finished(stars: int)
+## Every sound effect, by file name (board/assets/audio, else the game's res://audio/sfx).
+## The board plays them: sound(name, pitch, vol_db).
+signal sound(name: String, pitch: float, vol_db: float)
+
+## Mix level of each shared effect, the same balance the rest of the game plays them at
+## (autoload/sound.gd SAMPLES gains, in dB). The mini game's own effects are mastered to sit at 0.
+const SFX_DB := {
+	"gem": -8.6, "coin": -9.4, "pop": -6.2, "success": -2.7, "retry": -11.0, "start": -1.3,
+	"step": 0.0, "streak": -3.6, "select": -4.4, "press": -1.9, "whoosh": -5.7, "cheer": -2.5,
+	"reward": -5.5, "jump": -5.2,
+}
 
 const LINE_STARS := "Catch the falling stars!"
 const LINE_BALLOONS := "How many balloons? Tap the number!"
@@ -255,6 +266,14 @@ func _wait(t: float) -> void:
 	await tw.finished
 
 
+## Play an effect now or after a delay (pitch bends it, vol_db sits it lower or higher).
+func _snd(name: String, pitch: float = 1.0, vol_db: float = 0.0, delay: float = 0.0) -> void:
+	if delay > 0.0:
+		await _wait(delay)
+	if is_inside_tree():
+		sound.emit(name, pitch, float(SFX_DB.get(name, 0.0)) + vol_db)
+
+
 func _run() -> void:
 	await _wait(0.25)
 	match kind:
@@ -307,7 +326,10 @@ func _intro_icon() -> void:
 	tw.tween_property(icon, "rotation", -0.12, 0.3).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(icon, "rotation", 0.0, 0.2).set_trans(Tween.TRANS_SINE)
 	_burst(_top_fx, icon.position, 14, [STAR_GOLD, UIStyle.WHITE], "spark", 210.0, 16.0)
+	_snd("whoosh", 1.25, -2.0)
+	_snd("squeak" if kind == "pop_count" else "twinkle", 1.0, 0.0, 0.12)
 	await _wait(1.5)
+	_snd("whoosh", 1.6, -8.0)
 	var out := icon.create_tween().set_parallel(true)
 	out.tween_property(icon, "scale", Vector2(0.05, 0.05), 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	out.tween_property(icon, "modulate:a", 0.0, 0.25)
@@ -347,7 +369,9 @@ func _countdown() -> void:
 		tw.chain().tween_property(l, "scale", Vector2(0.5, 0.5), 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.parallel().tween_property(l, "modulate:a", 0.0, 0.15)
 		tw.chain().tween_callback(l.queue_free)
+		_snd("step", 1.0 + i * 0.12)
 		await _wait(0.78)
+	_snd("start")
 	_burst(_top_fx, FRAME_SIZE * 0.5, 26, CONFETTI, "mix", 320.0, 16.0)
 
 
@@ -495,6 +519,7 @@ func _spawn_star() -> void:
 	_stage.bind(s, "plane")
 	_falling.append(s)
 	_spawned += 1
+	_snd("twinkle", _rng.randf_range(0.92, 1.12), -7.0)
 
 
 func _process_star_catch(dt: float) -> void:
@@ -556,9 +581,12 @@ func _tap_star(a: Vector2) -> void:
 			best_d = d
 	if best == null:
 		_ring(_fx, a, Color(1, 1, 1, 0.5), 30.0, 1.4)
+		_snd("press", 0.8, -8.0)
 		return
 	_falling.erase(best)
 	_caught += 1
+	# each catch rings a step higher, up an octave, then starts the climb again
+	_snd("gem", pow(2.0, float((_caught - 1) % 8) / 8.0))
 	var at := best.position
 	_burst(_fx, at, 16, [STAR_GOLD, UIStyle.WHITE, Color("#FFF2A8")], "spark", 170.0, 15.0)
 	_ring(_fx, at, Color("#FFF2A8"), best.r, 2.0)
@@ -581,12 +609,16 @@ func _tap_star(a: Vector2) -> void:
 		lt.tween_property(_count_label, "scale", Vector2(1.35, 1.35), 0.08)
 		lt.tween_property(_count_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 		_burst(_hud, Vector2(76, 64), 8, [STAR_GOLD, UIStyle.WHITE], "spark", 80.0, 9.0)
+		_snd("coin", 1.0, -6.0)
 	)
 
 
 func _end_star_catch() -> void:
 	_state = "ending"
 	var left := _falling.size()
+	_snd("whistle")
+	if left > 0:
+		_snd("whoosh", 1.3, -8.0, 0.15)
 	for s in _falling:
 		var tw := s.create_tween().set_parallel(true)
 		tw.tween_property(s, "position:y", s.position.y - 120.0, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
@@ -663,6 +695,7 @@ func _pop_round() -> void:
 		_objects.add_child(_plus)
 		_plus.scale = Vector2.ZERO
 		_plus.create_tween().tween_property(_plus, "scale", Vector2.ONE, 0.5).set_delay(0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_snd("pop", 1.2, 0.0, 0.95)
 	else:
 		var mx := 5 if level == 1 else 8
 		var mn := 1 if level == 1 else 2
@@ -689,9 +722,12 @@ func _pop_round() -> void:
 		tw.tween_interval(i * 0.07)
 		tw.tween_property(bl, "position", bl.home, 1.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(func() -> void: bl.bob = true)
+		# each balloon squeaks as it settles into place (a little lower or higher, never the same)
+		_snd("squeak", _rng.randf_range(0.88, 1.22), -3.0 - minf(6.0, homes.size() * 0.5), 0.75 + i * 0.07)
+	_snd("whoosh", 0.8, -3.0)
 	await _wait(1.2 + homes.size() * 0.07)
 	_show_number_buttons()
-	await _wait(0.4)
+	# a quick child taps as the buttons pop in: take that tap rather than swallow it
 	_state = "answer"
 	_idle = 0.0
 
@@ -760,6 +796,7 @@ func _show_number_buttons() -> void:
 		_hud.add_child(b)
 		_num_buttons.append(b)
 		UIStyle.pop_in(b, i * 0.08)
+		_snd("select", 1.0 + i * 0.12, -2.0, i * 0.08)
 
 
 func _on_number(v: int, b: Button) -> void:
@@ -773,6 +810,7 @@ func _on_number(v: int, b: Button) -> void:
 			right = nb
 	var ok := v == _answer
 	_mark_round(ok)
+	_snd("press")
 	if right != null:
 		right.add_theme_stylebox_override("disabled", UIStyle.glass(UIStyle.GREEN.lightened(0.1), 0.85))
 		var gt := right.create_tween().set_loops(3)
@@ -784,9 +822,11 @@ func _on_number(v: int, b: Button) -> void:
 			nb.create_tween().tween_property(nb, "modulate:a", 0.45, 0.25)
 	if ok:
 		say.emit(LINE_GREAT)
+		_snd("success", 1.0, 0.0, 0.05)
+		# the balloons pop one by one, each a step higher, so the pops count up with them
 		var i := 0
 		for bl in _balloons:
-			_pop_balloon(bl, 0.15 + i * 0.1)
+			_pop_balloon(bl, 0.15 + i * 0.1, pow(2.0, float(mini(i, 13)) / 12.0))
 			i += 1
 		if _plus != null:
 			var pt := _plus.create_tween()
@@ -794,6 +834,7 @@ func _on_number(v: int, b: Button) -> void:
 		await _wait(0.6 + _balloons.size() * 0.1)
 	else:
 		say.emit(LINE_TRY)
+		_snd("retry", 1.0, 0.0, 0.05)
 		b.modulate.a = 1.0
 		var wt := b.create_tween()
 		for k in 5:
@@ -801,6 +842,7 @@ func _on_number(v: int, b: Button) -> void:
 		wt.tween_property(b, "rotation", 0.0, 0.08)
 		wt.tween_property(b, "modulate:a", 0.45, 0.3)
 		await _wait(1.3)
+		_snd("whoosh", 0.75, -2.0)
 		for bl in _balloons:
 			bl.bob = false
 			var ft := bl.create_tween().set_parallel(true)
@@ -831,11 +873,12 @@ func _on_number(v: int, b: Button) -> void:
 		_show_result(clampi(_successes, 1, 3))
 
 
-func _pop_balloon(bl: Gfx, delay: float) -> void:
+func _pop_balloon(bl: Gfx, delay: float, pitch: float = 1.0) -> void:
 	await _wait(delay)
 	if not is_instance_valid(bl):
 		return
 	bl.bob = false
+	_snd("pop", pitch, 2.0)
 	var at := bl.position
 	_burst(_fx, at, 16, [bl.col, bl.col.lightened(0.4), STAR_GOLD, UIStyle.WHITE], "confetti", 190.0, 13.0)
 	_ring(_fx, at, UIStyle.WHITE, bl.r * 0.8, 2.2)
@@ -885,6 +928,8 @@ func _build_cups() -> void:
 		var tw := c.create_tween()
 		tw.tween_interval(0.35 + i * 0.12)
 		tw.tween_property(c, "position:y", _cup_y, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		# the bounce first touches the table about a third of the way in
+		_snd("tock", 0.95 + i * 0.06, 0.0, 0.35 + i * 0.12 + 0.18)
 
 
 func _process_cups(dt: float) -> void:
@@ -925,6 +970,7 @@ func _move_cup_y(c: Gfx, y: float, dur: float, bounce: bool = false) -> void:
 
 
 func _show_star_under(c: Gfx) -> void:
+	_snd("twinkle", 1.0, -2.0)
 	_star.position = Vector2(c.position.x, _table_y - 58.0)
 	_star.visible = true
 	_star.rotation = 0.0
@@ -939,6 +985,7 @@ func _show_star_under(c: Gfx) -> void:
 
 func _cup_land(c: Gfx) -> void:
 	await _wait(0.26)
+	_snd("tock", _rng.randf_range(0.95, 1.05))
 	_squash(c, Vector2.ONE, 0.12)
 	for side in [-1.0, 1.0]:
 		_burst(_fx, Vector2(c.position.x + side * CUP_R * 0.9, _table_y - 6.0), 5, [Color(1, 1, 1, 0.8)], "dot", 60.0, 9.0)
@@ -954,6 +1001,7 @@ func _cup_round() -> void:
 	_star_cup = _rng.randi() % n
 	var c := _cups[_star_cup]
 	_move_cup_y(c, _cup_y - CUP_LIFT, 0.38)
+	_snd("whoosh", 1.6, -4.0)
 	await _wait(0.28)
 	_show_star_under(c)
 	_burst(_fx, Vector2(c.position.x, _table_y - 58.0), 14, [STAR_GOLD, UIStyle.WHITE], "spark", 150.0, 13.0)
@@ -1001,6 +1049,8 @@ func _swap(ca: Gfx, cb: Gfx, dur: float) -> void:
 	var by := _cup_y
 	ca.z_index = 0
 	cb.z_index = 1
+	# a slide across the table, quicker and brighter as the shuffle speeds up
+	_snd("slide", clampf(0.6 / dur, 0.85, 1.5), -2.0)
 	var step := func(t: float) -> void:
 		var e := (1.0 - cos(PI * t)) * 0.5
 		var s := sin(PI * t)
@@ -1035,12 +1085,16 @@ func _pick_cup(i: int) -> void:
 	var picked := _cups[i]
 	var ok := i == _star_cup
 	_mark_round(ok)
+	_snd("press")
 	_squash(picked, Vector2.ONE, 0.18)
 	_move_cup_y(picked, _cup_y - CUP_LIFT, 0.36)
+	_snd("whoosh", 1.6, -4.0)
 	await _wait(0.25)
 	if ok:
 		_show_star_under(picked)
 		say.emit(LINE_GREAT)
+		_snd("success")
+		_snd("jump", 1.2, 0.0, 0.3)
 		var at := Vector2(picked.position.x, _table_y - 58.0)
 		_burst(_fx, at, 24, CONFETTI, "mix", 230.0, 14.0)
 		_ring(_fx, at, Color("#FFF2A8"), 60.0, 2.2)
@@ -1051,6 +1105,7 @@ func _pick_cup(i: int) -> void:
 		await _wait(1.35)
 	else:
 		say.emit(LINE_TRY)
+		_snd("retry")
 		await _wait(0.2)
 		var wt := picked.create_tween()
 		for k in 4:
@@ -1059,6 +1114,7 @@ func _pick_cup(i: int) -> void:
 		await _wait(0.4)
 		var right := _cups[_star_cup]
 		_move_cup_y(right, _cup_y - CUP_LIFT, 0.36)
+		_snd("whoosh", 1.6, -4.0)
 		await _wait(0.25)
 		_show_star_under(right)
 		_burst(_fx, Vector2(right.position.x, _table_y - 58.0), 14, [STAR_GOLD, UIStyle.WHITE], "spark", 150.0, 13.0)
@@ -1153,6 +1209,7 @@ func _show_result(stars: int) -> void:
 	card.size = card_size
 	holder.add_child(card)
 	UIStyle.pop_in(holder)
+	_snd("whoosh", 0.9, 0.0)
 	resized.connect(func() -> void:
 		if is_instance_valid(holder):
 			holder.position = ((_view_size() - card_size) * 0.5).round())
@@ -1204,6 +1261,7 @@ func _show_result(stars: int) -> void:
 		tw.tween_property(s, "modulate:a", 1.0, 0.12)
 		await _wait(0.3)
 		slots[i].visible = false  # the 3D star now fills its slot
+		_snd("gem", [1.0, 1.26, 1.5][i], 3.0)
 		_burst(fx, spots[i], 18, [STAR_GOLD, UIStyle.WHITE, Color("#FFF2A8")], "spark", 200.0, 15.0)
 		_ring(fx, spots[i], Color("#FFF2A8"), float(sizes[i]), 2.0)
 		var gt := s.create_tween()
@@ -1212,9 +1270,14 @@ func _show_result(stars: int) -> void:
 		await _wait(0.25)
 	if stars_earned == 3:
 		_burst(fx, Vector2(card_size.x * 0.5, 170), 34, CONFETTI, "confetti", 330.0, 15.0)
+		_snd("streak")
+		_snd("cheer", 1.0, 0.0, 0.1)
+	else:
+		_snd("reward")
 	await _wait(0.25)
 	btn.disabled = false
 	UIStyle.pop_in(btn)
+	_snd("select", 1.0, -2.0)
 	await _wait(0.5)
 	# gentle "press me" pulse on Done
 	var pt := btn.create_tween().set_loops()
@@ -1229,6 +1292,7 @@ func _on_done(btn: Button) -> void:
 		return
 	_done_sent = true
 	btn.disabled = true
+	_snd("press")
 	if btn.has_meta("pulse"):
 		var pt := btn.get_meta("pulse") as Tween
 		if pt != null and pt.is_valid():

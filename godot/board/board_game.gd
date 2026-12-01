@@ -41,6 +41,7 @@ var extra_roll := false   # waiting on a Lucky space's extra roll: menus stay sh
 var music: AudioStreamPlayer
 var voice: AudioStreamPlayer
 var sfx_pool: Array = []
+var sfx_base_db := -4.0
 var voice_keys := {}
 var said_turn := 0
 var last_world := -1
@@ -536,9 +537,11 @@ func _audio() -> void:
 	voice = AudioStreamPlayer.new()
 	voice.volume_db = 0.0 + _vol_db("voice")
 	add_child(voice)
-	for i in 5:
+	# 8 voices: a mini game can stack a run of balloon pops on top of a chime and a cheer
+	sfx_base_db = -4.0 + _vol_db("sfx")
+	for i in 8:
 		var p := AudioStreamPlayer.new()
-		p.volume_db = -4.0 + _vol_db("sfx")
+		p.volume_db = sfx_base_db
 		add_child(p)
 		sfx_pool.append(p)
 	if FileAccess.file_exists("res://board/assets/voice/lines.json"):
@@ -553,11 +556,13 @@ func _audio() -> void:
 	for k in voice_keys.values():
 		_voice_stream(str(k))
 
-## A sound from assets/audio, loaded once and kept.
+## A sound from assets/audio (else the game's shared effects in res://audio/sfx), loaded once and kept.
 func _stream(name: String) -> AudioStream:
 	if streams.has(name):
 		return streams[name]
 	var path := "res://board/assets/audio/%s.mp3" % name
+	if not ResourceLoader.exists(path):
+		path = "res://audio/sfx/%s.mp3" % name
 	var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
 	streams[name] = s
 	return s
@@ -580,18 +585,30 @@ func _play_music(name: String) -> void:
 	music.stream = s
 	music.play()
 
-func sfx(name: String, pitch: float = 1.0) -> void:
+## Play an effect. pitch bends it (a rising run of pops), vol_db sits it lower or higher in the mix.
+func sfx(name: String, pitch: float = 1.0, vol_db: float = 0.0) -> void:
 	var s: AudioStream = _stream(name)
 	if s == null:
 		return
+	var pick: AudioStreamPlayer = null
 	for p in sfx_pool:
 		if not p.playing:
-			p.stream = s
-			p.pitch_scale = pitch
-			p.play()
-			return
-	sfx_pool[0].stream = s
-	sfx_pool[0].play()
+			pick = p
+			break
+	if pick == null:
+		# every voice busy: take over the one nearest its end, so a fresh sound never cuts a new one
+		pick = sfx_pool[0]
+		var most := -1.0
+		for p in sfx_pool:
+			var len_s: float = p.stream.get_length() if p.stream != null else 0.0
+			var done: float = p.get_playback_position() / maxf(0.01, len_s)
+			if done > most:
+				most = done
+				pick = p
+	pick.stream = s
+	pick.pitch_scale = pitch
+	pick.volume_db = sfx_base_db + vol_db
+	pick.play()
 
 ## Routine callouts Emma doesn't voice (Matt, Dec 1: she shouldn't narrate every little
 ## thing like "tap roll" or counting). They still show as a caption; she speaks story beats
@@ -1288,8 +1305,16 @@ func _minigame() -> void:
 	_freeze_board(true)
 	hud.root.add_child(mg)
 	mg.say.connect(func(line): say(line))
+	mg.sound.connect(func(n: String, pitch: float, vol: float): sfx(n, pitch, vol))
+	# the mini game has its own tune; the board's (or the boss's) picks up where it was after
+	var before: AudioStream = music.stream
+	var before_at: float = music.get_playback_position() if music.playing else 0.0
+	_play_music("minigame")
 	var stars: int = await mg.finished
 	mg.queue_free()
+	if before != null and music.stream != before:
+		music.stream = before
+		music.play(before_at)
 	_freeze_board(false)
 	await _star_burst(clampi(stars, 1, 3))
 

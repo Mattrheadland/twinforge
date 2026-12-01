@@ -8,6 +8,8 @@ var out := "/tmp/minigames"
 var fast := false
 var lvl := 2
 var lines: Array[String] = []
+var sounds := {}          # kind -> {name: count}
+var missing := {}         # sound names with no file behind them
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -62,6 +64,17 @@ func _run() -> void:
 		if not allowed.has(l):
 			fails += 1
 			printerr("FAIL unexpected say line: ", l)
+	for k in sounds:
+		var total := 0
+		for n in sounds[k]:
+			total += int(sounds[k][n])
+		print("sounds %s: %d plays %s" % [k, total, str(sounds[k])])
+		if total < 10:
+			fails += 1
+			printerr("FAIL %s played only %d sounds" % [k, total])
+	for n in missing:
+		fails += 1
+		printerr("FAIL sound with no file or bad level: ", n)
 	print("minigame_shot done, fails=%d" % fails)
 	quit(1 if fails > 0 else 0)
 
@@ -72,7 +85,19 @@ func _play(kind: String, level: int, idx: int) -> int:
 	m.say.connect(func(l: String) -> void:
 		lines.append(l)
 		print("  say: ", l))
-	m.finished.connect(func(s: int) -> void: got[0] = s)
+	var done_count: Array[int] = [0]
+	m.finished.connect(func(s: int) -> void:
+		got[0] = s
+		done_count[0] += 1)
+	if not sounds.has(kind):
+		sounds[kind] = {}
+	m.sound.connect(func(n: String, pitch: float, vol: float) -> void:
+		sounds[kind][n] = int(sounds[kind].get(n, 0)) + 1
+		var found := ResourceLoader.exists("res://board/assets/audio/%s.mp3" % n) or ResourceLoader.exists("res://audio/sfx/%s.mp3" % n)
+		if not found:
+			missing[n] = true
+		if pitch < 0.5 or pitch > 2.5 or vol > 6.0 or vol < -24.0:
+			missing["%s (pitch %.2f vol %.1f out of range)" % [n, pitch, vol]] = true)
 	root.add_child(m)
 	var tag := "%s_L%d" % [kind, level]
 	var shot_taken := false
@@ -147,6 +172,9 @@ func _play(kind: String, level: int, idx: int) -> int:
 						await create_timer(1.3).timeout
 						await _shot("wrong_" + tag)
 	await create_timer(3.4).timeout
+	if kind == "star_catch" and m._count_label.text != str(m._caught):
+		printerr("FAIL %s counter shows %s but %d were caught" % [tag, m._count_label.text, m._caught])
+		got[0] = -1
 	if idx == 0 or (not fast and kind == "cup_shuffle" and level == 3):
 		await _shot("result_" + tag)
 	# press Done
@@ -157,6 +185,9 @@ func _play(kind: String, level: int, idx: int) -> int:
 			b.pressed.emit()  # double press must still emit once
 	await create_timer(0.2).timeout
 	var r := got[0]
+	if done_count[0] != 1:
+		printerr("FAIL %s finished fired %d times" % [tag, done_count[0]])
+		r = -1
 	m.queue_free()
 	await process_frame
 	print("  %s took %.1fs (scaled)" % [tag, (Time.get_ticks_msec() - t0) / 1000.0 * Engine.time_scale])

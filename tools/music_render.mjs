@@ -20,6 +20,7 @@ const STYLE = {
   boss: { ...ROCK, pad: 49, kit: 16 },
   title: { supersaw: 48, lead: 73, pluck: 46, bass: 33, sub: 38, pad: 49, brass: 61, bell: 9, kit: 0 },
   board: { supersaw: 25, lead: 73, pluck: 46, bass: 33, sub: 38, pad: 48, brass: 60, bell: 9, kit: 0 },
+  minigame: { supersaw: 25, lead: 12, pluck: 45, bass: 58, sub: 38, pad: 48, brass: 56, bell: 9, kit: 0 },
   victory: { supersaw: 56, lead: 56, pluck: 46, bass: 33, sub: 38, pad: 48, brass: 61, bell: 9, kit: 0 },
   nap: { supersaw: 48, lead: 73, pluck: 46, bass: 33, sub: 33, pad: 89, brass: 61, bell: 10, kit: 0 },
   czernobog: { supersaw: 48, lead: 42, pluck: 45, bass: 42, sub: 43, pad: 44, brass: 57, bell: 14, kit: 48 },

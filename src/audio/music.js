@@ -290,6 +290,79 @@ const board = {
   ],
 };
 
+// ------------------------------------------------------------ MINIGAME
+// The board's mini games (star catch, balloon count, cup shuffle). F major, 132 bpm,
+// a bouncy marimba tune over pizzicato off-beats and an oom-pah bass: party fun that
+// leaves room for the voice and the effects on top.
+const minigame = {
+  bpm: 132, grid: 16, kit: 'modern', loop: true, length: 128,
+  parts: [
+    {
+      kind: 'tone', inst: 'lead', gain: 0.07, legato: 0.6, verb: 0.35, delay: 0.15,
+      notes: J(
+        B('C5 . A4 . C5 . F5 . E5 . F5 . A5 - . .'), B('G5 . F5 . D5 . Bb4 . D5 . F5 . G5 - - .'),
+        B('E5 . G5 . C6 . G5 . E5 . C5 . D5 . E5 .'), B('F5 - - - C5 . A4 . F4 - . . . . . .'),
+        B('A4 . D5 . F5 . A5 . G5 . F5 . D5 - . .'), B('Bb4 . D5 . F5 . Bb5 . A5 . G5 . F5 - . .'),
+        B('G5 . F5 . D5 . B4 . D5 . F5 . G5 . A5 .'), B('Bb5 - A5 - G5 - E5 - C5 . D5 . E5 . G5 .'),
+      ),
+    },
+    {
+      kind: 'tone', inst: 'bell', gain: 0.045, legato: 0.9, verb: 0.55, delay: 0.25,
+      notes: J(
+        B('F6 . . . . . . . C6 . . . . . . .'), B('. . . . . . . . . . . . . . . .'),
+        B('E6 . . . . . . . G6 . . . . . . .'), B('A6 - - - . . . . . . . . . . . .'),
+        B('D6 . . . . . . . A5 . . . . . . .'), B('. . . . . . . . . . . . . . . .'),
+        B('B5 . . . . . . . D6 . . . . . . .'), B('E6 . . . G6 . . . C7 - - - . . . .'),
+      ),
+    },
+    {
+      kind: 'tone', inst: 'pluck', gain: 0.035, legato: 0.35, verb: 0.3,
+      notes: J(
+        B('. . F4+A4+C5 . . . F4+A4+C5 . . . F4+A4+C5 . . . F4+A4+C5 .'), B('. . F4+Bb4+D5 . . . F4+Bb4+D5 . . . F4+Bb4+D5 . . . F4+Bb4+D5 .'),
+        B('. . E4+G4+C5 . . . E4+G4+C5 . . . E4+G4+C5 . . . E4+G4+C5 .'), B('. . F4+A4+C5 . . . F4+A4+C5 . . . F4+A4+C5 . . . F4+A4+C5 .'),
+        B('. . F4+A4+D5 . . . F4+A4+D5 . . . F4+A4+D5 . . . F4+A4+D5 .'), B('. . F4+Bb4+D5 . . . F4+Bb4+D5 . . . F4+Bb4+D5 . . . F4+Bb4+D5 .'),
+        B('. . F4+B4+D5 . . . F4+B4+D5 . . . F4+B4+D5 . . . F4+B4+D5 .'), B('. . E4+Bb4+C5 . . . E4+Bb4+C5 . . . E4+Bb4+C5 . . . E4+Bb4+C5 .'),
+      ),
+    },
+    {
+      kind: 'tone', inst: 'bass', gain: 0.18, lp: 480, legato: 0.55,
+      notes: J(
+        B('F2 - . . C2 - . . F2 - . . A2 - . .'), B('Bb1 - . . F2 - . . Bb1 - . . D2 - . .'),
+        B('C2 - . . G2 - . . C2 - . . E2 - . .'), B('F2 - . . C2 - . . F2 - . . E2 - . .'),
+        B('D2 - . . A1 - . . D2 - . . F2 - . .'), B('Bb1 - . . F2 - . . Bb1 - . . D2 - . .'),
+        B('G1 - . . D2 - . . G1 - . . B1 - . .'), B('C2 - . . G1 - . . C2 - D2 - E2 - . .'),
+      ),
+    },
+    {
+      kind: 'tone', inst: 'brass', gain: 0.05, lp: 1800, legato: 0.5, verb: 0.35,
+      notes: J(
+        B('. . . . . . . . . . . . . . . .'), B('. . . . . . . . . . . . . . . .'),
+        B('. . . . . . . . . . . . . . . .'), B('. . . . . . . . . . . . A3+C4+F4 . A3+C4+F4 .'),
+        B('. . . . . . . . . . . . . . . .'), B('. . . . . . . . . . . . . . . .'),
+        B('. . . . . . . . . . . . . . . .'), B('. . . . . . . . . . . . Bb3+C4+E4 - - .'),
+      ),
+    },
+    {
+      kind: 'tone', inst: 'pad', gain: 0.03, lp: 1000, legato: 1, verb: 0.7,
+      notes: J(
+        B('F3+A3+C4 - - - - - - - - - - - - - - -'), B('F3+Bb3+D4 - - - - - - - - - - - - - - -'),
+        B('E3+G3+C4 - - - - - - - - - - - - - - -'), B('F3+A3+C4 - - - - - - - - - - - - - - -'),
+        B('D3+F3+A3 - - - - - - - - - - - - - - -'), B('D3+F3+Bb3 - - - - - - - - - - - - - - -'),
+        B('D3+F3+B3 - - - - - - - - - - - - - - -'), B('E3+G3+Bb3 - - - - - - - - - - - - - - -'),
+      ),
+    },
+    {
+      kind: 'drum', gain: 0.8,
+      notes: J(
+        B('kr . h . s . h . k k h . s . h .'), B('k . h . s . h . k k h . s . h o'),
+        B('k . h . s . h . k k h . s . h .'), B('k . h . s . h . k k h . s s s s'),
+        B('k . h . s . h . k k h . s . h .'), B('k . h . s . h . k k h . s . h o'),
+        B('k . h . s . h . k k h . s . h .'), B('k . h . s . h . t . t . s s s s'),
+      ),
+    },
+  ],
+};
+
 // ------------------------------------------------------- BATTLE: CASTLE
 // Castle Courtyard. Heroic knights' march, F major with a D minor turn,
 // 150 bpm. Brass carries the tune, snare rolls, bells on the answer.
@@ -1134,7 +1207,7 @@ const nap = {
 };
 
 export const TRACKS = {
-  battle, boss, title, board, victory, nap, czernobog,
+  battle, boss, title, board, minigame, victory, nap, czernobog,
   'battle-castle': battleCastle, 'battle-fishing-pier': battlePier, 'battle-bog-shack': battleBog, 'battle-haunted-forest': battleForest,
   'battle-skull-cove': battleSkullCove, 'battle-pumpkin-patch': battlePumpkinPatch, 'battle-grandmas-woods': battleGrandmasWoods, 'battle-star-bridge': battleStarBridge,
 };
