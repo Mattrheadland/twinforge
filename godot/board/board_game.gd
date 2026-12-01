@@ -1549,7 +1549,6 @@ func _story_won(sp: Dictionary) -> void:
 			freed += TFStory.bring_home(st, TFStory.still_caught(st))
 	_story_write()
 	var cards := _story_cards_on()
-	# the last newly playable toy's card also says who to rescue next (the next reward)
 	var playable := _playable()
 	var nxt := TFStory.next_rescue(st, playable)
 	# the last Rescued! card also carries Pip's pointer to who's next in this slot's story
