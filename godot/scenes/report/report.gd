@@ -202,7 +202,7 @@ func _domain(dm: Dictionary) -> Control:
 	v.add_child(head)
 	var lines: Array = []
 	if int(dm.askedAtLevel) > 0:
-		lines.append("%d asked at this level, %s first try%s" % [int(dm.askedAtLevel), _pct(dm.firstTryAtLevel), (" · %d/3 toward the next level" % int(dm.streak)) if dm.auto else ""])
+		lines.append("%d asked at this level, %s first try%s" % [int(dm.askedAtLevel), _pct(dm.firstTryAtLevel), " · moves up at 4 of 5 first try" if dm.auto else ""])
 	else:
 		lines.append("Nothing asked at this level yet")
 	var last = (dm.history as Array)[0] if not (dm.history as Array).is_empty() else null

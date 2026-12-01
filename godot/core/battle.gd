@@ -65,7 +65,7 @@ const PACK_POWER := 0.4              # foe power drops by up to this as the pack
 ## kindly: a win if the foe is down to LITTLE.tiredWin of its health, otherwise a friendly
 ## "let's try again" (result "lose" with `tired`, nobody knocked out). Opt in with
 ## create_battle's "little": true; the guided first fight keeps its own rules.
-const LITTLE := {"foeHp": 0.8, "turns": 4, "tiredWin": 0.25, "heroFloor": 1}
+const LITTLE := {"foeHp": 0.8, "turns": 5, "tiredWin": 0.25, "heroFloor": 1}
 
 
 static func _t(v: Variant) -> bool:
