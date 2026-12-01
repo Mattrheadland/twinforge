@@ -192,14 +192,9 @@ func _next_lines() -> Array:
 	return out
 
 ## TFStory.next_rescue_line(Save.data) ("Next, rescue Young Arthur at the Castle!"), or ""
-## when nothing is left or the story doesn't have the call yet. Looked up by name, so
-## this file parses with or without it.
+## when everything is home or all toys are open.
 static func _rescue_line() -> String:
-	var story: Script = TFStory
-	for m in story.get_script_method_list():
-		if m.name == "next_rescue_line":
-			return String(story.call("next_rescue_line", Save.data))
-	return ""
+	return TFStory.next_rescue_line(Save.data)
 
 ## Shows _next_lines from `y` down and speaks them one after another from `at` seconds
 ## (a Forge-Up's shout gets its moment first).
