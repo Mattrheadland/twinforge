@@ -11,6 +11,7 @@ boot_splash/image="res://icon.png"
 boot_splash/fullsize=false
 
 [autoload]
+Packs="*res://autoload/packs.gd"
 Data="*res://autoload/data.gd"
 Save="*res://autoload/save.gd"
 Sound="*res://autoload/sound.gd"

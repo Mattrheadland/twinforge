@@ -239,7 +239,7 @@ func _fetch_pack() -> String:
 		if (typeof engine === 'undefined' || !engine.copyToFS) return 'no';
 		const st = window.tfBoard = { state: 'run', got: 0, total: 0, err: '' };
 		(async () => {
-			const r = await fetch(new URL('%s', location.href).href);
+			const r = await fetch(new URL(window.tfBoardPck || '%s', location.href).href);   // the page names the shared, hashed copy
 			if (!r.ok) throw new Error('server said ' + r.status);
 			st.total = +(r.headers.get('content-length') || 0);
 			const rd = r.body.getReader();
@@ -286,7 +286,7 @@ func _fail(why: String) -> String:
 
 # The old way, kept for a page without the engine handle: through the game's own memory.
 func _fetch_pack_http(dest: String) -> String:
-	var url := str(JavaScriptBridge.eval("new URL('%s', location.href).href" % PACK, true))
+	var url := str(JavaScriptBridge.eval("new URL(window.tfBoardPck || '%s', location.href).href" % PACK, true))
 	DirAccess.make_dir_recursive_absolute("/tmp")
 	_req = HTTPRequest.new()
 	# the web build's HTTPRequest leaves download_file empty, so take the body and write it
