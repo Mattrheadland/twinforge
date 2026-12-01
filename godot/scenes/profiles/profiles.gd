@@ -1,4 +1,4 @@
-# Who's playing? Up to three player cards (picture toy's colour, name, level and
+# Who's playing? Up to three player cards (picture toy's colour, name, Forge Level and
 # stars); a tap plays as that child. An open slot is a big + that a grown-up
 # holds for 1.5 s to add a player. Matches src/ui/profiles-ui.js showProfiles.
 extends Node
@@ -92,7 +92,7 @@ func _card(p: Dictionary, i: int) -> Button:
 	nm.size = Vector2(480, 90)
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(nm)
-	var lvl := Glass.label("Level %d" % int(p.level), 40, Color.WHITE, 10)
+	var lvl := Glass.label("Forge Level %d" % _forge_level(p), 40, Color.WHITE, 10)
 	lvl.position = Vector2(0, 420)
 	lvl.size = Vector2(480, 60)
 	lvl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -115,6 +115,13 @@ func _card(p: Dictionary, i: int) -> Button:
 	b.add_child(row)
 	b.pressed.connect(_pick.bind(i, String(p.name)))
 	return b
+
+## A player's level is their Forge Level (board_core/progress.gd: 1 + every Forge-Up of
+## every toy): the one playing now from Progress, the others from their own saves.
+func _forge_level(p: Dictionary) -> int:
+	if p.get("active", false):
+		return Progress.forge_level(Progress.state)
+	return Progress.forge_level_of(Save._load_slot(int(p.slot)))
 
 func _pick(i: int, name: String) -> void:
 	if busy:

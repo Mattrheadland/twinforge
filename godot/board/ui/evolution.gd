@@ -1,5 +1,6 @@
-## The full-screen evolution moment (review item 7): the screen goes dark, the toy spins
-## up on a beam of light, a flash, and it lands in its new form with the new gear on.
+## The full-screen Forge-Up moment (one track for every mode, board_core/progress.gd):
+## the screen goes dark, the toy spins up on a beam of light, a flash, and it lands in
+## its new form with the new gear on.
 ## Rendered in its own little world so the board keeps its state underneath.
 ## The little world is built once (prepare(), from the board's warm-up) and reused: each
 ## evolution only shows it, swaps in the toy and resets the animation.
@@ -232,7 +233,7 @@ static func play(game: Node, hero: String, tier: int) -> void:
 	tw.tween_property(beam, "scale", Vector3.ONE, 0.8).set_delay(0.4)
 	await tw.finished
 	_say(game, "Your toy is evolving!")
-	title.text = "Evolving!"
+	title.text = "Forge-Up!"
 	UIStyle.pop_in(title)
 	_sfx(game, "streak")
 	# spin up faster and faster, rising

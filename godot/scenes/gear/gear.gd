@@ -20,7 +20,7 @@ var armor_box: HBoxContainer
 var move_box: VBoxContainer
 var caption: Label
 var form_box: HBoxContainer
-const FORM_NAMES := ["BASE", "EVO 1", "EVO 2", "ULT"]
+const FORM_NAMES := ["BASE", "SPARK", "GOLD", "CROWN"]   # the Forge-Up stages (board_core/progress.gd)
 
 func setup(args: Dictionary) -> void:
 	hero = String(args.get("hero", "rex"))
@@ -250,11 +250,16 @@ func _pick_move(slot: String, sid: String) -> void:
 	_changed()
 
 func _pick_form(tier: int) -> void:
-	kit["form"] = null if tier == int(u.evolution.tier) else tier
+	var newest := tier == int(u.evolution.tier)
+	kit["form"] = null if newest else tier
 	Sound.sfx("select")
-	var e: Dictionary = TFGear.EVOLUTIONS[tier]
-	caption.text = "Shows the %s look" % e.name
-	Sound.say(String(e.name))
+	var nm := String(FORM_NAMES[tier]).capitalize()
+	caption.text = "Shows the %s look" % nm
+	Sound.say(nm)
+	if demo_level <= 0:
+		# the board's token wears the same look as the fights
+		Progress.toy_rec(Progress.state, hero)["form"] = -1 if newest else tier
+		Progress.save_game()
 	_changed()
 
 func _changed() -> void:

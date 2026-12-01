@@ -13,6 +13,7 @@ func ok(cond: bool, what: String) -> void:
 
 func _init() -> void:
 	test_progress()
+	test_forge()
 	test_board_shape()
 	test_board_rules()
 	test_full_runs()
@@ -24,19 +25,66 @@ const P = preload("res://board_core/progress.gd")
 func test_progress() -> void:
 	var s: Dictionary = P.new_state()
 	var r1: Dictionary = P.award(s, "rex", "rexlet", {"won": true, "learning_on": true})
-	ok(not r1.evolved, "no evolution after win 1")
+	ok(not r1.evolved, "no Forge-Up after win 1")
 	var r2: Dictionary = P.award(s, "rex", "squirrel", {"won": true, "learning_on": false})
-	ok(r2.evolved and r2.tier_to == 1, "Spark form on win 2, learning off counts the same")
+	ok(r2.evolved and r2.tier_to == 1, "Spark Forge-Up on win 2, learning off counts the same")
 	ok(P.battle_xp({"won": true, "learning_on": true}) == P.battle_xp({"won": true, "learning_on": false}), "same XP both modes")
-	for i in 5:
+	for i in 8:
 		P.award(s, "rex", "rexlet", {"won": true})
-	ok(P.tier_for_wins(7) == 2 and P.shown_tier(s, "rex") == 2, "Gold form on win 7")
-	ok(P.tier_for_wins(15) == 3 and P.tier_for_wins(14) == 2, "Crown form on win 15")
+	ok(P.tier_for_wins(10) == 2 and P.tier_for_wins(9) == 1 and P.shown_tier(s, "rex") == 2, "Gold Forge-Up on win 10")
+	ok(P.tier_for_wins(25) == 3 and P.tier_for_wins(24) == 2, "Crown Forge-Up on win 25")
 	ok(int(s.book.get("rexlet")) == P.BEATEN, "book marks a beaten foe")
 	var lose: Dictionary = P.award(s, "rex", "roo", {"won": false})
 	ok(int(s.book.get("roo")) == P.MET and lose.stars == 0, "a loss only marks met, no stars")
 	ok(P.spend(s, 2) and not P.spend(s, 999), "spending stars")
-	ok(P.wins_to_next(0) == 2 and P.wins_to_next(2) == 5, "wins to next form")
+	ok(P.wins_to_next(0) == 2 and P.wins_to_next(2) == 8 and P.wins_to_next(10) == 15 and P.wins_to_next(25) == 0, "wins to next Forge-Up")
+
+## One Forge-Up track for every mode: other modes' fights, the next-reward line, the
+## folded player level, moving old saves over, and the stage the fights read.
+func test_forge() -> void:
+	var s: Dictionary = P.new_state()
+	var f1: Dictionary = P.add_fight(s, "arthur", true)
+	ok(f1.wins == 1 and not f1.evolved and f1.line == "1 more win to Forge-Up!", "a quick fight win counts: 1 more win")
+	var lost: Dictionary = P.add_fight(s, "arthur", false)
+	ok(lost.wins == 1 and lost.tier_from == 0, "a lost fight counts nothing")
+	var f2: Dictionary = P.add_fight(s, "arthur", true)
+	ok(f2.evolved and f2.tier_from == 0 and f2.tier_to == 1 and f2.line == "8 more wins to Forge-Up!", "the second win forges up and says what's next")
+	P.award(s, "arthur", "squire", {"won": true})
+	ok(int(P.toy_rec(s, "arthur").wins) == 3, "board and quick fight wins add up on one track")
+	ok(P.forge_level(s) == 2, "Forge Level 2 after one Forge-Up")
+	for i in 22:
+		P.add_fight(s, "arthur", true)
+	var top: Dictionary = P.add_fight(s, "arthur", true)
+	ok(top.tier_to == 3 and top.line == "" and top.to_next == 0, "fully forged: no next line")
+	ok(P.forge_level(s) == 4, "Forge Level 4 with one toy fully forged")
+	var lines: Array = P.forge_lines()
+	ok(lines.has("Forge-Up!") and lines.has("1 more win to Forge-Up!") and lines.has("15 more wins to Forge-Up!") and lines.size() == 16, "every next line is listed for the voice")
+
+	# old saves: each toy keeps the best stage it had in either old system
+	var old := P.new_state()
+	P.toy_rec(old, "rex").wins = 7          # old board Gold (7 wins)
+	P.toy_rec(old, "roo").wins = 3          # old board Spark, already Spark on the new track
+	var toys := {"witch": {"xp": TFGear.toy_xp_for_level(36), "level": 36},   # old fight Evolution II
+		"tree": {"xp": TFGear.toy_xp_for_level(5), "level": 5}, "rex": {"xp": 0, "level": 1}}
+	ok(P.migrate(old, toys), "an old save moves over")
+	ok(P.tier_for_wins(int(P.toy_rec(old, "rex").wins)) == 2, "board Gold stays Gold")
+	ok(int(P.toy_rec(old, "roo").wins) == 3, "a stage already reached keeps its wins")
+	ok(P.tier_for_wins(int(P.toy_rec(old, "witch").wins)) == 2, "fight Evolution II becomes Gold")
+	ok(int(P.toy_rec(old, "tree").wins) == 0, "a toy with no stage stays at the start")
+	P.toy_rec(old, "tree").wins = 1
+	ok(not P.migrate(old, toys) and int(P.toy_rec(old, "tree").wins) == 1, "it moves over only once")
+
+	# the fights read the same stage
+	P.sync_gear(old, toys)
+	ok(int(toys.witch.forge) == 2 and int(toys.tree.forge) == 0, "each toy record gets its stage")
+	ok(int(toys.roo.forge) == 1, "a toy with a stage and no record gets one")
+	ok(TFGear.stage_of(toys.witch) == 2 and TFGear.unlocks(toys.witch).forms.size() == 3, "the gear reads the stage")
+	var low := {"xp": TFGear.toy_xp_for_level(40), "level": 40, "forge": 0}
+	ok(TFGear.stage_of(low) == 0 and TFGear.award_toy_xp({"t": low}, "t", 9999).evolved == null, "toy level no longer evolves a toy on the track")
+	ok(TFGear.stage_of({"xp": TFGear.toy_xp_for_level(15), "level": 15}) == 1, "a record off the track still goes by level")
+	var nxt = TFGear.next_unlock({"xp": 0, "level": 1, "forge": 0})
+	ok(nxt != null and nxt.kind != "evolution", "next unlock skips evolutions on the track")
+	ok(P.forge_level_of({"board": {"progress": old}, "toys": toys}) == P.forge_level(old), "a player's Forge Level from their save")
 
 func test_board_shape() -> void:
 	for hero in Roster.HEROES.keys():

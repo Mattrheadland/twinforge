@@ -1,10 +1,12 @@
 # After a fight. Win: YOU WIN!, up to 3 stars popping in with rising chimes, the
-# XP bar filling, then Home or Next. Loss: NAP TIME! with a kind Try again
-# (never a fail screen for the youngest: the toy just needs a nap).
+# toy's Forge-Up bar filling (FORGE-UP! when it reaches the next stage), what's next in
+# one short line, then Home or Next. Loss: NAP TIME! with a kind Try again (never a fail
+# screen for the youngest: the toy just needs a nap) and the same what's-next line.
 extends Node
 
 var r := {}
 const CX := 1300.0   # centre of the stars / XP / buttons column (page is 1920 wide)
+const STAGE_COLS := [Color.WHITE, Color("#7FE8FF"), Color("#FFD23A"), Color("#FFE27A")]   # board/ui/evolution.gd COLS
 var stage: ToyStage
 
 func setup(args: Dictionary) -> void:
@@ -19,7 +21,10 @@ func _ready() -> void:
 	bd.glow_col = Color(0.85, 0.55, 0.15) if win else Color(0.25, 0.3, 0.6)
 	back.add_child(bd)
 	stage = ToyStage.mount(self)
-	stage.show_toy(r.get("hero", "rex"), _kitted(String(r.get("hero", "rex"))))
+	# a toy that just forged up shows its old look until the FORGE-UP! moment
+	var f = r.get("forge")
+	var before := int(f.tier_from) if f is Dictionary and bool(f.get("evolved", false)) else -1
+	stage.show_toy(r.get("hero", "rex"), _kitted(String(r.get("hero", "rex")), before))
 	# the toy stands in the left part of the screen and the stars, XP and buttons
 	# sit beside it on the right, so the bars never cross the toy
 	stage.cam.position = Vector3(1.55, 1.4, 7.4)
@@ -55,12 +60,13 @@ func _ready() -> void:
 			tw.tween_interval(0.5 + i * 0.38)
 			tw.tween_callback(func(): if i < stars: Sound.sfx("star", i))
 			tw.tween_property(s, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_xp_bar(ui)
+		_forge_bar(ui, 452.0)
+		_whats_next(ui, 530.0, 2.6)
 		var run = r.get("run")
 		if run is Dictionary and r.get("from", "") == "tournament":
 			var msg := "TOURNAMENT WON!" if run.get("done", false) else "Fight %d of %d done!" % [int(run.step), run.path.size()]
 			var tl := Glass.label(msg, 46, Glass.GOLD if run.get("done", false) else Color.WHITE, 12)
-			tl.position = Vector2(CX - 560, 610)
+			tl.position = Vector2(CX - 560, 640)
 			tl.size = Vector2(1120, 70)
 			ui.add_child(tl)
 	else:
@@ -68,6 +74,8 @@ func _ready() -> void:
 		sub.position = Vector2(CX - 560, 240)
 		sub.size = Vector2(1120, 100)
 		ui.add_child(sub)
+		_forge_bar(ui, 360.0)
+		_whats_next(ui, 438.0, 1.2)
 	_toy_result(ui, win)
 	var home := Glass.pill("HOME", Color("#6A6F86"), Vector2(300, 120), 52)
 	home.position = Vector2(CX - 340, 1080 - 170)
@@ -99,35 +107,130 @@ func _next(win: bool) -> void:
 		o["retry"] = true
 		Game.start_battle(o)
 
-func _xp_bar(ui: CanvasLayer) -> void:
-	var p: Dictionary = r.get("player", {})
-	var from: float = p.get("from", 0.0)
-	var to: float = p.get("to", 0.0)
+## The toy's Forge-Up track (board_core/progress.gd: wins with this toy in every mode):
+## its stage, a bar of wins toward the next Forge-Up, and the player's Forge Level (the
+## player's level, folded into the track). Reaching the next stage shouts FORGE-UP! and
+## the toy hops in its new look. Nothing when the fight brought no Forge-Up news.
+func _forge_bar(ui: CanvasLayer, y: float) -> void:
+	var f = r.get("forge")
+	if not (f is Dictionary):
+		return
+	var tier := int(f.tier_to)
+	var wins := int(f.wins)
+	var won: bool = r.get("result", "") == "win"
+	var evolved := bool(f.get("evolved", false))
+	var badge := Panel.new()
+	badge.add_theme_stylebox_override("panel", Glass.panel(Color(0.08, 0.06, 0.13, 0.9), 22, STAGE_COLS[tier]))
+	badge.position = Vector2(CX - 400, y)
+	badge.size = Vector2(180, 64)
+	ui.add_child(badge)
+	var nm := Glass.label(_stage_name(int(f.tier_from) if evolved else tier), 32, STAGE_COLS[int(f.tier_from) if evolved else tier], 8)
+	nm.size = badge.size
+	badge.add_child(nm)
 	var frame := Panel.new()
 	frame.add_theme_stylebox_override("panel", Glass.panel(Color(0.08, 0.06, 0.13, 0.9), 22))
-	frame.position = Vector2(CX - 400, 470)
-	frame.size = Vector2(800, 64)
+	frame.position = Vector2(CX - 200, y)
+	frame.size = Vector2(600, 64)
 	ui.add_child(frame)
+	var from := 0.0 if evolved else _stage_frac(wins - (1 if won else 0))
 	var fill := ColorRect.new()
 	fill.color = Color("#5FE3FF")
-	fill.position = Vector2(CX - 388, 482)
-	fill.size = Vector2(776 * from, 40)
+	fill.position = Vector2(CX - 188, y + 12)
+	fill.size = Vector2(576 * from, 40)
 	ui.add_child(fill)
-	var lab := Glass.label("+%d XP" % int(r.get("xp", 0)), 44, Color.WHITE, 12)
-	lab.position = Vector2(CX - 400, 540)
-	lab.size = Vector2(800, 60)
-	ui.add_child(lab)
+	var lvl := Glass.label("FORGE LEVEL %d" % int(f.get("level", 1)), 30, Color.WHITE, 10)
+	lvl.position = frame.position
+	lvl.size = frame.size
+	ui.add_child(lvl)
 	var tw := create_tween()
 	tw.tween_interval(1.7)
-	tw.tween_property(fill, "size:x", 776.0 * clamp(to, 0.0, 1.0), 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fill, "size:x", 576.0 * _stage_frac(wins), 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not evolved:
+		return
+	var shout := Glass.label("FORGE-UP!", 76, Glass.GOLD, 16)
+	shout.position = Vector2(CX - 560, y - 30)
+	shout.size = Vector2(1120, 124)
+	shout.pivot_offset = shout.size * 0.5
+	shout.modulate.a = 0.0
+	ui.add_child(shout)
+	tw.tween_callback(func():
+		nm.text = _stage_name(tier)
+		nm.add_theme_color_override("font_color", STAGE_COLS[tier])
+		stage.set_look(_kitted(String(r.get("hero", "rex"))))
+		stage.hop()
+		Sound.sfx("perfect")
+		if not Sound.say("Forge-Up!"):
+			Sound.say("Evolved!"))
+	tw.tween_property(shout, "modulate:a", 1.0, 0.15)
+	tw.parallel().tween_property(shout, "scale", Vector2.ONE * 1.15, 0.3).from(Vector2.ONE * 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.2)
+	tw.tween_property(shout, "modulate:a", 0.0, 0.3)
 
-func _kitted(id: String) -> Dictionary:
+static func _stage_name(tier: int) -> String:
+	return String(Progress.EVOLUTIONS[tier].title).get_slice(" ", 0).to_upper()
+
+## How far a toy with `wins` is through its stage, 0..1 (full once fully forged).
+static func _stage_frac(wins: int) -> float:
+	var stages: Array = Progress.EVOLUTIONS
+	var t := Progress.tier_for_wins(wins)
+	if t >= stages.size() - 1:
+		return 1.0
+	var lo := int(stages[t].wins)
+	return float(wins - lo) / float(int(stages[t + 1].wins) - lo)
+
+## What's next for the kid, one short line each. This is the one place they come from:
+## the next Forge-Up first, then the story's next rescue (a board fight never comes here;
+## the board's own Home! cards say who's next).
+func _next_lines() -> Array:
+	var out: Array = []
+	var f = r.get("forge")
+	if f is Dictionary and String(f.get("line", "")) != "":
+		out.append(String(f.line))
+	var rescue := _rescue_line()
+	if rescue != "" and r.get("from", "") != "board":
+		out.append(rescue)
+	return out
+
+## TFStory.next_rescue_line(Save.data) ("Next, rescue Young Arthur at the Castle!"), or ""
+## when nothing is left or the story doesn't have the call yet. Looked up by name, so
+## this file parses with or without it.
+static func _rescue_line() -> String:
+	var story: Script = TFStory
+	for m in story.get_script_method_list():
+		if m.name == "next_rescue_line":
+			return String(story.call("next_rescue_line", Save.data))
+	return ""
+
+## Shows _next_lines from `y` down and speaks them one after another from `at` seconds
+## (a Forge-Up's shout gets its moment first).
+func _whats_next(ui: CanvasLayer, y: float, at: float) -> void:
+	var lines := _next_lines()
+	if lines.is_empty():
+		return
+	var f = r.get("forge")
+	if f is Dictionary and bool(f.get("evolved", false)):
+		at += 1.6
+	var tw := create_tween()
+	for i in lines.size():
+		var l := Glass.label(String(lines[i]), 40, Color("#FFE7A0"), 10)
+		l.position = Vector2(CX - 560, y + i * 52)
+		l.size = Vector2(1120, 52)
+		ui.add_child(l)
+		tw.tween_interval(at if i == 0 else 2.6)
+		tw.tween_callback(Sound.say.bind(String(lines[i])))
+
+## The toy in its armor and look. `forge_stage` >= 0 shows that Forge-Up stage instead
+## of the one it has now (its look from before this fight's Forge-Up).
+func _kitted(id: String, forge_stage := -1) -> Dictionary:
 	var toys = Save.data.get("toys", {})
 	var rec: Dictionary = toys[id] if toys is Dictionary and toys.get(id) is Dictionary else {}
+	if forge_stage >= 0:
+		rec = rec.duplicate()
+		rec["forge"] = forge_stage
 	return TFGear.kit_chars(Data.characters, id, TFGear.normalize_kit(rec.get("kit"), rec), rec).get(id, {})
 
-## The toy's own level under the player's: LEVEL UP! or EVOLVED!, and what it
-## just opened (src/ui/gear-ui.js toyResult). Nothing when the toy gained no XP.
+## The toy's own level (armor and move styles; its look comes from Forge-Up): LEVEL UP!
+## and what it just opened (src/ui/gear-ui.js toyResult). Nothing when it gained no XP.
 func _toy_result(ui: CanvasLayer, win: bool) -> void:
 	var toy = r.get("toy")
 	if not (toy is Dictionary):
@@ -139,7 +242,7 @@ func _toy_result(ui: CanvasLayer, win: bool) -> void:
 		return
 	var aw: Dictionary = TFGear.award_toy_xp({"t": {"xp": int(from.get("xp", 0)), "level": int(from.get("level", 1))}}, "t", gained)
 	var up: bool = int(aw.to) > int(aw.from)
-	var y := 690.0 if win else 400.0
+	var y := 712.0 if win else 560.0
 	var p: Dictionary = TFGear.toy_progress(int(to.get("xp", 0)))
 	var pct: float = float(p.get("into", 0)) / max(1.0, float(p.get("needed", 0))) if int(p.get("needed", 0)) > 0 else 1.0
 	var row := HBoxContainer.new()
@@ -165,12 +268,8 @@ func _toy_result(ui: CanvasLayer, win: bool) -> void:
 	fill.size = Vector2(208 * clampf(pct, 0.0, 1.0), 18)
 	bar.add_child(fill)
 	row.add_child(bar)
-	var shout: Label = null
-	if aw.evolved != null:
-		shout = Glass.label("EVOLVED!", 58, Glass.GOLD, 14)
-	elif up:
-		shout = Glass.label("LEVEL UP!", 40, Color("#8CF29B"), 10)
-	if shout:
+	if up:
+		var shout := Glass.label("LEVEL UP!", 40, Color("#8CF29B"), 10)
 		row.add_child(shout)
 		shout.pivot_offset = Vector2(shout.size.x * 0.5, 30)
 		shout.modulate.a = 0.0
@@ -178,8 +277,6 @@ func _toy_result(ui: CanvasLayer, win: bool) -> void:
 		tw.tween_interval(2.4)
 		tw.tween_property(shout, "modulate:a", 1.0, 0.2)
 	var news := []
-	if aw.evolved != null:
-		news.append(String(aw.evolved.name).to_upper())
 	for x in aw.unlocked.slice(0, 3):
 		news.append(String(x.name).to_upper() + (" ARMOR" if x.kind == "armor" else ""))
 	if not news.is_empty():
@@ -187,14 +284,6 @@ func _toy_result(ui: CanvasLayer, win: bool) -> void:
 		nl.position = Vector2(CX - 560, y + 92)
 		nl.size = Vector2(1120, 50)
 		ui.add_child(nl)
-	if aw.evolved != null:
-		# the big moment: a cheer, the toy hops in its new look
-		var tw2 := create_tween()
-		tw2.tween_interval(2.6)
-		tw2.tween_callback(func():
-			Sound.sfx("perfect")
-			Sound.say("Evolved!")
-			stage.hop())
 
 static func _icon(name: String) -> Texture2D:
 	var p := "res://ui/icons/%s.svg" % name

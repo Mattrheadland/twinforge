@@ -5,6 +5,10 @@ extends RefCounted
 ## Toy XP curve. Total XP to reach toy level n: toyXpForLevel(n) = 30(n-1) + 6(n-1)^2.
 ## Armor and move styles never change WHICH four slots a toy has; they change the numbers
 ## inside a slot and keep the toy's own animation.
+## Evolution: the live game keeps a toy's stage on its record as "forge", set by the one
+## Forge-Up track (board_core/progress.gd, wins from every mode), and EVOLUTIONS gives each
+## stage its look; the names a kid sees come from that track (Spark, Gold, Crown). A record
+## without "forge" (the JS port's fixtures, the gear screen's demo view) evolves by toy level.
 
 const TOY_MAX_LEVEL := 100
 
@@ -95,6 +99,18 @@ static func evolution_for(level: Variant) -> Dictionary:
 	return e.duplicate(true)
 
 
+## The evolution stage a toy record has reached (see the note at the top).
+static func stage_of(rec: Variant) -> int:
+	var r: Dictionary = rec if rec is Dictionary else {}
+	if _by_forge(r):
+		return clampi(int(r.forge), 0, EVOLUTIONS.size() - 1)
+	return int(evolution_for(level_of(r)).tier)
+
+
+static func _by_forge(rec: Dictionary) -> bool:
+	return TFUtil.is_num(rec.get("forge"))
+
+
 ## A child can show any form already unlocked.
 static func forms_unlocked(level: Variant) -> Array:
 	var out := []
@@ -122,7 +138,8 @@ static func unlocks(rec: Variant) -> Dictionary:
 			if STYLES[slot][id].level <= level:
 				ids.append(id)
 		styles[slot] = ids
-	return {"level": level, "evolution": evolution_for(level), "forms": forms_unlocked(level), "armors": armors, "styles": styles}
+	var stage := stage_of(rec)
+	return {"level": level, "evolution": (EVOLUTIONS[stage] as Dictionary).duplicate(true), "forms": range(stage + 1), "armors": armors, "styles": styles}
 
 
 ## Anything that could be picked beyond the box defaults?
@@ -178,7 +195,7 @@ static func kit_def(def: Dictionary, kit: Variant, rec: Variant) -> Dictionary:
 	if form != null and TFUtil.is_integer_num(form) and int(form) >= 0 and int(form) < EVOLUTIONS.size():
 		evo = EVOLUTIONS[int(form)]
 	else:
-		evo = evolution_for(level)
+		evo = EVOLUTIONS[stage_of(rec)]
 	var kmoves: Dictionary = TFUtil.dict_or_empty(k.get("moves"))
 	var moves := []
 	for m in def.get("moves", []):
@@ -232,6 +249,8 @@ static func award_toy_xp(toys: Variant, toy_id: Variant, amount: Variant) -> Dic
 	var add := int(maxf(0.0, floorf(_finite_or_zero(amount))))
 	var xp := xp0 + add
 	var to := maxi(from, toy_level_for_xp(xp))
+	# a toy on the Forge-Up track evolves by wins, never by XP
+	var by_level := not _by_forge(rec)
 	var e0 := evolution_for(from)
 	var e1 := evolution_for(to)
 	var unlocked := []
@@ -249,15 +268,16 @@ static func award_toy_xp(toys: Variant, toy_id: Variant, amount: Variant) -> Dic
 	new_rec["level"] = to
 	var new_toys := all.duplicate()
 	new_toys[toy_id] = new_rec
-	return {"toys": new_toys, "gained": add, "from": from, "to": to, "evolved": e1 if e1.tier > e0.tier else null, "unlocked": unlocked}
+	return {"toys": new_toys, "gained": add, "from": from, "to": to, "evolved": e1 if by_level and e1.tier > e0.tier else null, "unlocked": unlocked}
 
 
 ## What the next unlock is, for "level N unlocks ..." previews (null when none is left).
 static func next_unlock(rec: Variant) -> Variant:
 	var level := level_of(rec)
+	var by_level := not (rec is Dictionary and _by_forge(rec))
 	var items := []
 	for e in EVOLUTIONS:
-		if e.tier > 0:
+		if e.tier > 0 and by_level:
 			items.append({"level": e.level, "kind": "evolution", "name": e.name})
 	for id in ARMOR_ORDER:
 		items.append({"level": ARMORS[id].level, "kind": "armor", "name": ARMORS[id].name})
