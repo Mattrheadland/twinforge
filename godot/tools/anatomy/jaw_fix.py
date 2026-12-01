@@ -22,7 +22,7 @@ import json, struct, sys, os
 import numpy as np
 
 SRC, OUT, MODEL = sys.argv[1:4]
-cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jaw_cfg.json')))[MODEL]
+cfg = json.load(open(os.environ.get('JAW_CFG') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jaw_cfg.json')))[MODEL]
 
 d = bytearray(open(SRC, 'rb').read())
 jl = struct.unpack('<I', d[12:16])[0]
@@ -61,6 +61,16 @@ gx, gy = np.array(cfg['gap'], float).T
 s = y - np.interp(x, gx, gy)                                # + above the gap (head), - below (jaw)
 bx, bw = np.array(cfg['blend'], float).T
 w = np.interp(x, bx, bw)                                    # half-width of the hand-off
+if 'side_z' in cfg:
+    # the face's sides (cheeks under the eyes) aren't the mouth seam: there the
+    # hand-off sits a little lower and spreads over a tall band, so the cheek
+    # bends evenly as the jaw drops instead of one row of skin tearing
+    side = ss(cfg['side_z'][0], cfg['side_z'][1], np.abs(z))
+    if 'side_x' in cfg:
+        # only behind the mouth corner: in front of it the jaw stays rigid
+        side = side * ss(cfg['side_x'][1], cfg['side_x'][0], x)
+    s = s + cfg.get('side_drop', 0.0) * side
+    w = w + (cfg['side_blend'] - w) * side
 below_gap = ss(w, -w, s)
 if 'throat' in cfg:
     tx, ty = np.array(cfg['throat'], float).T
