@@ -19,7 +19,7 @@ What changed (`tools/voice_rerecord.py`, same Kokoro voice bf_emma, speed 0.92, 
 Checked on all 9,711 clips: no clipped start or end (old set: 1,006 starts, 5,427 ends), voiced loudness
 0.080 to 0.098 (target 0.085), peak under 0.81, no tail clicks, no errors.
 
-Every clip has a NEW file name (sha1(key + "#p1")), so phones that cached an old clip fetch the new one.
+Every clip has a NEW file name (sha1(key + "#p2")), so phones that cached an old clip fetch the new one.
 
 ## To ship
 1. Merge branch `voice/emma-smooth-pages` into gh-pages (adds the 9,711 new clips to `voice/emma/c/`,

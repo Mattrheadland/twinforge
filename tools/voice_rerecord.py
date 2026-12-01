@@ -10,7 +10,7 @@ What changes:
     50 dB under each clip's own peak, with room after it, so words end naturally. A short click the
     model sometimes leaves after the speech (after 120 ms or more of quiet) is dropped.
   * encoding: 64 kbps (was 48) for cleaner s, f and th sounds.
-Clips get new names, sha1(key + "#p1"), so phones that cached the old clip fetch the new one.
+Clips get new names, sha1(key + "#p2"), so phones that cached the old clip fetch the new one.
 Pieces that the game joins together (no room before them in the old set) keep tighter room.
 """
 import argparse, hashlib, json, os, re, subprocess, sys, tempfile
@@ -122,7 +122,7 @@ def job(args):
     y = level(y)
     fi, fo = int(0.008 * SR), int(0.015 * SR)
     y[:fi] *= np.linspace(0, 1, fi); y[-fo:] *= np.linspace(1, 0, fo)
-    name = hashlib.sha1((key + '#p1').encode()).hexdigest()[:10]
+    name = hashlib.sha1((key + '#p2').encode()).hexdigest()[:10]
     with tempfile.NamedTemporaryFile(suffix='.wav') as t:
         sf.write(t.name, y, SR)
         subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', t.name, '-ac', '1', '-ar', str(SR),
