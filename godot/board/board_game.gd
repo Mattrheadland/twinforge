@@ -593,9 +593,22 @@ func sfx(name: String, pitch: float = 1.0) -> void:
 	sfx_pool[0].stream = s
 	sfx_pool[0].play()
 
-## Say a line: Emma's recording when there is one, and always a caption.
-func say(line: String, hold: float = 2.4) -> void:
+## Routine callouts Emma doesn't voice (Matt, Dec 1: she shouldn't narrate every little
+## thing like "tap roll" or counting). They still show as a caption; she speaks story beats
+## and big moments only (bosses, giants, wins, new worlds, locked gates, mini game rules).
+const QUIET := ["Let's go again!", "Your turn! Tap roll!", "One!", "Two!", "Three!", "Four!",
+	"Five!", "Six!", "Which way? Tap an arrow!", "You used your key!", "You got a star!",
+	"Lucky! Roll again!", "Welcome to the star shop!", "You bought it!", "Minigame time!",
+	"All aboard the toy train!", "Here comes a big wave!", "Follow the fireflies!",
+	"The drawbridge is open!", "The lily pads popped up!", "Your collection book!",
+	"Pick your toy!", "Battle time!"]
+
+## Say a line: Emma's recording when there is one, and always a caption. A routine
+## callout (QUIET, or voiced = false) is caption only and leaves any line she's saying alone.
+func say(line: String, hold: float = 2.4, voiced: bool = true) -> void:
 	hud.caption(line, hold)
+	if not voiced or QUIET.has(line):
+		return
 	var key: String = voice_keys.get(line, "")
 	var s: AudioStream = _voice_stream(key) if key != "" else null
 	if s:
@@ -1233,7 +1246,7 @@ func _forge_next() -> void:
 		return
 	if _renders:
 		await get_tree().create_timer(1.0).timeout   # the line before it finishes first
-	say(line, 3.0)
+	say(line, 3.0, false)   # progress chatter: caption only
 	if _renders:
 		await get_tree().create_timer(2.4).timeout
 
