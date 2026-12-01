@@ -2,7 +2,8 @@
 ## (core/story.gd, data/story.json). A storybook panel over the frozen screen with the
 ## speaker's picture (Pip, a toy, the Hunter, Czernobog, or the Forge Star for the
 ## storyteller), each line read aloud by Emma and shown as it's read. Lines move on by
-## themselves when the voice ends, a tap moves on sooner, SKIP ends the card.
+## themselves when the voice ends, a tap moves on sooner, BACK shows and reads the line
+## before again (after that the card waits for a tap on each line), SKIP ends the card.
 ##   await StoryCard.play(host, "ch1")
 ##   await StoryCard.play_lines(host, "Home!", "Battle Rex is home!", tint, lines, {"cage": "rex"})
 class_name StoryCard
@@ -33,6 +34,9 @@ var _reveal: Tween
 var _line_gen := 0
 var _tap_ok_at := 0
 var _finished := false
+var _back: Button
+var _manual := false     # BACK was used: lines wait for a tap instead of moving on alone
+var _caged := false
 
 static func play(host: Node, card_id: String) -> void:
 	var c := TFStory.card(card_id)
@@ -148,6 +152,11 @@ func _build() -> void:
 		var d := Dot.new()
 		d.custom_minimum_size = Vector2(26, 26)
 		_dots.add_child(d)
+	_back = Glass.pill("BACK", Color("#4F86E8"), Vector2(250, 104), 44)
+	_back.position = Vector2(60, H - 104 - 50)
+	_back.pressed.connect(_go_back)
+	_back.visible = false
+	_root.add_child(_back)
 	var skip := Glass.pill("SKIP", Color("#6A6F86"), Vector2(250, 104), 44)
 	skip.position = Vector2(W - 250 - 60, H - 104 - 50)
 	skip.pressed.connect(func(): Sound.sfx("tap"); _end())
@@ -165,6 +174,18 @@ func _on_input(e: InputEvent) -> void:
 		return
 	_next()
 
+## BACK: the line before, shown and read again.
+func _go_back() -> void:
+	if _finished or _i <= 0:
+		return
+	Sound.sfx("tap")
+	_manual = true
+	_tap_ok_at = Time.get_ticks_msec() + 300
+	if _reveal and _reveal.is_valid():
+		_reveal.kill()
+	_i -= 2
+	_next()
+
 func _next() -> void:
 	if _finished:
 		return
@@ -172,6 +193,7 @@ func _next() -> void:
 	if _i >= lines.size():
 		_end()
 		return
+	_back.visible = _i > 0
 	_line_gen += 1
 	var my := _line_gen
 	var l: Dictionary = lines[_i]
@@ -186,7 +208,8 @@ func _next() -> void:
 	_next_arrow.visible = false
 	_reveal = create_tween()
 	_reveal.tween_property(_text_l, "visible_ratio", 1.0, clampf(text.length() * 0.022, 0.5, 2.2))
-	if _i == 0 and cage != "":
+	if _i == 0 and cage != "" and not _caged:
+		_caged = true
 		_burst_cage()
 	if who == "nightwing":
 		Sound.sfx("thunder", 0.9)
@@ -205,6 +228,8 @@ func _next() -> void:
 	if _pip:
 		_pip.talking = false
 	_next_arrow.visible = true
+	if _manual:
+		return   # after BACK the reader sets the pace: a tap moves on
 	await get_tree().create_timer(0.9).timeout
 	if my == _line_gen and is_inside_tree():
 		_next()
