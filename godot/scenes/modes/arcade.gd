@@ -2,7 +2,8 @@
 # One fight; a win counts toward the arcade record. Matches modes-ui.js arcade.
 extends Node
 
-const ArenaList := preload("res://scenes/battle/arenas.gd")
+# only the ids: arenas.gd itself loads every arena (the fight loads it behind the VS card)
+const ArenaIds := preload("res://scenes/battle/arena_ids.gd")
 
 var hero := ""
 var foe := ""       # "" = surprise
@@ -58,7 +59,7 @@ func _ready() -> void:
 	var arena_ids: Array = [""]
 	var defs: Dictionary = TFModes.arenas()
 	for id in TFModes.arena_ids():
-		if ArenaList.BUILDERS.has(id):
+		if ArenaIds.IDS.has(id):
 			arena_ids.append(id)
 	var acols := int(ceil(arena_ids.size() / 2.0))
 	var ax0 := 960.0 - (acols * ARENA_TILE.x + (acols - 1) * 16.0) * 0.5
@@ -115,7 +116,7 @@ func _go() -> void:
 	var roster: Array = Data.playable_ids()
 	var built := []
 	for id in TFModes.arena_ids():
-		if ArenaList.BUILDERS.has(id):
+		if ArenaIds.IDS.has(id):
 			built.append(id)
 	var run := TFModes.new_run("arcade", hero, {"chars": Data.characters, "roster": roster,
 		"foeId": foe if foe != "" else null, "arenaId": arena if arena != "" else built[randi() % built.size()]})
