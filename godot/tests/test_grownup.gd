@@ -9,7 +9,7 @@
 extends SceneTree
 
 const PlayTime := preload("res://core/play_time.gd")
-const Gate := preload("res://scenes/grownup/gate.gd")
+var Gate: GDScript   # loaded in _main, after the autoloads exist (gate.gd uses Sound)
 const FILES := ["user://profiles.json", "user://profiles.json.bak", "user://save.json", "user://save.json.bak", "user://save_1.json",
 	"user://save_1.json.bak", "user://save_2.json", "user://save_2.json.bak"]
 
@@ -60,6 +60,7 @@ func _main() -> void:
 	G = root.get_node("Game")
 	S = root.get_node("Save")
 	await frames(2)
+	Gate = load("res://scenes/grownup/gate.gd")
 	var keep := {}
 	for p in FILES:
 		keep[p] = _read(p)
@@ -122,8 +123,8 @@ func _questions() -> void:
 			asked = []   # 56 questions in all; a visit asks at most three
 		var q: Dictionary = Gate.make_question(r, asked)
 		var parts: PackedStringArray = String(q.text).split(" times ")
-		var a: int = Gate.WORDS.find(parts[0])
-		var b: int = Gate.WORDS.find(parts[1])
+		var a: int = (Gate.get_script_constant_map()["WORDS"] as Array).find(parts[0])
+		var b: int = (Gate.get_script_constant_map()["WORDS"] as Array).find(parts[1])
 		if asked.has(q.text) or digits.search(q.text) != null or a < 12 or a > 19 or b < 3 or b > 9 or int(q.answer) != a * b:
 			all_ok = false
 		asked.append(q.text)
@@ -270,14 +271,14 @@ func _timer() -> void:
 	# the clock runs while playing and someone has touched the screen lately
 	G._touched_at = Time.get_ticks_msec()
 	for i in 3:
-		G._process(1.0)
-	G._process(5.0)   # a long frame (back from the background) counts half a second
+		G._process(1.0)   # every frame counts at most half a second
+	G._process(5.0)   # so does a long frame (back from the background)
 	G._flush_play()
-	ok(is_equal_approx(PlayTime.day_secs(S.data.play, day), 3.5), "play time counts on a play screen (%s s)" % PlayTime.day_secs(S.data.play, day))
+	ok(is_equal_approx(PlayTime.day_secs(S.data.play, day), 2.0), "play time counts on a play screen (%s s)" % PlayTime.day_secs(S.data.play, day))
 	G._touched_at = Time.get_ticks_msec() - 200000
 	G._process(1.0)
 	G._flush_play()
-	ok(is_equal_approx(PlayTime.day_secs(S.data.play, day), 3.5), "no touch for a while: the clock stops")
+	ok(is_equal_approx(PlayTime.day_secs(S.data.play, day), 2.0), "no touch for a while: the clock stops")
 	G.goto("title")
 	await frames()
 	G._touched_at = Time.get_ticks_msec()

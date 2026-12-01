@@ -43,6 +43,7 @@ func _main() -> void:
 	var keep: Dictionary = S.data.duplicate(true)
 	S.data = S.default_save()
 	S.data["progress"]["battles"] = 3   # not a first session
+	S.data["settings"]["setupOffered"] = true   # the grown-up setup offer has its own test (test_grownup)
 
 	# menu
 	G.goto("modes")
@@ -114,6 +115,9 @@ func _main() -> void:
 	G.current._pick(hero, false)
 	G.current._go()
 	await frames()
+	if screen() == "gear":   # the toy Forged-Up in the tournament, so it has a look to choose first
+		G.current._go()
+		await frames()
 	ok(screen() == "arcade", "GO opens the quick fight picker")
 	var foe: String = ids[1] if ids.size() > 1 else ids[0]
 	ok(not G.current.foe_btns.has(hero), "the hero is not in the foe list")
