@@ -29,7 +29,7 @@ const PROFILES := {
 	"czernobog": {"tempo": 0.72, "heavy": 0.9, "breathe": 0.03, "bounce": 0.0, "bounce_hz": 1.0, "float": 0.0, "share": 0.75, "twist": 0.28,
 		"arm_k": 0.9, "arm_out": 0.55, "hop": 0.04, "step": 0.9, "tail": "wings", "swim": 0.0, "cheer": "flex", "glance": 0.2},
 	"ragin-rockfish": {"tempo": 1.15, "heavy": 0.5, "breathe": 0.022, "bounce": 0.03, "bounce_hz": 1.7, "float": 0.0, "share": 0.65, "twist": 0.4,
-		"arm_k": 1.05, "arm_out": 0.5, "hop": 0.08, "step": 0.7, "tail": "sway", "swim": 0.0, "cheer": "flex", "glance": 0.25},
+		"arm_k": 1.05, "arm_out": 0.5, "hop": 0.08, "step": 0.7, "tail": "sway", "swim": 0.0, "cheer": "flex", "glance": 0.25, "jaw_max": 0.4},
 	"remy-roo": {"tempo": 1.35, "heavy": 0.15, "breathe": 0.03, "bounce": 0.0, "bounce_hz": 1.0, "float": 0.0, "share": 0.55, "twist": 0.2,
 		"arm_k": 0.8, "arm_out": 0.0, "hop": 0.1, "step": 0.45, "tail": "wag", "swim": 0.0, "cheer": "wag", "glance": 0.4, "pant": 0.025},
 	"wanda-wickwhistle": {"tempo": 0.9, "heavy": 0.2, "breathe": 0.014, "bounce": 0.0, "bounce_hz": 1.0, "float": 0.035, "share": 0.55, "twist": 0.26,
