@@ -148,6 +148,7 @@ func start_board(hero: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	if run.done:
 		hud.tap_card("You won the whole board!", "Pick another toy to play again.", UIStyle.GOLD)
+	await _story_start(sp)
 	_turn()
 
 # ------------------------------------------------------------------ warm-up
@@ -897,7 +898,7 @@ func _move(steps: int) -> void:
 		var w: int = board.spaces[to].world
 		if w != last_world:
 			last_world = w
-			_world_banner(w)
+			await _world_banner(w)
 		if BoardLogic.is_gate(board, run, to):
 			break
 		if left > 0:
@@ -911,6 +912,7 @@ func _world_banner(w: int) -> void:
 	hud.banner(names[w].trim_suffix("!"), UIStyle.GOLD)
 	say(names[w])
 	sfx("streak")
+	await _story_chapter(w)
 
 func _hop(a: int, b: int, dur: float = 0.34, lift: float = 0.7) -> void:
 	var pts := BoardData.edge_points(board, a, b, 14)
@@ -1041,7 +1043,7 @@ func _fight(sp: Dictionary) -> void:
 	if sp.giant:
 		say("A giant is here!")
 	else:
-		say("A wild %s wants to battle!" % Roster.display_name(foe))
+		say(_story_wild(foe))
 	Progress.mark_met(Progress.state, foe)
 	await get_tree().create_timer(1.6).timeout
 	var result := await _battle(sp, false)
@@ -1050,6 +1052,8 @@ func _fight(sp: Dictionary) -> void:
 func _boss(sp: Dictionary) -> void:
 	var foe: String = sp.foe
 	var f: Node3D = figures.get(sp.id)
+	if sp.final:
+		await _story_card("ch6" if foe == "nightwing" else "ch6_hiding")
 	_play_music("boss")
 	var base := _behind(sp)
 	# stand back for a tall boss so all of him is in the shot (Czernobog is ~6 tall here)
@@ -1069,10 +1073,16 @@ func _boss(sp: Dictionary) -> void:
 		_shockwave(land_at)
 		_shake(0.5)
 	say("Boss battle!")
-	var nm := "A giant" if sp.giant else Roster.display_name(foe)
+	var little_giant: bool = sp.giant and Roster.MINIONS.has(foe)   # a giant copy of a little toy
+	var nm := "A giant" if little_giant else Roster.display_name(foe)
+	if not little_giant and TFStory.is_shadow(foe):
+		nm = TFStory.shadow_name(nm)
 	hud.banner(nm + "!", UIStyle.RED, 1.4)
 	await get_tree().create_timer(1.5).timeout
-	if not sp.giant:
+	var intro := TFStory.boss_intro(foe, little_giant)
+	if intro != "":
+		say(intro, 3.2)
+	elif not little_giant:
 		say("%s is here!" % nm)
 	else:
 		say("A giant is here!")
@@ -1147,8 +1157,10 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 			await Evolution.play(self, hero_id, int(out.tier_to))
 			_freeze_board(false)
 			Figures.set_gear(token, int(out.tier_to))
+		await _story_won(sp)
 		if run.done:
 			_play_music("victory")
+			await _story_finale()
 			say("You won the whole board!")
 			await hud.tap_card("You won the whole board!", "Come back to play it again, or try another toy!", UIStyle.GOLD)
 		elif sp.type == "boss" and not sp.giant or (sp.type == "boss" and sp.giant and _is_world_end(sp)):
@@ -1271,7 +1283,7 @@ func _ride(to: int, height: float, dur: float) -> void:
 		var w: int = board.spaces[path[i + 1]].world
 		if w != last_world:
 			last_world = w
-			_world_banner(w)
+			await _world_banner(w)
 
 # ------------------------------------------------------------------ buttons
 
@@ -1305,3 +1317,117 @@ func _on_heroes() -> void:
 		start_board(pick)
 		return
 	_turn()
+
+# ------------------------------------------------------------------ story (core/story.gd)
+# The campaign story rides on the board: the prologue on the first board, a chapter card
+# the first time each world opens, the story's boss lines, a "Home!" card when a Shadow
+# Twin's real toy comes home out of the Gloom Zoo, chapter 6 before the last boss and
+# the finale. Each card plays once per player; the state lives in Save.data["story"].
+# Cards only show when the board renders, and ?nostory turns them off for test drivers.
+
+func _story() -> Dictionary:
+	var sv := get_node_or_null("/root/Save")
+	if sv == null or not sv.data is Dictionary:
+		return {}
+	sv.data["story"] = TFStory.fix(sv.data.get("story"))
+	return sv.data["story"]
+
+func _story_write() -> void:
+	var sv := get_node_or_null("/root/Save")
+	if sv and sv.has_method("write"):
+		sv.write()
+
+func _story_cards_on() -> bool:
+	var g := get_node_or_null("/root/Game")
+	return _renders and not (g != null and "nostory" in str(g.get("query")))
+
+func _story_card(id: String) -> void:
+	var st := _story()
+	if st.is_empty() or TFStory.seen(st, id) or TFStory.card(id).is_empty():
+		return
+	if not _story_cards_on():
+		return
+	TFStory.mark_seen(st, id)
+	_story_write()
+	voice.stop()
+	await StoryCard.play(self, id)
+
+func _story_start(sp: Dictionary) -> void:
+	var st := _story()
+	if st.is_empty():
+		return
+	TFStory.bring_home(st, [hero_id])   # the toy you play as is the one the Kid was hugging: it stayed safe
+	_story_write()
+	await _story_card("prologue")
+	await _story_chapter(int(sp.world))
+
+func _story_chapter(w: int) -> void:
+	if w < 0 or w >= Roster.WORLDS.size():
+		return
+	var ch := TFStory.chapter_of(str(Roster.WORLDS[w].id))
+	if not ch.is_empty():
+		await _story_card(str(ch.get("card", "")))
+
+func _story_wild(foe: String) -> String:
+	var nm := Roster.display_name(foe)
+	return TFStory.line("wild") % (TFStory.shadow_name(nm) if TFStory.is_shadow(foe) else nm)
+
+func _story_name(id: String) -> String:
+	if Roster.HEROES.has(id) or Roster.MINIONS.has(id):
+		return Roster.display_name(id)
+	var d = Data.char_def(id) if Data.has_method("char_def") else {}
+	return str(d.get("name", id)) if d is Dictionary else id
+
+## After a board win: count the popped shadow (3 pops earn its Shadow look), bring home
+## whoever that win frees (a little toy the first time its kind is popped; a world's
+## mid and boss gates free that world's toys; the last boss frees everyone), and play
+## their "Home!" moments. Nothing here is random or bought.
+func _story_won(sp: Dictionary) -> void:
+	var st := _story()
+	if st.is_empty():
+		return
+	var foe := str(sp.foe)
+	var skin := TFStory.add_pop(st, foe)
+	var freed: Array = []
+	if Roster.MINIONS.has(foe):
+		freed = TFStory.bring_home(st, [foe])
+	if sp.type == "boss":
+		var wid := str(Roster.WORLDS[int(sp.world)].id)
+		var gate := "boss" if sp.final or _is_world_end(sp) else "mid"
+		freed += TFStory.bring_home(st, TFStory.rescues(wid, gate))
+		if not Roster.MINIONS.has(foe):
+			freed += TFStory.bring_home(st, [foe])   # the boss's own real toy (Remy, Rex, Arthur...)
+		if sp.final:
+			freed += TFStory.bring_home(st, TFStory.still_caught(st))
+	_story_write()
+	var cards := _story_cards_on()
+	for id in freed:
+		if sp.final and id != "payne":
+			continue   # the finale brings everyone else home at once
+		var nm := _story_name(id)
+		if TFStory.home_lines(id).is_empty():
+			# a little toy: a quick cheer on the board, no card
+			hud.banner(TFStory.line("little_home") % nm, UIStyle.GREEN, 1.2)
+			say(TFStory.line("little_home") % nm)
+			sfx("success")
+			if _renders:
+				await get_tree().create_timer(1.6).timeout
+			continue
+		if cards:
+			voice.stop()
+			var ls: Array = [{"who": id, "text": TFStory.line("home") % nm}]   # the toy's own picture, its cage bursting open
+			ls.append_array(TFStory.home_lines(id))
+			await StoryCard.play_lines(self, "Rescued!", TFStory.line("home") % nm, Color("#7FE08A"), ls, {"cage": id})
+		var next := TFStory.after_home(id)
+		if next != "":
+			await _story_card(next)
+	if skin:
+		hud.banner("Shadow look!", UIStyle.PURPLE, 1.4)
+		say(TFStory.line("skin") % Roster.display_name(foe), 3.0)
+		sfx("reward")
+		if _renders:
+			await get_tree().create_timer(2.4).timeout
+
+func _story_finale() -> void:
+	await _story_card("finale")
+	await _story_card("epilogue")
