@@ -67,7 +67,7 @@ func _main() -> void:
 	print("upper math exhaustive: ", need.size())
 	# Everything else: sample each kind until 4000 seeds in a row add nothing new.
 	var words_seen := {}
-	for lv in range(1, 10):
+	for lv in range(TFDifficulty.MIN_LEVEL, TFDifficulty.MAX_LEVEL + 1):
 		var before := need.size()
 		for dom in ["math", "reading"]:
 			for kind in TFChallenges.kinds_at(dom, lv):
