@@ -156,5 +156,8 @@ func _main() -> void:
 	if is_instance_valid(G.current):
 		G.current.queue_free()
 	await frames(4)
+	# a save can land on the way out (the safe write leaves profiles.json.bak); put the
+	# device back exactly as it was so later tests start clean
+	_restore(keep)
 	print("test_profiles: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
