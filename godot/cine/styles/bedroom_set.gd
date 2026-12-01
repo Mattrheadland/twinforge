@@ -1,4 +1,4 @@
-## The prologue's set for the bedroom styles (A and B): the game's real Bedroom arena
+## The prologue's set (Style A, cine/styles/style_a.gd builds on it): the game's real Bedroom arena
 ## (its room, bed, rug, window and string lights), with the toy box, the TwinForge, the
 ## Forge Star and the Star Bridge door built in front of the back wall, the toys'
 ## board-night game on the rug, and the cast: the five toys of board night plus the

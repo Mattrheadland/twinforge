@@ -1,0 +1,106 @@
+## The Prologue cutscene (locked script v3, Style A "Storybook Cinema"), playable from anywhere.
+##
+##     var skipped: bool = await Prologue.play(self, {"hero": hero_id})
+##     var skipped: bool = await Prologue.play(self, hero_id)        # the same, short form
+##
+## Options (all optional):
+##   hero            the toy the player plays as (default "rex")
+##   skip_shots      shot numbers to leave out (default: [13, 14] when hero is "witch")
+##   remy_on_pillow  the Boom bounces Remy onto the kid's pillow and shot 12's net catches the
+##                   pile without him (default: true when hero is "roo")
+##   layer           the CanvasLayer the film draws on (default 80)
+##
+## Builds the whole film in its own SubViewport with its own 3D world (so it never touches the
+## caller's scene or camera), on a CanvasLayer above everything, plays it, and frees it all
+## when it ends or the player presses SKIP. `hero` is the toy the player plays as: it is the
+## toy tucked in with the kid (with Battle Rex, Ragin' Rockfish and Spooky Tree) in shots 16, 19
+## and 20, and none of those is ever shown caught.
+## The film stops whatever music is playing; the caller starts its own again afterwards.
+class_name Prologue
+extends RefCounted
+
+const PLAYER := preload("res://cine/cine_player.gd")
+const STYLE := "res://cine/styles/style_a.gd"
+const LAYER := 80
+
+static func play(host: Node, opts = {}) -> bool:
+	var o: Dictionary = opts if opts is Dictionary else {"hero": str(opts)}
+	var hero := str(o.get("hero", "rex"))
+	if hero == "":
+		hero = "rex"
+	var layer := int(o.get("layer", LAYER))
+	var tree := host.get_tree()
+	var cl := CanvasLayer.new()
+	cl.layer = layer
+	cl.name = "PrologueFilm"
+	host.add_child(cl)
+	# a black cover while the set builds and its shaders draw once
+	var cover := ColorRect.new()
+	cover.color = Color.BLACK
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	var svc := SubViewportContainer.new()
+	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	svc.stretch = true
+	cl.add_child(svc)
+	cl.add_child(cover)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.handle_input_locally = true
+	vp.audio_listener_enable_3d = false
+	vp.msaa_3d = host.get_viewport().msaa_3d
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	svc.add_child(vp)
+	if OS.get_environment("TF_CINE_SCALE") != "":
+		vp.scaling_3d_scale = float(OS.get_environment("TF_CINE_SCALE"))
+	await tree.process_frame
+	var player = PLAYER.new()
+	vp.add_child(player)
+	player.load_scene("prologue")
+	var st = load(STYLE).new()
+	st.hero = hero
+	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
+	player.style = st
+	await st.build(player)
+	var list: Array = st.shots(player)
+	list = _filter(list, st, player, o)
+	for i in 4:
+		await tree.process_frame
+	cover.queue_free()
+	if OS.get_environment("TF_CINE_LOG") != "":
+		print("cine start frame %d, %d shots, hero %s" % [Engine.get_frames_drawn(), list.size(), st.hero])
+	var result := [false]
+	player.finished.connect(func(skipped: bool): result[0] = skipped, CONNECT_ONE_SHOT)
+	await player.play(list)
+	cl.queue_free()
+	return result[0]
+
+## Leave out the shots this hero mustn't see, plus the preview helpers (TF_CINE_FROM=n starts
+## at shot n with the story where that shot expects it; TF_CINE_TO=m stops after shot m;
+## TF_CINE_ONLY=14,16,19 plays just those shots).
+static func _filter(list: Array, st, player, o: Dictionary) -> Array:
+	var drop: Array = []
+	var skip = o.get("skip_shots", null)
+	if skip == null and str(st.hero) == "witch":
+		skip = player.scene_data.get("skip_if_player_is_witch", [13, 14])
+	for n in (skip if skip is Array else []):
+		drop.append(int(n))
+	var from := int(OS.get_environment("TF_CINE_FROM"))
+	var to := int(OS.get_environment("TF_CINE_TO"))
+	var only: Array = []
+	for t in OS.get_environment("TF_CINE_ONLY").split(",", false):
+		only.append(int(t))
+	if not only.is_empty():
+		from = int(only.min())
+	var keep := []
+	for s in list:
+		var n := int(s.get("n", 0))
+		if n in drop or (not only.is_empty() and not n in only):
+			continue
+		if (from <= 1 or n >= from) and (to <= 0 or n <= to):
+			keep.append(s)
+	if from > 1 and not keep.is_empty():
+		st.jump_state(from)
+		keep[0] = keep[0].duplicate()
+		keep[0]["in"] = {"kind": "dip", "dur": 0.2, "open": 0.5}
+	return keep

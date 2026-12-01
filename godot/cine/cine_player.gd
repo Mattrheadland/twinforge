@@ -24,14 +24,15 @@ const IRIS := preload("res://cine/shaders/iris.gdshader")
 
 const W := 1920.0
 const H := 1080.0
-const NAMES := {"pip": "PIP", "hunter": "THE HUNTER", "nightwing": "CZERNOBOG", "narrator": ""}
-const SPEAKER_ACTOR := {"hunter": "payne", "pip": "pip", "nightwing": "nightwing"}
+const NAMES := {"pip": "PIP", "hunter": "THE HUNTER", "nightwing": "CZERNOBOG", "witch": "WICKED WANDA", "narrator": ""}
+const SPEAKER_ACTOR := {"hunter": "payne", "pip": "pip", "nightwing": "nightwing", "witch": "witch"}
 
 var cam: Camera3D
 var world: Node3D
 var ui: CanvasLayer
 var actors := {}
 var lines := {}          # shot n -> {"who", "text", "pace"}
+var scene_data := {}    # the whole locked scene (cine/data/<id>.json)
 var voice_files := {}    # shot n -> audio path; missing = placeholder murmur
 var placeholder := {}    # shot n -> true when the line played as a placeholder
 var style            # the style script instance (cine/styles/*.gd)
@@ -129,6 +130,7 @@ func load_scene(scene_id: String) -> void:
 		push_error("cine: no scene data " + scene_id)
 		return
 	var d = JSON.parse_string(f.get_as_text())
+	scene_data = d if d is Dictionary else {}
 	for s in d.get("shots", []):
 		var l = s.get("line")
 		lines[int(s.n)] = {"who": str(l.who) if l else "", "text": str(l.text) if l else "", "pace": s.get("pace", {})}
@@ -417,7 +419,7 @@ func _start_line() -> void:
 		_blip_next = 0.0
 		_blip_pitch = {"hunter": 0.62, "pip": 1.55, "nightwing": 0.45}.get(who, 1.0)
 	var ak: String = SPEAKER_ACTOR.get(who, "")
-	if ak != "" and actor(ak):
+	if ak != "" and actor(ak) and actor(ak).has_method("say"):
 		actor(ak).say(_line_len)
 	show_sub(who, text)
 

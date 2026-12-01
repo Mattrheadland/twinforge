@@ -12,6 +12,24 @@ const HALO := preload("res://cine/shaders/halo.gdshader")
 
 static var _noise: ImageTexture
 
+static var _dot: GradientTexture2D
+
+## A soft round dot for spark and dust particles (plain quads read as little squares).
+static func soft_dot() -> GradientTexture2D:
+	if _dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.add_point(0.35, Color(1, 1, 1, 0.75))
+		g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+		_dot = GradientTexture2D.new()
+		_dot.gradient = g
+		_dot.fill = GradientTexture2D.FILL_RADIAL
+		_dot.fill_from = Vector2(0.5, 0.5)
+		_dot.fill_to = Vector2(1.0, 0.5)
+		_dot.width = 64
+		_dot.height = 64
+	return _dot
+
 static func noise() -> ImageTexture:
 	if _noise == null:
 		var fn := FastNoiseLite.new()
@@ -206,6 +224,24 @@ class ForgeStar extends Node3D:
 			body.scale = Vector3.ONE * pulse
 			core.scale = body.scale
 
+	## The star as it is after the Boom: two dim halves, no burst (a shot that starts later).
+	func set_cracked() -> void:
+		if cracked:
+			return
+		cracked = true
+		var P = load("res://cine/cine_props.gd")
+		body.visible = false
+		core.visible = false
+		for s: float in [-1.0, 1.0]:
+			var h := MeshInstance3D.new()
+			h.mesh = P.half_star_mesh(0.55, 0.24, 0.22, s)
+			h.material_override = P.shiny(Color("#B8913A"), 0.6, 0.35, Color("#FF9A20"), 0.5)
+			h.position = Vector3(s * 0.22, -0.08, 0)
+			h.rotation = Vector3(0, 0, -s * 0.35)
+			add_child(h)
+			halves.append(h)
+		bright = 0.22
+
 	## The thunderclap cracks the star: it splits in two dim halves and its shards fly.
 	func crack(shard_parent: Node3D, targets: Array, cam: Camera3D) -> void:
 		cracked = true
@@ -285,12 +321,13 @@ class Shard extends Node3D:
 		curve.add_point(Vector2(0, 1)); curve.add_point(Vector2(1, 0))
 		trail.scale_amount_curve = curve
 		var q := QuadMesh.new()
-		q.size = Vector2(0.09, 0.09)
+		q.size = Vector2(0.13, 0.13)
 		var qm := StandardMaterial3D.new()
 		qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		qm.albedo_color = Color(2.4, 1.8, 0.8)
 		qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		qm.albedo_texture = load("res://cine/cine_props.gd").soft_dot()
 		q.material = qm
 		trail.mesh = q
 		add_child(trail)
@@ -851,3 +888,424 @@ class Portal extends Node3D:
 	func _process(dt: float) -> void:
 		disc.rotation.z += dt * spin
 		ring.rotation.y += dt * spin * 0.3
+
+
+# ================================================================== prologue v2 props
+
+const NET_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, blend_mix, depth_draw_opaque;
+uniform vec4 cord : source_color = vec4(0.25, 0.85, 0.78, 1.0);
+uniform float energy = 1.4;
+uniform vec2 cells = vec2(22.0, 7.0);
+uniform float width = 0.11;
+void fragment() {
+	vec2 g = fract(UV * cells);
+	vec2 d = min(g, 1.0 - g);
+	float w = width;
+	float line = 1.0 - step(w, min(d.x, d.y));
+	if (line < 0.5) { discard; }
+	float shade = 0.55 + 0.45 * clamp(dot(NORMAL, vec3(0.0, 0.0, 1.0)) * 0.5 + 0.5, 0.0, 1.0);
+	ALBEDO = cord.rgb * energy * shade;
+}
+"""
+static var _net_sh: Shader
+
+## A one-shot shower of forge sparks at a point (frees itself).
+static func sparks(parent: Node3D, pos: Vector3, n := 46, col := Color(2.6, 1.6, 0.5), speed := 3.2) -> void:
+	var s := CPUParticles3D.new()
+	s.one_shot = true
+	s.explosiveness = 0.92
+	s.amount = n
+	s.lifetime = 0.75
+	s.local_coords = false
+	s.direction = Vector3.UP
+	s.spread = 70.0
+	s.initial_velocity_min = speed * 0.45
+	s.initial_velocity_max = speed
+	s.gravity = Vector3(0, -7.5, 0)
+	s.damping_min = 0.5
+	s.damping_max = 1.2
+	s.scale_amount_min = 0.5
+	s.scale_amount_max = 1.1
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1)); curve.add_point(Vector2(1, 0))
+	s.scale_amount_curve = curve
+	var q := QuadMesh.new()
+	q.size = Vector2(0.11, 0.11)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.albedo_color = col
+	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.albedo_texture = load("res://cine/cine_props.gd").soft_dot()
+	q.material = qm
+	s.mesh = q
+	parent.add_child(s)
+	s.global_position = pos
+	s.emitting = true
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.7, 0.35)
+	l.light_energy = 2.4
+	l.omni_range = 2.6
+	parent.add_child(l)
+	l.global_position = pos + Vector3(0, 0.15, 0)
+	var tw: Tween = l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(l.queue_free)
+	var tf: Tween = s.create_tween()
+	tf.tween_interval(1.2)
+	tf.tween_callback(s.queue_free)
+
+## Wanda's forge hammer: a pivot at her hand, the handle along +X, the head across it.
+## Swing it round its Z axis (up is positive).
+static func make_hammer() -> Node3D:
+	var P = load("res://cine/cine_props.gd")
+	var pv := Node3D.new()
+	var wood = P.mat(Color("#8A5A34"), Color("#B07A4A"), 0.0, 1.0, 0.7)
+	var iron = P.shiny(Color("#6E6C82"), 0.25, 0.35, Color("#FF9A40"), 0.12)
+	P.add_cyl(pv, Vector3(0.3, 0, 0), 0.028, 0.032, 0.6, wood, 8, Vector3(0, 0, PI * 0.5))
+	P.add_box(pv, Vector3(0.62, 0, 0), Vector3(0.15, 0.27, 0.15), iron)
+	P.add_box(pv, Vector3(0.62, -0.14, 0), Vector3(0.17, 0.03, 0.17), iron)
+	return pv
+
+## Wanda's soup ladle (her weapon of choice): the handle along +X, a deep bowl at the end.
+static func make_ladle() -> Node3D:
+	var P = load("res://cine/cine_props.gd")
+	var pv := Node3D.new()
+	var cu = P.shiny(Color("#C9773A"), 0.55, 0.3, Color("#FF9A40"), 0.08)
+	P.add_cyl(pv, Vector3(0.36, 0, 0), 0.024, 0.024, 0.72, cu, 8, Vector3(0, 0, PI * 0.5))
+	var bowl := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.14; sm.height = 0.28; sm.is_hemisphere = true; sm.radial_segments = 16; sm.rings = 6
+	bowl.mesh = sm
+	bowl.material_override = cu
+	bowl.position = Vector3(0.8, -0.02, 0)
+	bowl.rotation = Vector3(PI, 0, 0)
+	pv.add_child(bowl)
+	return pv
+
+## Pip: the last spark off Wanda's anvil. A small glowing star with a face that floats and
+## bobs. It stands in for an actor (at, yaw, height(), say()) so the player can make it
+## talk, and the camera can look at it by key.
+class PipSpark extends Node3D:
+	var at := Vector3.ZERO
+	var yaw := 0.0
+	var spin := 0.0          # extra twirl on top of yaw (Pip spinning round)
+	var hop_y := 0.0
+	var glow := 1.0
+	var awake := true        # eyes open
+	var worry := 0.0         # 0 happy .. 1 worried (big eyes, little round mouth)
+	var float_amt := 1.0
+	var body: MeshInstance3D
+	var bm: StandardMaterial3D
+	var eyes: Array = []
+	var mouth: MeshInstance3D
+	var halo_mi: MeshInstance3D
+	var light: OmniLight3D
+	var dust: CPUParticles3D
+	var talking := 0.0
+	var _t := 0.0
+	var _blink := 2.0
+
+	func _init() -> void:
+		var P = load("res://cine/cine_props.gd")
+		body = MeshInstance3D.new()
+		body.mesh = P.star_mesh(0.2, 0.11, 0.13)
+		bm = P.shiny(Color("#FFD24A"), 0.3, 0.25, Color("#FFC030"), 1.6)
+		body.material_override = bm
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(body)
+		var ink: StandardMaterial3D = P.shiny(Color("#1A1426"), 0.0, 0.4)
+		for sx: float in [-1.0, 1.0]:
+			var e: MeshInstance3D = P.add_ball(self, Vector3(sx * 0.055, 0.025, 0.1), 0.026, ink, 10)
+			e.scale = Vector3(0.85, 1.25, 0.5)
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			eyes.append(e)
+		mouth = P.add_ball(self, Vector3(0, -0.04, 0.1), 0.022, ink, 10)
+		mouth.scale = Vector3(1.3, 0.45, 0.4)
+		mouth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		halo_mi = P.halo(self, Vector3(0, 0, -0.04), 1.1, Color(1.0, 0.8, 0.35), 1.0, 1.0)
+		light = OmniLight3D.new()
+		light.light_color = Color(1.0, 0.82, 0.5)
+		light.light_energy = 0.9
+		light.omni_range = 2.4
+		light.shadow_enabled = false
+		add_child(light)
+		dust = CPUParticles3D.new()
+		dust.amount = 14
+		dust.lifetime = 0.9
+		dust.local_coords = false
+		dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		dust.emission_sphere_radius = 0.12
+		dust.direction = Vector3.DOWN
+		dust.spread = 40.0
+		dust.initial_velocity_min = 0.05
+		dust.initial_velocity_max = 0.25
+		dust.gravity = Vector3(0, -0.3, 0)
+		var curve := Curve.new()
+		curve.add_point(Vector2(0, 1)); curve.add_point(Vector2(1, 0))
+		dust.scale_amount_curve = curve
+		var q := QuadMesh.new()
+		q.size = Vector2(0.06, 0.06)
+		var qm := StandardMaterial3D.new()
+		qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		qm.albedo_color = Color(2.4, 1.9, 0.9)
+		qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		qm.albedo_texture = load("res://cine/cine_props.gd").soft_dot()
+		q.material = qm
+		dust.mesh = q
+		add_child(dust)
+
+	func height() -> float:
+		return 0.12
+
+	func face(point: Vector3) -> void:
+		var d := point - at
+		yaw = atan2(d.x, d.z)
+
+	func place(pos: Vector3) -> void:
+		at = pos
+		hop_y = 0.0
+		visible = true
+		position = at
+
+	## a hop (Pip has no legs: a little bounce of the whole spark)
+	func hop(h := 0.25, dur := 0.4, to := Vector3.INF) -> Tween:
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "hop_y", h, dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(self, "hop_y", 0.0, dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if to != Vector3.INF:
+			var tm: Tween = create_tween()
+			tm.tween_property(self, "at", to, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		return tw
+
+	func say(dur: float) -> void:
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "talking", 1.0, 0.08)
+		tw.tween_interval(maxf(0.0, dur - 0.2))
+		tw.tween_property(self, "talking", 0.0, 0.12)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		var bob := sin(_t * 2.3) * 0.035 * float_amt
+		position = at + Vector3(0, bob + hop_y, 0)
+		rotation = Vector3(0, yaw + spin, sin(_t * 1.4) * 0.12 * float_amt)
+		var flap := talking * (0.5 + 0.5 * sin(_t * 16.0 + sin(_t * 5.0) * 2.0))
+		body.scale = Vector3.ONE * (1.0 + sin(_t * 3.1) * 0.03 + flap * 0.06)
+		_blink -= dt
+		var shut := not awake
+		if _blink < 0.0:
+			shut = true
+			if _blink < -0.11:
+				_blink = randf_range(2.2, 4.2)
+		for e in eyes:
+			var big := 1.0 + worry * 0.35
+			e.scale = Vector3(0.85 * big, (0.12 if shut else 1.25 * big), 0.5)
+		mouth.scale = Vector3(lerpf(1.3, 0.7, worry), lerpf(0.45, 0.8, worry) + flap * 0.9, 0.4)
+		var g := clampf(glow, 0.0, 1.5)
+		light.light_energy = 0.9 * g
+		bm.emission_energy_multiplier = 0.2 + 1.6 * g
+		(halo_mi.material_override as ShaderMaterial).set_shader_parameter("energy", 1.0 * g)
+		dust.emitting = g > 0.4
+
+## The Hunter's net: a dome of glowing cord with a weighted rim. Drop it over toys with
+## throw_to(); `wobble` shakes it (a toy wriggling inside).
+class Net extends Node3D:
+	var r := 1.2
+	var dome: MeshInstance3D
+	var rim: MeshInstance3D
+	var wobble := 0.0
+	var _t := 0.0
+	var _base := Vector3.ONE
+	func build(radius := 1.2) -> void:
+		r = radius
+		var P = load("res://cine/cine_props.gd")
+		if P._net_sh == null:
+			P._net_sh = Shader.new()
+			P._net_sh.code = P.NET_SHADER
+		dome = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = r
+		sm.height = r * 1.5
+		sm.is_hemisphere = true
+		sm.radial_segments = 32
+		sm.rings = 12
+		dome.mesh = sm
+		var m := ShaderMaterial.new()
+		m.shader = P._net_sh
+		m.set_shader_parameter("cells", Vector2(26.0, 9.0))
+		dome.material_override = m
+		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(dome)
+		rim = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = r - 0.06
+		tm.outer_radius = r + 0.06
+		tm.rings = 40
+		tm.ring_segments = 8
+		rim.mesh = tm
+		rim.material_override = P.shiny(Color("#3C4A5E"), 0.5, 0.35, Color("#3FD0C0"), 0.5)
+		rim.position = Vector3(0, 0.05, 0)
+		add_child(rim)
+		var knot = P.add_ball(self, Vector3(0, r * 0.75, 0), 0.09, rim.material_override, 10)
+		knot.name = "knot"
+
+	## world point at the top of the dome (where its rope ties on)
+	func top() -> Vector3:
+		return global_position + Vector3(0, r * 0.75 * scale.y, 0)
+
+	## Fly the net from `from` in an arc and drop it over `to` (floor point); it opens in
+	## flight and squashes as it lands. Returns the tween.
+	func throw_to(from: Vector3, to: Vector3, dur := 0.85, peak := 2.2) -> Tween:
+		visible = true
+		global_position = from
+		scale = Vector3.ONE * 0.25
+		var tw: Tween = create_tween()
+		tw.tween_method(func(k: float):
+			var q := from.lerp(to, k)
+			q.y = lerpf(from.y, to.y, k) + peak * 4.0 * k * (1.0 - k)
+			global_position = q
+			scale = Vector3.ONE * lerpf(0.25, 1.0, smoothstep(0.0, 0.7, k))
+			rotation.y = k * 2.0, 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tw.tween_property(self, "scale", Vector3(1.12, 0.7, 1.12), 0.08)
+		tw.tween_property(self, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		return tw
+
+	## Straight down from above (the second net, dropped on Wanda).
+	func drop_on(to: Vector3, h := 3.0, dur := 0.45) -> Tween:
+		visible = true
+		global_position = to + Vector3(0, h, 0)
+		scale = Vector3(0.9, 1.1, 0.9)
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "global_position", to, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(self, "scale", Vector3(1.15, 0.65, 1.15), 0.08)
+		tw.tween_property(self, "scale", Vector3.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		return tw
+
+	func _process(dt: float) -> void:
+		_t += dt
+		if wobble > 0.0:
+			var w := wobble
+			dome.scale = Vector3(1.0 + sin(_t * 17.0) * 0.05 * w, 1.0 + sin(_t * 13.0 + 1.0) * 0.08 * w, 1.0 + cos(_t * 15.0) * 0.05 * w)
+			dome.rotation = Vector3(sin(_t * 9.0) * 0.06 * w, 0, cos(_t * 11.0) * 0.06 * w)
+		else:
+			dome.scale = Vector3.ONE
+			dome.rotation = Vector3.ZERO
+
+## A rope between two nodes (the Hunter's hand and a net's knot), redrawn every frame.
+class Rope extends MeshInstance3D:
+	var a: Node3D
+	var a_off := Vector3.ZERO
+	var b: Node3D
+	var b_fn: Callable
+	func _init() -> void:
+		var c := CylinderMesh.new()
+		c.top_radius = 0.022
+		c.bottom_radius = 0.022
+		c.height = 1.0
+		c.radial_segments = 6
+		c.rings = 1
+		mesh = c
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("#5A6A7A")
+		m.emission_enabled = true
+		m.emission = Color("#3FD0C0")
+		m.emission_energy_multiplier = 0.4
+		material_override = m
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		top_level = true
+	func _process(_dt: float) -> void:
+		if a == null or not is_instance_valid(a) or not b_fn.is_valid():
+			visible = false
+			return
+		var p0: Vector3 = a.global_position + a.global_basis * a_off
+		var p1: Vector3 = b_fn.call()
+		var d := p1 - p0
+		var len := d.length()
+		if len < 0.01:
+			return
+		var up := d / len
+		var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+		var fwd := side.cross(up)
+		global_transform = Transform3D(Basis(side, up * len, fwd), (p0 + p1) * 0.5)
+
+## Little star lamps arched round the Star Bridge door; out(i) puts one out.
+class BridgeLamps extends Node3D:
+	var bulbs: Array = []
+	var halos: Array = []
+	func build(pts: Array) -> void:
+		var P = load("res://cine/cine_props.gd")
+		for q: Vector3 in pts:
+			var b := MeshInstance3D.new()
+			b.mesh = P.star_mesh(0.085, 0.04, 0.04)
+			b.material_override = P.glow_mat(Color(1.0, 0.82, 0.45), 2.2)
+			b.position = q
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(b)
+			bulbs.append(b)
+			halos.append(P.halo(self, q + Vector3(0, 0, 0.02), 0.55, Color(1.0, 0.8, 0.4), 0.9))
+	func set_lit(i: int, on: bool) -> void:
+		var P = load("res://cine/cine_props.gd")
+		bulbs[i].material_override = P.glow_mat(Color(1.0, 0.82, 0.45), 2.2) if on else P.shiny(Color("#4A4258"), 0.2, 0.5)
+		halos[i].visible = on
+	func all_lit(on := true) -> void:
+		for i in bulbs.size():
+			set_lit(i, on)
+
+## The kid, asleep: a lump under the quilt (the blanket pulled right up, so no face is ever
+## seen) and one pajama arm out over the top, its hand curled round a toy. Breathes.
+class Sleeper extends Node3D:
+	var mound: MeshInstance3D
+	var head: MeshInstance3D
+	var arm: Node3D
+	var _t := 0.0
+	func build(lump_at: Vector3, head_at: Vector3, shoulder: Vector3, hand: Vector3, quilt: Material, mitten := true) -> void:
+		var P = load("res://cine/cine_props.gd")
+		mound = P.add_ball(self, lump_at, 1.0, quilt, 24)
+		mound.scale = Vector3(1.15, 0.42, 2.4)
+		head = P.add_ball(self, head_at, 1.0, quilt, 20)
+		head.scale = Vector3(0.62, 0.5, 0.66)
+		var pj = P.mat(Color("#5E7FCC"), Color("#86A4E8"), shoulder.y - 0.4, shoulder.y + 0.4, 0.85)
+		var cuff = P.mat(Color("#EDE6F5"), Color("#FFFFFF"), shoulder.y - 0.4, shoulder.y + 0.4, 0.85)
+		var skin = P.mat(Color("#E9B892"), Color("#F6CFAE"), hand.y - 0.3, hand.y + 0.3, 0.75)
+		arm = Node3D.new()
+		add_child(arm)
+		var d := hand - shoulder
+		var len := d.length()
+		var up := d / len
+		var side := up.cross(Vector3.UP).normalized()
+		var fwd := side.cross(up)
+		var sleeve := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.15; c.bottom_radius = 0.19; c.height = len - 0.22; c.radial_segments = 14; c.rings = 2
+		sleeve.mesh = c
+		sleeve.material_override = pj
+		sleeve.transform = Transform3D(Basis(side, up, fwd), shoulder + up * (len - 0.22) * 0.5)
+		arm.add_child(sleeve)
+		var cf := MeshInstance3D.new()
+		var cc := CylinderMesh.new()
+		cc.top_radius = 0.155; cc.bottom_radius = 0.16; cc.height = 0.07; cc.radial_segments = 14; cc.rings = 1
+		cf.mesh = cc
+		cf.material_override = cuff
+		cf.transform = Transform3D(Basis(side, up, fwd), shoulder + up * (len - 0.24))
+		arm.add_child(cf)
+		if not mitten:
+			return   # the hand stays tucked under the quilt: only the pyjama sleeve shows
+		# a soft mitten of a hand, fingers curled over (a toy's-eye view of a kid's hand)
+		var palm = P.add_ball(arm, hand, 0.17, skin, 16)
+		palm.scale = Vector3(1.0, 0.62, 1.1)
+		palm.basis = Basis(side, up, fwd) * Basis.from_scale(Vector3(1.05, 1.15, 0.62))
+		for i in 4:
+			var fi = P.add_ball(arm, hand + up * 0.13 + side * (-0.11 + i * 0.075) + fwd * -0.06, 0.05, skin, 10)
+			fi.scale = Vector3(1.0, 1.5, 1.0)
+		var th = P.add_ball(arm, hand + up * 0.02 + side * 0.17 + fwd * 0.05, 0.05, skin, 10)
+		th.scale = Vector3(1.0, 1.4, 1.0)
+	func _process(dt: float) -> void:
+		_t += dt
+		var br := sin(_t * TAU / 3.8)
+		if mound:
+			mound.scale.y = 0.42 + br * 0.025
+			head.scale.y = 0.5 + br * 0.012
+			arm.position.y = br * 0.012

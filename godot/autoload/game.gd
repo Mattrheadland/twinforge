@@ -24,7 +24,7 @@ const SCENES := {
 	"zoo": "res://scenes/zoo/zoo.gd",
 	"gate": "res://scenes/grownup/gate.gd", "setup": "res://scenes/grownup/setup.gd",
 	"rest": "res://scenes/grownup/rest.gd", "more_time": "res://scenes/grownup/more_time.gd",
-	"cine": "res://cine/cine_screen.gd",   # cutscene style previews (?cine=a|b|c), not part of play yet
+	"cine": "res://cine/cine_screen.gd",   # dev screen for the Prologue cutscene (?cine=prologue); story plays it with Prologue.play
 }
 
 const PlayTime := preload("res://core/play_time.gd")

@@ -52,8 +52,9 @@ func _ready() -> void:
 			Sound.ready_music(["title"])
 	var jump := _query_value("scene")
 	if _query_value("cine") != "":
-		# cutscene style previews (cine/cine_screen.gd): ?cine=a, ?cine=b or ?cine=c
-		Game.goto("cine", {"style": _query_value("cine")})
+		# the Prologue cutscene on its own (cine/cine_screen.gd): ?cine=prologue (or the old
+		# ?cine=a), with &hero=<toy id> for the toy tucked in with the kid
+		Game.goto("cine", {"hero": _query_value("hero", "rex")})
 	elif jump != "":
 		if jump == "battle":
 			Game.start_battle({"hero": _query_value("hero", "rex"), "foe": _query_value("foe", "tree"), "arena": "haunted-forest", "from": "menu", "vs": false, "boss": "boss" in Game.query})
