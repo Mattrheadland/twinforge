@@ -17,6 +17,16 @@ func _ready() -> void:
 	cl.add_child(l)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if not Game.is_first_session() and Packs.later():
+		# a returning player whose phone doesn't have this version's toy art yet: get it
+		# behind the name (a brand-new player goes straight into the guided fight and
+		# the art arrives while they play, autoload/packs.gd)
+		var note := Glass.label("Getting the toys ready...", 44, Color.WHITE, 10)
+		note.set_anchors_preset(Control.PRESET_FULL_RECT)
+		note.offset_top = 320   # below the name
+		cl.add_child(note)
+		await Packs.rest_ready
+		note.queue_free()
 	Data.preload_toys()   # runs a piece per frame in the background
 	# On a phone the title song's first play decodes the whole file at once (and the
 	# first download finds the site's folder): do both here, behind the name, rather

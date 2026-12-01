@@ -52,7 +52,9 @@ func toy_model(id: String) -> Dictionary:
 			return {"model": id, "glb": proc, "proc": true}
 		return {}
 	var glb := "res://models/%s.rigged.glb" % model
-	if not ResourceLoader.exists(glb):
+	# on a first visit nine toys' art is still downloading (autoload/packs.gd): the toy
+	# is still a toy, its art just can't be loaded until Packs.has_art(id)
+	if not ResourceLoader.exists(glb) and not (Packs.later() and not (model in Packs.FIRST_MODELS)):
 		return {}
 	return {"model": model, "glb": glb,
 		"albedo": "res://tex/%s_albedo.png" % model,
@@ -65,15 +67,25 @@ func toy_model(id: String) -> Dictionary:
 var _held: Array = []
 var _preloading := false
 
+var _held_paths := {}
+
 func preload_toys() -> void:
 	if _preloading:
 		return
 	_preloading = true
+	await _hold_toys()
+	if Packs.later():
+		# the rest of the toys' art lands a little later on a first visit
+		await Packs.rest_ready
+		await _hold_toys()
+
+func _hold_toys() -> void:
 	for id in playable_ids():
 		var m := toy_model(id)
 		for k in ["glb", "albedo", "normal", "emit"]:
 			var path: String = m.get(k, "")
-			if path != "" and ResourceLoader.exists(path):
+			if path != "" and not _held_paths.has(path) and ResourceLoader.exists(path):
+				_held_paths[path] = true
 				# never during a fight once it's on screen (only behind its warm-up cover)
 				while Game.current_name == "battle" and Game.warmed:
 					await get_tree().create_timer(0.5).timeout

@@ -146,6 +146,12 @@ func _open(name: String, args: Dictionary) -> void:
 		if name != "title":
 			goto("title")
 		return
+	if _needs_more_art(name, args):
+		_wait_for_art(name, args)
+		return
+	if _art_cover and is_instance_valid(_art_cover):
+		_art_cover.queue_free()
+	_art_cover = null
 	var root := get_tree().root
 	var scene = load(path).new()
 	if scene.has_method("setup"):
@@ -161,6 +167,79 @@ func _open(name: String, args: Dictionary) -> void:
 	_changed_frame = Engine.get_process_frames()
 	root.add_child.call_deferred(scene)
 	screen_changed.emit(name)
+
+# ---------------------------------------------------------------- toys still downloading
+# On a first visit nine of the twelve toys' art arrives in the background while the
+# child plays the guided fight (autoload/packs.gd). A screen that would show one of
+# them waits behind a short cover until it lands; it is usually in long before.
+var _art_cover: CanvasLayer
+var _art_wait := []
+var _art_bar: ProgressBar
+var _art_note: Label
+var _art_since := 0
+
+func _needs_more_art(name: String, args: Dictionary) -> bool:
+	if not Packs.later():
+		return false
+	match name:
+		"battle":
+			return not (Packs.has_art(str(args.get("hero", "rex"))) and Packs.has_art(str(args.get("foe", "tree"))))
+		"result":
+			return not Packs.has_art(str(args.get("hero", "rex")))
+		"toy_pick", "gallery", "gear", "zoo", "board", "profile_edit", "arcade", "ladder":
+			return true
+	return false
+
+func _wait_for_art(name: String, args: Dictionary) -> void:
+	var first := _art_wait.is_empty()
+	_art_wait = [name, args]   # the latest ask wins
+	if not first:
+		return
+	_art_since = Time.get_ticks_msec()
+	_art_cover = CanvasLayer.new()
+	_art_cover.layer = 90
+	Glass.center_layer(_art_cover)
+	get_tree().root.add_child(_art_cover)
+	var under := CanvasLayer.new()   # the plain background, edge to edge on any screen shape
+	under.layer = 89
+	_art_cover.add_child(under)
+	var bg := ColorRect.new()
+	bg.color = Color(0.078, 0.067, 0.102)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	under.add_child(bg)
+	_art_note = Glass.label("Getting the toys ready...", 64, Glass.GOLD, 16)
+	_art_note.position = Vector2(0, 430)
+	_art_note.size = Vector2(1920, 100)
+	_art_cover.add_child(_art_note)
+	_art_bar = ProgressBar.new()
+	_art_bar.show_percentage = false
+	_art_bar.position = Vector2(960 - 400, 580)
+	_art_bar.size = Vector2(800, 34)
+	_art_bar.max_value = 1.0
+	_art_cover.add_child(_art_bar)
+	var tick := Timer.new()
+	tick.wait_time = 0.25
+	tick.autostart = true
+	_art_cover.add_child(tick)
+	tick.timeout.connect(_art_tick)
+	Packs.rest_ready.connect(_art_landed, CONNECT_ONE_SHOT)
+
+func _art_tick() -> void:
+	if not _art_bar or not is_instance_valid(_art_bar):
+		return
+	var p: Array = Packs.progress()
+	if float(p[1]) > 0.0:
+		_art_bar.value = clampf(float(p[0]) / float(p[1]), 0.0, 1.0)
+	if Time.get_ticks_msec() - _art_since > 20000 and _art_note:
+		_art_note.text = "Still getting the toys... check the connection"
+
+func _art_landed() -> void:
+	var w := _art_wait
+	_art_wait = []
+	if w.size() == 2:
+		_open(w[0], w[1])   # takes the cover down once the screen is open
+	elif _art_cover and is_instance_valid(_art_cover):
+		_art_cover.queue_free()
 
 # ---------------------------------------------------------------- play time
 # Counts time actually played by the player playing now: the clock runs on play

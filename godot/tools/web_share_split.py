@@ -6,10 +6,12 @@ Run after exporting and after web_offline_patch.py:
     python3 godot/tools/web_share_split.py <export-dir>
 
 The export dir holds index.html, index.wasm, index.pck (the game's code and screens),
-assets.pck (toy models, their textures, sounds: the AssetsPack preset) and board.pck.
+art.pck (the three starter toys' models and textures, and the sounds: the ArtFirst
+preset), rest.pck (the other nine toys: the ArtRest preset) and board.pck.
 Afterwards it holds index.html, index.pck and the small files, and <export-dir>/shared/
-holds engine-<hash>.wasm (with its two audio worklets), assets-<hash>.pck and
-board-<hash>.pck. publish.sh copies shared/ to port/shared/ on the site, where every
+holds engine-<hash>.wasm (with its two audio worklets), art-<hash>.pck, rest-<hash>.pck
+and board-<hash>.pck. The engine starts once the engine, the code and the first art pack
+are in; on a first visit the rest follows in the background (autoload/packs.gd). publish.sh copies shared/ to port/shared/ on the site, where every
 version finds it, and the service worker keeps those files across versions.
 
 A pack's hash is taken over its file list (each file's path and the md5 the pack
@@ -56,13 +58,15 @@ def file_hash(p: pathlib.Path) -> str:
 eng = "engine-" + file_hash(d / "index.wasm")
 names = {
     "wasm": eng + ".wasm",
-    "assets": "assets-" + pck_hash(d / "assets.pck") + ".pck",
+    "assets": "art-" + pck_hash(d / "art.pck") + ".pck",
+    "rest": "rest-" + pck_hash(d / "rest.pck") + ".pck",
     "board": "board-" + pck_hash(d / "board.pck") + ".pck",
 }
 shutil.move(d / "index.wasm", shared / names["wasm"])
 for w in ("audio.worklet.js", "audio.position.worklet.js"):
     shutil.copy(d / ("index." + w), shared / (eng + "." + w))  # the local copies stay: the worker's install lists them
-shutil.move(d / "assets.pck", shared / names["assets"])
+shutil.move(d / "art.pck", shared / names["assets"])
+shutil.move(d / "rest.pck", shared / names["rest"])
 shutil.move(d / "board.pck", shared / names["board"])
 
 # --- index.html: the engine, the art pack and the board pack come from ../shared/
@@ -83,6 +87,7 @@ HOOK = """const engine = new Engine(GODOT_CONFIG);
 // ../shared/ under names that change only when they do, so a new version reuses them.
 window.tfBoardPck = '../shared/%(board)s';
 const TF_ART = '../shared/%(assets)s';
+const TF_REST = '../shared/%(rest)s';
 // On a first visit, let this folder's service worker take the page before anything big is
 // fetched, so the downloads are saved and the next visit (or the next version) reuses them.
 const tfWorker = (async () => {
@@ -99,13 +104,52 @@ const tfWorker = (async () => {
 })();
 {
 	const startGame = engine.startGame.bind(engine);
-	engine.startGame = (o) => tfWorker.then(() => {
-		// the art pack downloads alongside the engine and the code pack; the engine starts
-		// once all three are in (packs.gd mounts the art first thing)
-		const art = engine.preloadFile(TF_ART, '/tmp/tf_assets.pck');
+	engine.startGame = (o) => tfWorker.then(async () => {
+		// the first art pack (starter toys, sounds) downloads alongside the engine and the
+		// code pack, and the engine starts once all three are in (packs.gd mounts the art
+		// first thing). The rest of the toys come with them when the phone has them saved;
+		// otherwise they download once the game is running, while the child plays.
+		let restSaved = false;
+		try { restSaved = !!(await caches.match(new URL(TF_REST, location.href).href)); } catch (e) {}
+		const art = [engine.preloadFile(TF_ART, '/tmp/tf_assets.pck')];
+		if (restSaved) art.push(engine.preloadFile(TF_REST, '/tmp/tf_rest.pck'));
+		else window.tfRest = { state: 'wait', got: 0, total: 0, err: '' };
 		const start = engine.start;
-		engine.start = (...a) => art.then(() => start.apply(engine, a));
+		engine.start = (...a) => Promise.all(art).then(() => start.apply(engine, a)).then((r) => {
+			if (!restSaved) tfFetchRest();
+			return r;
+		});
 		return startGame(o);
+	});
+}
+// The rest of the toys, fetched in the background and handed straight to the game's file
+// system (like the board pack, scenes/board/board.gd), retried until it lands.
+function tfFetchRest() {
+	const st = window.tfRest;
+	st.state = 'run';
+	(async () => {
+		const r = await fetch(new URL(TF_REST, location.href).href);
+		if (!r.ok) throw new Error('server said ' + r.status);
+		st.total = +(r.headers.get('content-length') || 0);
+		st.got = 0;
+		const rd = r.body.getReader();
+		let buf = st.total > 0 ? new Uint8Array(st.total) : null, parts = [];
+		for (;;) {
+			const { done, value } = await rd.read();
+			if (done) break;
+			if (buf && st.got + value.length <= buf.length) buf.set(value, st.got);
+			else { if (buf) { parts.push(buf.subarray(0, st.got)); buf = null; } parts.push(value); }
+			st.got += value.length;
+		}
+		if (!buf) { buf = new Uint8Array(st.got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; } parts = null; }
+		else if (st.got < buf.length) throw new Error('download stopped at ' + st.got + ' of ' + buf.length);
+		engine.copyToFS('/tmp/tf_rest.pck', buf.buffer);
+		buf = null;
+		st.state = 'done';
+	})().catch((e) => {
+		st.state = 'fail';
+		st.err = String((e && e.message) || e).slice(0, 120);
+		setTimeout(tfFetchRest, 5000);
 	});
 }""" % names
 assert html.count("const engine = new Engine(GODOT_CONFIG);") == 1
@@ -161,6 +205,6 @@ self.addEventListener('fetch', (event) => {
 	})().catch(() => fetch(req)));
 });
 
-""" % json.dumps(sorted([names["wasm"], names["assets"], names["board"], eng + ".audio.worklet.js", eng + ".audio.position.worklet.js"]))
+""" % json.dumps(sorted([names["wasm"], names["assets"], names["rest"], names["board"], eng + ".audio.worklet.js", eng + ".audio.position.worklet.js"]))
 sw.write_text(SHARED + src)
 print(json.dumps(names))
