@@ -24,6 +24,13 @@ FIXES = {
     "2s":        ("tˈuː z", "tˈuːz"),
     "5s":        ("fˈaɪv z", "fˈaɪvz"),
     "z":         ("zˈɛd", "zˈiː"),            # letter Z for an American kid
+    "lives":     ("lˈaɪvz", "lˈɪvz"),          # story: "Wanda lives here" (not "nine lives")
+    "yeah":      ("jˈɛh", "jˈeə"),
+}
+
+# whole lines read from a respelled text (for words a per-word swap cannot fix, like the numeral I)
+LINE_FIXES = {
+    "evolution i|.": "Evolution one.",            # gear level 1, shown as "Evolution I" (was "Evolution eye")
 }
 
 ap = argparse.ArgumentParser()
