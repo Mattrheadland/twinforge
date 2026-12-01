@@ -71,6 +71,12 @@ func _side(id: String, is_left: bool) -> Control:
 	var c := Control.new()
 	c.size = Vector2(960, 1080)
 	var col := TFLook.color(id)
+	# campaign story: on the board the foe is a Shadow Twin (core/story.gd), except Czernobog;
+	# everywhere else it's a Spark Twin, a friendly light copy Pip makes for practice
+	var board_foe := not is_left and String(opts.get("from", "")) == "board"
+	var shadow := board_foe and TFStory.is_shadow(id)
+	if shadow:
+		col = col.lerp(Color("#3A1C66"), 0.7)
 	# the panel runs past the page edge so wide phones show no bars at the sides
 	var panel := ColorRect.new()
 	panel.color = col.darkened(0.35)
@@ -99,6 +105,8 @@ func _side(id: String, is_left: bool) -> Control:
 		pic.position = Vector2(480.0 - sz.x * 0.5, 650.0 - sz.y)
 		pic.flip_h = not is_left   # both toys face the middle
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if shadow:
+			pic.modulate = Color(0.46, 0.32, 0.7)
 		c.add_child(pic)
 	var stripe := ColorRect.new()
 	stripe.color = col
@@ -111,7 +119,8 @@ func _side(id: String, is_left: bool) -> Control:
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	c.add_child(name)
-	var who := Glass.label("YOU" if is_left else "FOE", 54, Glass.GOLD, 14)
+	var tag := "YOU" if is_left else ("SHADOW TWIN" if shadow else ("GLOOM LORD" if board_foe else "SPARK TWIN"))
+	var who := Glass.label(tag, 54, Color("#D6B4FF") if shadow else Glass.GOLD, 14)
 	who.size = Vector2(900, 80)
 	who.position = Vector2(30, 912)
 	c.add_child(who)

@@ -50,6 +50,13 @@ func _ready() -> void:
 	tro.size = Vector2(1920, 70)
 	ui.add_child(tro)
 
+	# the campaign's Gloom Zoo: who's home, who's still caught, which Shadow looks are earned
+	var st := TFStory.fix(Save.data.get("story"))
+	var zoo := Glass.pill("GLOOM ZOO  %d/%d" % [TFStory.home_count(st), TFStory.ZOO_ORDER.size()], Color("#5A3A99"), Vector2(420, 100), 38)
+	zoo.position = Vector2(1920 - 60 - 420, 935)
+	zoo.pressed.connect(func(): Sound.sfx("select"); Sound.say(TFStory.line("zoo_title")); Game.goto("zoo"))
+	ui.add_child(zoo)
+
 	var home := Glass.pill("BACK", Color("#6A6F86"), Vector2(220, 100), 40)
 	home.position = Vector2(40, 30)
 	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("title"))

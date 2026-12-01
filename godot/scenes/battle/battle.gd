@@ -190,6 +190,7 @@ func _ready() -> void:
 	hud.pause_pressed.connect(_pause)
 	hud.set_hp("hero", s.hero.hp, s.hero.maxHp, true)
 	pack = MinionPack.new(self, foe_id, int(s.foe.pack)) if s.foe.has("pack") else null
+	_story_look(hero_id, foe_id)
 	_foe_hp(s.foe, true)
 	hud.set_energy(int(s.hero.energy), int(s.hero.get("specialCost", 3)))
 	hud.set_meter(TFBattle.meter_of(s))
@@ -284,6 +285,22 @@ func _add_fighter(side: String, id: String, x: float, facing: float) -> void:
 		GearLook.attach(f, chars[id])
 	D[side] = {"strike": 0.0, "dash": 0.0, "hop": 0.0, "recoil": 0.0, "roar": 0.0, "guard": 0.0, "charge": 0.0,
 		"ko": 0.0, "spin": 0.0, "dizzy": 0.0, "cheer": 0.0, "dash_to": 1.7, "walk": 0.0, "bounce": 0.0, "look": 0.0}
+
+# Campaign story (core/story.gd): on the board every foe is a Shadow Twin (dark gloss,
+# purple edge glow) except Czernobog, the real Gloom Lord. Off the board foes look as
+# they always did. A hero wears its Shadow look only once it's earned and picked in the
+# Gloom Zoo. Toys are kept between fights, so this is set on every fight, both ways.
+func _story_look(hero_id: String, foe_id: String) -> void:
+	var st: Dictionary = Save.data.get("story") if Save.data.get("story") is Dictionary else {}
+	var wear: Dictionary = st.get("wear", {}) if st.get("wear") is Dictionary else {}
+	var skins: Dictionary = st.get("skins", {}) if st.get("skins") is Dictionary else {}
+	var hero_shadow := bool(wear.get(hero_id, false)) and bool(skins.get(hero_id, false))
+	var foe_shadow := String(opts.get("from", "")) == "board" and TFStory.is_shadow(foe_id)
+	ShadowLook.apply(F.get("hero"), hero_shadow)
+	ShadowLook.apply(F.get("foe"), foe_shadow)
+	if pack:
+		for m in pack.members:
+			ShadowLook.apply(m, foe_shadow)
 
 # ---------------------------------------------------------------- kept world
 # The forest, its sky and lights, the effect nodes and every toy are built once

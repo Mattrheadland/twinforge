@@ -20,7 +20,7 @@ const MINIONS := {
 	"rexlet": {"name": "Rexlet", "boss": "rex", "color": Color("#E0453A"), "accent": Color("#8E9AAE"),
 		"lore": "A baby battle-dino in a hand-me-down helmet.", "idle": "stomp"},
 	"squirrel": {"name": "Sneaky Squirrel", "boss": "roo", "color": Color("#A8692E"), "accent": Color("#F2EDE4"),
-		"lore": "The backyard squirrel Remy always chases.", "idle": "peek"},
+		"lore": "A toy squirrel Remy loves to chase around the bedroom.", "idle": "peek"},
 	"squire": {"name": "Tin Squire", "boss": "arthur", "color": Color("#8E9AAE"), "accent": Color("#D7263D"),
 		"lore": "A wind-up tin soldier with a wooden sword.", "idle": "march"},
 	"minnow": {"name": "Rock Minnow", "boss": "rockfish", "color": Color("#4E7BE0"), "accent": Color("#C4CAD8"),
@@ -32,7 +32,7 @@ const MINIONS := {
 	"sprout": {"name": "Spooky Sprout", "boss": "tree", "color": Color("#3A3346"), "accent": Color("#FF8A1F"),
 		"lore": "A walking stump with a jack-o-lantern grin.", "idle": "waddle"},
 	"imp": {"name": "Shadow Imp", "boss": "nightwing", "color": Color("#3A2A6A"), "accent": Color("#FF5A8A"),
-		"lore": "A little horned shadow that dances on the mountaintop.", "idle": "dance"},
+		"lore": "A little horned toy with a big grin, always up to mischief.", "idle": "dance"},
 	"bones": {"name": "Jitterbones", "boss": "nightwing", "color": Color("#E8E4F0"), "accent": Color("#B98CFF"),
 		"lore": "A wobbly skeleton who can't stop dancing.", "idle": "jitter"},
 }

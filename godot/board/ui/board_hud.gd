@@ -222,6 +222,8 @@ func caption(text: String, hold: float = 2.6) -> void:
 func banner(text: String, color: Color = UIStyle.WHITE, hold: float = 1.2) -> void:
 	banner_label.text = text
 	banner_label.add_theme_color_override("font_color", color)
+	# a long name (a Shadow Twin's) steps down a size so it stays on one line
+	banner_label.add_theme_font_size_override("font_size", 92 if text.length() <= 16 else (72 if text.length() <= 21 else 58))
 	banner_label.pivot_offset = Vector2(640, 60)
 	banner_label.scale = Vector2(0.3, 0.3)
 	var tw := create_tween()

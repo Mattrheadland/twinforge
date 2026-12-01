@@ -94,7 +94,9 @@ func _on_battle(req: Dictionary) -> void:
 	var hero := String(req.get("hero", "rex"))
 	if Data.toy_model(hero).is_empty():
 		hero = String(Data.playable_ids()[0]) if Data.playable_ids().size() > 0 else "rex"
-	Game.start_battle({"hero": hero, "foe": board_foe(String(req.get("foe", ""))), "arena": arena_of(req.get("world", 0)),
+	# the last boss is fought on the Star Bridge (story chapter 6), the rest in their world's arena
+	var arena := "star-bridge" if bool(req.get("final", false)) and Data.arenas.get("arenas", {}).has("star-bridge") else arena_of(req.get("world", 0))
+	Game.start_battle({"hero": hero, "foe": board_foe(String(req.get("foe", ""))), "arena": arena,
 		"boss": bool(req.get("boss", false)), "from": "board"})
 
 ## The fight's foe for a board foe. Bosses are game toys and minions fight as
