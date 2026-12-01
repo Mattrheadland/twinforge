@@ -52,7 +52,14 @@ func _main() -> void:
 			for id in Story.rescues(w, g):
 				freed[id] = true
 	for id in playable:
-		ok(freed.has(id) or id == "nightwing", "%s is freed by a board gate (Czernobog by the finale)" % id)
+		ok(freed.has(id) or str(Story.WHERE.get(id, "")) == "final", "%s is freed by a board gate (Czernobog and Wanda by the finale)" % id)
+	# Wanda, the captured forge-keeper (Matt, Dec 1): she comes home with the final win, and the
+	# next-up line still says rescue, not face
+	ok(not Story.rescues("bog-shack", "boss").has("witch"), "Wanda isn't freed at the Bog")
+	ok(Story.next_line("witch", "Wicked Wanda") == "Next, rescue Wicked Wanda at the end of the board!", "Wanda is rescued at the end")
+	ok(Story.card("lore_wanda").get("title", "") == "Wanda's Message", "Wanda's Message card")
+	ok(Story.card_for("lore_wanda", "witch").lines.size() < Story.card("lore_wanda").lines.size(), "playing Wanda skips her own lines")
+	ok(not Story.card_for("lore_wanda", "witch").lines.any(func(l): return l.who == "witch"), "no second Wanda when you play her")
 
 	# a rescue opens the toy; opening twice changes nothing
 	Story.bring_home(st, ["roo"])

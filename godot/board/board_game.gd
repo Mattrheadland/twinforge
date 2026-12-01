@@ -613,18 +613,28 @@ func sfx(name: String, pitch: float = 1.0, vol_db: float = 0.0) -> void:
 ## Routine callouts Emma doesn't voice (Matt, Dec 1: she shouldn't narrate every little
 ## thing like "tap roll" or counting). They still show as a caption; she speaks story beats
 ## and big moments only (bosses, giants, wins, new worlds, locked gates, mini game rules).
-const QUIET := ["Let's go again!", "Your turn! Tap roll!", "One!", "Two!", "Three!", "Four!",
-	"Five!", "Six!", "Which way? Tap an arrow!", "You used your key!", "You got a star!",
+const QUIET := ["Your turn! Tap roll!", "One!", "Two!", "Three!", "Four!",
+	"Five!", "Six!", "You used your key!", "You got a star!",
 	"Lucky! Roll again!", "Welcome to the star shop!", "You bought it!", "Minigame time!",
-	"All aboard the toy train!", "Here comes a big wave!", "Follow the fireflies!",
-	"The drawbridge is open!", "The lily pads popped up!", "Your collection book!",
-	"Pick your toy!", "Battle time!"]
-
-## Say a line: Emma's recording when there is one, and always a caption. A routine
-## callout (QUIET, or voiced = false) is caption only and leaves any line she's saying alone.
+	"Your collection book!", "Pick your toy!", "Battle time!"]
+const SHOP_HELLO := "Welcome to the star shop! Tap a picture to hear what it does."
+## Cues a child who can't read yet still needs, voiced only the first time or two each board
+## session and caption only after that (second tester's logic pass, Dec 1): the fork hint is
+## the only sign a fork wants a tap, and each world event opens a new path.
+const ONCE := {"Which way? Tap an arrow!": 2, "All aboard the toy train!": 1, "Here comes a big wave!": 1,
+	"Follow the fireflies!": 1, "The drawbridge is open!": 1, "The lily pads popped up!": 1,
+	SHOP_HELLO: 1}
+var _voiced_n := {}
 func say(line: String, hold: float = 2.4, voiced: bool = true) -> void:
 	hud.caption(line, hold)
-	if not voiced or QUIET.has(line):
+	if not voiced:
+		return
+	if ONCE.has(line):
+		var n := int(_voiced_n.get(line, 0))
+		_voiced_n[line] = n + 1
+		if n >= int(ONCE[line]):
+			return
+	elif QUIET.has(line):
 		return
 	var key: String = voice_keys.get(line, "")
 	var s: AudioStream = _voice_stream(key) if key != "" else null
@@ -1163,11 +1173,13 @@ func _boss(sp: Dictionary) -> void:
 	say("Boss battle!")
 	var little_giant: bool = sp.giant and Roster.MINIONS.has(foe)   # a giant copy of a little toy
 	var nm := "A giant" if little_giant else Roster.display_name(foe)
-	if not little_giant and TFStory.is_shadow(foe):
+	if not little_giant and TFStory.board_shadow(foe, hero_id):
 		nm = TFStory.shadow_name(nm)
 	hud.banner(nm + "!", UIStyle.RED, 1.4)
 	await get_tree().create_timer(1.5).timeout
-	var intro := TFStory.boss_intro(foe, little_giant)
+	# Czernobog played after the ending meets "one last giant shadow" of himself at the end
+	var own_giant: bool = sp.giant and foe == hero_id
+	var intro := TFStory.boss_intro(foe, little_giant or own_giant)
 	if intro != "":
 		say(intro, 3.2)
 	elif not little_giant:
@@ -1278,7 +1290,8 @@ func _is_world_end(sp: Dictionary) -> bool:
 	return false
 
 func _shop() -> void:
-	say("Welcome to the star shop!")
+	# the first visit says how the shop works out loud; later visits just show the welcome
+	say(SHOP_HELLO if int(_voiced_n.get(SHOP_HELLO, 0)) == 0 else "Welcome to the star shop!", 3.2)
 	sfx("gem")
 	var st: Dictionary = Progress.state
 	# what can't be bought for a reason other than stars leaves the shelf, rather than sitting
@@ -1289,7 +1302,8 @@ func _shop() -> void:
 		if not BoardLogic.can_buy(run, it, 999999, board):
 			continue
 		shelf.append(it)
-	var pick := await hud.shop(shelf, int(st.stars), func(it): return BoardLogic.can_buy(run, it, int(Progress.state.stars), board))
+	var pick := await hud.shop(shelf, int(st.stars), func(it): return BoardLogic.can_buy(run, it, int(Progress.state.stars), board),
+		func(it): say(BoardLogic.shop_line(it), 3.4))
 	if pick == "":
 		return
 	for it in BoardLogic.SHOP:
@@ -1476,7 +1490,7 @@ func _story_card(id: String) -> void:
 	TFStory.mark_seen(st, id)
 	_story_write()
 	voice.stop()
-	await StoryCard.play(self, id)
+	await StoryCard.play(self, id, hero_id)
 
 func _story_start(sp: Dictionary) -> void:
 	var st := _story()
@@ -1522,10 +1536,9 @@ func _story_won(sp: Dictionary) -> void:
 		var gate := "boss" if sp.final or _is_world_end(sp) else "mid"
 		freed += TFStory.bring_home(st, TFStory.rescues(wid, gate))
 		var wd: Dictionary = Roster.WORLDS[int(sp.world)]
-		if not Roster.MINIONS.has(foe) and (foe == wd.boss or foe == wd.mid):
-			# the boss's own real toy (Remy, Rex, Arthur...). A stand-in Shadow Twin at this gate
-			# (your own toy's gate, or a world with no mid boss) frees no one early, so the
-			# story's rescue order holds.
+		if not Roster.MINIONS.has(foe) and (foe == wd.boss or foe == wd.mid) and str(TFStory.WHERE.get(foe, "")) == wid:
+			# the boss's own real toy (Remy, Rex, Arthur...), when it's kept in this world. Wanda
+			# isn't: the Hunter took her to Mount Gloom, so she comes home with the final win.
 			freed += TFStory.bring_home(st, [foe])
 		if sp.final:
 			freed += TFStory.bring_home(st, TFStory.still_caught(st))
@@ -1559,6 +1572,9 @@ func _story_won(sp: Dictionary) -> void:
 		var next := TFStory.after_home(id)
 		if next != "":
 			await _story_card(next)
+	if sp.type == "boss" and not sp.final and str(Roster.WORLDS[int(sp.world)].id) == "bog-shack" and _is_world_end(sp):
+		# her shadow pops but Wanda doesn't come home: her message from Mount Gloom plays
+		await _story_card("lore_wanda")
 	if skin:
 		hud.banner("Shadow look!", UIStyle.PURPLE, 1.4)
 		say(TFStory.line("skin") % Roster.display_name(foe), 3.0)

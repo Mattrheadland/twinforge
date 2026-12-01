@@ -21,7 +21,7 @@ const REAL_FOES := ["nightwing", "payne"]
 const STARTERS := ["rex", "rockfish", "tree"]
 ## Where each toy comes home, for "Next, rescue ... " (story board order)
 const WHERE := {"roo": "bedroom", "rex": "bedroom", "arthur": "castle", "bass": "fishing-pier",
-	"rockfish": "fishing-pier", "crookhook": "fishing-pier", "witch": "bog-shack", "tree": "haunted-forest",
+	"rockfish": "fishing-pier", "crookhook": "fishing-pier", "witch": "final", "tree": "haunted-forest",
 	"jackknife": "haunted-forest", "wolfgang": "haunted-forest", "payne": "final", "nightwing": "final"}
 
 static var _data := {}
@@ -130,7 +130,7 @@ static func next_line(id: String, nm: String) -> String:
 	var lines: Dictionary = data().get("lines", {})
 	var wheres: Dictionary = data().get("next_where", {})
 	var at := str(WHERE.get(id, "final"))
-	if at == "final":
+	if at == "final" and (id == "payne" or id == "nightwing"):
 		# the Hunter and Czernobog aren't rescued: you face them at the end of the board
 		if id == "payne" and not nm.begins_with("the "):
 			nm = "the " + nm
@@ -165,6 +165,11 @@ static func still_caught(s: Dictionary) -> Array:
 
 static func is_shadow(foe: String) -> bool:
 	return not REAL_FOES.has(foe)
+
+## On the board: is this foe drawn as a Shadow Twin? Every foe but Czernobog, and any foe
+## that is the toy you play (the Gloom Forge's copy of you, even of Czernobog after the end).
+static func board_shadow(foe: String, hero: String) -> bool:
+	return is_shadow(foe) or foe == hero
 
 static func pops(s: Dictionary, id: String) -> int:
 	return int(s.pops.get(id, 0))
@@ -202,6 +207,16 @@ static func chapter_of(world_id: String) -> Dictionary:
 
 static func card(id: String) -> Dictionary:
 	return data().get("cards", {}).get(id, {})
+
+## A story card as the given hero sees it: a card can carry other lines for when you play a
+## toy the scene is about ("as": {"witch": [...]}), so two Wandas never show up at once.
+static func card_for(id: String, hero: String) -> Dictionary:
+	var c: Dictionary = card(id)
+	var alt = c.get("as", {}).get(hero, null) if c.get("as") is Dictionary else null
+	if alt is Array and not alt.is_empty():
+		c = c.duplicate()
+		c.lines = alt
+	return c
 
 static func boss_intro(foe: String, giant: bool) -> String:
 	var b: Dictionary = data().get("boss_intro", {})

@@ -110,7 +110,8 @@ func test_board_shape() -> void:
 			if sp.next.size() > 1:
 				forks += 1
 			if sp.type == "fight" or sp.type == "boss":
-				ok(sp.foe != "" and sp.foe != hero, "%s: space %d has a foe that isn't the hero" % [hero, sp.id])
+				# a boss gate may be your own toy's Shadow Twin (board_data.gd); a fight never is
+				ok(sp.foe != "" and (sp.foe != hero or sp.type == "boss"), "%s: space %d has a foe that isn't the hero" % [hero, sp.id])
 			ok(sp.next.size() > 0 or sp.final, "%s: space %d leads somewhere" % [hero, sp.id])
 		ok(finals == 1, "%s: one final boss" % hero)
 		ok(forks == 5, "%s: one fork per world (%d)" % [hero, forks])

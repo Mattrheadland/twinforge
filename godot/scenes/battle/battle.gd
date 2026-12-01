@@ -134,7 +134,10 @@ func _ready() -> void:
 	if not ids.has(hero_id):
 		hero_id = "rex"
 	var foe_id: String = opts.get("foe", "")
-	if not (ids.has(foe_id) or Data.minions.has(foe_id)) or foe_id == hero_id:
+	# on the board a boss gate can be your own toy's Shadow Twin (board_data.gd), so the board
+	# may ask for a mirror fight; anywhere else a foe is never the hero
+	var mirror_ok := String(opts.get("from", "")) == "board"
+	if not (ids.has(foe_id) or Data.minions.has(foe_id)) or (foe_id == hero_id and not mirror_ok):
 		foe_id = Game.opponent_for(hero_id)
 	# the hero fights in its equipped armor and move styles (core/gear.gd, src/main.js startBattle)
 	var toys_rec: Dictionary = Save.data.get("toys", {}) if Save.data.get("toys") is Dictionary else {}
@@ -295,7 +298,7 @@ func _story_look(hero_id: String, foe_id: String) -> void:
 	var wear: Dictionary = st.get("wear", {}) if st.get("wear") is Dictionary else {}
 	var skins: Dictionary = st.get("skins", {}) if st.get("skins") is Dictionary else {}
 	var hero_shadow := bool(wear.get(hero_id, false)) and bool(skins.get(hero_id, false))
-	var foe_shadow := String(opts.get("from", "")) == "board" and TFStory.is_shadow(foe_id)
+	var foe_shadow := String(opts.get("from", "")) == "board" and TFStory.board_shadow(foe_id, hero_id)
 	ShadowLook.apply(F.get("hero"), hero_shadow)
 	ShadowLook.apply(F.get("foe"), foe_shadow)
 	if pack:

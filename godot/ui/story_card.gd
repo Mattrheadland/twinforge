@@ -52,8 +52,8 @@ var _back: Button
 var _manual := false     # BACK was used: lines wait for a tap instead of moving on alone
 var _caged := false
 
-static func play(host: Node, card_id: String) -> void:
-	var c := TFStory.card(card_id)
+static func play(host: Node, card_id: String, hero := "") -> void:
+	var c := TFStory.card_for(card_id, hero)
 	if c.is_empty() or c.get("lines", []).is_empty():
 		return
 	await play_lines(host, str(c.get("kicker", "")), str(c.get("title", "")), Color(str(c.get("tint", "#FFC640"))), c.lines)

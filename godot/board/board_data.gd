@@ -197,44 +197,25 @@ static func _fill_type(sp: Dictionary, code: String, world: Dictionary, hero: St
 		"g": sp.type = "minigame"
 		"e": sp.type = "event"
 		"M":
-			sp.type = "boss"
-			sp.foe = _mid_foe(world, hero)
+			if str(world.mid) == "":
+				# a world with no mid boss: a normal little-toy fight, never a giant copy of a
+				# wild toy (Matt, Dec 1: bosses are villains only)
+				sp.type = "fight"
+				sp.foe = world.minions[minion_i % world.minions.size()]
+			else:
+				sp.type = "boss"
+				sp.foe = world.mid
 		"B":
 			sp.type = "boss"
 			sp.foe = world.boss
 			sp.final = final_world
 			sp.giant = final_world
-			if sp.foe == hero:
-				if final_world:
-					sp.foe = "tree"   # (Czernobog isn't a toy you can play; kept for safety)
-				else:
-					# you ARE this world's boss: its Shadow Twin can't be you, so another toy's
-					# Shadow Twin from the Gloom Forge takes the gate (never a giant little toy)
-					sp.foe = _standin(world, hero, [_mid_foe(world, hero)])
 
 ## Bosses are villains only (Matt, Dec 1): Czernobog, or the Shadow Twins the Gloom Forge
-## makes of the toys. A gate that would be the player's own toy, or a world with no mid
-## boss, gets another toy's Shadow Twin, never a giant copy of a little wild toy.
-const STANDIN := {
-	"bedroom": ["bass", "tree", "arthur"],
-	"castle": ["roo", "bass", "tree"],
-	"fishing-pier": ["roo", "arthur", "tree"],
-	"bog-shack": ["tree", "roo", "bass"],
-	"haunted-forest": ["witch", "rockfish", "arthur"],
-}
-
-static func _mid_foe(world: Dictionary, hero: String) -> String:
-	var mid: String = world.mid
-	if mid == "" or mid == hero:
-		return _standin(world, hero, [])
-	return mid
-
-static func _standin(world: Dictionary, hero: String, avoid: Array) -> String:
-	var order: Array = STANDIN.get(world.id, []) + Roster.HEROES.keys()
-	for id in order:
-		if id != hero and id != "nightwing" and id != world.boss and id != world.mid and not avoid.has(id):
-			return id
-	return "tree"
+## makes of the toys. A gate keeps its own boss even when that boss is the toy you play:
+## the Gloom Forge can copy any toy, yours too (locked story), so a Battle Rex player meets
+## Shadow Battle Rex under the bed. That keeps every boss in its own world, with its own
+## intro, and never the same boss twice in one run.
 
 ## The curve an edge a -> b travels along (for hopping and drawing the path).
 ## Inside a segment it is that segment's curve; between segments a gentle bezier.

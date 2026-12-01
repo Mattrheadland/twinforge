@@ -3,110 +3,360 @@
   "title": "The Great Toy Box Mix-Up",
   "note": "Campaign story text. Approved by Matt Dec 1 2026 (Story doc 'TwinForge: The Great Toy Box Mix-Up'). Chapters follow the board's world order. Every line here is spoken by Emma; tools/story_voice.gd lists them for tools/voice_build.py with the name respellings in story/pronunciation.md.",
   "chapters": [
-    {"world": "bedroom", "num": 1, "name": "Under the Bed", "card": "ch1"},
-    {"world": "castle", "num": 2, "name": "The Castle", "card": "ch2"},
-    {"world": "fishing-pier", "num": 3, "name": "The Fishing Pier", "card": "ch3"},
-    {"world": "bog-shack", "num": 4, "name": "The Bog Shack", "card": "ch4"},
-    {"world": "haunted-forest", "num": 5, "name": "The Haunted Forest", "card": "ch5"},
-    {"world": "star-bridge", "num": 6, "name": "Across the Star Bridge", "card": "ch6"}
+    {
+      "world": "bedroom",
+      "num": 1,
+      "name": "Under the Bed",
+      "card": "ch1"
+    },
+    {
+      "world": "castle",
+      "num": 2,
+      "name": "The Castle",
+      "card": "ch2"
+    },
+    {
+      "world": "fishing-pier",
+      "num": 3,
+      "name": "The Fishing Pier",
+      "card": "ch3"
+    },
+    {
+      "world": "bog-shack",
+      "num": 4,
+      "name": "The Bog Shack",
+      "card": "ch4"
+    },
+    {
+      "world": "haunted-forest",
+      "num": 5,
+      "name": "The Haunted Forest",
+      "card": "ch5"
+    },
+    {
+      "world": "star-bridge",
+      "num": 6,
+      "name": "Across the Star Bridge",
+      "card": "ch6"
+    }
   ],
   "cards": {
     "prologue": {
-      "kicker": "Prologue", "title": "The Big Boom", "tint": "#B98CFF",
+      "kicker": "Prologue",
+      "title": "The Big Boom",
+      "tint": "#B98CFF",
       "lines": [
-        {"who": "narrator", "text": "Every toy in the toy box was made by the TwinForge, a magic workbench lit by the Forge Star."},
-        {"who": "narrator", "text": "One night, a gloom storm rolled out of the Star Bridge door."},
-        {"who": "narrator", "text": "Boom! The thunder cracked the Forge Star. Its shards flew everywhere, and the toys tumbled into the wrong worlds."},
-        {"who": "hunter", "text": "A space hunter rode in on the storm. He grabbed one shard and a net full of toys, and he was gone."},
-        {"who": "pip", "text": "Hi! I'm Pip, the last spark of the Forge Star."},
-        {"who": "pip", "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"}
+        {
+          "who": "narrator",
+          "text": "Every toy in the toy box was made by the TwinForge, a magic workbench lit by the Forge Star."
+        },
+        {
+          "who": "narrator",
+          "text": "One night, a gloom storm rolled out of the Star Bridge door."
+        },
+        {
+          "who": "narrator",
+          "text": "Boom! The thunder cracked the Forge Star. Its shards flew everywhere, and the toys tumbled into the wrong worlds."
+        },
+        {
+          "who": "hunter",
+          "text": "A space hunter rode in on the storm. He grabbed one shard and a net full of toys, and he was gone."
+        },
+        {
+          "who": "pip",
+          "text": "Hi! I'm Pip, the last spark of the Forge Star."
+        },
+        {
+          "who": "pip",
+          "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+        }
       ]
     },
     "ch1": {
-      "kicker": "Chapter 1", "title": "Under the Bed", "tint": "#FFC640",
+      "kicker": "Chapter 1",
+      "title": "Under the Bed",
+      "tint": "#FFC640",
       "lines": [
-        {"who": "pip", "text": "This is the bedroom. Look, little shadows under the bed!"},
-        {"who": "narrator", "text": "Those are Shadow Twins. A gloomy forge copies every toy the hunter catches."},
-        {"who": "pip", "text": "You never fight a real friend. Pop a shadow, and the real toy zooms home!"},
-        {"who": "pip", "text": "Grab Star Shards on the way. Every shard makes the Forge Star brighter."}
+        {
+          "who": "pip",
+          "text": "This is the bedroom. Look, little shadows under the bed!"
+        },
+        {
+          "who": "narrator",
+          "text": "Those are Shadow Twins. A gloomy forge copies every toy the hunter catches."
+        },
+        {
+          "who": "pip",
+          "text": "You never fight a real friend. Pop a shadow, and the real toy zooms home!"
+        },
+        {
+          "who": "pip",
+          "text": "Grab Star Shards on the way. Every shard makes the Forge Star brighter."
+        }
       ]
     },
     "ch2": {
-      "kicker": "Chapter 2", "title": "The Castle", "tint": "#8FC8FF",
+      "kicker": "Chapter 2",
+      "title": "The Castle",
+      "tint": "#8FC8FF",
       "lines": [
-        {"who": "narrator", "text": "The hunter has made the castle his base."},
-        {"who": "hunter", "text": "There he goes, flying off with a cage full of toys!"},
-        {"who": "pip", "text": "Young Arthur's Shadow Twin guards the keep. Let's bring the real Arthur home!"}
+        {
+          "who": "narrator",
+          "text": "The hunter has made the castle his base."
+        },
+        {
+          "who": "hunter",
+          "text": "There he goes, flying off with a cage full of toys!"
+        },
+        {
+          "who": "pip",
+          "text": "Young Arthur's Shadow Twin guards the keep. Let's bring the real Arthur home!"
+        }
       ]
     },
     "ch3": {
-      "kicker": "Chapter 3", "title": "The Fishing Pier", "tint": "#5FD4FF",
+      "kicker": "Chapter 3",
+      "title": "The Fishing Pier",
+      "tint": "#5FD4FF",
       "lines": [
-        {"who": "narrator", "text": "Waves slap the boards of the old fishing pier."},
-        {"who": "narrator", "text": "Ragin' Rockfish was caught defending the pier. Captain Crookhook was caught too, looking for treasure."},
-        {"who": "pip", "text": "Pop the shadows, and watch out for crabs!"}
+        {
+          "who": "narrator",
+          "text": "Waves slap the boards of the old fishing pier."
+        },
+        {
+          "who": "narrator",
+          "text": "Ragin' Rockfish was caught defending the pier. Captain Crookhook was caught too, looking for treasure."
+        },
+        {
+          "who": "pip",
+          "text": "Pop the shadows, and watch out for crabs!"
+        }
       ]
     },
     "ch4": {
-      "kicker": "Chapter 4", "title": "The Bog Shack", "tint": "#7FE08A",
+      "kicker": "Chapter 4",
+      "title": "The Bog Shack",
+      "tint": "#7FE08A",
       "lines": [
-        {"who": "narrator", "text": "A little shack on stilts stands in the misty bog."},
-        {"who": "pip", "text": "Wanda lives here. She knows the oldest secrets of the TwinForge."},
-        {"who": "narrator", "text": "But her Shadow Twin has locked the door."}
-      ]
+        {
+          "who": "narrator",
+          "text": "A little shack on stilts stands in the misty bog."
+        },
+        {
+          "who": "pip",
+          "text": "This is Wanda's shack. Maybe she left us a clue."
+        },
+        {
+          "who": "narrator",
+          "text": "But her Shadow Twin guards the door."
+        }
+      ],
+      "as": {
+        "witch": [
+          {
+            "who": "narrator",
+            "text": "A little shack on stilts stands in the misty bog."
+          },
+          {
+            "who": "pip",
+            "text": "This is your shack! Maybe there's a clue inside."
+          },
+          {
+            "who": "narrator",
+            "text": "But your Shadow Twin guards the door."
+          }
+        ]
+      }
     },
     "ch5": {
-      "kicker": "Chapter 5", "title": "The Haunted Forest", "tint": "#FF9A3D",
+      "kicker": "Chapter 5",
+      "title": "The Haunted Forest",
+      "tint": "#FF9A3D",
       "lines": [
-        {"who": "narrator", "text": "The hunter's nets hang in the trees of the Haunted Forest."},
-        {"who": "pip", "text": "Spooky Tree, Jack-Knife and Big Bad Wolfgang are up there!"},
-        {"who": "narrator", "text": "Past the forest, the path climbs to the Star Bridge and Mount Gloom."}
+        {
+          "who": "narrator",
+          "text": "The hunter's nets hang in the trees of the Haunted Forest."
+        },
+        {
+          "who": "pip",
+          "text": "Spooky Tree, Jack-Knife and Big Bad Wolfgang are up there!"
+        },
+        {
+          "who": "narrator",
+          "text": "Past the forest, the path climbs to the Star Bridge and Mount Gloom."
+        }
       ]
     },
     "ch6": {
-      "kicker": "Chapter 6", "title": "Across the Star Bridge", "tint": "#FFD86B",
+      "kicker": "Chapter 6",
+      "title": "Across the Star Bridge",
+      "tint": "#FFD86B",
       "lines": [
-        {"who": "hunter", "text": "At the top of the mountain, the hunter stands in your way one last time."},
-        {"who": "nightwing", "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"},
-        {"who": "nightwing", "text": "You failed me, Hunter. Now you will be my shadow too!"},
-        {"who": "narrator", "text": "Your friends pull the hunter free. He hands back the stolen shard."},
-        {"who": "pip", "text": "The Forge Star is whole! It lights the Star Bridge. Let's stop Czernobog!"}
+        {
+          "who": "hunter",
+          "text": "At the top of the mountain, the hunter stands in your way one last time."
+        },
+        {
+          "who": "nightwing",
+          "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"
+        },
+        {
+          "who": "nightwing",
+          "text": "You failed me, Hunter. Now you will be my shadow too!"
+        },
+        {
+          "who": "narrator",
+          "text": "Your friends pull the hunter free. He hands back the stolen shard."
+        },
+        {
+          "who": "pip",
+          "text": "The Forge Star is whole! It lights the Star Bridge. Let's stop Czernobog!"
+        }
       ]
     },
     "ch6_hiding": {
-      "kicker": "Chapter 6", "title": "Across the Star Bridge", "tint": "#FFD86B",
+      "kicker": "Chapter 6",
+      "title": "Across the Star Bridge",
+      "tint": "#FFD86B",
       "lines": [
-        {"who": "hunter", "text": "At the top of the mountain, the hunter stands in your way one last time."},
-        {"who": "nightwing", "text": "You failed me, Hunter. Now you will be my shadow too!"},
-        {"who": "narrator", "text": "Your friends pull the hunter free. He hands back the stolen shard."},
-        {"who": "pip", "text": "Czernobog is hiding! His Gloom Forge sends one last giant shadow. Let's pop it!"}
+        {
+          "who": "hunter",
+          "text": "At the top of the mountain, the hunter stands in your way one last time."
+        },
+        {
+          "who": "nightwing",
+          "text": "You failed me, Hunter. Now you will be my shadow too!"
+        },
+        {
+          "who": "narrator",
+          "text": "Your friends pull the hunter free. He hands back the stolen shard."
+        },
+        {
+          "who": "pip",
+          "text": "Czernobog is hiding! His Gloom Forge sends one last giant shadow. Let's pop it!"
+        }
       ]
     },
     "finale": {
-      "kicker": "The End", "title": "Every Toy Is Home", "tint": "#FFD86B",
+      "kicker": "The End",
+      "title": "Every Toy Is Home",
+      "tint": "#FFD86B",
       "lines": [
-        {"who": "narrator", "text": "The Gloom Forge breaks, and every shadow left in the worlds pops at once."},
-        {"who": "nightwing", "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."},
-        {"who": "hunter", "text": "Thank you, little ones. I'll guard the Star Bridge from now on."},
-        {"who": "pip", "text": "We did it! Every toy is home!"}
+        {
+          "who": "narrator",
+          "text": "The Gloom Forge breaks, and every shadow left in the worlds pops at once."
+        },
+        {
+          "who": "nightwing",
+          "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."
+        },
+        {
+          "who": "hunter",
+          "text": "Thank you, little ones. I'll guard the Star Bridge from now on."
+        },
+        {
+          "who": "pip",
+          "text": "We did it! Every toy is home!"
+        }
       ]
     },
     "epilogue": {
-      "kicker": "Epilogue", "title": "Morning", "tint": "#FFB37A",
+      "kicker": "Epilogue",
+      "title": "Morning",
+      "tint": "#FFB37A",
       "lines": [
-        {"who": "narrator", "text": "In the morning, the Kid wakes up. Every toy is back in the toy box."},
-        {"who": "narrator", "text": "On the shelf sits a tiny Czernobog in a jar. One of his eyes still glows."},
-        {"who": "pip", "text": "And look! A new door is flickering. More worlds are waiting!"}
+        {
+          "who": "narrator",
+          "text": "In the morning, the Kid wakes up. Every toy is back in the toy box."
+        },
+        {
+          "who": "narrator",
+          "text": "On the shelf sits a tiny Czernobog in a jar. One of his eyes still glows."
+        },
+        {
+          "who": "pip",
+          "text": "And look! A new door is flickering. More worlds are waiting!"
+        }
       ]
     },
     "lore_wanda": {
-      "kicker": "Chapter 4", "title": "Wanda's Secret", "tint": "#7FE08A",
+      "kicker": "Chapter 4",
+      "title": "Wanda's Message",
+      "tint": "#7FE08A",
       "lines": [
-        {"who": "witch", "text": "The hunter works for Czernobog, the Gloom Lord. His Gloom Forge makes the shadows."},
-        {"who": "witch", "text": "To stop him, you must cross the Star Bridge, past the Haunted Forest."},
-        {"who": "narrator", "text": "Just then, a face appears in Wanda's cauldron."},
-        {"who": "nightwing", "text": "Bring me every toy, Hunter. My zoo is not full!"}
-      ]
+        {
+          "who": "pip",
+          "text": "Her shadow popped. But Wanda didn't come home."
+        },
+        {
+          "who": "witch",
+          "text": "Dearies! Can you hear me? It's Wanda!"
+        },
+        {
+          "who": "witch",
+          "text": "The hunter took me to Mount Gloom. Czernobog makes me forge his shadows."
+        },
+        {
+          "who": "witch",
+          "text": "But I hid a tiny star in every one. That's why they pop!"
+        },
+        {
+          "who": "witch",
+          "text": "On Mount Gloom, nobody plays. Not ever. He wants every world just like it."
+        },
+        {
+          "who": "witch",
+          "text": "And remember. Czernobog never keeps a promise."
+        },
+        {
+          "who": "nightwing",
+          "text": "Who... are you talking to, witch?"
+        },
+        {
+          "who": "pip",
+          "text": "That was Czernobog. He's the hunter's Master!"
+        },
+        {
+          "who": "pip",
+          "text": "We have to save Wanda!"
+        },
+        {
+          "who": "pip",
+          "text": "She's past the Star Bridge. It only lights up when the Forge Star is whole."
+        },
+        {
+          "who": "pip",
+          "text": "So we need every shard. Even the one the hunter took."
+        }
+      ],
+      "as": {
+        "witch": [
+          {
+            "who": "pip",
+            "text": "Your shadow popped. Look, the cauldron!"
+          },
+          {
+            "who": "nightwing",
+            "text": "Who... is watching me?"
+          },
+          {
+            "who": "pip",
+            "text": "That was Czernobog. He's the hunter's Master!"
+          },
+          {
+            "who": "pip",
+            "text": "We have to stop him!"
+          },
+          {
+            "who": "pip",
+            "text": "Mount Gloom is past the Star Bridge. It only lights up when the Forge Star is whole."
+          },
+          {
+            "who": "pip",
+            "text": "So we need every shard. Even the one the hunter took."
+          }
+        ]
+      }
     }
   },
   "boss_intro": {
@@ -121,31 +371,122 @@
     "giant": "The Gloom Forge made a giant shadow!"
   },
   "home": {
-    "rex": [{"who": "rex", "text": "Roar! Thanks for saving me. I'll guard the toy box!"}],
-    "roo": [{"who": "roo", "text": "Woof! Remy Roo can sniff out every lost toy. Follow me!"}],
-    "arthur": [{"who": "arthur", "text": "Thank you! Someday I'll stand up to that hunter, like a real knight."}],
-    "bass": [{"who": "bass", "text": "Bless my fins! I saw the hunter's cages flying off toward the bog."}],
-    "rockfish": [{"who": "rockfish", "text": "Yeah! Ragin' Rockfish is back on guard!"}],
-    "crookhook": [
-      {"who": "crookhook", "text": "Arr! That hunter stole my treasure. I'm with you, matey!"},
-      {"who": "crookhook", "text": "My spyglass saw his ship carry cages past the bog, to the dark mountain."}
+    "rex": [
+      {
+        "who": "rex",
+        "text": "Roar! Thanks for saving me. I'll guard the toy box!"
+      }
     ],
-    "witch": [{"who": "witch", "text": "Thank you, dearie. Now listen close."}],
-    "tree": [{"who": "tree", "text": "Thank you! Now help me get my friends down from those nets!"}],
-    "jackknife": [{"who": "jackknife", "text": "Ha! My best tricks are back!"}],
-    "wolfgang": [{"who": "wolfgang", "text": "I'm not bad, I'm just big. Grandma will be so happy!"}],
-    "payne": [{"who": "payne", "text": "The Galactic Hunter is on your team now!"}],
-    "nightwing": [{"who": "nightwing", "text": "Even tiny Czernobog can play now. He's still a little grumpy."}]
+    "roo": [
+      {
+        "who": "roo",
+        "text": "Woof! Remy Roo can sniff out every lost toy. Follow me!"
+      }
+    ],
+    "arthur": [
+      {
+        "who": "arthur",
+        "text": "Thank you! Someday I'll stand up to that hunter, like a real knight."
+      }
+    ],
+    "bass": [
+      {
+        "who": "bass",
+        "text": "Bless my fins! I saw the hunter's cages flying off toward the bog."
+      }
+    ],
+    "rockfish": [
+      {
+        "who": "rockfish",
+        "text": "Yeah! Ragin' Rockfish is back on guard!"
+      }
+    ],
+    "crookhook": [
+      {
+        "who": "crookhook",
+        "text": "Arr! That hunter stole my treasure. I'm with you, matey!"
+      },
+      {
+        "who": "crookhook",
+        "text": "My spyglass saw his ship carry cages past the bog, to the dark mountain."
+      }
+    ],
+    "witch": [
+      {
+        "who": "witch",
+        "text": "Free at last! Thank you, dearies."
+      }
+    ],
+    "tree": [
+      {
+        "who": "tree",
+        "text": "Thank you! Now help me get my friends down from those nets!"
+      }
+    ],
+    "jackknife": [
+      {
+        "who": "jackknife",
+        "text": "Ha! My best tricks are back!"
+      }
+    ],
+    "wolfgang": [
+      {
+        "who": "wolfgang",
+        "text": "I'm not bad, I'm just big. Grandma will be so happy!"
+      }
+    ],
+    "payne": [
+      {
+        "who": "payne",
+        "text": "The Galactic Hunter is on your team now!"
+      }
+    ],
+    "nightwing": [
+      {
+        "who": "nightwing",
+        "text": "Even tiny Czernobog can play now. He's still a little grumpy."
+      }
+    ]
   },
   "rescues": {
     "note": "Who comes home when. boss/mid: beating that space's foe frees these toys. clear: leaving the world frees them. final: winning the board frees everyone still caught.",
-    "bedroom": {"mid": ["roo"], "boss": ["rex"]},
-    "castle": {"boss": ["arthur"]},
-    "fishing-pier": {"mid": ["bass"], "boss": ["rockfish", "crookhook"]},
-    "bog-shack": {"boss": ["witch"]},
-    "haunted-forest": {"mid": ["tree", "jackknife", "wolfgang"], "boss": ["payne"]}
+    "bedroom": {
+      "mid": [
+        "roo"
+      ],
+      "boss": [
+        "rex"
+      ]
+    },
+    "castle": {
+      "boss": [
+        "arthur"
+      ]
+    },
+    "fishing-pier": {
+      "mid": [
+        "bass"
+      ],
+      "boss": [
+        "rockfish",
+        "crookhook"
+      ]
+    },
+    "bog-shack": {
+      "boss": []
+    },
+    "haunted-forest": {
+      "mid": [
+        "tree",
+        "jackknife",
+        "wolfgang"
+      ],
+      "boss": [
+        "payne"
+      ]
+    }
   },
-  "after_home": {"witch": "lore_wanda"},
+  "after_home": {},
   "lines": {
     "home": "%s is home!",
     "little_home": "%s is home!",
@@ -160,7 +501,13 @@
     "can_play": "You can play as %s now!",
     "all_open": "Every toy is home. Pick anyone!"
   },
-  "next_where": {"bedroom": "in the Bedroom", "castle": "at the Castle", "fishing-pier": "at the Fishing Pier",
-    "bog-shack": "at the Bog Shack", "haunted-forest": "in the Haunted Forest", "final": "at the end of the board"},
+  "next_where": {
+    "bedroom": "in the Bedroom",
+    "castle": "at the Castle",
+    "fishing-pier": "at the Fishing Pier",
+    "bog-shack": "at the Bog Shack",
+    "haunted-forest": "in the Haunted Forest",
+    "final": "at the end of the board"
+  },
   "shadow_pops_for_skin": 3
 }

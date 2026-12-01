@@ -148,6 +148,25 @@ func _main() -> void:
 		for b in D.characters:
 			if a != b:
 				fixed.append("%s versus %s!" % [D.char_def(a).get("name", ""), D.char_def(b).get("name", "")])
+	# the story cards (and the lines a card swaps in when you play the toy it's about), the
+	# shop's first-visit welcome and each shop prize read out on tap
+	var SG = load("res://core/story.gd")
+	var sd: Dictionary = SG.data()
+	for cid in sd.get("cards", {}):
+		var c: Dictionary = sd.cards[cid]
+		for l in c.get("lines", []):
+			fixed.append(str(l.text))
+		if c.get("as") is Dictionary:
+			for h in c.as:
+				for l in c.as[h]:
+					fixed.append(str(l.text))
+	for k in sd.get("home", {}):
+		for l in sd.home[k]:
+			fixed.append(str(l.text))
+	fixed.append("Welcome to the star shop! Tap a picture to hear what it does.")
+	var BL = load("res://board/board_logic.gd")
+	for it in BL.SHOP:
+		fixed.append(BL.shop_line(it))
 	for t in fixed:
 		add(str(t))
 	var jobs := []

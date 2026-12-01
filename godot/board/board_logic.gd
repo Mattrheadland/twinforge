@@ -12,7 +12,7 @@ const GOLDEN_DIE_MAX := 6
 const SHOP := [   # "says" shows under each name in the shop, short enough for a young reader
 	{"id": "golden_die", "name": "Golden Die", "cost": 3, "says": "Roll up to 6 next turn, not just 3!"},
 	{"id": "key", "name": "Gate Key", "cost": 2, "says": "Opens a locked gate to a shortcut"},
-	{"id": "clover", "name": "Lucky Clover", "cost": 2, "says": "Win your next fight, get a bonus star"},
+	{"id": "clover", "name": "Lucky Clover", "cost": 2, "says": "Get a bonus star the next time you win"},
 	{"id": "trail", "name": "Sparkle Trail", "cost": 5, "says": "Your toy leaves sparkles when it hops", "once": true},
 ]
 
@@ -196,3 +196,11 @@ static func key_gate_ahead(board: Dictionary, run: Dictionary) -> bool:
 
 static func buy(run: Dictionary, item: Dictionary) -> void:
 	run.items[item.id] = int(run.items.get(item.id, 0)) + 1
+
+## What a shop prize is and does, read out when its picture is tapped ("Golden Die. Roll up
+## to 6 next turn, not just 3!"), so a child who can't read yet can still choose.
+static func shop_line(it: Dictionary) -> String:
+	var says := str(it.get("says", ""))
+	if says != "" and not (says.ends_with(".") or says.ends_with("!") or says.ends_with("?")):
+		says += "."
+	return "%s. %s" % [str(it.get("name", "")), says]

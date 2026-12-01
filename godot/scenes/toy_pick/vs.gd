@@ -75,7 +75,7 @@ func _side(id: String, is_left: bool) -> Control:
 	# Off the board (practice fights) the foe gets no tag at all: "Spark Twin" was never
 	# explained in the game, so it's gone (Matt left it to us, Dec 1)
 	var board_foe := not is_left and String(opts.get("from", "")) == "board"
-	var shadow := board_foe and TFStory.is_shadow(id)
+	var shadow := board_foe and TFStory.board_shadow(id, String(opts.get("hero", "")))
 	if shadow:
 		col = col.lerp(Color("#3A1C66"), 0.7)
 	# the panel runs past the page edge so wide phones show no bars at the sides

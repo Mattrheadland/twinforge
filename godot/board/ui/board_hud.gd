@@ -262,7 +262,8 @@ func pick_fork_externally(id: int) -> void:
 			c.pressed.emit()
 
 ## The star shop. Returns the bought item id or "" when they leave.
-func shop(items: Array, stars: int, can: Callable) -> String:
+## speak (optional): called with an item when its picture or name is tapped, to read it out.
+func shop(items: Array, stars: int, can: Callable, speak: Callable = Callable()) -> String:
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.06, 0.15, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -297,6 +298,15 @@ func shop(items: Array, stars: int, can: Callable) -> String:
 		var nm := UIStyle.label(it.name, 28, UIStyle.GOLD)
 		nm.custom_minimum_size = Vector2(230, 0)
 		card.add_child(nm)
+		if speak.is_valid():
+			# tap the picture or the name to hear what it is and does
+			var heard: Dictionary = it
+			for c in [icon, nm]:
+				c.mouse_filter = Control.MOUSE_FILTER_STOP
+				c.gui_input.connect(func(e: InputEvent):
+					if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) \
+							or (e is InputEventScreenTouch and e.pressed):
+						speak.call(heard))
 		var says := UIStyle.label(str(it.get("says", "")), 21, Color.WHITE, 4)
 		says.custom_minimum_size = Vector2(230, 64)
 		says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
