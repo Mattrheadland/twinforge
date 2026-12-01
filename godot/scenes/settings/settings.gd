@@ -1,39 +1,19 @@
-# Grown-up settings (behind the 1.5 s gear hold): learning pathway, learning on
-# or off, how learning-off plays, voice and volumes, calm motion, the fps readout,
-# and a reset that needs its own hold. Every change saves at once.
+# Grown-up settings (behind the grown-up check, scenes/grownup/gate.gd): learning
+# pathway, learning on or off, how learning-off plays, daily play time, all toys
+# open, voice and volumes, calm motion, the fps readout, and a reset that needs its own hold.
+# Every change saves at once. The quick setup and more-time screens
+# (scenes/grownup/) reuse its frame and rows.
 extends Node
 
 var box: VBoxContainer
 var scroll: ScrollContainer
 
 const PATHWAY_NAMES := {"early": "Early (3-5)", "growing": "Growing (5-7)", "older": "Older (8-10)"}
+const LIMIT_NAMES := {0: "Off", 15: "15", 30: "30", 45: "45", 60: "60"}
+const PlayTime := preload("res://core/play_time.gd")
 
 func _ready() -> void:
-	var back := CanvasLayer.new()
-	back.layer = -1
-	add_child(back)
-	var bd := Backdrop.new()
-	bd.glow_col = Color(0.2, 0.25, 0.5)
-	back.add_child(bd)
-	var ui := CanvasLayer.new()
-	Glass.center_layer(ui)
-	add_child(ui)
-	var title := Glass.label("Grown-up settings", 72, Glass.GOLD, 18)
-	title.position = Vector2(0, 30)
-	title.size = Vector2(1920, 100)
-	ui.add_child(title)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Glass.panel())
-	panel.position = Vector2(260, 150)
-	panel.size = Vector2(1400, 760)
-	ui.add_child(panel)
-	scroll = ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
-	box = VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 22)
-	scroll.add_child(box)
+	var ui := _frame("Grown-up settings")
 	_players_row()
 	_choice("Learning level", "pathway", ["early", "growing", "older"], PATHWAY_NAMES)
 	_report_row()
@@ -41,6 +21,8 @@ func _ready() -> void:
 	_toggle("Timing ring when learning is off (6+)", "offTiming", true, "")
 	_toggle("Read questions aloud", "readAloud", true, "")
 	_toggle("Slower voice", "voiceSlow", false, "")
+	_daily_row()
+	_toggle("All toys open", "allToysOpen", false, "Every toy can be picked, even ones not won yet")
 	_slider("Music", "music", 0.6)
 	_slider("Sound effects", "sfx", 0.9)
 	_slider("Voice", "voice", 1.0)
@@ -62,11 +44,11 @@ func _row(text: String) -> HBoxContainer:
 	box.add_child(r)
 	return r
 
-func _choice(text: String, key: String, values: Array, names: Dictionary) -> void:
+func _choice(text: String, key: String, values: Array, names: Dictionary, size := Vector2(240, 80)) -> void:
 	var r := _row(text)
 	var group := ButtonGroup.new()
 	for v in values:
-		var b := Glass.pill(names.get(v, v), Color("#4E5BD8"), Vector2(240, 80), 30)
+		var b := Glass.pill(str(names.get(v, v)), Color("#4E5BD8"), size, 30)
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = Save.setting(key, values[0]) == v
@@ -189,3 +171,37 @@ func _reset_row() -> void:
 func _process(dt: float) -> void:
 	if has_meta("reset_tick"):
 		get_meta("reset_tick").call(dt)
+
+# The backdrop, the gold title and the scrolling panel the rows go in.
+func _frame(heading: String) -> CanvasLayer:
+	var back := CanvasLayer.new()
+	back.layer = -1
+	add_child(back)
+	var bd := Backdrop.new()
+	bd.glow_col = Color(0.2, 0.25, 0.5)
+	back.add_child(bd)
+	var ui := CanvasLayer.new()
+	Glass.center_layer(ui)
+	add_child(ui)
+	var title := Glass.label(heading, 72, Glass.GOLD, 18)
+	title.position = Vector2(0, 30)
+	title.size = Vector2(1920, 100)
+	ui.add_child(title)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Glass.panel())
+	panel.position = Vector2(260, 150)
+	panel.size = Vector2(1400, 760)
+	ui.add_child(panel)
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	box = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 22)
+	scroll.add_child(box)
+	return ui
+
+# Off, or minutes a day; when they're used up the fight going on finishes, then
+# the toys rest until tomorrow (or a grown-up adds time).
+func _daily_row() -> void:
+	_choice("Daily play time (min)", "dailyMinutes", PlayTime.LIMITS, LIMIT_NAMES, Vector2(112, 80))

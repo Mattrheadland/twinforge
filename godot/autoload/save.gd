@@ -196,11 +196,15 @@ func default_save() -> Dictionary:
 			"music": 0.6, "sfx": 0.9, "voice": 1.0, "reducedMotion": false, "haptics": true,
 			"showFps": false, "learning": true, "offTiming": true, "readAloud": true,
 			"voiceSlow": false, "offKinds": [], "pathway": "early", "playerName": "",
+			# grown-up choices (Dec 1): daily play limit in minutes (0 = Off), every toy
+			# open without winning it, and whether the quick setup was offered yet
+			"dailyMinutes": 0, "allToysOpen": false, "setupOffered": false,
 		},
 		"progress": {"stars": 0, "wins": 0, "battles": 0, "lastHero": null, "tutorial": {}},
 		"skills": skills, "learning": learning, "battle": null,
 		"runs": {"tournament": null, "arcade": null}, "campaign": null, "records": {},
 		"player": {"xp": 0, "level": 1}, "toys": {},
+		"play": {"days": {}, "extra": {}},   # time played per day (core/play_time.gd)
 	}
 
 func _core(name: String):
@@ -291,9 +295,9 @@ func _load(path: String) -> Dictionary:
 func _merge(base: Dictionary, raw: Dictionary) -> Dictionary:
 	var out := base.duplicate(true)
 	for k in raw:
-		# a broken save with settings/progress/player set to null or a non-table would
-		# replace the default and crash later; keep the default instead
-		if k in ["settings", "progress", "player"] and not (raw[k] is Dictionary):
+		# a broken save with settings/progress/player/play set to null or a non-table
+		# would replace the default and crash later; keep the default instead
+		if k in ["settings", "progress", "player", "play"] and not (raw[k] is Dictionary):
 			continue
 		if out.get(k) is Dictionary and raw[k] is Dictionary and k in ["settings", "progress", "player"]:
 			for k2 in raw[k]:

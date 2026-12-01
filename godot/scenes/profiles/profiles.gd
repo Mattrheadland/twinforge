@@ -1,11 +1,11 @@
 # Who's playing? Up to three player cards (picture toy's colour, name, level and
-# stars); a tap plays as that child. An open slot is a big + that a grown-up
-# holds for 1.5 s to add a player. Matches src/ui/profiles-ui.js showProfiles.
+# stars); a tap plays as that child. An open slot is a big + that opens the
+# player editor behind the grown-up check (scenes/grownup/gate.gd).
+# Matches src/ui/profiles-ui.js showProfiles.
 extends Node
 
 const SLOT_COLOR := [Color("#D7263D"), Color("#1B4FD8"), Color("#2E9E44")]
 
-var ticks: Array = []
 var busy := false
 
 func _ready() -> void:
@@ -39,7 +39,7 @@ func _ready() -> void:
 			first = c
 	if first:
 		first.grab_focus.call_deferred()
-	var hint := Glass.label("Grown-ups: hold + to add a player", 32, Color(1, 1, 1, 0.6), 8, false)
+	var hint := Glass.label("Grown-ups: tap + to add a player", 32, Color(1, 1, 1, 0.6), 8, false)
 	hint.position = Vector2(0, 900)
 	hint.size = Vector2(1920, 60)
 	ui.add_child(hint)
@@ -65,17 +65,7 @@ func _card(p: Dictionary, i: int) -> Button:
 		plus.size = b.size
 		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(plus)
-		var ring := Control.new()
-		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ring.size = b.size
-		var prog := {"v": 0.0}
-		ring.draw.connect(func():
-			if prog.v > 0.0:
-				ring.draw_arc(ring.size * 0.5, 170, -PI / 2, -PI / 2 + TAU * prog.v, 64, Glass.GOLD, 14, true))
-		b.add_child(ring)
-		Glass.hold_gate(b, 1.5, func(): Sound.sfx("select"); Game.goto("profile_edit", {"slot": i}),
-			func(v): prog.v = v; ring.queue_redraw())
-		ticks.append(b.get_meta("hold_tick"))
+		b.pressed.connect(func(): Sound.sfx("select"); Game.goto("profile_edit", {"slot": i}))
 		return b
 	var avatar: String = p.avatar if p.avatar != "" and Data.char_def(p.avatar).size() > 0 else _default_avatar(i)
 	var disc := Panel.new()
@@ -171,11 +161,6 @@ func _face(id: String, sz: Vector2) -> Control:
 static func _default_avatar(i: int) -> String:
 	var ids: Array = Data.playable_ids()
 	return ids[i % ids.size()] if ids.size() > 0 else "rex"
-
-func _process(dt: float) -> void:
-	for t in ticks:
-		if t is Callable and t.is_valid():
-			t.call(dt)
 
 static func _icon(name: String) -> Texture2D:
 	var p := "res://ui/icons/%s.svg" % name

@@ -1,8 +1,9 @@
 # Headless test of the grown-up learning report (scenes/report/report.gd).
 #   godot --headless --path godot -s res://tests/test_report.gd
 # An empty save shows the "nothing yet" note; logged answers show up in the
-# counts, rows and misses; switching a type off saves to offKinds; settings opens
-# the report and DONE goes back. The real save is put back at the end.
+# counts, rows and misses; time played and the daily limit show; switching a
+# type off saves to offKinds; settings opens the report and DONE goes back. The
+# real save is put back at the end.
 extends SceneTree
 
 var passed := 0
@@ -43,7 +44,7 @@ func _main() -> void:
 	S.data = S.default_save()
 	S.data["progress"]["battles"] = 3
 
-	G.goto("settings")
+	G.pass_gate("settings", {})   # the grown-up check itself is tested in test_grownup.gd
 	await frames()
 	var btn: Button = null
 	for b in G.current.find_children("*", "Button", true, false):
@@ -54,6 +55,8 @@ func _main() -> void:
 	await frames()
 	ok(G.current_name == "report", "the button opens the report")
 	ok(_texts(G.current).contains("No questions answered yet"), "an empty save says nothing is answered yet")
+	ok(_texts(G.current).contains("played today") and _texts(G.current).contains("played in the last 7 days"), "the report shows time played today and this week")
+	ok(_texts(G.current).contains("daily play limit"), "the report shows the daily limit")
 
 	# log a few answers: two right first try, one that needed help after a wrong tap
 	var L: Dictionary = TFLearningLog.default_learning()

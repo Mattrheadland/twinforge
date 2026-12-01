@@ -127,7 +127,7 @@ func _main() -> void:
 	G.current._pick(1, "Mia")
 	await frames()
 	ok(G.current_name == "modes" and S.slot == 1, "tapping Mia plays as Mia")
-	G.goto("profile_edit", {"slot": 2})
+	G.pass_gate("profile_edit", {"slot": 2})   # the grown-up check is tested in test_grownup.gd
 	await frames()
 	ok(G.current.is_new, "an open slot opens the new player editor")
 	G.current.name_edit.text = "Leo"
@@ -137,7 +137,7 @@ func _main() -> void:
 	await frames()
 	ok(S.profile(2) != null and S.profile(2).name == "Leo" and S.profile(2).pathway == "growing", "the editor adds Leo")
 	ok(S.slot == 2 and G.current_name == "modes", "Leo is playing and the menu opens")
-	G.goto("profile_edit", {"slot": 1, "back": "settings"})
+	G.pass_gate("profile_edit", {"slot": 1, "back": "settings"})
 	await frames()
 	G.current.name_edit.text = "Mimi"
 	G.current._save()

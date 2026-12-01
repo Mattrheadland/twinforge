@@ -1,6 +1,6 @@
 # Grown-up learning report, opened from settings. Text-heavy on purpose: this is
 # the one place in the game written for adults. Counts for today, the week and
-# all time; Math and Reading levels; tips; a row per question type with an On
+# all time; time played today and this week, and the daily limit; Math and Reading levels; tips; a row per question type with an On
 # switch (off types stop coming up); recent misses and slow answers; Copy as text.
 # Matches src/ui/learning-report.js showReport.
 extends Node
@@ -12,6 +12,7 @@ const STATUS := {
 }
 const QUALITY := {"indep": "first try", "hint": "after a hint", "support": "needed help"}
 const COLS := [360, 130, 170, 200, 140, 230, 120]   # type, asked, first try, last 10, think, status, on
+const PlayTime := preload("res://core/play_time.gd")
 
 var box: VBoxContainer
 var scroll: ScrollContainer
@@ -108,6 +109,16 @@ func _render() -> void:
 	for pair in [["today", R.today], ["last 7 days", R.week], ["all time", R.all], ["second tries", R.reviews]]:
 		chips.add_child(_chip(pair[0], pair[1]))
 
+	var times := HBoxContainer.new()
+	times.add_theme_constant_override("separation", 16)
+	box.add_child(times)
+	var play = Save.data.get("play")
+	var day := PlayTime.today()
+	var limit := Game.daily_limit()
+	times.add_child(_time_card(PlayTime.fmt(PlayTime.day_secs(play, day)), "played today"))
+	times.add_child(_time_card(PlayTime.fmt(PlayTime.week_secs(play, day)), "played in the last 7 days"))
+	times.add_child(_time_card("%d min" % limit if limit > 0 else "Off", "daily play limit (in settings)"))
+
 	var doms := HBoxContainer.new()
 	doms.add_theme_constant_override("separation", 16)
 	box.add_child(doms)
@@ -171,6 +182,14 @@ func _chip(label: String, x: Dictionary) -> Control:
 	v.add_child(n)
 	var s := Glass.label(label if x.firstTry == null else "%s · %s first try" % [label, _pct(x.firstTry)], 24, Color(1, 1, 1, 0.7), 4, false)
 	v.add_child(s)
+	return p
+
+func _time_card(value: String, label: String) -> Control:
+	var p := _card(Vector2(490, 120))
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	v.add_child(Glass.label(value, 44, Color.WHITE, 8))
+	v.add_child(Glass.label(label, 24, Color(1, 1, 1, 0.7), 4, false))
 	return p
 
 func _domain(dm: Dictionary) -> Control:
