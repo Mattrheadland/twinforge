@@ -67,6 +67,12 @@ func _main() -> void:
 			print("FAIL %-10s %s" % [id, "; ".join(fails)])
 	# the toy pick: a new toy's cry stops the last one, so fast taps never pile cries up
 	if snd.has_method("char_sound"):
+		# sound effects on for this check (a local save may have them at 0); not written to disk
+		var sv = root.get_node("Save")
+		if not sv.data.get("settings") is Dictionary:
+			sv.data["settings"] = {}
+		var had_sfx = sv.data.settings.get("sfx", null)
+		sv.data.settings["sfx"] = 0.9
 		snd.char_sound("rex", "select")
 		var rex_live: Array = snd._cry_live()
 		var rex_streams := rex_live.map(func(p): return p.stream)
@@ -89,5 +95,9 @@ func _main() -> void:
 		else:
 			ok += 1
 			print("ok   toy pick: stop_cry stops it")
+		if had_sfx == null:
+			sv.data.settings.erase("sfx")
+		else:
+			sv.data.settings["sfx"] = had_sfx
 	print("character sounds: %d passed, %d failed (%d characters, %d files)" % [ok, bad, ids.size(), owner.size()])
 	quit(1 if bad else 0)
