@@ -194,7 +194,7 @@ func default_save() -> Dictionary:
 		"v": 1, "rev": 2, "created": Time.get_unix_time_from_system(), "updated": 0,
 		"settings": {
 			"music": 0.6, "sfx": 0.9, "voice": 1.0, "reducedMotion": false, "haptics": true,
-			"showFps": false, "allToys": false, "learning": true, "offTiming": true, "readAloud": true,
+			"showFps": false, "learning": true, "offTiming": true, "readAloud": true,
 			"voiceSlow": false, "offKinds": [], "pathway": "early", "playerName": "",
 		},
 		"progress": {"stars": 0, "wins": 0, "battles": 0, "lastHero": null, "tutorial": {}},

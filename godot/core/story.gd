@@ -94,9 +94,10 @@ static func _board_hero_played() -> String:
 		return str(p.state.get("hero", ""))
 	return ""
 
-## The grown-up switch in Settings that opens every toy.
+## The grown-up switch in Settings that opens every toy (settings.allToysOpen; the toggle
+## and its default live with the grown-up gate in settings.gd and save.gd).
 static func all_open(d: Dictionary) -> bool:
-	return d.get("settings") is Dictionary and bool(d.settings.get("allToys", false))
+	return d.get("settings") is Dictionary and bool(d.settings.get("allToysOpen", false))
 
 ## Can the player pick this toy?
 static func can_play(d: Dictionary, id: String) -> bool:
@@ -108,6 +109,21 @@ static func next_rescue(s: Dictionary, playable: Array) -> String:
 		if playable.has(id) and not is_home(s, id):
 			return id
 	return ""
+
+## The next-reward line for a player's save, or "" when every pickable toy is home or the
+## grown-up switch opens them all. For the result screen (logic review's Forge-Up work).
+static func next_rescue_line(d: Dictionary) -> String:
+	if all_open(d):
+		return ""
+	var ml := Engine.get_main_loop()
+	var dt = (ml as SceneTree).root.get_node_or_null("Data") if ml is SceneTree else null
+	if dt == null or not dt.has_method("playable_ids"):
+		return ""
+	var id := next_rescue(open(d), dt.playable_ids())
+	if id == "":
+		return ""
+	var nm := str(dt.char_def(id).get("name", id)) if dt.has_method("char_def") else id
+	return next_line(id, nm)
 
 ## "Next, rescue Young Arthur at the Castle!"
 static func next_line(id: String, nm: String) -> String:

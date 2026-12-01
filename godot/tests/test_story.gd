@@ -62,9 +62,14 @@ func _main() -> void:
 	ok(Story.next_rescue(st, playable) == "arthur", "next is Young Arthur")
 
 	# the grown-up switch
-	d.settings["allToys"] = true
+	d.settings["allToysOpen"] = true
 	ok(Story.can_play(d, "nightwing"), "All toys unlocked opens Czernobog")
-	d.settings["allToys"] = false
+	d.settings["allToysOpen"] = false
+
+	ok(Story.next_rescue_line(d) == "Next, rescue Young Arthur at the Castle!", "the result screen's line names Arthur")
+	d.settings["allToysOpen"] = true
+	ok(Story.next_rescue_line(d) == "", "no next line when everything is open")
+	d.settings["allToysOpen"] = false
 
 	# an older save keeps what it played: nothing is taken away
 	var old: Dictionary = S.default_save()
@@ -88,7 +93,7 @@ func _main() -> void:
 	(tp.cards["rockfish"] as Button).pressed.emit()
 	await frames(1)
 	ok(tp.picked == "rockfish", "a starter can be picked")
-	S.data.settings["allToys"] = true
+	S.data.settings["allToysOpen"] = true
 	G.goto("toy_pick", {"mode": "arcade"})
 	await frames()
 	ok(G.current.locked.is_empty(), "with all toys unlocked nothing is caged")
