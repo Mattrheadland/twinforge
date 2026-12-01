@@ -79,19 +79,27 @@
       "lines": [
         {
           "who": "pip",
-          "text": "This is the bedroom. Look, little shadows under the bed!"
+          "text": "Hello? Who's there?"
         },
         {
           "who": "narrator",
-          "text": "Those are Shadow Twins. A gloomy forge copies every toy the hunter catches."
+          "text": "Shadow Twins. Copies made of gloom."
         },
         {
           "who": "pip",
-          "text": "You never fight a real friend. Pop a shadow, and the real toy zooms home!"
+          "text": "Somebody built a gloomy copy machine. It can copy every toy. Even you!"
         },
         {
           "who": "pip",
-          "text": "Grab Star Shards on the way. Every shard makes the Forge Star brighter."
+          "text": "But here's the good part. Pop a shadow, and its real toy zooms home!"
+        },
+        {
+          "who": "pip",
+          "text": "That's not Remy. Remy never growls at me!"
+        },
+        {
+          "who": "pip",
+          "text": "Grab every Star Shard. Each one makes the Forge Star brighter. Let's go!"
         }
       ]
     },
@@ -106,11 +114,19 @@
         },
         {
           "who": "hunter",
-          "text": "There he goes, flying off with a cage full of toys!"
+          "text": "Cages loaded. Tell the Master I want my ride home."
+        },
+        {
+          "who": "hunter",
+          "text": "Huh. The spark made it. Stay out of my way, tiny."
         },
         {
           "who": "pip",
-          "text": "Young Arthur's Shadow Twin guards the keep. Let's bring the real Arthur home!"
+          "text": "His ride home? And who's the Master?"
+        },
+        {
+          "who": "pip",
+          "text": "That's Arthur's Shadow Twin. Let's bring the real Arthur home!"
         }
       ]
     },
@@ -125,11 +141,19 @@
         },
         {
           "who": "narrator",
-          "text": "Ragin' Rockfish was caught defending the pier. Captain Crookhook was caught too, looking for treasure."
+          "text": "Ragin' Rockfish was caught guarding the pier."
+        },
+        {
+          "who": "narrator",
+          "text": "And Capt'n Crookhook got caught trying to steal the hunter's treasure."
         },
         {
           "who": "pip",
-          "text": "Pop the shadows, and watch out for crabs!"
+          "text": "Ha! Pop! Okay. Focus."
+        },
+        {
+          "who": "pip",
+          "text": "William Bassford lives here. He sees everything that happens on this pier."
         }
       ]
     },
@@ -182,8 +206,12 @@
           "text": "Spooky Tree, Jack-Knife and Big Bad Wolfgang are up there!"
         },
         {
+          "who": "pip",
+          "text": "That's Wolfgang. He's not bad. I think?"
+        },
+        {
           "who": "narrator",
-          "text": "Past the forest, the path climbs to the Star Bridge and Mount Gloom."
+          "text": "Past the forest, the path climbs to the Star Bridge."
         }
       ]
     },
@@ -267,15 +295,15 @@
       "lines": [
         {
           "who": "narrator",
-          "text": "In the morning, the Kid wakes up. Every toy is back in the toy box."
+          "text": "In the morning, the kid woke up. Every toy was back in the toy box."
         },
         {
           "who": "narrator",
-          "text": "On the shelf sits a tiny Czernobog in a jar. One of his eyes still glows."
+          "text": "On the shelf sat a tiny toy in a jar. One of his eyes still glowed."
         },
         {
           "who": "pip",
-          "text": "And look! A new door is flickering. More worlds are waiting!"
+          "text": "Psst. A new door. More worlds are waiting!"
         }
       ]
     },
@@ -408,7 +436,11 @@
       },
       {
         "who": "crookhook",
-        "text": "My spyglass saw his ship carry cages past the bog, to the dark mountain."
+        "text": "Cages! Headed past the bog, to that dark mountain."
+      },
+      {
+        "who": "pip",
+        "text": "We're gonna need a bigger spark."
       }
     ],
     "witch": [
@@ -421,6 +453,14 @@
       {
         "who": "tree",
         "text": "Thank you! Now help me get my friends down from those nets!"
+      },
+      {
+        "who": "wolfgang",
+        "text": "I'm not bad, I'm just big."
+      },
+      {
+        "who": "jackknife",
+        "text": "Ha! My best tricks are back!"
       }
     ],
     "jackknife": [
