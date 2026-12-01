@@ -191,7 +191,7 @@ func set_hero(name: String, tier: int, wins: int) -> void:
 	var lo: int = Progress.EVOLUTIONS[tier].wins
 	var hi: int = Progress.EVOLUTIONS[tier + 1].wins
 	for i in hi - lo:
-		var d := Pip.new()
+		var d := DotPip.new()
 		d.filled = i < wins - lo
 		d.custom_minimum_size = Vector2(22, 22)
 		pips.add_child(d)
@@ -386,7 +386,7 @@ class CheckIcon extends Control:
 		draw_polyline(pts, UIStyle.INK, w * 0.30, true)
 		draw_polyline(pts, UIStyle.GOLD, w * 0.16, true)
 
-class Pip extends Control:
+class DotPip extends Control:
 	var filled := false
 	func _draw() -> void:
 		var c := size * 0.5
