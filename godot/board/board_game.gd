@@ -1555,7 +1555,7 @@ func _story_won(sp: Dictionary) -> void:
 	# the last Rescued! card also carries Pip's pointer to who's next in this slot's story
 	var last_card := ""
 	for id in freed:
-		if (sp.final and id != "payne") or id == hero_id or TFStory.home_lines(id).is_empty():
+		if (sp.final and id != "payne") or id == hero_id or not playable.has(id) or TFStory.home_lines(id).is_empty():
 			continue
 		last_card = id
 	for id in freed:
@@ -1582,10 +1582,11 @@ func _story_won(sp: Dictionary) -> void:
 			voice.stop()
 			var ls: Array = [{"who": id, "text": TFStory.line("home") % nm, "voice": "emma"}]   # the toy's own picture, its cage bursting open; Emma says it (not "The Galactic Hunter is home!" in his own voice)
 			ls.append_array(TFStory.home_lines(id, hero_id))
-			if _locks_on() and playable.has(id) and not had.has(id):
-				ls.append({"who": "pip", "text": TFStory.line("can_play") % nm})   # only for a toy new to the player
-			if id == last_card and nxt != "" and _locks_on():
-				ls.append({"who": "pip", "text": TFStory.next_line(nxt, _story_name(nxt))})
+			if _locks_on() and playable.has(id):
+				if not had.has(id):
+					ls.append({"who": "pip", "text": TFStory.line("can_play") % nm})   # only for a toy new to the player
+				if id == last_card and nxt != "":
+					ls.append({"who": "pip", "text": TFStory.next_line(nxt, _story_name(nxt))})   # also in a replayed slot
 			await StoryCard.play_lines(self, "Rescued!", TFStory.line("home") % nm, Color("#7FE08A"), ls, {"cage": id})
 		var next := TFStory.after_home(id)
 		if next != "":

@@ -96,5 +96,28 @@ func _main() -> void:
 	st = TFStory.slot_story(d, s)
 	ok(not TFStory.seen(st, "prologue"), "board reads slot 3's fresh story")
 
+	# replayed slot: Arthur is already unlocked for the player and is rescued again here.
+	# No "You can play as" line, but Pip still says who's next in this slot (tester, Dec 1)
+	var d2 := {}
+	var s2 := {}
+	P.ensure_slots(s2)
+	P.use_slot(s2, 0)
+	var a1 := TFStory.for_slot(d2, s2.slots[0], false)
+	TFStory.bring_home(a1, ["arthur"])
+	P.use_slot(s2, 1)
+	var a2 := TFStory.for_slot(d2, s2.slots[1], false)
+	var had: Dictionary = (a2.get("unlock", {}) as Dictionary).duplicate()
+	ok(had.has("arthur"), "replayed slot: Arthur already unlocked for the player")
+	TFStory.bring_home(a2, ["arthur"])
+	var pl: Array = TFStory.ZOO_ORDER.duplicate()
+	var nx := TFStory.next_rescue(a2, pl)
+	ok(nx != "" and nx != "arthur" and not TFStory.is_home(a2, nx), "replayed slot still has a next rescue (%s)" % nx)
+	var bg := FileAccess.get_file_as_string("res://board/board_game.gd")
+	var gate := bg.find("if _locks_on() and playable.has(id):")
+	var cp := bg.find("if not had.has(id):", gate)
+	var nl := bg.find("if id == last_card and nxt != \"\":", gate)
+	ok(gate > 0 and cp > gate and nl > cp and bg.find("TFStory.next_line(nxt", nl) > nl, "next-up line sits beside can_play, not behind it")
+	ok(bg.contains("or not playable.has(id) or TFStory.home_lines(id).is_empty()"), "last Rescued! card counts only playable toys")
+
 	print("story slots: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)

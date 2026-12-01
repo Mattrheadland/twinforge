@@ -229,6 +229,28 @@
             "who": "pip",
             "text": "That's Arthur's Shadow Twin. Let's bring the real Arthur home!"
           }
+        ],
+        "nightwing": [
+          {
+            "who": "narrator",
+            "text": "The hunter has made the castle his base."
+          },
+          {
+            "who": "hunter",
+            "text": "Cages loaded. Tell the Master I want my ride home."
+          },
+          {
+            "who": "hunter",
+            "text": "Huh. The spark made it. And it brought a big one."
+          },
+          {
+            "who": "pip",
+            "text": "His ride home? And who's the Master? Not you, Czernobog. You're on our team!"
+          },
+          {
+            "who": "pip",
+            "text": "That's Arthur's Shadow Twin. Let's bring the real Arthur home!"
+          }
         ]
       }
     },
