@@ -83,6 +83,40 @@ static func open(d: Dictionary) -> Dictionary:
 	d["story"] = s
 	return s
 
+## The board's story for one save slot (Matt, Dec 1: "Story per slot"). Each slot keeps
+## its own seen cards and rescued toys, so a new or erased slot plays the story from the
+## opening. The player's unlocks (toys home in any slot, for the toy pick and the zoo),
+## Shadow pops, looks and what's worn stay player-wide: the returned Dictionary shares
+## those with Save.data["story"], and bring_home also unlocks. `sl` is the slot's record
+## in the board's progress (board_core/progress.gd); the story is kept in sl.story.
+## A slot that already had a board before slots had their own story takes the shared
+## progress it was played with; any other slot starts fresh with the three starters home.
+static func for_slot(d: Dictionary, sl: Dictionary, has_board: bool) -> Dictionary:
+	var all := open(d)
+	if not sl.get("story") is Dictionary:
+		var ss := {"seen": {}, "home": {}}
+		if has_board:
+			ss.seen = (all.seen as Dictionary).duplicate(true)
+			ss.home = (all.home as Dictionary).duplicate(true)
+		sl["story"] = ss
+	var ss: Dictionary = sl.story
+	for k in ["seen", "home"]:
+		if not ss.get(k) is Dictionary:
+			ss[k] = {}
+	for id in STARTERS:
+		ss.home[id] = true
+	for id in ss.home:
+		all.home[id] = true   # anything home here is unlocked for the player too
+	return {"v": VERSION, "started": true, "seen": ss.seen, "home": ss.home,
+		"pops": all.pops, "skins": all.skins, "wear": all.wear, "unlock": all.home}
+
+## The story of the board's slot in play, from the board's progress state (Progress.state).
+static func slot_story(d: Dictionary, ps: Dictionary) -> Dictionary:
+	var P = load("res://board_core/progress.gd")
+	P.ensure_slots(ps)
+	var i: int = P.slot_index(ps)
+	return for_slot(d, ps.slots[i], not P.slot_info(ps)[i].empty)
+
 ## The board hero of a board already played on this device (the Progress autoload), or "".
 static func _board_hero_played() -> String:
 	var ml := Engine.get_main_loop()
@@ -149,13 +183,21 @@ static func is_home(s: Dictionary, id: String) -> bool:
 	return bool(s.home.get(id, false))
 
 ## Marks toys home. Returns the ones that were still caught (the "Home!" moments to play).
+## On a slot's story (for_slot) a toy home in any slot is also unlocked for the player.
 static func bring_home(s: Dictionary, ids: Array) -> Array:
 	var fresh: Array = []
 	for id in ids:
+		if s.get("unlock") is Dictionary:
+			s.unlock[id] = true
 		if not is_home(s, id):
 			s.home[id] = true
 			fresh.append(id)
 	return fresh
+
+## Is this toy unlocked for the player (home in any slot)? On a plain state, its own home.
+static func unlocked(s: Dictionary, id: String) -> bool:
+	var u = s.get("unlock")
+	return bool((u if u is Dictionary else s.home).get(id, false))
 
 static func home_count(s: Dictionary) -> int:
 	return ZOO_ORDER.filter(func(i): return is_home(s, i)).size()

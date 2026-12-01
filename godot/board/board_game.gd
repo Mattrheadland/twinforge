@@ -1453,14 +1453,18 @@ func _on_heroes() -> void:
 # The campaign story rides on the board: the prologue on the first board, a chapter card
 # the first time each world opens, the story's boss lines, a "Home!" card when a Shadow
 # Twin's real toy comes home out of the Gloom Zoo, chapter 6 before the last boss and
-# the finale. Each card plays once per player; the state lives in Save.data["story"].
+# the finale. Each card plays once per save slot: the slot's story lives in its board
+# progress (TFStory.for_slot); unlocks and Shadow looks are the player's (Save.data["story"]).
 # Cards only show when the board renders, and ?nostory turns them off for test drivers.
 
 func _story() -> Dictionary:
 	var sv := get_node_or_null("/root/Save")
 	if sv == null or not sv.data is Dictionary:
 		return {}
-	return TFStory.open(sv.data)   # starters and older saves' toys come home the first time
+	var pg := get_node_or_null("/root/Progress")
+	if pg == null or not pg.get("state") is Dictionary:
+		return TFStory.open(sv.data)   # starters and older saves' toys come home the first time
+	return TFStory.slot_story(sv.data, pg.state)   # each save slot plays its own story
 
 ## Toys the Kid can pick in the fight modes (the board's own toys plus Quick Fight's).
 func _playable() -> Array:
@@ -1528,6 +1532,7 @@ func _story_won(sp: Dictionary) -> void:
 		return
 	var foe := str(sp.foe)
 	var skin := TFStory.add_pop(st, foe)
+	var had: Dictionary = (st.get("unlock", {}) as Dictionary).duplicate()   # "You can play as" only for a toy new to the player
 	var freed: Array = []
 	if Roster.MINIONS.has(foe):
 		freed = TFStory.bring_home(st, [foe])
@@ -1546,7 +1551,7 @@ func _story_won(sp: Dictionary) -> void:
 	var cards := _story_cards_on()
 	# the last newly playable toy's card also says who to rescue next (the next reward)
 	var playable := _playable()
-	var new_play: Array = freed.filter(func(i): return playable.has(i) and i != hero_id and not (sp.final and i != "payne"))
+	var new_play: Array = freed.filter(func(i): return playable.has(i) and i != hero_id and not (sp.final and i != "payne") and not had.has(i))
 	var nxt := TFStory.next_rescue(st, playable)
 	for id in freed:
 		if sp.final and id != "payne":
@@ -1572,7 +1577,7 @@ func _story_won(sp: Dictionary) -> void:
 			voice.stop()
 			var ls: Array = [{"who": id, "text": TFStory.line("home") % nm, "voice": "emma"}]   # the toy's own picture, its cage bursting open; Emma says it (not "The Galactic Hunter is home!" in his own voice)
 			ls.append_array(TFStory.home_lines(id, hero_id))
-			if _locks_on() and playable.has(id):
+			if _locks_on() and playable.has(id) and not had.has(id):
 				ls.append({"who": "pip", "text": TFStory.line("can_play") % nm})
 				if id == new_play.back() and nxt != "":
 					ls.append({"who": "pip", "text": TFStory.next_line(nxt, _story_name(nxt))})
