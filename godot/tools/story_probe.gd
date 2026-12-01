@@ -28,7 +28,13 @@ func _run(out: String) -> void:
 		st.skins["roo"] = true
 		st.wear["roo"] = true
 		root.get_node("Game").start_battle({"hero": "roo", "foe": "rex", "arena": "bedroom", "from": "board"})
-		await _wait(400)
+		await _wait(int(OS.get_cmdline_user_args()[2]) if OS.get_cmdline_user_args().size() > 2 else 400)
+		var b = root.get_node("Game").current
+		var SL = load("res://ui/shadow_look.gd")
+		print("probe story=", root.get_node("Save").data.get("story", {}).get("wear"), " hero_on=", SL.is_on(b.F["hero"]), " foe_on=", SL.is_on(b.F["foe"]))
+		for side in ["hero", "foe"]:
+			var ms = b.F[side].find_children("*", "MeshInstance3D", true, false)
+			print("probe ", side, " meshes=", ms.size(), " overlays=", ms.map(func(m): return m.material_overlay != null))
 		await _shot(out, "fight")
 		quit()
 		return
