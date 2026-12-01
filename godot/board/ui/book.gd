@@ -91,12 +91,16 @@ static func pick_hero(host: Node, root: Control, current: String) -> String:
 	var pick := [""]
 	var done := [false]
 	var pics: Array = []
+	var sv := host.get_node_or_null("/root/Save")
 	for id in Roster.HEROES.keys():
+		var open: bool = sv == null or not sv.data is Dictionary or TFStory.can_play(sv.data, id)
 		var tier := Progress.shown_tier(Progress.state, id)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(270, 200)
 		b.focus_mode = Control.FOCUS_NONE
 		var tint := UIStyle.GOLD if id == current else (Roster.HEROES[id].get("color", UIStyle.BLUE) as Color)
+		if not open:
+			tint = Color("#5A3A99")   # still caught: the Gloom Zoo's purple
 		b.add_theme_stylebox_override("normal", UIStyle.glass(tint, 0.45, 22, 3))
 		b.add_theme_stylebox_override("hover", UIStyle.glass(tint.lightened(0.15), 0.55, 22, 3))
 		b.add_theme_stylebox_override("pressed", UIStyle.glass(tint.darkened(0.2), 0.7, 22, 3))
@@ -111,13 +115,25 @@ static func pick_hero(host: Node, root: Control, current: String) -> String:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(tr)
 		var rank: String = ["", " · Spark", " · Gold", " · Crown"][tier]
-		var lb := UIStyle.label(Roster.display_name(id) + rank, 24)
+		var lb := UIStyle.label(Roster.display_name(id) + rank if open else "???", 24)
+		if not open:
+			tr.modulate = Color(0.13, 0.06, 0.24)   # a silhouette, like its cage in the Gloom Zoo
 		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(lb)
 		var hid: String = id
-		b.pressed.connect(func():
-			pick[0] = hid
-			done[0] = true)
+		if open:
+			b.pressed.connect(func():
+				pick[0] = hid
+				done[0] = true)
+		else:
+			b.pivot_offset = b.custom_minimum_size * 0.5
+			b.pressed.connect(func():
+				if host.has_method("say"):
+					host.call("say", TFStory.line("locked"), 3.0)
+				var tw := b.create_tween()
+				tw.tween_property(b, "rotation", 0.06, 0.05)
+				tw.tween_property(b, "rotation", -0.06, 0.08)
+				tw.tween_property(b, "rotation", 0.0, 0.05))
 		grid.add_child(b)
 		pics.append([tr, id])
 	var back := UIStyle.button("Back", UIStyle.BLUE, Vector2(240, 90), 40)

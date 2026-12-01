@@ -9,6 +9,7 @@ var cards := {}
 var go: Button
 var name_l: Label
 var mode := ""   # "tournament" | "arcade" | "" (straight into a fight)
+var locked := {}   # toys still caught in the Gloom Zoo (core/story.gd): rescue them on the board
 
 const TILE := Vector2(232, 232)
 const GAP := 18.0
@@ -43,11 +44,20 @@ func _ready() -> void:
 	var card := Glass.frost(Vector2(gw + 52, gh + 48), Color(0.55, 0.45, 1.0, 0.16), 44.0)
 	card.position = Vector2(x0 - 26, y0 - 24)
 	ui.add_child(card)
+	for id in ids:
+		if not TFStory.can_play(Save.data, id):
+			locked[id] = true
 	for i in ids.size():
 		var id: String = ids[i]
-		var t := Tile.make(Tile.toy_tex(id), String(Data.char_def(id).get("name", id)).to_upper(), TFLook.color(id), TILE, false, 24)
+		var shut := locked.has(id)
+		var t := Tile.make(Tile.toy_tex(id), "???" if shut else String(Data.char_def(id).get("name", id)).to_upper(),
+			Color("#5A3A99") if shut else TFLook.color(id), TILE, false, 24)
 		t.position = Vector2(x0 + (i % COLS) * (TILE.x + GAP), y0 + (i / COLS) * (TILE.y + GAP))
-		t.pressed.connect(_pick.bind(id, true))
+		if shut:
+			_cage(t)
+			t.pressed.connect(_locked.bind(t))
+		else:
+			t.pressed.connect(_pick.bind(id, true))
 		ui.add_child(t)
 		cards[id] = t
 	# the picked toy's name on a banner under the plinth
@@ -67,6 +77,13 @@ func _ready() -> void:
 	name_l.position = plate.position
 	name_l.size = plate.size
 	ui.add_child(name_l)
+	if not locked.is_empty():
+		# how many are home, under the name plate: the reason to go play the board
+		var free_n := ids.size() - locked.size()
+		var cnt := Glass.label("%d of %d toys home" % [free_n, ids.size()], 34, Color("#C9A8FF"), 10)
+		cnt.position = Vector2(plate.position.x, plate.position.y + plate.size.y + 6)
+		cnt.size = Vector2(plate.size.x, 50)
+		ui.add_child(cnt)
 	var home := Glass.pill("BACK", Color("#6A6F86"), Vector2(220, 100), 40)
 	home.position = Vector2(40, 22)  # top corner, away from the big GO
 	home.pressed.connect(func(): Sound.sfx("tap"); Game.goto("modes" if mode != "" else "title"))
@@ -78,7 +95,8 @@ func _ready() -> void:
 	ui.add_child(go)
 	_bob(go)
 	var last: String = Save.data.get("lastToy", "")
-	_pick(last if last in ids else (ids[0] if ids.size() > 0 else "rex"), false)
+	var open_ids: Array = ids.filter(func(i): return not locked.has(i))
+	_pick(last if last in open_ids else (open_ids[0] if open_ids.size() > 0 else "rex"), false)
 	(cards[picked] as Button).grab_focus.call_deferred()
 	Sound.music("title")
 	Sound.say("Pick your toy!")
@@ -93,6 +111,25 @@ func _pick(id: String, speak: bool) -> void:
 	if speak:
 		Sound.sfx("select")
 		Sound.say(String(Data.char_def(id).get("name", "")))
+
+## A toy still caught: its picture as a dark silhouette behind the Gloom Zoo's bars.
+func _cage(t: Button) -> void:
+	var pic := t.get_node_or_null("face/pic") as TextureRect
+	if pic:
+		pic.modulate = Color(0.13, 0.06, 0.24)
+		var bars: Control = preload("res://scenes/zoo/zoo.gd").Bars.new()
+		bars.position = pic.position
+		bars.size = pic.size
+		pic.get_parent().add_child(bars)
+
+## A tap on a caught toy: a little shake, and Emma says how to bring it home.
+func _locked(t: Button) -> void:
+	Sound.sfx("tap")
+	Sound.say(TFStory.line("locked"))
+	var tw := t.create_tween()
+	tw.tween_property(t, "rotation", 0.05, 0.05)
+	tw.tween_property(t, "rotation", -0.05, 0.08)
+	tw.tween_property(t, "rotation", 0.0, 0.05)
 
 func _bob(c: Control) -> void:
 	c.pivot_offset = c.size * 0.5

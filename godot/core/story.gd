@@ -15,6 +15,14 @@ const ZOO_ORDER := ["roo", "rex", "rexlet", "squirrel", "arthur", "squire", "bas
 	"minnow", "crab", "witch", "frog", "tree", "jackknife", "wolfgang", "sprout", "imp", "bones", "payne", "nightwing"]
 ## real villains: never drawn or named as a Shadow Twin
 const REAL_FOES := ["nightwing", "payne"]
+## The toys every new player can pick before rescuing anyone (Matt, Dec 1: "toys locked
+## until rescued"). Battle Rex is the first fight's hero; each starter's own chapter still
+## frees someone new (Remy, then Bassford and Crookhook, then Jack-Knife and Wolfgang).
+const STARTERS := ["rex", "rockfish", "tree"]
+## Where each toy comes home, for "Next, rescue ... " (story board order)
+const WHERE := {"roo": "bedroom", "rex": "bedroom", "arthur": "castle", "bass": "fishing-pier",
+	"rockfish": "fishing-pier", "crookhook": "fishing-pier", "witch": "bog-shack", "tree": "haunted-forest",
+	"jackknife": "haunted-forest", "wolfgang": "haunted-forest", "payne": "final", "nightwing": "final"}
 
 static var _data := {}
 
@@ -44,6 +52,74 @@ static func fix(s) -> Dictionary:
 			s[k] = {}
 	s["v"] = VERSION
 	return s
+
+# ---------------------------------------------------------------- locked toys
+
+## The player's story state from a save's data, with the starters (and, the first time on
+## an older save, every toy the player already used) brought home. Stores it back.
+static func open(d: Dictionary) -> Dictionary:
+	var s := fix(d.get("story"))
+	if not bool(s.get("started", false)):
+		for id in STARTERS:
+			s.home[id] = true
+		# an older save keeps every toy it already played with: nothing is taken away
+		var toys = d.get("toys")
+		if toys is Dictionary:
+			for id in toys:
+				if toys[id] is Dictionary and int(toys[id].get("xp", 0)) > 0:
+					s.home[str(id)] = true
+		for k in ["lastToy"]:
+			if str(d.get(k, "")) != "":
+				s.home[str(d.get(k))] = true
+		var last = d.get("progress", {}).get("lastHero") if d.get("progress") is Dictionary else null
+		if last is String and last != "":
+			s.home[last] = true
+		var board_hero := _board_hero_played()
+		if board_hero != "":
+			s.home[board_hero] = true
+		s["started"] = true
+	d["story"] = s
+	return s
+
+## The board hero of a board already played on this device (the Progress autoload), or "".
+static func _board_hero_played() -> String:
+	var ml := Engine.get_main_loop()
+	if not ml is SceneTree:
+		return ""
+	var p = (ml as SceneTree).root.get_node_or_null("Progress")
+	if p == null or not p.get("state") is Dictionary:
+		return ""
+	var runs = p.state.get("board_runs")
+	if runs is Dictionary and not runs.is_empty():
+		return str(p.state.get("hero", ""))
+	return ""
+
+## The grown-up switch in Settings that opens every toy.
+static func all_open(d: Dictionary) -> bool:
+	return d.get("settings") is Dictionary and bool(d.settings.get("allToys", false))
+
+## Can the player pick this toy?
+static func can_play(d: Dictionary, id: String) -> bool:
+	return all_open(d) or is_home(open(d), id)
+
+## The next toy to rescue among `playable`, in story order, or "" when all are home.
+static func next_rescue(s: Dictionary, playable: Array) -> String:
+	for id in ZOO_ORDER:
+		if playable.has(id) and not is_home(s, id):
+			return id
+	return ""
+
+## "Next, rescue Young Arthur at the Castle!"
+static func next_line(id: String, nm: String) -> String:
+	var lines: Dictionary = data().get("lines", {})
+	var wheres: Dictionary = data().get("next_where", {})
+	var at := str(WHERE.get(id, "final"))
+	if at == "final":
+		# the Hunter and Czernobog aren't rescued: you face them at the end of the board
+		if id == "payne" and not nm.begins_with("the "):
+			nm = "the " + nm
+		return str(lines.get("next_final", "Next, face %s %s!")) % [nm, str(wheres.get("final", "at the end of the board"))]
+	return str(lines.get("next", "Next, rescue %s %s!")) % [nm, str(wheres.get(at, "on the board"))]
 
 static func seen(s: Dictionary, card: String) -> bool:
 	return bool(s.seen.get(card, false))
@@ -152,6 +228,10 @@ static func all_lines(names: Dictionary) -> Array:
 		out.append(str(lines.get("home", "%s is home!")) % nm)
 		out.append(str(lines.get("wild", "A %s wants to battle!")) % shadow_name(nm))
 		out.append(str(lines.get("skin", "")) % nm)
-	for k in ["zoo_title", "zoo_sub", "zoo_all"]:
+	for k in ["zoo_title", "zoo_sub", "zoo_all", "locked", "all_open"]:
 		out.append(str(lines.get(k, "")))
+	for id in WHERE:
+		if names.has(id):
+			out.append(next_line(id, names[id]))
+			out.append(str(lines.get("can_play", "")) % names[id])
 	return out.filter(func(t): return t.strip_edges() != "")

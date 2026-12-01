@@ -46,6 +46,7 @@ func _ready() -> void:
 	_slider("Voice", "voice", 1.0)
 	_toggle("Calm motion (less shake and flash)", "reducedMotion", false, "")
 	_toggle("Show frame rate", "showFps", false, "")
+	_toggle("All toys unlocked", "allToys", false, "Off: toys unlock as they are rescued on the board")
 	_reset_row()
 	var done := Glass.pill("DONE", Color("#2E9E44"), Vector2(360, 120), 56)
 	done.position = Vector2(960 - 180, 1080 - 150)

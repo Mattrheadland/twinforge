@@ -1,0 +1,102 @@
+# Headless test of the campaign story's locked toys (core/story.gd) and the toy pick.
+#   godot --headless --path godot -s res://tests/test_story.gd
+# A new player has the three starters; an older save keeps every toy it played; a toy
+# comes home on the board and can then be picked; the grown-up switch opens them all;
+# "Next, rescue..." names the next toy in story order. The real save is put back.
+extends SceneTree
+
+var passed := 0
+var failed := 0
+
+func _initialize() -> void:
+	_main.call_deferred()
+
+func ok(cond: bool, what: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("FAIL: ", what)
+
+func frames(n := 3) -> void:
+	for i in n:
+		await process_frame
+
+func _main() -> void:
+	var G: Node = root.get_node("Game")
+	var S: Node = root.get_node("Save")
+	var D: Node = root.get_node("Data")
+	var Story = load("res://core/story.gd")
+	await frames(2)
+	var keep: Dictionary = S.data.duplicate(true)
+	var playable: Array = D.playable_ids()
+
+	# a new player: the starters only
+	var d: Dictionary = S.default_save()
+	var st: Dictionary = Story.open(d)
+	for id in Story.STARTERS:
+		ok(Story.can_play(d, id), "starter %s is open" % id)
+	ok(not Story.can_play(d, "arthur"), "Young Arthur starts caught")
+	ok(not Story.can_play(d, "nightwing"), "Czernobog starts caught")
+	ok(d.get("story") == st and bool(st.get("started")), "the state is stored back")
+	ok(Story.next_rescue(st, playable) == "roo", "first to rescue is Remy (bedroom)")
+	ok(Story.next_line("roo", "Remy Roo") == "Next, rescue Remy Roo in the Bedroom!", "next line reads right")
+	ok(Story.next_line("payne", "Galactic Hunter") == "Next, face the Galactic Hunter at the end of the board!", "the Hunter comes at the end")
+	ok(Story.next_line("nightwing", "Czernobog") == "Next, face Czernobog at the end of the board!", "Czernobog isn't rescued")
+	for id in playable:
+		ok(Story.WHERE.has(id), "%s has a place to be rescued" % id)
+	# every playable toy comes home somewhere on the board
+	var freed := {}
+	for w in ["bedroom", "castle", "fishing-pier", "bog-shack", "haunted-forest"]:
+		for g in ["mid", "boss"]:
+			for id in Story.rescues(w, g):
+				freed[id] = true
+	for id in playable:
+		ok(freed.has(id) or id == "nightwing", "%s is freed by a board gate (Czernobog by the finale)" % id)
+
+	# a rescue opens the toy; opening twice changes nothing
+	Story.bring_home(st, ["roo"])
+	ok(Story.can_play(d, "roo"), "Remy can be picked once home")
+	Story.open(d)
+	ok(not Story.can_play(d, "arthur"), "opening again doesn't free anyone")
+	ok(Story.next_rescue(st, playable) == "arthur", "next is Young Arthur")
+
+	# the grown-up switch
+	d.settings["allToys"] = true
+	ok(Story.can_play(d, "nightwing"), "All toys unlocked opens Czernobog")
+	d.settings["allToys"] = false
+
+	# an older save keeps what it played: nothing is taken away
+	var old: Dictionary = S.default_save()
+	old["toys"] = {"witch": {"xp": 120, "level": 3}, "bass": {"xp": 0}}
+	old["lastToy"] = "crookhook"
+	Story.open(old)
+	ok(Story.can_play(old, "witch"), "a toy with xp stays open")
+	ok(Story.can_play(old, "crookhook"), "the last picked toy stays open")
+	ok(not Story.can_play(old, "bass"), "a toy never played stays caught")
+
+	# toy pick: caught toys are caged and can't be picked
+	S.data = S.default_save()
+	G.goto("toy_pick", {"mode": "arcade"})
+	await frames()
+	var tp = G.current
+	ok(tp.locked.has("arthur") and not tp.locked.has("rex"), "toy pick knows who is caught")
+	ok(not tp.locked.has(tp.picked), "it opens on a toy you have")
+	(tp.cards["arthur"] as Button).pressed.emit()
+	await frames(1)
+	ok(tp.picked != "arthur", "a caught toy can't be picked")
+	(tp.cards["rockfish"] as Button).pressed.emit()
+	await frames(1)
+	ok(tp.picked == "rockfish", "a starter can be picked")
+	S.data.settings["allToys"] = true
+	G.goto("toy_pick", {"mode": "arcade"})
+	await frames()
+	ok(G.current.locked.is_empty(), "with all toys unlocked nothing is caged")
+
+	S.data = keep
+	S.write()
+	if is_instance_valid(G.current):
+		G.current.queue_free()
+	await frames(4)
+	print("test_story: %d passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)

@@ -153,7 +153,14 @@
     "skin": "You earned the Shadow look for %s!",
     "zoo_title": "The Gloom Zoo",
     "zoo_sub": "Every toy still caught waits here. Pop its Shadow Twin to bring it home!",
-    "zoo_all": "Every toy is home!"
+    "zoo_all": "Every toy is home!",
+    "locked": "This toy is still caught in the Gloom Zoo. Win on the board to bring it home!",
+    "next": "Next, rescue %s %s!",
+    "next_final": "Next, face %s %s!",
+    "can_play": "You can play as %s now!",
+    "all_open": "Every toy is home. Pick anyone!"
   },
+  "next_where": {"bedroom": "in the Bedroom", "castle": "at the Castle", "fishing-pier": "at the Fishing Pier",
+    "bog-shack": "at the Bog Shack", "haunted-forest": "in the Haunted Forest", "final": "at the end of the board"},
   "shadow_pops_for_skin": 3
 }
