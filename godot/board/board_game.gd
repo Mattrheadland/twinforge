@@ -32,6 +32,7 @@ var roam_min := Vector3.ZERO
 var roam_max := Vector3.ZERO
 var _touches := {}      # finger index -> screen position, while looking around
 var _pinch_d := 0.0
+var _pinch_mid := Vector2.ZERO
 var cam_target_pos := Vector3.ZERO
 var cam_target_look := Vector3.ZERO
 var cam_look := Vector3.ZERO
@@ -657,7 +658,7 @@ func _follow() -> void:
 
 const ROAM_PITCH_NEAR := 44.4   # degrees down at a close look (the old map view's tilt)
 const ROAM_PITCH_FAR := 60.0    # a steeper, more top-down look once the whole board is in view
-const ROAM_NEAR := 10.0
+const ROAM_NEAR := 7.0       # closest free-look zoom (the play view is ~12 from the toy)
 const ROAM_MID := 34.0          # the old map view's distance; the tilt starts to steepen past it
 const ROAM_GLIDE := 2.0         # camera ease for the fly-out to the overview (slow, like a film shot)
 const ROAM_FOLLOW := 10.0       # camera ease while a finger moves it (quick, feels direct)
@@ -697,27 +698,50 @@ func _start_roam() -> void:
 	_touches.clear()
 	cam_mode = "roam"
 	hud.set_roam(true)
-	hud.caption("Pinch to zoom in. Drag to look around. Tap Back to see your toy.", 3.5)
+	hud.caption("Pinch anywhere to zoom in. Drag to look around. Tap Back to see your toy.", 3.5)
 
 func _end_roam() -> void:
 	_touches.clear()
 	hud.set_roam(false)
 
-## Keeps the look on the board. Zoomed right out, the whole board is already in view, so
-## the centre is held near the middle; the closer the zoom, the further it may roam.
+## Keeps the look on the board: close in, the point the camera looks at may go anywhere
+## over the islands (and a little past their edges); zoomed right out, the whole board
+## stays in the middle of the screen, so it never slides off into empty sea.
+const ROAM_EDGE := 6.0
 func _clamp_roam() -> void:
 	roam_k = ROAM_FOLLOW   # a finger is moving it now: follow quickly
-	roam_dist = clampf(roam_dist, ROAM_NEAR, roam_far)
-	var mid := (roam_min + roam_max) * 0.5
-	var free := 1.0 - smoothstep(ROAM_MID, roam_far, roam_dist)
-	var lo := mid.lerp(roam_min, free)
-	var hi := mid.lerp(roam_max, free)
-	roam_center.x = clampf(roam_center.x, lo.x, hi.x)
-	roam_center.z = clampf(roam_center.z, lo.z, hi.z)
+	roam_dist = clampf(roam_dist, ROAM_NEAR, roam_far * 1.12)
+	var c := (roam_min + roam_max) * 0.5
+	var half := (roam_max - roam_min) * 0.5 + Vector3(ROAM_EDGE, 0, ROAM_EDGE)
+	half *= lerpf(1.0, 0.13, smoothstep(roam_far * 0.45, roam_far, roam_dist))
+	roam_center.x = clampf(roam_center.x, c.x - half.x, c.x + half.x)
+	roam_center.z = clampf(roam_center.z, c.z - half.z, c.z + half.z)
 	roam_center.y = 0.0
 
-## Look around: one finger (or the mouse) drags the board, two fingers pinch to zoom,
-## the mouse wheel zooms. Only while the Map view is open; taps on buttons are left alone.
+## The spot on the ground (sea level) under a screen point, for where the free-look camera
+## is heading (not where it is mid-glide), so a finger stays on the same bit of board.
+func _roam_ground(p: Vector2) -> Vector3:
+	var vs := get_viewport().get_visible_rect().size
+	var eye := roam_center + _roam_dir(roam_dist) * roam_dist
+	var f := (roam_center - eye).normalized()
+	var right := f.cross(Vector3.UP).normalized()
+	var up := right.cross(f)
+	var tv := tan(deg_to_rad(cam.fov * 0.5))
+	var nx := 2.0 * p.x / maxf(vs.x, 1.0) - 1.0
+	var ny := 1.0 - 2.0 * p.y / maxf(vs.y, 1.0)
+	var ray := f + right * nx * tv * (vs.x / maxf(vs.y, 1.0)) + up * ny * tv
+	ray.y = minf(ray.y, -0.05)   # a point at or above the horizon: take a far point instead
+	return eye + ray * (-eye.y / ray.y)
+
+## Zoom by `factor` (under 1 = closer) about a screen point, so what is under it stays put.
+func _roam_zoom_at(p: Vector2, factor: float) -> void:
+	var before := _roam_ground(p)
+	roam_dist = clampf(roam_dist * factor, ROAM_NEAR, roam_far * 1.12)
+	roam_center += before - _roam_ground(p)
+
+## Look around: one finger (or the mouse) drags the board, two fingers pinch to zoom at the
+## pinch and slide to pan, the mouse wheel zooms at the pointer. Only while the Map view is
+## open; taps on buttons are left alone.
 func _unhandled_input(e: InputEvent) -> void:
 	if cam_mode != "roam":
 		return
@@ -729,31 +753,47 @@ func _unhandled_input(e: InputEvent) -> void:
 		else:
 			_touches.erase(t.index)
 		_pinch_d = _pinch_span()
+		_pinch_mid = _pinch_centre()
 	elif e is InputEventScreenDrag:
 		var d := e as InputEventScreenDrag
 		if not _touches.has(d.index):
 			return
+		var was: Vector2 = _touches[d.index]
 		_touches[d.index] = d.position
 		if _touches.size() >= 2:
 			var span := _pinch_span()
+			var mid := _pinch_centre()
+			var grab := _roam_ground(_pinch_mid)
 			if _pinch_d > 1.0 and span > 1.0:
-				roam_dist *= _pinch_d / span
+				roam_dist = clampf(roam_dist * _pinch_d / span, ROAM_NEAR, roam_far * 1.12)
+			roam_center += grab - _roam_ground(mid)
 			_pinch_d = span
+			_pinch_mid = mid
 		else:
-			var vh := get_viewport().get_visible_rect().size.y
-			var per_px := 2.0 * roam_dist * tan(deg_to_rad(cam.fov * 0.5)) / maxf(vh, 1.0)
-			roam_center -= Vector3(d.relative.x * per_px, 0, d.relative.y * per_px * 1.4)
+			roam_center += _roam_ground(was) - _roam_ground(d.position)
 		_clamp_roam()
 	elif e is InputEventMouseButton and e.pressed:
 		var mb := e as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			roam_dist *= 0.9
+			_roam_zoom_at(mb.position, 0.9)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			roam_dist *= 1.1
+			_roam_zoom_at(mb.position, 1.1)
 		_clamp_roam()
 	elif e is InputEventMagnifyGesture:
-		roam_dist /= maxf((e as InputEventMagnifyGesture).factor, 0.01)
+		var mg := e as InputEventMagnifyGesture
+		_roam_zoom_at(mg.position, 1.0 / maxf(mg.factor, 0.01))
 		_clamp_roam()
+	elif e is InputEventPanGesture:
+		var pg := e as InputEventPanGesture   # two-finger trackpad slide
+		var c := get_viewport().get_visible_rect().size * 0.5
+		roam_center += _roam_ground(c) - _roam_ground(c + pg.delta * 8.0)
+		_clamp_roam()
+
+func _pinch_centre() -> Vector2:
+	if _touches.size() < 2:
+		return Vector2.ZERO
+	var v: Array = _touches.values()
+	return ((v[0] as Vector2) + (v[1] as Vector2)) * 0.5
 
 func _pinch_span() -> float:
 	if _touches.size() < 2:
