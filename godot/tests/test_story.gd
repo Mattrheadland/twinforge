@@ -123,7 +123,7 @@ func _main() -> void:
 	var sc_src := FileAccess.get_file_as_string("res://ui/story_card.gd")
 	ok(sc_src.contains("\"gloom\": \"\"") and sc_src.contains("\"gloom\": \"czernobog\""), "the hidden voice has no name and Czernobog's voice")
 	var bg_src := FileAccess.get_file_as_string("res://board/board_game.gd")
-	ok(bg_src.contains("if id == hero_id:") and bg_src.contains("i != hero_id"), "the board never rescues the toy you're playing")
+	ok(bg_src.contains("if id == hero_id:") and bg_src.contains("or id == hero_id or"), "the board never rescues the toy you're playing")
 
 	# the grown-up switch
 	d.settings["allToysOpen"] = true
