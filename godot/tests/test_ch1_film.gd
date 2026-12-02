@@ -61,7 +61,7 @@ func _data() -> void:
 	# the v5 lines (script v5, Dec 2 2026), pinned so they hold on a machine without the script
 	var v5 := {2: ["pip", "Shadow Twins! Gloomy copies!"],
 		3: ["pip", "Remember our shadows getting sucked away? Somebody's turning them into copies. Even you!"],
-		6: ["pip", "Grab every Star Shard. Each one fills up the Forge Star. Let's go!"]}
+		6: ["pip", "Every Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!"]}
 	for n in v5:
 		var ln: Dictionary = d.shots[n - 1].line
 		ok(ln.who == v5[n][0] and ln.voice == "pip" and ln.text == v5[n][1], "shot %d has the v5 line (Pip): %s" % [n, ln.text])

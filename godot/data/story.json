@@ -127,7 +127,7 @@
         },
         {
           "who": "pip",
-          "text": "Grab every Star Shard. Each one fills up the Forge Star. Let's go!"
+          "text": "Every Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!"
         }
       ],
       "as": {
@@ -154,7 +154,7 @@
           },
           {
             "who": "pip",
-            "text": "Grab every Star Shard. Each one fills up the Forge Star. Let's go!"
+            "text": "Every Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!"
           }
         ]
       }
