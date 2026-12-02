@@ -264,6 +264,13 @@ func _pacing(player) -> void:
 				var settle := t + float(cc.get("move", 0.0)) + float(cc.get("delay", 0.0)) + 0.6
 				ok(settle <= la2 + 0.001, "shot %d: the cut at %.2f s settles before the line (%.2f <= %.2f)" % [n, t, settle, la2])
 		ncuts += sh.get("cuts_after_line", []).size()
+	# Dec 2 pacing floor (locked HANDOFF): the last shot holds at least 2 s after its line before
+	# the board comes back; wordless action shots at least 2.5 s
+	var last: Dictionary = shots[shots.size() - 1]
+	ok(float(last.get("hold", 0.0)) >= 2.0, "last shot holds at least 2 s after its line (%.1f)" % float(last.get("hold", 0.0)))
+	for sh in shots:
+		if not (int(sh.n) in SPOKEN):
+			ok(float(sh.get("len", 0)) >= 2.5, "wordless shot %d holds at least 2.5 s" % int(sh.n))
 	ok(ncuts >= 10, "shot variety: %d cutaways and set-up changes inside shots" % ncuts)
 	ok(total >= 35.0, "runs at least the locked 35 s (%.1f s)" % total)
 	print("ch2 runtime estimate: %.1f s" % total)
