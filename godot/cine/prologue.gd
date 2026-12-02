@@ -9,6 +9,8 @@
 ##   remy_on_pillow  the Boom bounces Remy onto the kid's pillow and shot 12's net catches the
 ##                   pile without him (default: true when hero is "roo")
 ##   layer           the CanvasLayer the film draws on (default 80)
+##   v5              the locked v5 script instead (cine/data/prologue_v5.json, cine/styles/style_v5.gd;
+##                   only some of its 37 shots are built so far, see style_v5.gd)
 ##
 ## Builds the whole film in its own SubViewport with its own 3D world (so it never touches the
 ## caller's scene or camera), on a CanvasLayer above everything, plays it, and frees it all
@@ -21,6 +23,7 @@ extends RefCounted
 
 const PLAYER := preload("res://cine/cine_player.gd")
 const STYLE := "res://cine/styles/style_a.gd"
+const STYLE_V5 := "res://cine/styles/style_v5.gd"   # the locked v5 script (Czernobog shown, the Gloom)
 const LAYER := 80
 
 static func play(host: Node, opts = {}) -> bool:
@@ -37,8 +40,9 @@ static func play(host: Node, opts = {}) -> bool:
 		return true
 	var player = PLAYER.new()
 	vp.add_child(player)
-	player.load_scene("prologue")
-	var st = load(STYLE).new()
+	var v5 := bool(o.get("v5", false))
+	player.load_scene("prologue_v5" if v5 else "prologue")
+	var st = load(STYLE_V5 if v5 else STYLE).new()
 	st.hero = hero
 	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
 	st.preview_rift = bool(o.get("rift", false))   # the shadow rift set piece (?cine=rift)
@@ -149,6 +153,9 @@ static func _swap_lines(player, hero: String) -> void:
 static func _filter(list: Array, st, player, o: Dictionary) -> Array:
 	var drop: Array = []
 	var skip = o.get("skip_shots", null)
+	var av = player.scene_data.get("as_variants", {}).get(str(st.hero), {})
+	if skip == null and av is Dictionary and av.has("skip"):
+		skip = av.skip   # v5: each grown-up run's own skips (Wanda, the Hunter, Czernobog)
 	if skip == null and str(st.hero) == "witch":
 		skip = player.scene_data.get("skip_if_player_is_witch", [13, 14])
 	for n in (skip if skip is Array else []):

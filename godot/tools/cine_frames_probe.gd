@@ -5,6 +5,7 @@ extends Node
 ## Each frame is "shot:seconds into the shot" and is saved as <shot>-<seconds>.png. Run with
 ## --fixed-fps so film time is frame-exact however slowly the software renderer draws.
 ## TF_PROBE_SIZE=WxH sets the window (default 1560x720, about the phone's landscape shape).
+## TF_PROBE_V5=1 plays the locked v5 script (style_v5.gd); TF_PROBE_RIFT=1 adds the rift shot (101).
 var _want := []
 var _player: Node
 var _out := ""
@@ -30,7 +31,12 @@ func _main() -> void:
 	add_child(host)
 	var t0 := Time.get_ticks_msec()
 	_watch()
-	var skipped: bool = await Prologue.play(host, {"hero": hero})
+	var opts := {"hero": hero}
+	if OS.get_environment("TF_PROBE_V5") != "":
+		opts["v5"] = true
+	if OS.get_environment("TF_PROBE_RIFT") != "":
+		opts["rift"] = true
+	var skipped: bool = await Prologue.play(host, opts)
 	print("film done in %d ms, skipped %s" % [Time.get_ticks_msec() - t0, skipped])
 	get_tree().quit(0)
 

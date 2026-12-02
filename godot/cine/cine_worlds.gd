@@ -339,7 +339,7 @@ class ShadowRift extends Node3D:
 
 ## Glowing eyes on the Galactic Hunter: two hot points and a soft glow, fixed to his helmet over
 ## the face's own red eyes. Returns the holder; set its "glow" meta via eye_glow_set.
-static func eye_glow(actor: Node3D) -> Node3D:
+static func eye_glow(actor: Node3D, col := Color(1.0, 0.25, 0.3)) -> Node3D:
 	var f = actor.f
 	if f == null or not ("P" in f) or not f.P.has("head"):
 		return null
@@ -353,7 +353,7 @@ static func eye_glow(actor: Node3D) -> Node3D:
 	# size and pose squash, applies on top, so the glow grows and shrinks with the toy)
 	var rel := ((f as Node3D).global_basis.inverse() * head.global_basis).get_scale().x
 	var k := 1.0 / maxf(0.00001, rel)
-	var col := Color(1.0, 0.25, 0.3)
+	holder.set_meta("k", k)
 	var sizes := [0.16, 0.16, 0.7]
 	var offs := [Vector3(0, 0, 0.07), Vector3(0, 0, -0.07), Vector3.ZERO]
 	for i in 3:

@@ -304,6 +304,8 @@ func _key_look(k: Dictionary) -> Vector3:
 		return Vector3.ZERO
 	if lk is Node3D:
 		return (lk as Node3D).global_position + k.get("lift", Vector3.ZERO)
+	if lk is Callable:   # a moving target (the ship in flight, a head)
+		return (lk as Callable).call()
 	return lk
 
 func _key_pos(k: Dictionary) -> Vector3:

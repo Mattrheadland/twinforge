@@ -1,6 +1,7 @@
 ## Probe: the board's watchdog frees the film while its set is still building; the late build
 ## must stop quietly (no errors, no crash) and Prologue.play must return.
-##   godot --headless --path godot res://tools/film_abort_probe.tscn   (TF_ABORT_FRAME=n, default 1)
+##   godot --headless --path godot res://tools/film_abort_probe.tscn   (TF_ABORT_FRAME=n, default 1;
+##   TF_PROBE_V5=1 for the locked v5 film)
 extends Node
 
 func _ready() -> void:
@@ -9,7 +10,7 @@ func _ready() -> void:
 func _go() -> void:
 	var done := [false, false]
 	var run := func():
-		done[1] = await Prologue.play(self, {"hero": "rex"})
+		done[1] = await Prologue.play(self, {"hero": "rex", "v5": OS.get_environment("TF_PROBE_V5") != ""})
 		done[0] = true
 	run.call()
 	var n := int(OS.get_environment("TF_ABORT_FRAME")) if OS.get_environment("TF_ABORT_FRAME") != "" else 1

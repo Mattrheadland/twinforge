@@ -3,7 +3,7 @@ extends Node
 ## TF_TAP="shot:secs" (fires what the shot still owes, the fire_all path) and presses SKIP at
 ## TF_SKIP="shot:secs". Prologue.play must return skipped=true and the film must be gone.
 ##   TF_CINE_FROM=6 TF_CINE_TO=9 TF_TAP=6:6.0 TF_SKIP=7:2.0 TF_PROBE_HERO=witch \
-##   godot --headless --path godot res://tools/film_skip_probe.tscn
+##   godot --headless --path godot res://tools/film_skip_probe.tscn   (TF_PROBE_V5=1: the v5 film)
 var _player: Node
 
 func _ready() -> void:
@@ -20,7 +20,7 @@ func _go() -> void:
 	var sk := _parse(OS.get_environment("TF_SKIP"))
 	var res := [false, false]
 	var run := func():
-		res[1] = await Prologue.play(self, {"hero": hero})
+		res[1] = await Prologue.play(self, {"hero": hero, "v5": OS.get_environment("TF_PROBE_V5") != ""})
 		res[0] = true
 	run.call()
 	var frames := 0

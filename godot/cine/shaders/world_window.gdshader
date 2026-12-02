@@ -21,6 +21,10 @@ uniform vec2 ship_at = vec2(0.3, 0.55);            // the ship's light, in view 
 uniform float ship = 0.0;
 uniform float rift = 0.0;
 uniform float rift_open = 1.0;
+uniform float arc = 0.0;          // the Star Bridge climbing away into the sky: a string of lamps
+uniform float arc_lit = 1.0;      // their brightness (the lamps die when the Hunter comes)
+uniform vec2 arc_from = vec2(-0.02, -0.04);   // where it leaves the horizon (view angles)
+uniform vec2 arc_size = vec2(0.42, 0.4);      // how far right and up it climbs
 
 varying vec3 wpos;
 
@@ -46,7 +50,7 @@ float stars(vec2 uv, float cells, float sz, float density) {
 	return on * (0.35 + 0.65 * h.y) * tw * smoothstep(sz, 0.0, d);
 }
 
-vec3 space(vec3 d, vec2 a, vec3 cam) {
+vec3 space(vec3 d, vec2 a, vec3 cam, bool main) {
 	vec3 col = vec3(0.006, 0.009, 0.03);
 	float n1 = texture(noise, a * 0.32 + vec2(0.13, 0.41)).r;
 	float n2 = texture(noise, a * 0.85 + vec2(n1 * 0.35, 0.07) + vec2(TIME * 0.003, 0.0)).r;
@@ -59,6 +63,9 @@ vec3 space(vec3 d, vec2 a, vec3 cam) {
 	col += vec3(0.2, 0.25, 0.48) * band * (0.35 + n3 * 0.6) * 0.5;
 	float s = stars(a, 60.0, 0.11, 0.45) + 0.8 * stars(a + 3.7, 140.0, 0.09, 0.5) + band * stars(a + 9.1, 260.0, 0.1, 0.6);
 	col += vec3(0.85, 0.92, 1.0) * s * 1.7;
+	if (!main) {
+		return col;
+	}
 	// a ringed planet up and to the left
 	vec2 pc = a - vec2(-0.42, 0.3);
 	float pr = 0.15;
@@ -82,6 +89,28 @@ vec3 space(vec3 d, vec2 a, vec3 cam) {
 	}
 	if (rp.y <= 0.0) {
 		col = mix(col, ringc, ring * 0.85);  // the near half, in front of it
+	}
+	// the Star Bridge climbing into the sky: a soft glowing road and a string of lamps
+	if (arc > 0.0) {
+		float road = 0.0;
+		float lamps = 0.0;
+		vec2 prev = arc_from;
+		for (int i = 1; i <= 18; i++) {
+			float t = float(i) / 18.0;
+			vec2 q = arc_from + vec2(0.9 * t * t + 0.1 * t, sin(t * 1.5)) * arc_size;
+			vec2 e = q - prev;
+			float h = clamp(dot(a - prev, e) / dot(e, e), 0.0, 1.0);
+			float dd = length(a - prev - e * h);
+			float wdt = mix(0.03, 0.006, t) * arc_size.y * 2.0;
+			road = max(road, (1.0 - smoothstep(0.0, wdt, dd)) * (1.0 - t * 0.6));
+			float ld = length(a - q);
+			float sz = mix(0.02, 0.005, t) * arc_size.y * 2.0;
+			float tw = 0.8 + 0.2 * sin(TIME * 3.0 + float(i) * 1.7);
+			lamps += exp(-ld / sz) * 1.6 * tw + exp(-ld / (sz * 5.0)) * 0.25;
+			prev = q;
+		}
+		col += vec3(0.35, 0.75, 1.0) * road * 0.55 * arc * arc_lit;
+		col += vec3(1.0, 0.82, 0.45) * lamps * arc * arc_lit;
 	}
 	// the ship's light: a hot point, a soft glow and a long thin flare
 	vec2 sp = a - ship_at;
@@ -144,7 +173,19 @@ void fragment() {
 	vec3 cam = CAMERA_POSITION_WORLD;
 	vec3 d = normalize(wpos - cam);
 	vec2 a = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0)));
-	vec3 col = mode == 1 ? shadow_void(a) : space(d, a, cam);
+	vec3 col;
+	if (mode == 1) {
+		col = shadow_void(a);
+	} else {
+		col = space(d, a, cam, true);
+		// the angle map wraps behind the viewer (a.x = +-PI): fade to a copy turned half round
+		// there, so the sky has no seam whichever way the camera looks
+		float wseam = smoothstep(2.3, 3.0, abs(a.x));
+		if (wseam > 0.0) {
+			vec2 b = vec2(atan(-d.x, d.z), a.y);
+			col = mix(col, space(d, b, cam, false), wseam);
+		}
+	}
 	if (rift > 0.5) {
 		vec2 p = UV * 2.0 - 1.0;
 		float ang = atan(p.y, p.x);

@@ -71,11 +71,12 @@ var back_glow: MeshInstance3D   # the cold glow over the box's back wall while t
 var eyes: Node3D     # the Hunter's glowing eyes
 var sil              # Worlds.Silhouette on the Hunter (backlit, then revealed)
 var rift             # Worlds.ShadowRift: the shadow dimension's portal (set piece, preview shot)
+var eye_col := Color(1.0, 0.25, 0.3)   # the Hunter's eye glow (style_v5 sets it before build)
 var LIGHT := {}      # the room's board-night light, kept so the entrance can kill it and bring it back
 const SHIP_FROM := Vector2(0.1, 0.72)   # the ship's light coming down out of the sky (view angles)
 const SHIP_AT := Vector2(0.21, 0.5)     # where it hovers over the bridge
 var THRESHOLD := Vector3(2.4, 0.24, -8.05)   # the Hunter's mark in the Star Bridge doorway
-var ARRIVE := Vector3(2.4, 0.24, -9.2)       # where the beam sets him down, out on the bridge
+var ARRIVE := Vector3(2.4, 0.24, -9.05)      # where the beam sets him down, out on the bridge
 var DIE_HIDE := Vector3(1.05, 0.0, 0.0)      # Rockfish ducks behind the giant die here
 
 # ------------------------------------------------------------------ build
@@ -103,7 +104,7 @@ func _entrance_props() -> void:
 	back_glow.visible = false
 	var h = p.actor("payne")
 	h.f.pose(0.0)   # one pose so the parts sit where they will be
-	eyes = Worlds.eye_glow(h)
+	eyes = Worlds.eye_glow(h, eye_col)
 	Worlds.eye_glow_set(eyes, 0.0)
 	sil = Worlds.Silhouette.new()
 	sil.attach(h)

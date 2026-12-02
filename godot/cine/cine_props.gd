@@ -561,12 +561,12 @@ class ToyBox extends Node3D:
 			else:
 				door_r = pv
 		if hole:
-			# deep space behind the opening: the pocket runs back from the wall's inside face to
-			# just short of the bedroom's back wall (z -10 in the room)
+			# deep space behind the opening: the pocket runs back 1 m from the wall's inside face,
+			# short of the bedroom's curtains and picture frame (which would show inside it)
 			pocket = load("res://cine/cine_worlds.gd").WorldPocket.new()
 			pocket.position = Vector3(door_x, 0.24, -hz + t)
 			add_child(pocket)
-			pocket.build(Vector3(2.1, 2.85, 1.58), 0, global_position + Vector3(door_x, 0.24, -hz + t), 0.55)
+			pocket.build(Vector3(2.1, 2.85, 1.0), 0, global_position + Vector3(door_x, 0.24, -hz + t), 0.55)
 			door_light.light_color = Color(0.55, 0.8, 1.0)
 			door_light.position = Vector3(0, 1.9, -0.55)
 			door_light.omni_range = 6.5
