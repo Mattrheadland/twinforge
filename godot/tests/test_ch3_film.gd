@@ -5,10 +5,10 @@
 # the film's spoken lines are the story card's (every hero's version); every line has an imported
 # voice clip and each playing-as swap its own; the shots follow the pacing rules (the camera
 # settles before a line, nothing starts mid-move, line-timed acting waits for the line's end);
-# every hero variant builds (Rockfish against his Shadow Twin, William Bassford with no Bassford at
-# the end of the pier, Crookhook with no hat in the water, Czernobog giant, the Galactic Hunter,
-# Remy) with the right cast; the Shadow Rockfish wears the villain look with glowing eyes;
-# SKIP ends the film and frees it.
+# every hero variant builds (Rockfish against his Shadow Twin, William Bassford facing his own
+# Shadow Twin at the end of the pier, Crookhook with no hat in the water, Czernobog giant, the
+# Galactic Hunter, Remy) with the right cast; the Shadow Rockfish and Bassford's Shadow Twin wear
+# the villain look with glowing eyes; SKIP ends the film and frees it.
 extends SceneTree
 
 const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
@@ -82,11 +82,11 @@ func _data() -> void:
 					for g in d.as_variants.get(hero, {}).get("lines", []):
 						hit = hit or (g.text == l.text and int(g.shot) == int(l.shot) and g.voice == "%s/%02d_%s" % [ID, int(l.shot), hero])
 					ok(hit, "%s playing-as line for shot %d matches, with its own clip" % [hero, int(l.shot)])
-		ok(want == 3, "three playing-as lines touch ch3 (Bassford 1, Crookhook 1, Galactic Hunter 1): %d" % want)
+		ok(want == 4, "four playing-as lines touch ch3 (Bassford 1, Crookhook 1, Galactic Hunter 1, Rockfish 1): %d" % want)
 	# the film's spoken lines are the story card's (after its narrator line), in every hero's version
 	var card: Dictionary = TFStory.card(ID)
 	ok(str(card.get("kicker", "")) == "Chapter 3" and str(card.get("title", "")) == "The Fishing Pier", "title card words from the story card")
-	for hero in ["rex", "bass", "crookhook", "payne"]:
+	for hero in ["rex", "bass", "crookhook", "payne", "rockfish"]:
 		var p = load("res://cine/cine_player.gd").new()
 		p.load_scene(ID)
 		p.voice_files = _vf(p)
@@ -118,7 +118,7 @@ func _voices() -> void:
 		ok(ResourceLoader.exists(path), "voice clip %s is imported" % path)
 		var st: AudioStream = load(path) if ResourceLoader.exists(path) else null
 		ok(st != null and st.get_length() > 1.0, "clip %d has sound (%.2f s)" % [n, st.get_length() if st else 0.0])
-	for v in ["05_bass", "03_crookhook", "03_payne"]:
+	for v in ["05_bass", "03_crookhook", "03_payne", "02_rockfish"]:
 		ok(ResourceLoader.exists("res://cine/voice/%s/%s.mp3" % [ID, v]), "playing-as clip %s is imported" % v)
 	var p = load("res://cine/cine_player.gd").new()
 	p.load_scene(ID)
@@ -133,6 +133,13 @@ func _voices() -> void:
 	p.voice_files = _vf(p)
 	Pro._swap_lines(p, "bass")
 	ok(p.voice_files[5].ends_with("/05_bass.mp3"), "Bassford run: shot 5 swaps to its own clip")
+	p.free()
+	p = load("res://cine/cine_player.gd").new()
+	p.load_scene(ID)
+	p.voice_files = _vf(p)
+	Pro._swap_lines(p, "rockfish")
+	ok(p.voice_files[2].ends_with("/02_rockfish.mp3") and p.lines[2].text == "Hey, that's your Shadow Twin, Rockfish!", "Rockfish run: shot 2 swaps to its own line and clip")
+	ok(p.voice_files[3].ends_with("/03.mp3") and p.voice_files[5].ends_with("/05.mp3"), "Rockfish run: shots 3 and 5 keep the story clips")
 	p.free()
 
 # ------------------------------------------------------------------ the film itself
@@ -189,12 +196,10 @@ func _film(hero: String, full: bool) -> void:
 	ok(st.hero == hero and player.actor("hero") != null, "%s: your toy is in the film" % hero)
 	var keys: Array = player.actors.keys()
 	keys.sort()
-	var want_keys := ["bass", "hero", "pip", "roo", "shadow_rockfish"]
+	var want_keys := ["hero", "pip", "roo", "shadow_bass", "shadow_rockfish"]
 	if hero == "roo":
 		want_keys.erase("roo")
-	if hero == "bass":
-		want_keys.erase("bass")
-	ok(keys == want_keys, "%s: cast is your toy, Pip, the Shadow Rockfish%s%s %s" % [hero, "" if hero == "roo" else ", Remy", "" if hero == "bass" else ", William Bassford", keys])
+	ok(keys == want_keys, "%s: cast is your toy, Pip, the Shadow Rockfish, Bassford's Shadow Twin%s %s" % [hero, "" if hero == "roo" else ", Remy", keys])
 	ok(is_equal_approx(st.HH, {"nightwing": 3.0, "roo": 1.25, "payne": 1.7, "bass": 0.95}.get(hero, 1.45)), "%s: your toy's size on the pier (%.2f)" % [hero, st.HH])
 	if hero == "nightwing":
 		ok(player.actor("hero").height() > player.actor("shadow_rockfish").height() * 1.5, "Czernobog is giant next to the Shadow Rockfish")
@@ -204,6 +209,10 @@ func _film(hero: String, full: bool) -> void:
 	ok(not _villain(player.actor("hero")), "%s: your toy is itself, not a shadow" % hero)
 	var re: Array = st.rock_eyes
 	ok(re.size() == 2 and re.all(func(e): return e.get_parent() is BoneAttachment3D and e.get_parent().bone_name == "head"), "%s: the Shadow Rockfish has two glowing eyes on its head bone" % hero)
+	# the figure under the last lantern is Bassford's Shadow Twin in every run (nobody looks free)
+	ok(_villain(player.actor("shadow_bass")), "%s: the fish under the last lantern is Bassford's villain Shadow Twin" % hero)
+	var be: Array = st.bass_eyes
+	ok(be.size() == 2 and be.all(func(e): return e.get_parent() is BoneAttachment3D and e.get_parent().bone_name == "head"), "%s: Bassford's Shadow Twin has two glowing eyes on its head bone" % hero)
 	ok((st.hat == null) == (hero == "crookhook"), "%s: %s" % [hero, "no hat in the water (Crookhook is wearing it)" if hero == "crookhook" else "Crookhook's hat floats by"])
 	ok(st.chest != null and st.coin != null, "%s: the emptied chest and the star coin" % hero)
 	ok(st.minnows.size() == 3 and st.crabs.size() == 3 and st.bubbles.size() == 5, "%s: three minnows, three Bubble Crabs, five bubbles" % hero)
@@ -216,6 +225,7 @@ func _film(hero: String, full: bool) -> void:
 	ok(player.letterbox > 0.99, "%s: Style A letterbox" % hero)
 	if full:
 		_pacing(player)
+	print("%s: ch3 runtime estimate %.1f s" % [hero, _runtime(player)])
 	# SKIP: ends the film, returns skipped, frees the stage
 	await create_timer(0.6).timeout
 	player.skip()
@@ -291,3 +301,17 @@ func _pacing(player) -> void:
 	ok(ncuts >= 9, "shot variety: %d cutaways and set-up changes inside shots" % ncuts)
 	ok(total >= 25.0, "runs at least the locked 25 s (%.1f s)" % total)
 	print("ch3 runtime estimate: %.1f s" % total)
+
+## the film's length for this hero: wordless shots' lengths plus each spoken shot's line start,
+## its clip and its hold
+func _runtime(player) -> float:
+	var total := 0.0
+	for sh in player.shots:
+		var n := int(sh.n)
+		if not (n in SPOKEN):
+			total += float(sh.get("len", 0))
+		else:
+			var c: Dictionary = sh.get("cam", {})
+			var la := float(sh.get("line_at", float(c.get("move", 0.0)) + 0.6))
+			total += la + player.style.line_len(n) + float(sh.get("hold", 0.0))
+	return total

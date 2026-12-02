@@ -89,7 +89,7 @@ func _main() -> void:
 	ok(not Story.home_lines("jackknife").is_empty() and not Story.home_lines("wolfgang").is_empty(), "Jack-Knife and Wolfgang each come home with a line")
 	ok(Story.home_lines("tree").is_empty(), "no home card for Spooky Tree (a starter, never caught)")
 	# playing as a toy the story talks about (grown-up "all toys" runs)
-	var pv := {"ch1": ["roo", "Shadow Twin, Remy"], "ch2": ["arthur", "Shadow Twin, Arthur"], "ch3": ["bass", "Home sweet pier"],
+	var pv := {"ch1": ["roo", "Shadow Twin, Remy"], "ch2": ["arthur", "Shadow Twin, Arthur"], "ch3": ["bass", "Shadow Twin, Bassford"],
 		"epilogue": ["nightwing", "empty jar"], "finale": ["nightwing", "last giant shadow"]}
 	for cid in pv:
 		ok(Story.card_for(cid, pv[cid][0]).lines.any(func(l): return str(l.text).contains(pv[cid][1])), "%s as %s reads right" % [cid, pv[cid][0]])
