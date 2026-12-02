@@ -145,6 +145,7 @@ func start_board(hero: String) -> void:
 					for n: Node3D in world.lily_nodes:
 						n.visible = false
 	_place_figures()
+	_dim_shards()
 	_make_token()
 	_make_die()
 	var sp: Dictionary = board.spaces[run.pos]
@@ -850,6 +851,7 @@ func _refresh_hud() -> void:
 	var rec := Progress.toy_rec(st, hero_id)
 	hud.set_hero(Roster.display_name(hero_id), Progress.tier_for_wins(int(rec.wins)), int(rec.wins))
 	hud.set_stars(int(st.stars))
+	hud.set_forge(ForgeMeter.fraction(st))
 	hud.set_items(run.items)
 
 func _save() -> void:
@@ -1081,8 +1083,12 @@ func _land() -> void:
 		"fight":
 			await _fight(sp)
 		"star":
-			await _star_burst(1)
-			say("You got a star!")
+			# a shard space: its Star Shard the first time in this save slot, a star after that
+			if ForgeMeter.take(Progress.state, int(run.pos)):
+				await _shard_found()
+			else:
+				await _star_burst(1)
+				say("You got a star!")
 		"lucky":
 			say("Lucky! Roll again!")
 			hud.banner("Lucky!", UIStyle.GREEN)
@@ -1121,6 +1127,63 @@ func _star_burst(n: int, add := true, shown := -1) -> void:
 	_refresh_hud()
 	await get_tree().create_timer(0.6).timeout
 
+## A Star Shard found: it rises out of the space, a spark flies from it to the Forge Star
+## meter, the meter brightens one step with a soft chime, and the space shows as used.
+## Shards are never spent, so nothing is added to the star counter.
+func _shard_found() -> void:
+	sfx("coin")
+	var th := _token_h()
+	var top := token.global_position + Vector3(0, maxf(3.4, th + 1.2), 0)
+	var s := Art.mesh_instance(_star_mesh(), Art.glow_mat(UIStyle.GOLD, 1.6), self, token.global_position + Vector3(0, maxf(1.6, th * 0.8), 0))
+	var tw := create_tween()
+	tw.tween_property(s, "global_position", top, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(s, "rotation:y", TAU * 2.0, 0.8)
+	tw.tween_property(s, "scale", Vector3.ZERO, 0.25)
+	tw.tween_callback(s.queue_free)
+	say("You found a Star Shard!")   # Emma, voiced (board/assets/voice)
+	_dim_shard(int(run.pos))
+	if _renders:
+		await get_tree().create_timer(0.5).timeout
+	await hud.forge.collect(cam.unproject_position(top), ForgeMeter.fraction(Progress.state),
+		func(): sfx("gem", 1.35, -5.0))
+	if _renders:
+		await get_tree().create_timer(0.4).timeout
+
+## Used shard spaces (this slot already took their shard) show dimmed on the map.
+func _dim_shards() -> void:
+	for id in ForgeMeter.shard_ids():
+		_dim_shard(int(id))
+
+func _dim_shard(id: int) -> void:
+	var fx := (world.get_node_or_null("MapFx") as MapFx) if world else null
+	if fx:
+		fx.set_shard_used(id, ForgeMeter.has(Progress.state, id))
+
+## A world's chapter gate won: the popped boss lets go of that world's leftover Star Shards.
+## A few sparks burst from where it stood and fly into the meter, one per missing step, each
+## with a chime, filling the world's share (about 1.5 s; calm motion: one soft fill). Nothing
+## shows when the dice already filled it.
+func _forge_gate(sp: Dictionary, pop_at: Vector3) -> void:
+	var steps: Array = ForgeMeter.gate_steps(Progress.state, int(sp.id))
+	if not ForgeMeter.win_gate(Progress.state, int(sp.id)) or steps.is_empty():
+		return
+	var vr := get_viewport().get_visible_rect()
+	var from := vr.get_center()
+	if not cam.is_position_behind(pop_at):
+		var p := cam.unproject_position(pop_at)
+		if vr.grow(-40).has_point(p):
+			from = p
+	await hud.forge.release(from, steps, func(k: int): sfx("gem", 1.15 + 0.12 * k, -5.0))
+
+## The Mountaintop: Pip catches the Hunter's Star Shard and the Forge Star is whole. Today it
+## follows chapter 6's card at the last gate ("He hands back the stolen shard"); the
+## Mountaintop film can call ForgeMeter.catch_hunter_shard itself (then this does nothing).
+func _forge_catch() -> void:
+	if not ForgeMeter.catch_hunter_shard(Progress.state):
+		return
+	_save()
+	await hud.forge.collect(get_viewport().get_visible_rect().get_center(), 1.0, func(): sfx("reward", 1.1, -3.0))
+
 # how tall the hero's board token stands (a giant toy's die and stars rise over its head)
 func _token_h() -> float:
 	return float(token.get_meta("height", 1.9)) if token and token.has_meta("height") else 1.9
@@ -1153,6 +1216,7 @@ func _boss(sp: Dictionary) -> void:
 	var f: Node3D = figures.get(sp.id)
 	if sp.final:
 		await _story_card("ch6" if foe == "nightwing" else "ch6_hiding")
+		await _forge_catch()
 	_play_music("boss")
 	var base := _behind(sp)
 	# stand back for a tall boss so all of him is in the shot (Czernobog is ~6 tall here)
@@ -1231,6 +1295,9 @@ func _battle(sp: Dictionary, boss: bool) -> Dictionary:
 
 func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 	_follow()
+	# where the foe stood, for the leftover shards a popped boss lets go of (_forge_gate)
+	var foe_fig = figures.get(sp.id)
+	var pop_at: Vector3 = ((foe_fig as Node3D).global_position if is_instance_valid(foe_fig) else sp.pos) + Vector3(0, 1.5, 0)
 	result["boss"] = sp.type == "boss"
 	var won: bool = result.get("won", false)
 	var out := Progress.award(Progress.state, hero_id, sp.foe, result)
@@ -1253,6 +1320,7 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 			run.items.clover = int(run.items.clover) - 1
 			extra = 1
 		await _star_burst(extra, true, int(out.stars) + extra)   # out.stars were added by Progress.award
+		await _forge_gate(sp, pop_at)
 		if out.evolved:
 			_freeze_board(true)
 			await Evolution.play(self, hero_id, int(out.tier_to))

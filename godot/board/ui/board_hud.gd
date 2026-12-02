@@ -1,5 +1,5 @@
-## The board's glassy HUD: hero chip with rank pips, star counter and items, the big
-## ROLL button, book / map / toy buttons, captions, banners, fork buttons, the star shop.
+## The board's glassy HUD: hero chip with rank pips, star counter and items, the Forge
+## Star meter under them (forge_star_chip.gd), the big ROLL button, book / map / toy buttons, captions, banners, fork buttons, the star shop.
 class_name BoardHUD
 extends CanvasLayer
 
@@ -13,6 +13,7 @@ var root: Control
 var roll_btn: Button
 var map_btn: Button
 var star_label: Label
+var forge: ForgeStarChip
 var hero_label: Label
 var rank_label: Label
 var pips: HBoxContainer
@@ -31,6 +32,7 @@ func _ready() -> void:
 	add_child(root)
 	_top_left()
 	_top_right()
+	_forge_meter()
 	_bottom()
 	_caption()
 	_banner()
@@ -75,6 +77,21 @@ func _top_right() -> void:
 	star_label = UIStyle.label("0", 46)
 	star_label.custom_minimum_size = Vector2(70, 0)
 	h.add_child(star_label)
+
+## The Forge Star meter: its own small chip right under the star counter (Star Shards fill
+## it and are never spent; the counter is the stars you spend).
+func _forge_meter() -> void:
+	forge = ForgeStarChip.new()
+	forge.anchor_left = 1.0
+	forge.anchor_right = 1.0
+	forge.offset_right = -18
+	forge.offset_left = -18
+	forge.offset_top = 112
+	forge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	root.add_child(forge)
+
+func set_forge(v: float) -> void:
+	forge.set_value(v)
 
 func _bottom() -> void:
 	roll_btn = UIStyle.button("ROLL", UIStyle.ORANGE, Vector2(250, 150), 64)
