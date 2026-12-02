@@ -48,23 +48,31 @@
       "lines": [
         {
           "who": "narrator",
-          "text": "Every toy in the toy box was made by the TwinForge, a magic workbench lit by the Forge Star."
+          "text": "Every toy in the toy box was made at the TwinForge, under the glowing Forge Star."
         },
         {
           "who": "narrator",
-          "text": "One night, a gloom storm rolled out of the Star Bridge door."
+          "text": "Far away in the Gloom, where nobody plays, Czernobog saw that star. Its light kept him out, so he sent a hunter."
         },
         {
           "who": "narrator",
-          "text": "Boom! The thunder cracked the Forge Star. Its shards flew everywhere, and the toys tumbled into the wrong worlds."
+          "text": "The hunter flew in from deep space with a jar of gloom. Pop! It tore a rip into the Gloom, and a shadow storm poured out."
         },
         {
           "who": "narrator",
-          "text": "A space hunter came down from the stars, and a shadow storm came with him. He grabbed one Star Shard and a net full of toys, and he was gone."
+          "text": "A giant shadow hand reached through, and every toy's shadow got sucked into the rip."
+        },
+        {
+          "who": "narrator",
+          "text": "Boom! The Forge Star cracked. Its Star Shards flew into every world, and the toys tumbled after them."
+        },
+        {
+          "who": "narrator",
+          "text": "The hunter grabbed one Star Shard and a net full of toys, and he was gone."
         },
         {
           "who": "pip",
-          "text": "Hi! I'm Pip, the last spark of the Forge Star."
+          "text": "Hi! I'm Pip, the last spark off Wanda's anvil."
         },
         {
           "who": "pip",
@@ -75,23 +83,99 @@
         "payne": [
           {
             "who": "narrator",
-            "text": "Every toy in the toy box was made by the TwinForge, a magic workbench lit by the Forge Star."
+            "text": "Every toy in the toy box was made at the TwinForge, under the glowing Forge Star."
           },
           {
             "who": "narrator",
-            "text": "One night, a gloom storm rolled out of the Star Bridge door."
+            "text": "Far away in the Gloom, where nobody plays, Czernobog saw that star. Its light kept him out, so he sent a shadowy hunter."
           },
           {
             "who": "narrator",
-            "text": "Boom! The thunder cracked the Forge Star. Its shards flew everywhere, and the toys tumbled into the wrong worlds."
+            "text": "The shadowy hunter crept through the little door with a jar of gloom. Pop! It tore a rip into the Gloom, and a shadow storm poured out."
           },
           {
             "who": "narrator",
-            "text": "A shadowy space hunter rode in on the storm. He grabbed one Star Shard and a net full of toys, and he was gone."
+            "text": "A giant shadow hand reached through, and every toy's shadow got sucked into the rip."
+          },
+          {
+            "who": "narrator",
+            "text": "Boom! The Forge Star cracked. Its Star Shards flew into every world, and the toys tumbled after them."
+          },
+          {
+            "who": "narrator",
+            "text": "The shadowy hunter grabbed one Star Shard and a net full of toys, and he was gone."
           },
           {
             "who": "pip",
-            "text": "Hi! I'm Pip, the last spark of the Forge Star."
+            "text": "Hi! I'm Pip, the last spark off Wanda's anvil."
+          },
+          {
+            "who": "pip",
+            "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+          }
+        ],
+        "nightwing": [
+          {
+            "who": "narrator",
+            "text": "Every toy in the toy box was made at the TwinForge, under the glowing Forge Star."
+          },
+          {
+            "who": "narrator",
+            "text": "Far away in the Gloom, where nobody plays, someone saw that star. Its light kept him out, so he sent a hunter."
+          },
+          {
+            "who": "narrator",
+            "text": "The hunter flew in from deep space with a jar of gloom. Pop! It tore a rip into the Gloom, and a shadow storm poured out."
+          },
+          {
+            "who": "narrator",
+            "text": "A giant shadow hand reached through, and every toy's shadow got sucked into the rip."
+          },
+          {
+            "who": "narrator",
+            "text": "Boom! The Forge Star cracked. Its Star Shards flew into every world, and the toys tumbled after them."
+          },
+          {
+            "who": "narrator",
+            "text": "The hunter grabbed one Star Shard and a net full of toys, and he was gone."
+          },
+          {
+            "who": "pip",
+            "text": "Hi! I'm Pip, the last spark off Wanda's anvil."
+          },
+          {
+            "who": "pip",
+            "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+          }
+        ],
+        "witch": [
+          {
+            "who": "narrator",
+            "text": "Every toy in the toy box was made at the TwinForge, under the glowing Forge Star."
+          },
+          {
+            "who": "narrator",
+            "text": "Far away in the Gloom, where nobody plays, Czernobog saw that star. Its light kept him out, so he sent a hunter."
+          },
+          {
+            "who": "narrator",
+            "text": "The hunter flew in from deep space with a jar of gloom. Pop! It tore a rip into the Gloom, and a shadow storm poured out."
+          },
+          {
+            "who": "narrator",
+            "text": "A giant shadow hand reached through, and every toy's shadow got sucked into the rip."
+          },
+          {
+            "who": "narrator",
+            "text": "Boom! The Forge Star cracked. Its Star Shards flew into every world, and the toys tumbled after them."
+          },
+          {
+            "who": "narrator",
+            "text": "The hunter grabbed one Star Shard and a net full of toys, and he was gone."
+          },
+          {
+            "who": "pip",
+            "text": "Hi! I'm Pip, the last spark off your anvil!"
           },
           {
             "who": "pip",
@@ -110,7 +194,7 @@
           "text": "Hello? Who's there?"
         },
         {
-          "who": "pip",
+          "who": "narrator",
           "text": "Shadow Twins! Gloomy copies!"
         },
         {
@@ -137,7 +221,7 @@
             "text": "Hello? Who's there?"
           },
           {
-            "who": "pip",
+            "who": "narrator",
             "text": "Shadow Twins! Gloomy copies!"
           },
           {
@@ -470,7 +554,7 @@
         },
         {
           "who": "narrator",
-          "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"
+          "text": "Then the rip at the end of the Star Bridge cracks wider, and Czernobog rises out of the Gloom!"
         },
         {
           "who": "nightwing",
@@ -497,7 +581,7 @@
           },
           {
             "who": "narrator",
-            "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"
+            "text": "Then the rip at the end of the Star Bridge cracks wider, and Czernobog rises out of the Gloom!"
           },
           {
             "who": "nightwing",
@@ -519,7 +603,7 @@
           },
           {
             "who": "narrator",
-            "text": "Then a giant shadow rises behind him. It's Czernobog, the Gloom Lord!"
+            "text": "Then the rip at the end of the Star Bridge cracks wider, and Czernobog rises out of the Gloom!"
           },
           {
             "who": "nightwing",
@@ -582,7 +666,7 @@
         },
         {
           "who": "narrator",
-          "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."
+          "text": "Czernobog shrinks down, down, down, to toy size. Pip pops a jar over him, and the rip into the Gloom zips shut."
         },
         {
           "who": "hunter",
@@ -601,7 +685,7 @@
           },
           {
             "who": "narrator",
-            "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."
+            "text": "Czernobog shrinks down, down, down, to toy size. Pip pops a jar over him, and the rip into the Gloom zips shut."
           },
           {
             "who": "hunter",
@@ -645,7 +729,7 @@
           },
           {
             "who": "narrator",
-            "text": "Czernobog shrinks down, down, down, to a tiny toy. Pop! Into a jar he goes."
+            "text": "Czernobog shrinks down, down, down, to toy size. Pip pops a jar over him, and the rip into the Gloom zips shut."
           },
           {
             "who": "pip",
@@ -716,7 +800,7 @@
         },
         {
           "who": "witch",
-          "text": "On Mount Gloom, nobody plays. Not ever. He wants every world just like it."
+          "text": "In the Gloom, nobody plays. Not ever. He wants every world just like it."
         },
         {
           "who": "witch",
@@ -728,7 +812,7 @@
         },
         {
           "who": "pip",
-          "text": "That was Czernobog. He's the hunter's Master!"
+          "text": "Czernobog has Wanda! He's the hunter's Master!"
         },
         {
           "who": "pip",
@@ -789,7 +873,7 @@
           },
           {
             "who": "witch",
-            "text": "On Mount Gloom, nobody plays. Not ever. He wants every world just like it."
+            "text": "In the Gloom, nobody plays. Not ever. He wants every world just like it."
           },
           {
             "who": "witch",
@@ -801,7 +885,7 @@
           },
           {
             "who": "pip",
-            "text": "That was Czernobog. He's the Shadow Hunter's Master!"
+            "text": "Czernobog has Wanda! He's the Shadow Hunter's Master!"
           },
           {
             "who": "pip",
@@ -835,7 +919,7 @@
           },
           {
             "who": "witch",
-            "text": "On Mount Gloom, nobody plays. Not ever. He wants every world just like it."
+            "text": "In the Gloom, nobody plays. Not ever. He wants every world just like it."
           },
           {
             "who": "witch",
