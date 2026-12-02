@@ -327,6 +327,7 @@ class Shard extends Node3D:
 		qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		qm.albedo_color = Color(2.4, 1.8, 0.8)
 		qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # use the dot's alpha (else it draws as a square)
 		qm.albedo_texture = load("res://cine/cine_props.gd").soft_dot()
 		q.material = qm
 		trail.mesh = q
@@ -969,6 +970,7 @@ static func sparks(parent: Node3D, pos: Vector3, n := 46, col := Color(2.6, 1.6,
 	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	qm.albedo_color = col
 	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # use the dot's alpha (else it draws as a square)
 	qm.albedo_texture = load("res://cine/cine_props.gd").soft_dot()
 	q.material = qm
 	s.mesh = q
@@ -1027,6 +1029,7 @@ class PipSpark extends Node3D:
 	var glow := 1.0
 	var awake := true        # eyes open
 	var worry := 0.0         # 0 happy .. 1 worried (big eyes, little round mouth)
+	var squint := 0.0        # 0 open .. 1 narrowed eyes (Pip peering at something)
 	var float_amt := 1.0
 	var body: MeshInstance3D
 	var bm: StandardMaterial3D
@@ -1084,6 +1087,7 @@ class PipSpark extends Node3D:
 		qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		qm.albedo_color = Color(2.4, 1.9, 0.9)
 		qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # use the dot's alpha (else it draws as a square)
 		qm.albedo_texture = load("res://cine/cine_props.gd").soft_dot()
 		q.material = qm
 		dust.mesh = q
@@ -1133,7 +1137,7 @@ class PipSpark extends Node3D:
 				_blink = randf_range(2.2, 4.2)
 		for e in eyes:
 			var big := 1.0 + worry * 0.35
-			e.scale = Vector3(0.85 * big, (0.12 if shut else 1.25 * big), 0.5)
+			e.scale = Vector3(0.85 * big, (0.12 if shut else 1.25 * big * (1.0 - 0.62 * squint)), 0.5)
 		mouth.scale = Vector3(lerpf(1.3, 0.7, worry), lerpf(0.45, 0.8, worry) + flap * 0.9, 0.4)
 		var g := clampf(glow, 0.0, 1.5)
 		light.light_energy = 0.9 * g
@@ -1340,3 +1344,145 @@ class Sleeper extends Node3D:
 			mound.scale.y = 0.42 + br * 0.025
 			head.scale.y = 0.5 + br * 0.012
 			arm.position.y = br * 0.012
+
+## A little Shadow Twin critter for the arrival films (a glossy-dark Rexlet, Minnow, Crab...):
+## the board's own minion figure (board/minions.gd, its own idle) in the Shadow Twin look, on a
+## pivot a shot can place, scurry, hop and turn, with a pair of glowing purple eyes. `lit`
+## (0..1) is how much of the gloom shows: 0 in the dark is just the eyes, 1 is the full glossy
+## Shadow Twin with its purple rim (tween it when a light comes up).
+class Critter extends Node3D:
+	var fig: Node3D
+	var at := Vector3.ZERO
+	var yaw := 0.0
+	var hop_y := 0.0
+	var lean := 0.0
+	var lit := 1.0:
+		set(v):
+			lit = v
+			_paint()
+	var eyes_on := 1.0
+	var eyes: Array = []
+	var eye_mat: StandardMaterial3D
+	var mat: ShaderMaterial
+	var _t := 0.0
+	var _blink := 1.0
+
+	## `h`: height in the world; `eye_at`: the eyes' centre in the figure's own units (about
+	## 1.0 tall, facing +Z); `eye_gap`: half the distance between them
+	func build(id: String, h: float, eye_at: Vector3, eye_gap: float) -> void:
+		fig = Minions.build(id)
+		add_child(fig)
+		fig.scale = Vector3.ONE * h
+		ShadowLook.apply(fig, true)
+		# its own copy of the shared Shadow Twin material, so `lit` can fade this film's gloom
+		# without touching a board figure's
+		mat = ShadowLook.material().duplicate()
+		for mi in fig.find_children("*", "MeshInstance3D", true, false):
+			if (mi as MeshInstance3D).material_overlay == ShadowLook.material():
+				(mi as MeshInstance3D).material_overlay = mat
+		eye_mat = StandardMaterial3D.new()
+		eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		eye_mat.albedo_color = Color(2.2, 1.0, 3.2)
+		var head: Node3D = fig.parts.get("head", fig)
+		# a soft purple glow around each eye, so a pair reads in the dark even small on a phone
+		var halo_mat := StandardMaterial3D.new()
+		halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		halo_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		halo_mat.billboard_keep_scale = true   # shrinks and blinks with its eye
+		halo_mat.albedo_color = Color(0.75, 0.35, 1.0, 0.55)
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(0.5, 0.0)
+		gt.width = 32
+		gt.height = 32
+		halo_mat.albedo_texture = gt
+		for s: float in [-1.0, 1.0]:
+			var e := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.075
+			sm.height = 0.15
+			sm.radial_segments = 8
+			sm.rings = 4
+			e.mesh = sm
+			e.material_override = eye_mat
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			e.scale = Vector3(0.8, 1.0, 0.45)
+			head.add_child(e)
+			e.position = head.transform.affine_inverse() * Vector3(s * eye_gap, eye_at.y, eye_at.z)
+			eyes.append(e)
+			var glow := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(0.42, 0.42)
+			glow.mesh = q
+			glow.material_override = halo_mat
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			e.add_child(glow)
+			glow.position = Vector3(0, 0, 0.05)
+		_blink = randf_range(0.4, 2.5)
+		_paint()
+
+	func _paint() -> void:
+		if mat == null:
+			return
+		var k := clampf(lit, 0.0, 1.0)
+		mat.set_shader_parameter("gloom", Color(0.13, 0.05, 0.26) * k)
+		mat.set_shader_parameter("edge", Color(0.72, 0.36, 1.0).lerp(Color(0.02, 0.0, 0.05), 1.0 - k))
+		mat.set_shader_parameter("amount", lerpf(1.0, 0.84, k))
+
+	func place(pos: Vector3, face_yaw := INF) -> void:
+		at = pos
+		if face_yaw != INF:
+			yaw = face_yaw
+		hop_y = 0.0
+		visible = true
+		position = at
+
+	func face(point: Vector3) -> void:
+		var d := point - at
+		yaw = atan2(d.x, d.z)
+
+	func hop(h := 0.15, dur := 0.3) -> Tween:
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "hop_y", h, dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(self, "hop_y", 0.0, dur * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		return tw
+
+	## a giggle: quick little bounces with a wiggle
+	func giggle(n := 3) -> void:
+		var tw: Tween = create_tween()
+		for i in n:
+			tw.tween_property(self, "hop_y", 0.06, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(self, "hop_y", 0.0, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if fig and fig.has_method("cheer"):
+			fig.cheer()
+
+	## skitter backwards to `to` (still facing the way it faced), with quick little steps
+	func skitter(to: Vector3, dur := 0.6) -> Tween:
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "at", to, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		var tb: Tween = create_tween()
+		for i in int(dur / 0.12):
+			tb.tween_property(self, "hop_y", 0.04, 0.06)
+			tb.tween_property(self, "hop_y", 0.0, 0.06)
+		return tw
+
+	func _process(dt: float) -> void:
+		_t += dt
+		position = at + Vector3(0, hop_y, 0)
+		rotation = Vector3(lean, yaw, 0)
+		_blink -= dt
+		var shut := false
+		if _blink < 0.0:
+			shut = true
+			if _blink < -0.12:
+				_blink = randf_range(1.2, 3.4)
+		for e in eyes:
+			(e as Node3D).visible = eyes_on > 0.01
+			(e as Node3D).scale = Vector3(0.8, 0.12 if shut else 1.0, 0.45) * maxf(0.01, eyes_on)
