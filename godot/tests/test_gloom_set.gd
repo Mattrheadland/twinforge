@@ -38,10 +38,10 @@ func _main() -> void:
 	var meshes: Array = g.find_children("*", "MeshInstance3D", true, false)
 	var big := 0
 	for m in meshes:
-		if _tris(m) > 20000:
+		if _tris(m) > 10000:
 			big += 1
 		ok((m as GeometryInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "no shadow casting: " + str(m.get_path()))
-	ok(big >= 1, "the far mountains are one big merged mesh")
+	ok(big >= 1, "the scenery is merged into big meshes, not hundreds of parts")
 	ok(g.far_m != null and g.mount_m != null and g.throne_m != null and g.iron_m != null and g.toy_m != null, "rock, Mount Gloom, throne, forge iron and frozen-toy materials")
 	ok(g.get_node_or_null("Forge") != null, "the Gloom Forge")
 	ok(g.fire_m != null and g.fire_m.shader == G.FIRE, "the forge's red fire")

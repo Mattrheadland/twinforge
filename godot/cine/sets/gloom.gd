@@ -342,6 +342,8 @@ class GloomSet extends Node3D:
 	var toy_m: ShaderMaterial        # the frozen toys
 	var fire_m: ShaderMaterial
 	var fire_halo: MeshInstance3D
+	var rim_glow: MeshInstance3D     # the forge's red haze over the rim (for the far views)
+	var motes: CPUParticles3D        # slow grey gloom motes drifting round the mountain
 	var embers: CPUParticles3D
 	var smoke: CPUParticles3D
 	var ash: CPUParticles3D
@@ -373,6 +375,19 @@ class GloomSet extends Node3D:
 		ash.initial_velocity_max = 0.6
 		ash.scale_amount_min = 0.4
 		ash.scale_amount_max = 1.3
+		# slow grey motes drifting through the dark round and under Mount Gloom, so even the
+		# darkest first seconds of the film have something alive in them
+		motes = M.particles(self, 120, 18.0, Color(0.55, 0.55, 0.58, 0.45), Color(0.35, 0.35, 0.38, 0.2), 0.32)
+		motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		motes.emission_box_extents = Vector3(34, 22, 30)
+		motes.position = Vector3(-26, -10, 44)
+		motes.direction = Vector3(0.3, 1, 0.1)
+		motes.spread = 60.0
+		motes.initial_velocity_min = 0.15
+		motes.initial_velocity_max = 0.45
+		motes.scale_amount_min = 0.5
+		motes.scale_amount_max = 1.6
+		motes.preprocess = 18.0
 		giant = M.Giant.new()
 		add_child(giant)
 		giant.position = STAND
@@ -385,8 +400,11 @@ class GloomSet extends Node3D:
 		hands.visible = false
 		if OS.get_environment("TF_CINE_LOG") != "":
 			print("gloom toys at ", toy_spots)
-		for m in [giant.mat, giant.wing_m, giant.bone_m, hands.mat]:
+		for m in [giant.mat, giant.wing_m, giant.bone_m]:
 			_mats.append(m)
+		hands.mat.set_shader_parameter("glow2_col", Color(0.62, 0.3, 1.0))
+		hands.mat.set_shader_parameter("glow2_r", 1.1)
+		hands.mat.set_shader_parameter("rim_k", 1.05)
 
 	# ---------------------------------------------------------------- sky
 
@@ -638,6 +656,8 @@ class GloomSet extends Node3D:
 		fire_m.set_shader_parameter("noise", Props.noise())
 		M.mi(root, M.commit(fst, true), fire_m)
 		fire_halo = Props.halo(root, Vector3(0, 2.3, 5.0), 9.0, Color(1.0, 0.16, 0.05), 0.55, 0.0)
+		# the forge's glow bleeding up over the rim, a faint red haze seen from far and below
+		rim_glow = Props.halo(root, Vector3(0, 7.0, 3.0), 30.0, Color(0.9, 0.12, 0.05), 0.24, 0.0)
 		# embers and smoke rising from the horns and the mouth
 		embers = M.particles(root, 70, 4.0, Color(1.0, 0.3, 0.12, 0.95), Color(0.5, 0.06, 0.03, 0.6), 0.16)
 		embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -682,22 +702,37 @@ class GloomSet extends Node3D:
 		var seat := PackedVector2Array([Vector2(-4.6, -3.0), Vector2(4.6, -3.0), Vector2(4.9, 2.6), Vector2(-4.9, 2.6)])
 		M.slab_into(st, seat, 3.6, 0.35, Transform3D(Basis.IDENTITY, base + Vector3(0, 1.8, 0.6)))
 		M.slab_into(st, PackedVector2Array([Vector2(-5.2, -3.2), Vector2(5.2, -3.2), Vector2(5.4, 3.0), Vector2(-5.4, 3.0)]), 0.6, 0.2, Transform3D(Basis.IDENTITY, base + Vector3(0, 3.8, 0.6)))
-		# the back: a fan of jagged spires, the middle one tallest, like a broken black crown
-		var spires := [[0.0, 22.0, 2.4, 0.0], [-2.6, 17.0, 1.9, 0.12], [2.6, 17.5, 1.9, -0.12], [-4.8, 12.5, 1.6, 0.26], [4.8, 13.0, 1.6, -0.26], [-6.4, 8.0, 1.2, 0.42], [6.4, 8.4, 1.2, -0.42]]
+		# the back: a fan of carved spires, the middle one tallest, like a broken black crown.
+		# Each is a tapering faceted blade (ridged like cut obsidian) with hooked spurs
+		# curling off its sides and a smaller blade growing beside it.
+		var srng := RandomNumberGenerator.new()
+		srng.seed = 23
+		var spires := [[0.0, 22.0, 2.2, 0.0], [-2.7, 17.0, 1.7, 0.12], [2.7, 17.5, 1.7, -0.12], [-4.9, 12.5, 1.4, 0.26], [4.9, 13.0, 1.4, -0.26], [-6.4, 8.0, 1.1, 0.42], [6.4, 8.4, 1.1, -0.42]]
 		for s in spires:
 			var x: float = s[0]
 			var h: float = s[1]
 			var w: float = s[2]
 			var lean: float = s[3]
-			var poly := PackedVector2Array([Vector2(-w, 0.0), Vector2(w, 0.0), Vector2(w * 0.85, h * 0.55), Vector2(w * 0.45, h * 0.62),
-				Vector2(w * 0.6, h * 0.8), Vector2(0.0, h), Vector2(-w * 0.6, h * 0.78), Vector2(-w * 0.4, h * 0.6), Vector2(-w * 0.9, h * 0.5)])
-			var b := Basis(Vector3(0, 0, 1), lean) * up
-			M.slab_into(st, poly, 1.4, 0.3, Transform3D(b, base + Vector3(x, 3.6, -2.6)))
-			# a ridge of thorns up each spire's face
+			var foot := base + Vector3(x, 3.2, -2.6)
+			var b := Basis(Vector3(0, 0, 1), lean) * Basis(Vector3.UP, srng.randf() * TAU)
+			# flattened front to back, so it reads as a carved blade, not a cone
+			var xf := Transform3D(b * Basis.from_scale(Vector3(1.0, 1.0, 0.55)) * Basis(Vector3(1, 0, 0), PI), foot)
+			M.peak_into(st, xf, w, h, 60 + int(x * 10.0), 9, 10, false)
+			var side := Basis(Vector3(0, 0, 1), lean) * Vector3.RIGHT
+			var upv := Basis(Vector3(0, 0, 1), lean) * Vector3.UP
+			# a smaller blade at its foot, leaning out
+			var sx := -1.0 if x > 0.0 else 1.0
+			if absf(x) < 0.1:
+				sx = 1.0 if srng.randf() < 0.5 else -1.0
+			M.peak_into(st, Transform3D(Basis(Vector3(0, 0, 1), lean + sx * -0.25) * Basis.from_scale(Vector3(1.0, 1.0, 0.6)) * Basis(Vector3(1, 0, 0), PI), foot + side * sx * w * 0.8), w * 0.55, h * 0.42, 90 + int(x * 10.0), 7, 6, false)
+			# hooked spurs curling up off both edges, up the blade
 			for k in 3:
-				var y := 3.6 + h * (0.3 + 0.18 * k)
-				var at := base + Vector3(x - sin(lean) * (y - 3.6), y, -1.8)
-				M.ttube_into(st, [at, at + Vector3(0, 0.5, 0.9), at + Vector3(0, 1.1, 1.3)], [0.32, 0.18, 0.0], 6)
+				var tt := 0.28 + 0.2 * k
+				var ww := w * (1.0 - tt) * 0.8
+				for e in [-1.0, 1.0]:
+					var at: Vector3 = foot + upv * h * tt + side * e * ww
+					var o: Vector3 = side * e
+					M.ttube_into(st, M.curve(at, at + o * 1.0 + upv * 0.3, at + o * 1.2 + upv * 1.3, 6), [0.3, 0.26, 0.2, 0.13, 0.06, 0.0], 7)
 		# the backrest panel between the spires
 		M.slab_into(st, PackedVector2Array([Vector2(-4.4, 0.0), Vector2(4.4, 0.0), Vector2(3.6, 10.0), Vector2(0.0, 12.0), Vector2(-3.6, 10.0)]), 1.0, 0.3, Transform3D(up, base + Vector3(0, 3.6, -2.0)))
 		# armrests that end in great claws gripping orbs of stone
@@ -767,6 +802,7 @@ class GloomSet extends Node3D:
 		var breath := forge_glow * (0.86 + 0.1 * sin(_t * 1.3) + 0.05 * sin(_t * 4.7 + 1.0))
 		fire_m.set_shader_parameter("lit", 0.55 + 0.45 * breath)
 		(fire_halo.material_override as ShaderMaterial).set_shader_parameter("energy", 0.5 * breath)
+		(rim_glow.material_override as ShaderMaterial).set_shader_parameter("energy", 0.24 * breath)
 		var fp := forge_point()
 		var ep: Vector3 = giant.eye_point()
 		for m in _mats:
@@ -775,6 +811,12 @@ class GloomSet extends Node3D:
 			m.set_shader_parameter("glow_r", 9.0)
 			m.set_shader_parameter("glow2_pos", ep)
 			m.set_shader_parameter("glow2_e", eye_light)
+		# the jar's purple light on the hand that holds it
+		if hands.visible:
+			hands.mat.set_shader_parameter("glow_pos", fp)
+			hands.mat.set_shader_parameter("glow_e", 0.8 * breath)
+			hands.mat.set_shader_parameter("glow2_pos", hands.jar.global_position + Vector3(0, 0.35, 0))
+			hands.mat.set_shader_parameter("glow2_e", 0.4 + 2.2 * hands.jar.fill)
 		# the Forge Star twinkles, tiny and far
 		for h in star.get_children():
 			if h.has_meta("base"):
@@ -805,7 +847,7 @@ static func teddy(st: SurfaceTool, xf: Transform3D) -> void:
 	var M = load(SELF)
 	var E := func(p: Vector3, r: Vector3, g: float, b := Basis.IDENTITY):
 		M._c(st, g)
-		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 14, 9)
+		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 10, 7)
 	E.call(Vector3(0, 0.44, 0), Vector3(0.36, 0.42, 0.31), 0.46)
 	E.call(Vector3(0, 0.42, 0.13), Vector3(0.24, 0.3, 0.21), 0.66)
 	E.call(Vector3(0, 0.98, 0.02), Vector3(0.3, 0.28, 0.27), 0.46)
@@ -827,7 +869,7 @@ static func soldier(st: SurfaceTool, xf: Transform3D) -> void:
 	var M = load(SELF)
 	var E := func(p: Vector3, r: Vector3, g: float, b := Basis.IDENTITY):
 		M._c(st, g)
-		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 12, 8)
+		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 9, 6)
 	var T := func(pts: Array, r: Array, g: float):
 		M._c(st, g)
 		var w := []
@@ -870,7 +912,7 @@ static func horse(st: SurfaceTool, xf: Transform3D) -> void:
 	var M = load(SELF)
 	var E := func(p: Vector3, r: Vector3, g: float, b := Basis.IDENTITY):
 		M._c(st, g)
-		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 14, 9)
+		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 10, 7)
 	var T := func(pts: Array, r: Array, g: float):
 		M._c(st, g)
 		var w := []
@@ -905,7 +947,7 @@ static func jack(st: SurfaceTool, xf: Transform3D) -> void:
 	var M = load(SELF)
 	var E := func(p: Vector3, r: Vector3, g: float, b := Basis.IDENTITY):
 		M._c(st, g)
-		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 14, 9)
+		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 10, 7)
 	M._c(st, 0.5)
 	var sq := PackedVector2Array([Vector2(-0.27, -0.27), Vector2(0.27, -0.27), Vector2(0.27, 0.27), Vector2(-0.27, 0.27)])
 	M.slab_into(st, sq, 0.54, 0.04, xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.27, 0)))
@@ -941,7 +983,7 @@ static func robot(st: SurfaceTool, xf: Transform3D) -> void:
 	var M = load(SELF)
 	var E := func(p: Vector3, r: Vector3, g: float, b := Basis.IDENTITY):
 		M._c(st, g)
-		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 12, 8)
+		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 9, 6)
 	var T := func(pts: Array, r: Array, g: float):
 		M._c(st, g)
 		var w := []
@@ -985,7 +1027,7 @@ static func duck(st: SurfaceTool, xf: Transform3D) -> void:
 	var M = load(SELF)
 	var E := func(p: Vector3, r: Vector3, g: float, b := Basis.IDENTITY):
 		M._c(st, g)
-		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 14, 9)
+		M.ellipsoid_into(st, xf * Transform3D(b, p), r, 10, 7)
 	E.call(Vector3(0, 0.3, 0), Vector3(0.18, 0.17, 0.27), 0.82)
 	E.call(Vector3(0, 0.36, -0.25), Vector3(0.08, 0.07, 0.08), 0.82, Basis(Vector3(1, 0, 0), -0.6))
 	E.call(Vector3(0, 0.55, 0.17), Vector3(0.12, 0.12, 0.12), 0.82)
@@ -1090,7 +1132,6 @@ class Giant extends Node3D:
 	const EYE_COL := Color(1.0, 0.13, 0.08)
 
 	func build(height: float) -> void:
-		var M = load(SELF)
 		pivot = Node3D.new()
 		add_child(pivot)
 		k = height / 1.893
@@ -1098,30 +1139,55 @@ class Giant extends Node3D:
 		mat = ShaderMaterial.new()
 		mat.shader = GIANT
 		mat.set_shader_parameter("noise", Props.noise())
+		wing_m = ShaderMaterial.new()
+		wing_m.shader = WING
+		wing_m.set_shader_parameter("noise", Props.noise())
+		bone_m = ShaderMaterial.new()
+		bone_m.shader = GIANT
+		bone_m.set_shader_parameter("noise", Props.noise())
+		bone_m.set_shader_parameter("use_tex", false)
+		bone_m.set_shader_parameter("skin_scale", 9.0)
+		_fist_rest = {"arm_front": Vector3(0.048, 0.584, 0.361), "arm_back": Vector3(0.045, 0.579, -0.347)}
+		# His model is in the rest of the art, which lands a little after the game starts
+		# on a first visit (autoload/packs.gd). The film only plays from screens that wait
+		# for it (Game._needs_more_art: "board", "cine"), so it is normally here; if it
+		# ever isn't, he is put together the moment it lands, never left out.
 		if ResourceLoader.exists(GIANT_GLB):
-			var ps: PackedScene = load(GIANT_GLB)
-			model = ps.instantiate()
-			pivot.add_child(model)
-			skel = model.find_child("Skeleton3D", true, false)
-			for n in model.find_children("*", "MeshInstance3D", true, false):
-				body_mi = n
-			for b in ["albedo", "normal", "emit"]:
-				var p := GIANT_TEX % b
-				if ResourceLoader.exists(p):
-					mat.set_shader_parameter(b + "_tex", load(p))
-			if body_mi:
-				body_mi.material_override = mat
-				body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				body_mi.extra_cull_margin = 2.0
-			for ap in model.find_children("*", "AnimationPlayer", true, false):
-				(ap as AnimationPlayer).stop()
+			_load_model()
+		else:
+			var packs := get_node_or_null("/root/Packs")
+			if packs and packs.has_signal("rest_ready"):
+				packs.rest_ready.connect(_load_model, CONNECT_ONE_SHOT)
+
+	## true once his model, wings and eyes are built
+	func has_model() -> bool:
+		return model != null
+
+	func _load_model() -> void:
+		if model or not ResourceLoader.exists(GIANT_GLB):
+			return
+		var ps: PackedScene = load(GIANT_GLB)
+		model = ps.instantiate()
+		pivot.add_child(model)
+		skel = model.find_child("Skeleton3D", true, false)
+		for n in model.find_children("*", "MeshInstance3D", true, false):
+			body_mi = n
+		for b in ["albedo", "normal", "emit"]:
+			var p := GIANT_TEX % b
+			if ResourceLoader.exists(p):
+				mat.set_shader_parameter(b + "_tex", load(p))
+		if body_mi:
+			body_mi.material_override = mat
+			body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body_mi.extra_cull_margin = 2.0
+		for ap in model.find_children("*", "AnimationPlayer", true, false):
+			(ap as AnimationPlayer).stop()
 		if skel:
 			for i in skel.get_bone_count():
 				_rest.append(skel.get_bone_global_rest(i))
 				_G.append(skel.get_bone_global_rest(i))
 				_bone[skel.get_bone_name(i)] = i
 			_ok = _bone.has("head") and _bone.has("chest")
-		_fist_rest = {"arm_front": Vector3(0.048, 0.584, 0.361), "arm_back": Vector3(0.045, 0.579, -0.347)}
 		_wings()
 		_eyes()
 		_pose()
@@ -1206,8 +1272,10 @@ class Giant extends Node3D:
 			var wr: Vector3 = Z.call(Vector3(-0.3, 2.5, 0.36))        # wrist: a hooked peak over his shoulder
 			# the fingers fan out from the wrist, the long ones flaring wide and low like a
 			# torn cloak, the short ones tucked back
-			var knuck := [Z.call(Vector3(-0.22, 2.3, 0.5)), Z.call(Vector3(-0.38, 2.22, 0.56)), Z.call(Vector3(-0.52, 2.2, 0.5)), Z.call(Vector3(-0.5, 2.28, 0.34))]
-			var tips := [Z.call(Vector3(-0.18, 0.5, 0.96)), Z.call(Vector3(-0.42, 0.18, 0.86)), Z.call(Vector3(-0.6, 0.22, 0.62)), Z.call(Vector3(-0.5, 0.42, 0.32))]
+			# (the fingers fan back in depth too, so seen from the side the wing is a deep
+			# pleated fold, not a flat board)
+			var knuck := [Z.call(Vector3(-0.2, 2.3, 0.5)), Z.call(Vector3(-0.42, 2.22, 0.56)), Z.call(Vector3(-0.62, 2.18, 0.48)), Z.call(Vector3(-0.58, 2.28, 0.32))]
+			var tips := [Z.call(Vector3(0.1, 0.42, 0.8)), Z.call(Vector3(-0.3, 0.12, 0.94)), Z.call(Vector3(-0.78, 0.24, 0.62)), Z.call(Vector3(-0.62, 0.44, 0.3))]
 			# arm bones
 			M.ttube_into(bst, [sh, sh.lerp(el, 0.5), el], [0.075, 0.06, 0.058], 10)
 			M.ttube_into(bst, [el, el.lerp(wr, 0.5), wr], [0.058, 0.046, 0.052], 10)
@@ -1222,9 +1290,10 @@ class Giant extends Node3D:
 			for f in 4:
 				var kn: Vector3 = knuck[f]
 				var tp: Vector3 = tips[f]
-				var mid: Vector3 = kn.lerp(tp, 0.5) + (kn - sh).normalized() * 0.04
+				# each finger bows out and back like a bent bone, so the edges curve and the fold has depth
+				var mid: Vector3 = kn.lerp(tp, 0.45) + Vector3(-0.06 - 0.03 * f, 0.0, (0.14 - 0.02 * f) * s)
 				var pts: Array = [wr] + M.curve(kn, mid, tp, 7)
-				var rr := [0.042, 0.036, 0.031, 0.026, 0.021, 0.016, 0.011, 0.005]
+				var rr := [0.05, 0.044, 0.037, 0.03, 0.024, 0.018, 0.012, 0.005]
 				M.ttube_into(bst, pts, rr, 8)
 				fpts.append(pts)
 			# membrane panels: the arm to finger 0, finger 0 to 1, ..., finger 3 back to his side
@@ -1234,7 +1303,7 @@ class Giant extends Node3D:
 			for e in edges.size() - 1:
 				var A: Array = _resample(edges[e], 12)
 				var B: Array = _resample(edges[e + 1], 12)
-				var bulge: Vector3 = Z.call(Vector3(-0.06, 0, 0.07)) + off
+				var bulge: Vector3 = Z.call(Vector3(-0.1, 0, -0.1)) + off   # sags in between the bones, so they stand proud
 				for i in 11:
 					for j in 6:
 						var u0 := float(j) / 6.0
@@ -1246,24 +1315,17 @@ class Giant extends Node3D:
 							var b: Vector3 = B[ii]
 							var p := a.lerp(b, u)
 							# the skin sags between bones, and scallops up at the trailing edge
-							p += bulge * sin(u * PI) * 0.6
+							# (the sag is deepest mid-panel and fades toward the knuckles)
+							p += bulge * sin(u * PI) * (0.35 + 0.65 * float(ii) / 11.0)
 							if ii == 11:
-								p += Vector3(0, 0.07, 0) * sin(u * PI)
+								p += Vector3(0, 0.11, 0) * sin(u * PI)
 							return p
 						var q := [[P.call(u0, v0, i), Vector2(u0, v0)], [P.call(u1, v0, i), Vector2(u1, v0)], [P.call(u1, v1, i + 1), Vector2(u1, v1)], [P.call(u0, v1, i + 1), Vector2(u0, v1)]]
 						for kk in [0, 1, 2, 0, 2, 3]:
 							mst.set_uv(q[kk][1])
 							mst.add_vertex(q[kk][0])
-		wing_m = ShaderMaterial.new()
-		wing_m.shader = WING
-		wing_m.set_shader_parameter("noise", Props.noise())
 		var wm = M.mi(wings, M.commit(mst, true, true), wing_m)
 		wm.extra_cull_margin = 1.0
-		bone_m = ShaderMaterial.new()
-		bone_m.shader = GIANT
-		bone_m.set_shader_parameter("noise", Props.noise())
-		bone_m.set_shader_parameter("use_tex", false)
-		bone_m.set_shader_parameter("skin_scale", 9.0)
 		M.mi(wings, M.commit(bst), bone_m)
 
 	## points evenly spaced along a polyline
@@ -1514,7 +1576,8 @@ class GloomJar extends Node3D:
 		set(v):
 			seal = v
 			if stopper:
-				stopper.position = Vector3(0, lerpf(1.25, 0.66, v), 0)
+				stopper.position = Vector3(0, lerpf(1.9, 0.66, v), 0)
+				stopper.visible = v > 0.001
 
 	func build() -> void:
 		var M = load(SELF)
@@ -1656,6 +1719,7 @@ static func shots(st) -> Array:
 		jar.fill = 0.0
 		jar.seal = 0.0
 		g.sky_m.set_shader_parameter("crack_open", 1.0)
+		g.sky_m.set_shader_parameter("dim", 1.0)
 
 	# 1. Black, then fade up on the Gloom. No colour at all. Upside-down black mountains, dead
 	#    grey stars. On top of Mount Gloom, one red glow: the Gloom Forge. Grey toys sit around
@@ -1666,7 +1730,7 @@ static func shots(st) -> Array:
 			gz.shade = 0.85      # a black shape on his throne; he isn't shown yet
 			p.music_stop(0.05)
 			p.music(MUSIC, 2.5, 0.95),
-		"cam": {"from": {"pos": at.call(Vector3(-44, -16, 78)), "look": at.call(Vector3(-4, -6, -4)), "fov": 40.0},
+		"cam": {"from": {"pos": at.call(Vector3(-44, -16, 78)), "look": at.call(Vector3(-4, 1, -4)), "fov": 42.0},
 			"to": {"pos": at.call(Vector3(-36, 2.5, 60)), "look": at.call(Vector3(-2, 3, -6)), "fov": 36.0},
 			"move": 6.4, "ease": "inout"},
 		"ev": [
@@ -1701,8 +1765,8 @@ static func shots(st) -> Array:
 			# down low before him, the camera tilts up past his lifted face to the sky: the
 			# crack, and far, far away in it, the tiny gold star
 			[4.6, func():
-				p.recam({"to": {"pos": at.call(Vector3(3.0, 1.5, 3.6)), "look": func(): return gz.head_point() + Vector3(0.5, 6.4, -1.0), "fov": 52.0},
-					"move": 4.6, "ease": "inout"}, "glide")],
+				p.recam({"to": {"pos": at.call(Vector3(3.0, 1.5, 3.6)), "look": func(): return gz.head_point() + Vector3(0.4, 7.4, -1.3), "fov": 56.0},
+					"move": 4.0, "ease": "inout"}, "glide")],
 		],
 		"line_at": 6.4, "hold": 2.2})
 
@@ -1728,7 +1792,8 @@ static func shots(st) -> Array:
 		var lowb := hb * Basis(Vector3(1, 0, 0), 0.12) * Basis(Vector3(0, 0, 1), 0.1)
 		hd.low.global_transform = Transform3D(lowb, jar_at - lowb * Vector3(0.62, 0.2, 0.0))
 		var highb := hb * Basis(Vector3(0, 1, 0), 0.5) * Basis(Vector3(0, 0, 1), -0.18)
-		hd.high.global_transform = Transform3D(highb, jar_at + Vector3(0, 1.75, 0) - highb * Vector3(0.62, 0.0, 0.0) + side * 0.15)
+		# (high over the jar, above the frame: only the gloom pouring from it shows)
+		hd.high.global_transform = Transform3D(highb, jar_at + Vector3(0, 2.5, 0) - highb * Vector3(0.62, 0.0, 0.0) + side * 0.15)
 		hd.lay_stream()
 	S.append({"n": 3, "in": {"kind": "dip", "dur": 0.9},
 		"setup": func():
@@ -1736,6 +1801,8 @@ static func shots(st) -> Array:
 			gz.look = 0.15
 			gz.arms = 1.0
 			gz.eye = 1.0
+			gz.shade = 0.65      # his body falls back into the dark behind the hand
+			g.sky_m.set_shader_parameter("dim", 0.4)
 			gz._pose()
 			hold_hands.call()
 			hd.visible = true
@@ -1743,11 +1810,11 @@ static func shots(st) -> Array:
 			hd.stream_m.set_shader_parameter("tail", 0.0)
 			hd.wisps.global_position = jar.global_position + Vector3(0, 0.5, 0)
 			p.music_level(0.6, 1.0),
-		# from the little finger's side, a touch above: the jar in his palm, the claws curling
-		# up beyond it, the upper hand's fingers hanging over it
-		"cam": {"from": {"pos": func(): return jar.global_position + gz.global_basis.x.normalized() * 0.9 - gz.global_basis.z.normalized() * 2.6 + Vector3(0, 1.1, 0), "look": func(): return jar.global_position + Vector3(0, 0.8, 0), "fov": 38.0},
-			"to": {"pos": func(): return jar.global_position + gz.global_basis.x.normalized() * 0.7 - gz.global_basis.z.normalized() * 2.15 + Vector3(0, 0.95, 0), "look": func(): return jar.global_position + Vector3(0, 0.7, 0), "fov": 36.0},
-			"move": 5.0, "ease": "inout"},
+		# from the little finger's side, a touch above: the jar standing centred in his
+		# cupped palm, the claws curling up round it, the gloom spiralling down from above
+		"cam": {"from": {"pos": func(): return jar.global_position + gz.global_basis.x.normalized() * 0.35 - gz.global_basis.z.normalized() * 3.2 + Vector3(0, 0.8, 0), "look": func(): return jar.global_position + Vector3(0, 0.45, 0), "fov": 34.0},
+			"to": {"pos": func(): return jar.global_position + gz.global_basis.x.normalized() * 0.25 - gz.global_basis.z.normalized() * 2.7 + Vector3(0, 0.66, 0), "look": func(): return jar.global_position + Vector3(0, 0.42, 0), "fov": 33.0},
+			"move": 5.4, "ease": "inout"},
 		"ev": [
 			# the gloom pours from between his fingers and swirls into the jar
 			[0.4, func():
@@ -1767,9 +1834,13 @@ static func shots(st) -> Array:
 			[2.8, func():
 				jar.pulse_now()
 				p.sfx_file("res://audio/sfx/block.mp3", 0.5, 0.6)
+				st.tw(gz).tween_property(gz, "shade", 0.0, 1.4)
+				st.tw(g).tween_method(func(v: float): g.sky_m.set_shader_parameter("dim", v), 0.4, 1.0, 1.4)
 				# up from the jar to his face
 				p.recam({"to": {"pos": func(): return gz.eye_point() + gz.global_basis.x.normalized() * 9.0 + gz.global_basis.z.normalized() * 2.2 + Vector3(0, -1.5, 0), "look": func(): return gz.eye_point() + Vector3(0, -1.0, 0), "fov": 32.0},
-					"move": 1.6, "ease": "inout"}, "glide")],
+					# out past his little finger first, so the rise never cuts through his arm
+					"via": {"pos": func(): return jar.global_position + gz.global_basis.x.normalized() * 7.0 - gz.global_basis.z.normalized() * 1.5 + Vector3(0, 3.0, 0)},
+					"move": 2.0, "ease": "inout"}, "glide")],
 			# "... open the door." His eyes flare.
 			[4.7, func():
 				st.tw(gz).tween_property(gz, "eye", 1.7, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
