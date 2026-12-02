@@ -26,7 +26,7 @@ func _main() -> void:
 	var BL = load("res://board/board_logic.gd")
 	var BD = load("res://board/board_data.gd")
 
-	# ---- the shard spaces are the board's star spaces, and the meter is one bigger
+	# ---- the board's layout as the meter reads it
 	var board: Dictionary = BD.build("rex")
 	var stars: Array = []
 	for sp in board.spaces:
@@ -34,21 +34,41 @@ func _main() -> void:
 			stars.append(int(sp.id))
 	var ids: Array = FM.shard_ids()
 	ok(ids == stars, "shard_ids are exactly the board's star spaces (%d)" % stars.size())
-	ok(FM.size() == stars.size() + 1, "meter size = shard spaces + 1 (%d)" % FM.size())
 	var last := -1
 	for sp in board.spaces:
 		if sp.final:
 			last = int(sp.id)
-	ok(FM._final_gate() == last, "the Mountaintop gate is the board's final space")
+	ok(FM.final_gate() == last, "the Mountaintop gate is the board's final space")
+	ok(FM.worlds() == 5 and FM.worlds() == BD.WORLD_DEFS.size(), "five world chunks, one per board world")
+	ok(is_equal_approx(FM.WORLD_SHARE * FM.worlds() + FM.HUNTER_SHARE, 1.0), "five shares and the Hunter's piece make the whole bar")
+	ok(is_equal_approx(FM.SHARD_STEP * 3.0, FM.WORLD_SHARE), "a shard is a third of its world's share")
+	var gates: Array = FM.gate_ids()
+	for w in 4:
+		var g: Dictionary = board.spaces[int(gates[w])]
+		ok(g.type == "boss" and int(g.world) == w and not g.final and board.spaces[int(g.next[0])].world != w,
+			"world %d's chapter gate is its end boss" % w)
+	var g4: Dictionary = board.spaces[int(gates[4])]
+	ok(g4.type == "boss" and int(g4.world) == 4 and not g4.final and str(g4.foe) == "tree",
+		"the last world's chapter gate is the Spooky Tree, before the Mountaintop")
+	for id in ids:
+		ok(FM.world_of(int(id)) == int(board.spaces[int(id)].world), "shard space %d is in its own world" % int(id))
 
-	# ---- a new player: dark; a shard space adds one step, once
+	# per world, its shard spaces
+	var in_w := {}
+	for id in ids:
+		var w: int = FM.world_of(int(id))
+		if not in_w.has(w):
+			in_w[w] = []
+		in_w[w].append(int(id))
+
+	# ---- a new player: dark; a new shard space is one step of its world's share, once
 	var s: Dictionary = P.new_state()
 	ok(FM.count(s) == 0 and FM.fraction(s) == 0.0, "a new player's Forge Star is dark")
-	var first: int = ids[0]
+	var first: int = in_w[0][0]
 	ok(FM.take(s, first), "first landing on a shard space takes its Star Shard")
-	ok(FM.count(s) == 1 and is_equal_approx(FM.fraction(s), 1.0 / FM.size()), "one shard is one step")
+	ok(is_equal_approx(FM.fraction(s), FM.SHARD_STEP), "one shard is one step")
 	ok(not FM.take(s, first), "landing on it again takes no shard (the board gives a star)")
-	ok(FM.count(s) == 1, "a used space doesn't add a step")
+	ok(is_equal_approx(FM.fraction(s), FM.SHARD_STEP), "a used space doesn't add a step")
 	ok(FM.has(s, first), "the space shows as used")
 	ok(not FM.take(s, 0), "the start space is no shard space")
 	var fight := -1
@@ -67,23 +87,57 @@ func _main() -> void:
 	ok(FM.fraction(s) == before and FM.count(s) == 1, "spending stars doesn't dim the Forge Star")
 	ok(int(s.stars) == 4, "the star counter is the stars you hold (5 + 2 boss - 3)")
 
+	# ---- a world's share never overflows
+	for id in in_w[0]:
+		var fresh: bool = FM.take(s, int(id))
+		ok(fresh or int(id) == first, "every new shard space still gives its shard (%d)" % int(id))
+	ok((in_w[0] as Array).size() > 3, "the Bedroom has more shard spaces than its share needs")
+	ok(is_equal_approx(FM.fraction(s), FM.WORLD_SHARE), "extra shards don't overflow the Bedroom's share")
+	ok(FM.count(s) == (in_w[0] as Array).size(), "but every one is marked used")
+
+	# ---- the boss top-up: the popped boss lets go of the world's leftover shards
+	var b: Dictionary = P.new_state()
+	FM.take(b, in_w[1][0])   # one Castle shard: a third of its share
+	var base: float = FM.fraction(b)
+	var steps: Array = FM.gate_steps(b, int(gates[1]))
+	ok(steps.size() == 2, "two leftover shards fly in at the Castle's boss (one per missing step)")
+	ok(is_equal_approx(float(steps[0]), base + FM.SHARD_STEP) and is_equal_approx(float(steps[-1]), FM.WORLD_SHARE), "each lights one step, the last fills the share")
+	ok(FM.win_gate(b, int(gates[1])), "winning the Castle's gate counts")
+	ok(is_equal_approx(FM.fraction(b), FM.WORLD_SHARE), "the Castle's share is full after its boss")
+	ok(is_equal_approx(FM.fraction(b), float(steps[-1])), "the beat ends where the meter is")
+	ok(not FM.win_gate(b, int(gates[1])), "winning it again does nothing")
+	for id in in_w[1]:
+		FM.take(b, int(id))
+	ok(is_equal_approx(FM.fraction(b), FM.WORLD_SHARE), "Castle shards found after its boss don't overflow")
+	var dark: Dictionary = P.new_state()
+	ok(FM.gate_steps(dark, int(gates[0])).size() == 3, "a world with no shards: three leftover shards at its boss")
+	FM.win_gate(dark, int(gates[0]))
+	ok(is_equal_approx(FM.fraction(dark), FM.WORLD_SHARE), "unlucky dice still fill the world at its boss")
+	var full: Dictionary = P.new_state()
+	for id in (in_w[2] as Array).slice(0, 3):
+		FM.take(full, int(id))
+	ok(FM.gate_steps(full, int(gates[2])).is_empty(), "a full world's boss lets go of nothing (no beat)")
+	ok(FM.gate_steps(full, last).is_empty() and not FM.win_gate(full, last), "the Mountaintop is no chapter gate")
+	ok(FM.gate_steps(full, fight).is_empty() and not FM.win_gate(full, fight), "a fight is no chapter gate")
+
 	# ---- the board alone never fills it; the Hunter's shard makes it whole
+	var all_in: Dictionary = P.new_state()
 	for id in ids:
-		FM.take(s, int(id))
-	ok(FM.count(s) == ids.size(), "every shard space taken")
-	ok(FM.fraction(s) < 1.0, "the board alone never fills the Forge Star")
-	ok(FM.left(s) == 1, "one shard left: the Hunter's")
-	ok(FM.catch_hunter_shard(s), "Pip catches the Hunter's shard")
-	ok(FM.fraction(s) == 1.0 and FM.count(s) == FM.size(), "the Forge Star is whole")
-	ok(not FM.catch_hunter_shard(s), "catching it again does nothing")
-	ok(FM.left(s) == 0, "nothing left")
+		FM.take(all_in, int(id))
+	for g in gates:
+		FM.win_gate(all_in, int(g))
+	ok(is_equal_approx(FM.fraction(all_in), 1.0 - FM.HUNTER_SHARE), "every shard and every boss: the five chunks, not the notch")
+	ok(FM.fraction(all_in) < 1.0, "the board alone never fills the Forge Star")
+	ok(FM.catch_hunter_shard(all_in), "Pip catches the Hunter's shard")
+	ok(FM.fraction(all_in) == 1.0, "the Forge Star is whole")
+	ok(not FM.catch_hunter_shard(all_in), "catching it again does nothing")
+	ok(FM.gate_steps(all_in, int(gates[0])).is_empty(), "nothing flies in once it's whole")
 	var t: Dictionary = P.new_state()
 	FM.take(t, ids[1])
 	FM.catch_hunter_shard(t)
-	ok(FM.fraction(t) == 1.0, "the Mountaintop tops up to full however many shards were found")
-	var u: Dictionary = P.new_state()
-	FM.take(u, ids[2])
-	ok(FM.fraction(u) < float(FM.size() - 1) / FM.size() + 0.0001, "before the Mountaintop it stays under full")
+	ok(FM.fraction(t) == 1.0, "the Mountaintop tops up to full whatever came before")
+	var marks: Array = FM.marks()
+	ok(marks.size() == 5 and is_equal_approx(float(marks[-1]), 1.0 - FM.HUNTER_SHARE), "the bar's chunk lines: five world shares, the notch after")
 
 	# ---- per save slot
 	var a: Dictionary = P.new_state()
@@ -121,10 +175,14 @@ func _main() -> void:
 	var old_json: Dictionary = JSON.parse_string(JSON.stringify(old))
 	ok(not old_json.has("slots"), "the old save has no slots and no meter")
 	P.ensure_slots(old_json)
-	ok(FM.count(old_json) == 2, "an old save's meter comes from the shard spaces its board cleared")
+	ok(FM.count(old_json) == 2 and is_equal_approx(FM.fraction(old_json), 2 * FM.SHARD_STEP), "an old save's meter comes from the shard spaces its board cleared")
 	ok(FM.has(old_json, ids[0]) and FM.has(old_json, ids[1]), "those spaces show as used")
 	ok(FM.fraction(old_json) < 1.0, "an old save mid-board isn't whole")
 	ok(FM.take(old_json, ids[2]) and FM.count(old_json) == 3, "and it keeps counting from there")
+	var oldg: Dictionary = P.new_state()
+	oldg["board_runs"] = {"rex": {"v": 1, "layout": 2, "hero": "rex", "pos": int(gates[1]) + 1, "cleared": [0, int(gates[0]), int(gates[1]), int(in_w[2][0])], "flags": {}, "items": {}, "done": false}}
+	P.ensure_slots(oldg)
+	ok(is_equal_approx(FM.fraction(oldg), 2 * FM.WORLD_SHARE + FM.SHARD_STEP), "an old save past two bosses: two full chunks plus its Pier shard")
 	var won: Dictionary = P.new_state()
 	won["board_runs"] = {"rex": {"v": 1, "layout": 2, "hero": "rex", "pos": last, "cleared": [0], "flags": {}, "items": {}, "done": true}}
 	P.ensure_slots(won)
@@ -157,6 +215,8 @@ func _main() -> void:
 	ok(FM.count(none) == 0, "a player with no board at all is dark")
 	var round: Dictionary = JSON.parse_string(JSON.stringify(old_json))
 	ok(FM.count(round) == 3 and FM.has(round, ids[2]), "the meter survives a save and load (JSON)")
+	var gr: Dictionary = JSON.parse_string(JSON.stringify(b))
+	ok(is_equal_approx(FM.fraction(gr), FM.WORLD_SHARE) and not FM.win_gate(gr, int(gates[1])), "a won gate survives a save and load")
 
 	# ---- words and voice
 	var bg := FileAccess.get_file_as_string("res://board/board_game.gd")
@@ -180,6 +240,7 @@ func _main() -> void:
 	ok(hud.contains("Spend your stars on helpers"), "the shop still spends stars (shards are never spent)")
 	ok(not hud.to_lower().contains("spend your star shards") and not hud.to_lower().contains("shards on"), "nothing says shards can be spent")
 	ok(bg.contains("await _forge_catch()"), "the Mountaintop beat tops the meter up")
+	ok(bg.contains("await _forge_gate(sp, pop_at)") and bg.contains("hud.forge.release("), "a won boss gate plays the leftover-shards beat")
 	var MF = load("res://board/map_fx.gd")
 	ok(MF.SPRITE_PAL.size() <= 16 and MF.S_USED < MF.SPRITE_PAL.size(), "the used-space glow fits the sprite palette")
 

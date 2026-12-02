@@ -1159,6 +1159,22 @@ func _dim_shard(id: int) -> void:
 	if fx:
 		fx.set_shard_used(id, ForgeMeter.has(Progress.state, id))
 
+## A world's chapter gate won: the popped boss lets go of that world's leftover Star Shards.
+## A few sparks burst from where it stood and fly into the meter, one per missing step, each
+## with a chime, filling the world's share (about 1.5 s; calm motion: one soft fill). Nothing
+## shows when the dice already filled it.
+func _forge_gate(sp: Dictionary, pop_at: Vector3) -> void:
+	var steps: Array = ForgeMeter.gate_steps(Progress.state, int(sp.id))
+	if not ForgeMeter.win_gate(Progress.state, int(sp.id)) or steps.is_empty():
+		return
+	var vr := get_viewport().get_visible_rect()
+	var from := vr.get_center()
+	if not cam.is_position_behind(pop_at):
+		var p := cam.unproject_position(pop_at)
+		if vr.grow(-40).has_point(p):
+			from = p
+	await hud.forge.release(from, steps, func(k: int): sfx("gem", 1.15 + 0.12 * k, -5.0))
+
 ## The Mountaintop: Pip catches the Hunter's Star Shard and the Forge Star is whole. Today it
 ## follows chapter 6's card at the last gate ("He hands back the stolen shard"); the
 ## Mountaintop film can call ForgeMeter.catch_hunter_shard itself (then this does nothing).
@@ -1279,6 +1295,9 @@ func _battle(sp: Dictionary, boss: bool) -> Dictionary:
 
 func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 	_follow()
+	# where the foe stood, for the leftover shards a popped boss lets go of (_forge_gate)
+	var foe_fig = figures.get(sp.id)
+	var pop_at: Vector3 = ((foe_fig as Node3D).global_position if is_instance_valid(foe_fig) else sp.pos) + Vector3(0, 1.5, 0)
 	result["boss"] = sp.type == "boss"
 	var won: bool = result.get("won", false)
 	var out := Progress.award(Progress.state, hero_id, sp.foe, result)
@@ -1301,6 +1320,7 @@ func _after_battle(sp: Dictionary, result: Dictionary) -> void:
 			run.items.clover = int(run.items.clover) - 1
 			extra = 1
 		await _star_burst(extra, true, int(out.stars) + extra)   # out.stars were added by Progress.award
+		await _forge_gate(sp, pop_at)
 		if out.evolved:
 			_freeze_board(true)
 			await Evolution.play(self, hero_id, int(out.tier_to))
