@@ -1,7 +1,7 @@
 {
  "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json v5 (scene prologue, 37 shots: Czernobog shown, the Gloom) and as-variants.json, copied Dec 2 2026 (with the Star Shard wording, shot 35)",
  "id": "prologue",
- "est_seconds": 174,
+ "est_seconds": 304,
  "plays_at_card": "prologue",
  "as_variants": {
   "roo": {
@@ -457,9 +457,9 @@
   {
    "n": 27,
    "camera": "Three quick shots",
-   "action": "Toy silhouettes tumble through spinning doors, spinning, twirling and flipping (no starters).",
+   "action": "Toy silhouettes tumble through spinning doors, spinning, twirling and flipping. In the third shot, the blast flips Battle Rex, Ragin' Rockfish and Spooky Tree (and your toy, if it's someone else) up over the rim of the toy box, and they bounce onto the kid's pillow.",
    "line": null,
-   "sound": "whooshes",
+   "sound": "whooshes, then a soft bump-bump-bump",
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
@@ -540,7 +540,7 @@
   {
    "n": 32,
    "camera": "Slow pan to the kid's pillow",
-   "action": "Battle Rex, Ragin' Rockfish and Spooky Tree are tucked under the kid's arm, with your toy among them if it's someone else (never show the kid's face).",
+   "action": "Battle Rex, Ragin' Rockfish and Spooky Tree lie where they landed. The kid, still asleep, rolls over and hugs them in tight, with your toy among them if it's someone else (never show the kid's face).",
    "line": {
     "who": "narrator",
     "voice": "emma",
