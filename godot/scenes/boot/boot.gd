@@ -53,8 +53,13 @@ func _ready() -> void:
 	var jump := _query_value("scene")
 	if _query_value("cine") != "":
 		# the Prologue cutscene on its own (cine/cine_screen.gd): ?cine=prologue (or the old
-		# ?cine=a), with &hero=<toy id> for the toy tucked in with the kid
-		Game.goto("cine", {"hero": _query_value("hero", "rex")})
+		# ?cine=a), with &hero=<toy id> for the toy tucked in with the kid. Previews of a part:
+		# &from=5&to=9, &only=6,7,8; ?cine=entrance (v5 shots 10-16, the Hunter from deep space),
+		# ?cine=v5 (the locked v5 script, the shots built so far), ?cine=rift (the shadow rift)
+		Game.goto("cine", {"hero": _query_value("hero", "rex"), "cine": _query_value("cine"),
+			"from": int(_query_value("from", "0")), "to": int(_query_value("to", "0")),
+			"only": _query_value("only"), "rift": _query_value("rift") in ["1", "true", "yes"],
+			"v5": _query_value("v5") in ["1", "true", "yes"]})
 	elif jump != "":
 		if jump == "battle":
 			Game.start_battle({"hero": _query_value("hero", "rex"), "foe": _query_value("foe", "tree"), "arena": "haunted-forest", "from": "menu", "vs": false, "boss": "boss" in Game.query})

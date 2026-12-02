@@ -304,6 +304,8 @@ func _key_look(k: Dictionary) -> Vector3:
 		return Vector3.ZERO
 	if lk is Node3D:
 		return (lk as Node3D).global_position + k.get("lift", Vector3.ZERO)
+	if lk is Callable:   # a moving target (the ship in flight, a head)
+		return (lk as Callable).call()
 	return lk
 
 func _key_pos(k: Dictionary) -> Vector3:
@@ -462,6 +464,7 @@ func music(track: String, fade := 1.0, vol := 1.0, from := 0.0) -> void:
 		if st is AudioStreamMP3:
 			(st as AudioStreamMP3).loop = true
 		p.stream = st
+		p.pitch_scale = 1.0   # a warped track (music_warp) plays true again
 		p.play(from)
 		_music_gain[me] = 0.0
 		_music_target[me] = vol
@@ -475,6 +478,14 @@ func music_stop(fade := 1.0) -> void:
 	for i in 2:
 		_music_target[i] = 0.0
 		_music_rate[i] = maxf(_music_gain[i], 0.01) / maxf(0.05, fade)
+
+## The music winds down like a music box running out: the pitch sags as it fades, then stops.
+func music_warp(dur := 2.2, to_pitch := 0.4) -> void:
+	for m in _music:
+		if m.playing:
+			var tw: Tween = create_tween()
+			tw.tween_property(m, "pitch_scale", to_pitch, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	music_stop(dur)
 
 func music_level(vol: float, fade := 0.5) -> void:
 	_music_target[_music_i] = vol
