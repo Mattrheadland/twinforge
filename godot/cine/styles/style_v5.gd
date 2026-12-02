@@ -90,12 +90,13 @@ func build(player) -> void:
 		if head_att == null:
 			for g in eyes.get_children():
 				(g as Node3D).position.x += 0.06 * k
-		var gx := 0.1 if head_att == null else 0.01
+		var gx := 0.1 if head_att == null else 0.015
+		var gy := 0.035 if head_att == null else 0.0   # on the lens itself
 		glint = Node3D.new()
 		eyes.get_parent().add_child(glint)
 		glint.position = eyes.position
-		Props.halo(glint, Vector3(gx, 0.035, 0.05) * k, 0.12 * k, Color(1.0, 0.8, 0.4), 1.6, 1.0)
-		Props.halo(glint, Vector3(gx, 0.035, 0.05) * k, 0.03 * k, Color(1.0, 0.95, 0.8), 3.0, 0.0)
+		Props.halo(glint, Vector3(gx, gy, 0.055) * k, (0.12 if head_att == null else 0.075) * k, Color(1.0, 0.8, 0.4), 1.6 if head_att == null else 1.2, 1.0)
+		Props.halo(glint, Vector3(gx, gy, 0.055) * k, 0.03 * k, Color(1.0, 0.95, 0.8), 3.0, 0.0)
 		glint.visible = false
 	if hero == "payne":
 		space.ship.dark = 1.0
@@ -255,10 +256,10 @@ func _bone_eyes(att: BoneAttachment3D, toy_h: float) -> Node3D:
 	holder.name = "EyeGlow"
 	att.add_child(holder)
 	var k := 1.0 / maxf(0.00001, att.global_basis.get_scale().x)
-	holder.position = Vector3(0.11, 0.1, 0.0) * toy_h * k
+	holder.position = Vector3(0.11, 0.09, 0.0) * toy_h * k
 	holder.set_meta("k", k)
-	var sizes := [0.12, 0.12, 0.5]
-	var offs := [Vector3(0, 0, 0.05), Vector3(0, 0, -0.05), Vector3.ZERO]
+	var sizes := [0.07, 0.07, 0.2]
+	var offs := [Vector3(0, 0, 0.045), Vector3(0, 0, -0.045), Vector3.ZERO]
 	for i in 3:
 		var g = Props.halo(holder, offs[i] * k, sizes[i] * k, eye_col, 0.0, 1.0 if i == 2 else 0.0)
 		g.set_meta("e", 2.6 if i < 2 else 0.9)
@@ -417,14 +418,14 @@ func shots(_pl) -> Array:
 			h.face(CK + Vector3(0, 0, -6))
 			h.visible = true
 			h.p_look = 0.0
-			hunter_look(0.5, 1.2)
+			hunter_look(0.5, 0.55)
 			if glint:
 				glint.visible = true,
 		"cam": {"from": {"pos": func(): return head_pos() + Vector3(0.16, 0.02, -0.62) * (H / 2.0), "look": func(): return head_pos() + Vector3(0, 0.0, -0.05), "fov": 30.0},
 			"to": {"pos": func(): return head_pos() + Vector3(0.12, 0.01, -0.5) * (H / 2.0), "look": func(): return head_pos() + Vector3(0, 0.0, -0.05), "fov": 26.0},
 			"move": 4.5, "ease": "inout"},
 		"ev_line": [
-			[0.9, func(): _hunter_look_tween(0.5, 1.7, 0.5)],
+			[0.9, func(): _hunter_look_tween(0.5, 0.85, 0.5)],
 		], "line_at": 1.6, "hold": 1.2})
 
 	# 14. Outside the ship: it tips forward and dives at the tiny gold glow, then lands with a

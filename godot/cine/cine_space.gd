@@ -862,7 +862,7 @@ void fragment() {
 	// soft, low-frequency noise so the ice reads as frost, not static
 	float n = texture(noise, UV * 1.3).r;
 	float n2 = texture(noise, UV * 3.0 + 0.3).r;
-	float reach = amount * (0.42 + 0.22 * n);
+	float reach = amount * (0.3 + 0.16 * n);
 	float front = smoothstep(reach, reach - 0.12, r);
 	// fern-like crystal arms out from the handle, feathered along their length
 	float spokes = pow(abs(cos(a * 5.0 + n * 3.0)), 30.0) * smoothstep(reach + 0.04, 0.0, r);
