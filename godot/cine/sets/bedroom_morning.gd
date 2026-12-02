@@ -16,7 +16,7 @@ extends "res://scenes/battle/arenas/bedroom.gd"
 const SKY_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
-uniform vec2 sun_at = vec2(0.30, 0.30);   // uv x across, height up from the bottom (0..1)
+uniform vec2 sun_at = vec2(0.66, 0.2);    // uv x across, height up from the bottom (0..1)
 uniform float aspect = 1.235;             // the window's width / height
 uniform float rise = 1.0;                 // 0 dawn grey .. 1 full sunrise
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -34,8 +34,15 @@ void fragment() {
 	vec2 q = vec2(UV.x * aspect, y);
 	vec2 s = vec2(sun_at.x * aspect, sun_at.y);
 	float d = distance(q, s);
-	c += vec3(1.0, 0.86, 0.55) * exp(-d * 6.5) * 0.55;
-	c = mix(c, vec3(1.0, 0.97, 0.86), smoothstep(0.075, 0.065, d));
+	// the low sun: a wide warm bloom, a tighter gold glow, soft rays, then the disc (warm, never
+	// pure white, so it glows without glaring)
+	c += vec3(1.0, 0.7, 0.4) * exp(-d * 3.4) * 0.22;
+	c += vec3(1.0, 0.82, 0.5) * exp(-d * 10.0) * 0.35;
+	float ang = atan(q.y - s.y, q.x - s.x);
+	float rays = 0.5 + 0.5 * sin(ang * 14.0 + 0.6) * sin(ang * 5.0 + 1.9);
+	c += vec3(1.0, 0.8, 0.5) * rays * exp(-d * 4.5) * smoothstep(0.08, 0.16, d) * 0.14;
+	// the disc on top, brighter than its glow (added, not mixed, so it never reads as a grey coin)
+	c += vec3(0.95, 0.78, 0.45) * smoothstep(0.072, 0.06, d);
 	// thin clouds, lit gold from below
 	float cl = vnoise(vec2(UV.x * 5.0 + 3.1, y * 16.0)) * vnoise(vec2(UV.x * 2.0, y * 5.0 + 7.0));
 	float band = smoothstep(0.35, 0.75, y) * (1.0 - smoothstep(0.75, 0.95, y));
@@ -50,7 +57,7 @@ void fragment() {
 	vec3 far = mix(vec3(0.52, 0.42, 0.5), vec3(0.62, 0.5, 0.52), y * 4.0);
 	c = mix(c, far, smoothstep(ground + 0.004, ground - 0.004, y));
 	c = mix(vec3(0.62, 0.66, 0.78), c, rise);
-	ALBEDO = c;
+	ALBEDO = c * 0.9;   // a touch under white, so the morning exposure keeps the colours rich
 }
 """
 
@@ -67,6 +74,7 @@ var bird_root: Node3D
 var WIN := Vector3.ZERO      # the window's centre (from _window)
 var door: Node3D             # the whole little door, hidden until the film shows it
 var door_leaf: Node3D
+var door_back: MeshInstance3D   # the light behind the leaf, showing round its edges
 var door_halo: MeshInstance3D
 var door_strip: MeshInstance3D
 var door_star: MeshInstance3D
@@ -146,6 +154,11 @@ func _window(at: Vector3) -> void:
 		birds.append([b, pth[0], pth[1], pth[2], pth[3], pth[4]])
 		b.visible = false
 
+## The sun climbing over the far hills, k 0..1 (just peeking .. clear of the hills)
+func set_sun(k: float) -> void:
+	if sky and sky.material_override is ShaderMaterial:
+		(sky.material_override as ShaderMaterial).set_shader_parameter("sun_at", Vector2(0.66, lerpf(0.12, 0.22, k)))
+
 ## The birds across the window, k 0..1 (each starts a little after the one before)
 func set_birds(k: float) -> void:
 	for bd in birds:
@@ -215,32 +228,47 @@ func _little_door() -> void:
 		var rr := r + 0.06
 		made.append(box(Vector3(cos(am) * rr, leg + sin(am) * rr, -0.04), Vector3(0.1, rr * (a1 - a0) + 0.02, 0.28), frame, Vector3(0, 0, am), 0.02))
 	made.append(box(Vector3(0, 0.025, 0.09), Vector3(DOOR_W + 0.3, 0.05, 0.16), frame, Vector3.ZERO, 0.015))
-	# the leaf, on its own pivot (hinged on the left) so it could swing; planks, hinges, a knob
+	# the glow behind the leaf: an arch a little bigger than the leaf, so a bright line of light
+	# leaks all round its edges (unshaded; door_glow drives it with the strip under the door)
+	_strip_m = StandardMaterial3D.new()
+	_strip_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_strip_m.albedo_color = Color(MAGIC.r * 2.0, MAGIC.g * 2.0, MAGIC.b * 2.0)
+	door_back = MeshInstance3D.new()
+	door_back.mesh = _arch_mesh(r + 0.012, leg - 0.05, 0.01)
+	door_back.material_override = _strip_m
+	door_back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	door.add_child(door_back)
+	door_back.position = Vector3(0, 0.05, 0.0)
+	# the leaf, on its own pivot (hinged on the left) so it could swing: one arched slab, inset from
+	# the frame so the light shows round it; planks, iron straps and a knob
+	var li := r - 0.016
 	door_leaf = Node3D.new()
 	door.add_child(door_leaf)
 	door_leaf.position = Vector3(-r, 0, 0.04)
+	var slab := MeshInstance3D.new()
+	slab.mesh = _arch_mesh(li, leg - 0.05, 0.05)
+	slab.material_override = wood
+	door_leaf.add_child(slab)
+	slab.position = Vector3(r, 0.05, 0)
 	var lf: Array = []
-	lf.append(box(Vector3(r, leg * 0.5 + 0.03, 0), Vector3(DOOR_W, leg - 0.02, 0.05), wood, Vector3.ZERO, 0.01))
-	var disc := cyl(Vector3(r, leg + 0.02, -0.003), r - 0.005, r - 0.005, 0.05, wood, 24, Vector3(PI * 0.5, 0, 0))
-	lf.append(disc)
+	# plank grooves, up to just under the arch's curve
 	for k in [-1, 1]:
-		lf.append(box(Vector3(r + k * r * 0.34, leg * 0.5 + 0.12, 0.028), Vector3(0.012, leg + 0.15, 0.008), dark, Vector3.ZERO, 0.0))
-	for hy in [0.22, leg - 0.08]:
-		lf.append(box(Vector3(0.1, hy, 0.03), Vector3(0.18, 0.05, 0.012), dark, Vector3.ZERO, 0.005))
-	lf.append(ball(Vector3(DOOR_W - 0.11, leg * 0.48, 0.05), 0.035, gold, Vector3.ONE, 10))
+		var gx: float = k * li * 0.34
+		var top_y: float = leg + sqrt(maxf(0.0, li * li - gx * gx)) - 0.035
+		lf.append(box(Vector3(r + gx, (0.08 + top_y) * 0.5, 0.027), Vector3(0.012, top_y - 0.08, 0.006), dark, Vector3.ZERO, 0.0))
+	for hy in [0.24, leg - 0.1]:
+		lf.append(box(Vector3(0.11, hy, 0.03), Vector3(0.18, 0.05, 0.012), dark, Vector3.ZERO, 0.005))
+	lf.append(ball(Vector3(DOOR_W - 0.12, leg * 0.48, 0.05), 0.035, gold, Vector3.ONE, 10))
 	for n in lf:
 		_into(n, door_leaf)
 	for n in made:
 		_into(n, door)
 	# the star window, glowing from behind
-	_strip_m = StandardMaterial3D.new()
-	_strip_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_strip_m.albedo_color = Color(MAGIC.r * 2.0, MAGIC.g * 2.0, MAGIC.b * 2.0)
 	door_star = MeshInstance3D.new()
 	door_star.mesh = _star_mesh(0.09, 0.04)
 	door_star.material_override = _strip_m
 	door_leaf.add_child(door_star)
-	door_star.position = Vector3(r, leg + 0.06, 0.03)
+	door_star.position = Vector3(r, leg + 0.06, 0.029)
 	# light under the door
 	door_strip = MeshInstance3D.new()
 	var sq := BoxMesh.new()
@@ -323,6 +351,44 @@ func _into(n: Node3D, parent: Node3D) -> void:
 	remove_child(n)
 	parent.add_child(n)
 	n.transform = xf
+
+## An arched slab (door space: x across, y up from 0, z out): straight sides `leg` high under a
+## half-circle of radius `hw`, `depth` thick, centred on z 0; smooth-ish curve (20 segments)
+func _arch_mesh(hw: float, leg: float, depth: float) -> ArrayMesh:
+	var outline := PackedVector2Array()
+	outline.append(Vector2(hw, 0.0))
+	for i in 21:
+		var a := PI * i / 20.0
+		outline.append(Vector2(cos(a) * hw, leg + sin(a) * hw))
+	outline.append(Vector2(-hw, 0.0))
+	var zf := depth * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector2(0.0, leg * 0.5)
+	var n := outline.size()
+	for i in n:
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[(i + 1) % n]
+		# front and back faces (a fan from inside the arch; the outline is convex)
+		st.set_normal(Vector3(0, 0, 1))
+		st.add_vertex(Vector3(c.x, c.y, zf))
+		st.add_vertex(Vector3(a.x, a.y, zf))
+		st.add_vertex(Vector3(b.x, b.y, zf))
+		st.set_normal(Vector3(0, 0, -1))
+		st.add_vertex(Vector3(c.x, c.y, -zf))
+		st.add_vertex(Vector3(b.x, b.y, -zf))
+		st.add_vertex(Vector3(a.x, a.y, -zf))
+		# the edge
+		var e := (b - a)
+		var nn := Vector3(e.y, -e.x, 0).normalized()
+		st.set_normal(nn)
+		st.add_vertex(Vector3(a.x, a.y, zf))
+		st.add_vertex(Vector3(a.x, a.y, -zf))
+		st.add_vertex(Vector3(b.x, b.y, zf))
+		st.add_vertex(Vector3(b.x, b.y, zf))
+		st.add_vertex(Vector3(a.x, a.y, -zf))
+		st.add_vertex(Vector3(b.x, b.y, -zf))
+	return st.commit()
 
 func _star_mesh(ro: float, ri: float) -> ArrayMesh:
 	var st := SurfaceTool.new()

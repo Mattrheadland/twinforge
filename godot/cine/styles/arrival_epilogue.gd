@@ -31,7 +31,7 @@ const SUN := Color(1.0, 0.8, 0.56)
 const BOX_AT := Vector3(0, 0, -6.3)
 const MAT := Vector3(0, 0, -0.4)
 const WANDA_AT := Vector3(-0.5, 0.73, -6.9)     # on the forge's plinth, beside the right anvil
-const ANVIL_TOP := Vector3(-1.08, 1.25, -6.7)   # the right anvil's face
+const ANVIL_TOP := Vector3(-0.92, 1.25, -6.7)   # the right anvil's face, at its horn end (by Wanda's hands)
 # where each toy stands in the box (box space; the floor is at 0.24), clear of the felt hills,
 # the forge and the Star Bridge door's path
 const BOX_SPOTS := {
@@ -67,6 +67,35 @@ void fragment() {
 	float d = length((wp - center).xz / vec2(1.0, 0.75));
 	float a = (1.0 - smoothstep(radius * 0.35, radius, d)) * clamp(wn.y * 1.4, 0.0, 1.0) * strength;
 	ALBEDO = col * a;
+}
+"""
+
+## The quilt: soft cotton, not the carved toy look (no facets): a cream gradient, gentle puffs
+## between diamond quilting seams (in the mound's own space, so the pattern rides the roll-over)
+const QUILT := """shader_type spatial;
+uniform vec3 base : source_color = vec3(0.89, 0.84, 0.75);
+uniform vec3 top : source_color = vec3(0.96, 0.93, 0.86);
+uniform float y0 = 1.2;
+uniform float y1 = 2.3;
+uniform float cells = 3.0;
+varying vec3 lp;
+varying float wy;
+void vertex() {
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	lp = VERTEX * sc;
+	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+}
+void fragment() {
+	vec3 c = mix(base, top, clamp((wy - y0) / max(0.001, y1 - y0), 0.0, 1.0));
+	vec2 q = vec2(lp.x + lp.z, lp.x - lp.z) * cells;
+	vec2 f = abs(fract(q) - 0.5);
+	float m = max(f.x, f.y);
+	float w = max(fwidth(m), 0.002) * 1.5;
+	float seam = smoothstep(0.5 - w - 0.02, 0.5 - 0.005, m);
+	c *= (0.95 + 0.05 * (1.0 - m * 2.0)) * (1.0 - 0.07 * seam);
+	ALBEDO = c;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.2;
 }
 """
 
@@ -148,20 +177,30 @@ func dress() -> void:
 	if hero != "nightwing" and _can("nightwing"):
 		tiny = add_toy("tiny_czernobog", "nightwing", 0.36)
 		tiny_eye = glow_eyes_on_bone(tiny, "head", [Vector3(0.17, 1.64, 0.08)], 0.07)
-	glint_jar = _glint_mesh(0.16)
+	glint_jar = _glint_mesh(0.11)
 	var gm := (glint_jar.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-	gm.albedo_color = Color(1.4, 0.6, 2.0, 1.0)   # a purple glint, its own material (the twinkles stay gold)
+	gm.albedo_color = Color(0.8, 0.32, 1.3, 1.0)   # a purple glint (added light: kept under white so it stays purple), its own material (the twinkles stay gold)
 	glint_jar.material_override = gm
 	p.world.add_child(glint_jar)
 	glint_jar.global_position = arena.JAR_AT + Vector3(0, 0.26, 0)
 	glint_jar.visible = false
 	# the kid asleep under the quilt (never a face: the quilt's pulled right up, the arm tucked in)
-	var quilt = Props.mat(Color("#E3D6C0"), Color("#F4ECDC"), 1.2, 2.3, 0.95)
+	var quilt := ShaderMaterial.new()
+	quilt.shader = Shader.new()
+	quilt.shader.code = QUILT
 	sleeper = Props.Sleeper.new()
 	p.world.add_child(sleeper)
 	sleeper.build(LUMP, HEAD, LUMP + Vector3(0.2, 0.2, -1.2), LUMP + Vector3(0.3, 0.05, -0.2), quilt, false)
 	sleeper.arm.visible = false
 	var fold = Props.add_ball(sleeper, QUILT_AT, 1.0, quilt, 20)
+	# smooth, rounded cloth up close (the shared Sleeper's spheres are sized for a far view)
+	for mi: MeshInstance3D in [sleeper.mound, sleeper.head, fold]:
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		sm.radial_segments = 56
+		sm.rings = 28
+		mi.mesh = sm
 	fold.scale = Vector3(0.9, 0.2, 0.8)
 	sleeper.visible = false
 	pip.scale = Vector3.ONE * PIP_SCALE
@@ -291,8 +330,8 @@ func style_light() -> void:
 	# a soft key on the jar up on the bookcase
 	shelf_key = OmniLight3D.new()
 	shelf_key.light_color = SUN
-	shelf_key.light_energy = 0.9
-	shelf_key.omni_range = 2.2
+	shelf_key.light_energy = 1.1
+	shelf_key.omni_range = 3.2
 	shelf_key.omni_attenuation = 1.3
 	shelf_key.shadow_enabled = false
 	p.world.add_child(shelf_key)
@@ -323,6 +362,7 @@ func clear_stage() -> void:
 	arena.door_show(0.0)
 	arena.door_glow(0.0)
 	arena.set_birds(0.0)
+	arena.set_sun(1.0)
 
 ## every toy on its spot in the box, facing the room (Wanda at the forge, the new toy on the anvil)
 func toys_home() -> void:
@@ -409,7 +449,7 @@ func head_of(a) -> Vector3:
 		var bi := s.find_bone("head")
 		if bi >= 0:
 			return s.global_transform * s.get_bone_global_pose(bi).origin
-	return (a as Node3D).global_position + Vector3(0, a.height() * 0.8, 0)
+	return (a.at as Vector3) + Vector3(0, a.height() * 0.8, 0)   # its "at" mark (a walking node lags its model)
 
 ## Wanda polishing the new toy: a rubbing arm, a little hum in the head
 func polish() -> void:
@@ -462,12 +502,14 @@ func shots(_pl) -> Array:
 	var s1 := {"n": 1, "in": {"kind": "dip", "dur": 0.5, "open": 1.6},
 		"setup": func():
 			clear_stage()
+			arena.set_sun(0.0)
 			sleeper.visible = true,
 		"music": {"track": MUSIC, "fade": 3.0, "vol": 0.35},
-		"cam": shot(Vector3(4.7, 3.9, -2.9), WIN + Vector3(0.05, -0.2, 0), 46.0, 0.12, 3.2),
+		"cam": shot(Vector3(4.9, 4.6, -3.4), WIN + Vector3(0.05, -0.35, 0), 44.0, 0.12, 3.2),
 		"ev": [
 			[0.1, func(): p.sfx_file(BIRDS, 1.0, 0.55)],
 			[0.25, func(): tw(arena).tween_method(arena.set_birds, 0.0, 1.0, 5.6)],
+			[0.1, func(): tw(arena).tween_method(arena.set_sun, 0.0, 1.0, 4.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)],
 			[0.5, func(): title_card(1.4)],
 			[4.3, func(): _stir(false)],
 		],
@@ -478,6 +520,8 @@ func shots(_pl) -> Array:
 
 	# 2. Inside the toy box: every toy in its spot. CLOSE on Rex: a wink. At the TwinForge, Wanda
 	#    polishes a brand new toy; it gleams. (Soft music.)
+	# the forge, looking down onto the anvil so the new toy clearly stands on its face
+	var FORGE_CAM := shot(BOX_AT + Vector3(-0.5, 1.95, 1.6), ANVIL_TOP + Vector3(0.1, 0.08, 0), 38.0, 0.05, 1.2)
 	var rex = toys.get("rex")
 	var rex_at := _id_at("rex")
 	var s2 := {"n": 2, "in": cut_in,
@@ -489,26 +533,28 @@ func shots(_pl) -> Array:
 			"to": {"pos": BOX_AT + Vector3(1.0, 0.85, 1.95), "look": BOX_AT + Vector3(1.6, 0.5, -0.2), "fov": 45.0},
 			"move": 3.2, "ease": "inout"},
 		"ev": [],
-		"len": 8.2, "line": false}
+		"len": 10.0, "line": false}
+	# (each set-up holds long enough to read: the wide 2.8 s, Rex 2.6 s, the forge 4.6 s)
 	if rex:
-		cut(s2, 2.0, shot(Vector3(rex_at.x + 0.4, 0.98, -4.25), rex_at + Vector3(0, 0.62, 0), 48.0, 0.05, 1.0))
-		s2.ev.append([2.1, func(): rex.face(rex_at + Vector3(0.45, 0, 1.45))])
-		s2.ev.append([2.65, func():
+		cut(s2, 2.8, shot(Vector3(rex_at.x + 0.4, 0.95, -4.25), rex_at + Vector3(0, 0.66, 0), 48.0, 0.05, 1.0))
+		# three-quarters on to us, so the wink reads on his face, not the top of his helmet
+		s2.ev.append([2.9, func(): rex.face(rex_at + Vector3(0.95, 0, 1.3))])
+		s2.ev.append([3.5, func():
 			# the wink: a tilt of the head and a twinkle by his eye, a little "ting"
 			rex.pose_to({"p_head": 0.12, "p_twist": 0.22, "p_lean": 0.05}, 0.12, 0.45, 0.3)
 			var cam_p: Vector3 = p.cam.global_position
 			var hd := head_of(rex)
 			twinkle(hd + (cam_p - hd).normalized() * 0.18 + Vector3(0, 0.1, 0), 0.1)
 			p.sfx_file(SPARKLE, 1.6, 0.4)])
-	cut(s2, 4.0, shot(BOX_AT + Vector3(-0.35, 1.4, 1.75), ANVIL_TOP + Vector3(0.25, -0.05, 0), 38.0, 0.05, 1.2))
+	cut(s2, 5.4, FORGE_CAM)
 	if new_toy:
-		s2.ev.append([6.0, func():
+		s2.ev.append([7.4, func():
 			twinkle(ANVIL_TOP + Vector3(0.0, 0.32, 0.12), 0.14)
 			p.sfx_file(SPARKLE, 1.25, 0.45)])
-		s2.ev.append([6.35, func():
+		s2.ev.append([7.75, func():
 			new_toy.pose_to({"p_head": 0.3, "p_excite": 0.8, "p_arm_out": 0.4}, 0.2, 0.5, 0.3)
 			new_toy.hop(0.08, 0.22)])
-	s2.ev.append([6.6, func():
+	s2.ev.append([8.0, func():
 		if wanda:
 			kill_tweens()
 			wanda.pose_to({"p_arm_f": 0.2, "p_lean": 0.05, "p_head": 0.18, "p_excite": 0.6, "p_twist": 0.0}, 0.3, 1.0, 0.5)])
@@ -516,7 +562,10 @@ func shots(_pl) -> Array:
 
 	# 3. The shelf: Tiny Czernobog in his jar. One eye glows, a tiny sting, the jar rattles... and
 	#    the eye flicks off. (Playing as Czernobog: an empty jar, a tiny purple glint, gone.)
-	var jcam := shot(arena.JAR_AT + arena.SHELF_F * 1.9 + Vector3(0, 0.35, 0), arena.JAR_AT + Vector3(0, 0.3, 0), 32.0, 0.14, 2.0)
+	# a little above the jar, looking down onto the shelf top: the string lights' wire and bulbs
+	# stay up behind the cork instead of crossing the jar, and the books it stands on show
+	var jside: Vector3 = arena.SHELF_F.cross(Vector3.UP).normalized()
+	var jcam := shot(arena.JAR_AT + arena.SHELF_F * 1.75 + Vector3(0, 0.95, 0) - jside * 0.2, arena.JAR_AT + Vector3(0, 0.38, 0), 40.0, 0.1, 2.0)
 	var s3 := {"n": 3, "in": cut_in,
 		"setup": func():
 			clear_stage()
@@ -559,11 +608,11 @@ func shots(_pl) -> Array:
 	# 4. The bedroom wall: a small new door flickers into being. Pip floats in, looks, turns to us:
 	#    "Psst. A new door. More worlds are waiting!" The door pulses brighter.
 	var dm: Vector3 = arena.door_mid()
-	var dcam_pos := Vector3(-5.5, 0.95, -7.65)
+	var dcam_pos := Vector3(-5.45, 1.0, -7.2)
 	var s4 := {"n": 4, "in": cut_in,
 		"setup": func():
 			clear_stage(),
-		"cam": shot(dcam_pos, dm + Vector3(0.18, -0.02, 0), 45.0, 0.08, 1.4),
+		"cam": shot(dcam_pos, dm + Vector3(0.18, 0.04, 0), 45.0, 0.08, 1.4),
 		"ev": [
 			[0.35, func(): p.sfx_file(SPARKLE, 0.8, 0.5)],
 			[1.25, func(): door_shimmer()],
@@ -603,18 +652,18 @@ func shots(_pl) -> Array:
 			pip_at(PIP_D, dm + Vector3(0, 0, 2.0), PIP_GLOW)
 			pip.light.omni_range = 1.4
 			arena.set_birds(1.0),
-		"cam": {"from": {"pos": dcam_pos + Vector3(0.0, 0.25, 0.1), "look": dm + Vector3(0.18, -0.02, 0), "fov": 45.0},
+		"cam": {"from": {"pos": dcam_pos + Vector3(0.0, 0.2, 0.1), "look": dm + Vector3(0.18, 0.04, 0), "fov": 45.0},
 			"to": {"pos": Vector3(-3.0, 4.4, 4.8), "look": Vector3(-1.0, 1.9, -7.2), "fov": 54.0},
 			# up first, clear of the nightstand's lamp and the toy box's corner, then back
 			"via": {"pos": Vector3(-5.4, 3.6, -4.0), "look": Vector3(-4.5, 1.2, -8.5)},
-			"move": 5.2, "ease": "inout"},
+			"move": 5.6, "ease": "inout"},
 		"ev": [
-			[0.9, func():
-				LOOK.chapter_title(p, "", END_TEXT, 3.4)
+			[1.1, func():
+				LOOK.chapter_title(p, "", END_TEXT, 3.9)
 				p.sfx_file(STING_END, 1.0, 0.6)
 				p.music_level(0.55, 1.0)],
-			[5.2, func(): p.fade_to(1.0, 1.4)],
+			[5.7, func(): p.fade_to(1.0, 1.6)],
 		],
-		"len": 6.8, "line": false}
+		"len": 7.5, "line": false}
 	S.append(s5)
 	return S
