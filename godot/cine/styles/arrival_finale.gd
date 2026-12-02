@@ -536,8 +536,13 @@ func starlight(k: float) -> void:
 		m.set_shader_parameter("glow_r", tall * 1.1)
 		m.set_shader_parameter("glow_e", 3.4 * k)
 		m.set_shader_parameter("glow2_e", 0.0)
-		m.set_shader_parameter("rim_col", Color(0.5, 0.5, 0.56).lerp(Color(1.0, 0.8, 0.45), k))
-		m.set_shader_parameter("rim_k", 0.7 + 0.7 * k)
+		if hero == "nightwing":
+			# the last giant SHADOW: stays a dark shape, only a violet rim catches the light
+			m.set_shader_parameter("rim_col", Color(0.62, 0.45, 1.0))
+			m.set_shader_parameter("rim_k", 0.6 + 0.3 * k)
+		else:
+			m.set_shader_parameter("rim_col", Color(0.5, 0.5, 0.56).lerp(Color(1.0, 0.8, 0.45), k))
+			m.set_shader_parameter("rim_k", 0.7 + 0.7 * k)
 
 func starlight_to(k: float, dur: float) -> void:
 	var from := float(giant.get_meta("starlit", 0.0))
