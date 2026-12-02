@@ -18,7 +18,7 @@
 ##     PIP: That's not Remy...  (playing as Remy: "Hey, that's your Shadow Twin, Remy! ...")
 ##     It growls again; your toy squares up.
 ##  6. CLOSE on the rug: a Star Shard glints. BACK under the bed, looking out past the nightstand:
-##     Pip spots it, flicks a spark at it. PIP: Grab every Star Shard... Let's go!  Your toy
+##     Pip spots it, flicks a spark at it. PIP: Every Star Shard... Let's go!  Your toy
 ##     crouches and dashes out, Pip zooms after; music swells; fade.
 ##
 ## The acting is timed to each shot's start or to the END of its line (arrival_set.after_line,
@@ -392,8 +392,9 @@ func shots(_pl) -> Array:
 	S.append(s5)
 
 	# 6. CLOSE on the rug: a Star Shard glints in the moonlight. BACK under the bed, looking out
-	#    between the nightstand and the bed's foot: Pip spots it and flicks a spark at it. "Grab
-	#    every Star Shard. Each one makes the Forge Star brighter. Let's go!" After the line your
+	#    between the nightstand and the bed's foot: Pip spots it and flicks a spark at it. "Every
+	#    Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!"
+	#    Over the line Pip fires your toy up and it gets set. After the line your
 	#    toy crouches and dashes out, Pip zooms after; the music swells; fade.
 	var pip6 := Vector3(-8.27, 0.64, -4.23)
 	var hero6 := Vector3(-7.58, 0, -4.9)
@@ -424,8 +425,30 @@ func shots(_pl) -> Array:
 		"line_at": 3.6, "hold": 2.8, "tap_after": 2.0}
 	cut(s6, 1.5, {"from": {"pos": Vector3(-9.7, 0.45, -5.8), "look": SHARD_AT + Vector3(0, 0.18, 0), "fov": 40.0},
 		"to": {"pos": Vector3(-9.4, 0.45, -5.6), "look": SHARD_AT + Vector3(0, 0.18, 0), "fov": 36.0}, "move": 1.4, "ease": "inout"})
+	# then a slow push in over the line (it runs about 6 s), so the frame never sits still
+	s6.ev.append([3.0, func():
+		p.recam({"to": {"pos": Vector3(-9.28, 0.43, -5.52), "look": SHARD_AT + Vector3(0, 0.3, 0), "fov": 34.5},
+			"move": 6.5, "ease": "inout"}, "glide")])
 	pip_point(2.45, s6.ev, SHARD_AT)
 	s6.ev.append([2.9, func(): _twinkle()])
+	# while Pip talks: it turns to your toy and bobs, all fired up, your toy looks back at it and
+	# nods; then your toy turns to the shard and crouches, ready to go (only if the line is long
+	# enough that this lands before the dash, which waits for the line's end)
+	var ll6: float = line_len(6)
+	if ll6 > 3.4:
+		s6.ev.append([4.9, func():
+			pip.face(hero6 + Vector3(0, 0.5, 0))
+			# swoops down toward your toy (down, so it stays in this low frame)
+			tw(pip).tween_property(pip, "at", pip6 + Vector3(0.12, -0.12, -0.12), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			hero_a.turn_toward(pip6, 0.3)])
+		s6.ev.append([5.4, func():
+			hero_a.pose_to({"p_head": -0.18, "p_squash": 0.05}, 0.12, 0.1, 0.25)])
+	if ll6 > 4.6:
+		s6.ev.append([3.6 + ll6 - 1.1, func():
+			wind_turn(hero_a, SHARD_AT, 0.25)
+			pip.face(SHARD_AT)])
+		s6.ev.append([3.6 + ll6 - 0.6, func():
+			hero_a.pose_to({"p_lean": 0.3, "p_squash": 0.12, "p_arm_out": 0.2, "p_tremble": 0.0}, 0.25)])
 	after_line(s6, 0.15, func():
 		# off they go, out from under the bed toward the shard
 		dash(hero_a, hero6 + Vector3(1.38, 0, 1.0), 1.3)
