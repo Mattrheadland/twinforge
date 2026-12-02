@@ -124,6 +124,69 @@ func shadow_critter(id: String, h: float, eye_at: Vector3, eye_gap: float):
 	c.visible = false
 	return c
 
+## Glowing villain eyes (the Rexlets' look, Props.Critter) on a rigged toy: one per point in
+## `at` (skeleton space, the model's own units), riding bone `bone` so they nod and lunge with
+## the head. `r` is the eye's radius in model units. Returns the eye meshes ([] if no rig).
+func glow_eyes_on_bone(toy: Node3D, bone: String, at: Array, r: float) -> Array:
+	var out: Array = []
+	var sks := toy.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return out
+	var sk: Skeleton3D = sks[0]
+	var bi := sk.find_bone(bone)
+	if bi < 0:
+		return out
+	var ba := BoneAttachment3D.new()
+	ba.name = "GlowEyes"
+	ba.bone_name = bone
+	sk.add_child(ba)
+	var rest_inv := sk.get_bone_global_rest(bi).affine_inverse()
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	eye_mat.albedo_color = Color(2.2, 1.0, 3.2)
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	halo_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	halo_mat.billboard_keep_scale = true
+	halo_mat.no_depth_test = false
+	halo_mat.albedo_color = Color(0.75, 0.35, 1.0, 0.6)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	gt.width = 32
+	gt.height = 32
+	halo_mat.albedo_texture = gt
+	for v: Vector3 in at:
+		var e := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = r
+		sm.height = r * 2.0
+		sm.radial_segments = 10
+		sm.rings = 5
+		e.mesh = sm
+		e.material_override = eye_mat
+		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ba.add_child(e)
+		e.position = rest_inv * v
+		e.scale = Vector3(0.5, 1.0, 0.8)   # the roo faces +X: a flat, wide glint
+		out.append(e)
+		var glow := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * r * 6.0
+		glow.mesh = q
+		glow.material_override = halo_mat
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ba.add_child(glow)   # not under the squashed eye, so the glow stays round
+		glow.position = rest_inv * (v + Vector3(r * 1.2, 0, 0))
+	return out
+
 # ------------------------------------------------------------------ helpers
 
 ## a tween this film owns: killed when the next shot sets itself up (so a tap that jumps a shot

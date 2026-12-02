@@ -8,7 +8,8 @@
 # (also through the watchdog); SKIP ends the film and frees it.
 extends SceneTree
 
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
+# v4 lines: the locked file is v5 now, whose ch1 lines wait for the new opening (branch cine-ch1-v5)
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v4-before-v5/cutscenes-locked-2026-12-01.json"
 const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
 
 var Arr      # cine/arrival.gd and cine/prologue.gd, loaded at run time (they use the autoloads)
@@ -209,11 +210,15 @@ func _film() -> void:
 	var shadowed := sr != null
 	if sr:
 		for mi in sr.find_children("*", "MeshInstance3D", true, false):
-			if mi.mesh is PlaneMesh or mi.mesh is QuadMesh:
+			if mi.mesh is PlaneMesh or mi.mesh is QuadMesh or mi.get_parent().name == "GlowEyes":
 				continue
 			var om = (mi as MeshInstance3D).material_overlay
-			shadowed = shadowed and om is ShaderMaterial and om.shader == ShadowLook.material().shader
-	ok(shadowed, "the Remy in the corner is a Shadow Twin (the Shadow Twin shader on every part)")
+			shadowed = shadowed and om is ShaderMaterial and om.shader != null \
+				and om.shader.resource_path == "res://cine/shaders/shadow_villain.gdshader"
+	ok(shadowed, "the Remy in the corner is a villain Shadow Twin (the dark, violet-rimmed overlay on every part)")
+	var reyes: Array = player.style.remy_eyes
+	ok(reyes.size() == 2 and reyes.all(func(e): return e.get_parent() is BoneAttachment3D and e.get_parent().bone_name == "head"),
+		"shadow Remy has two glowing eyes riding its head bone")
 	ok(player.style.rexlets.size() >= 3, "Rexlets under the bed")
 	ok(player.letterbox > 0.99, "Style A letterbox")
 	# the kid is never shown: no sleeper prop, no hand, nobody but toys, Pip and shadows

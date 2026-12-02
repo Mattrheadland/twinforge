@@ -30,6 +30,7 @@
 extends "res://cine/styles/arrival_set.gd"
 
 const GROWL := "res://audio/moves/remy-growl.mp3"
+const VILLAIN := preload("res://cine/shaders/shadow_villain.gdshader")
 const GIGGLE := "res://audio/moves/giggle.mp3"
 const EEP := "res://audio/moves/rexlet-eep.mp3"
 
@@ -38,7 +39,7 @@ const EEP := "res://audio/moves/rexlet-eep.mp3"
 var HERO_AT := Vector3(-7.95, 0, -5.75)
 var PIP_AT := Vector3(-7.72, 0.66, -6.22)
 var PIP1 := Vector3(-8.23, 0.65, -6.44)       # shot 1: a step ahead of your toy, peering in
-var PIP2 := Vector3(-8.52, 0.92, -6.25)       # shot 2: floats up as it lights the place
+var PIP2 := Vector3(-8.52, 0.75, -6.25)       # shot 2: floats up as it lights the place
 var GANG := Vector3(-10.1, 0.25, -6.05)       # where the Rexlets huddle (look point)
 var REX_AT := [Vector3(-9.95, 0, -6.35), Vector3(-10.35, 0, -5.7), Vector3(-9.8, 0, -7.25), Vector3(-10.55, 0, -6.85)]
 var REMY_AT := Vector3(-10.62, 0, -8.92)      # the far corner, by the headboard
@@ -49,6 +50,7 @@ const SHOT1_LOOK := Vector3(-10.0, 0.38, -6.0)
 
 var rexlets: Array = []
 var remy               # the glossy-dark Remy (Shadow Twin)
+var remy_eyes: Array = []   # its glowing eyes (on its head bone)
 var hero_a
 var shard              # Props.Shard on the rug
 
@@ -59,16 +61,16 @@ func _init() -> void:
 func dress() -> void:
 	hero_a = add_hero(0.72)
 	remy = shadow_toy("shadow_roo", "roo", 0.62)
-	# darker and glossier than a board Shadow Twin, with a hard violet rim: it has to read as a
-	# menace in the corner, not a purple puppy (its own copy, so the board's look is untouched)
-	var rm: ShaderMaterial = ShadowLook.material().duplicate()
-	rm.set_shader_parameter("gloom", Color(0.05, 0.015, 0.11))
-	rm.set_shader_parameter("edge", Color(0.62, 0.22, 1.0))
-	rm.set_shader_parameter("amount", 0.95)
-	rm.set_shader_parameter("edge_pow", 2.6)
+	# Matt judges on sight: this is the one shot that has to say "that's NOT Remy". A near-black
+	# glossy body with only a thin violet rim (a lit overlay, cine/shaders/shadow_villain.gdshader:
+	# the board's unshaded look glows lavender all over on a rigged toy in Compatibility), and the
+	# Rexlets' glowing eyes riding its head bone, over its own eyes.
+	var rm := ShaderMaterial.new()
+	rm.shader = VILLAIN
 	for mi in remy.find_children("*", "MeshInstance3D", true, false):
 		if (mi as MeshInstance3D).material_overlay == ShadowLook.material():
 			(mi as MeshInstance3D).material_overlay = rm
+	remy_eyes = glow_eyes_on_bone(remy, "head", [Vector3(0.93, 1.695, -0.11), Vector3(0.93, 1.695, 0.11)], 0.062)
 	for i in REX_AT.size():
 		var c = shadow_critter("rexlet", 0.42 + 0.03 * float(i % 2), Vector3(0, 0.765, 0.25), 0.088)   # over the figure's own eyes (board/minions.gd _rexlet)
 		rexlets.append(c)
@@ -368,20 +370,22 @@ func shots(_pl) -> Array:
 				p.sfx_file(GROWL, 0.82, 0.8)
 				remy.pose_to({"p_squash": -0.1, "p_lean": -0.1}, 0.15)],
 			[2.25, func():
-				remy.pose_to({"p_lean": 0.45, "p_jaw": 0.75, "p_head": -0.05, "p_squash": 0.0, "p_tremble": 0.35}, 0.22, 1.2, 0.5)
-				remy.walk_to(REMY_AT + Vector3(0.15, 0, 0.14), 0.5, false)
+				# the menace beat (the roo has no jaw): head drops low, shoulders forward, a quick
+				# lunge at the camera and a shudder, then it holds there, head down, staring
+				remy.pose_to({"p_lean": 0.55, "p_head": -0.4, "p_jaw": 0.75, "p_squash": 0.1, "p_arm_f": 0.5, "p_arm_b": 0.4, "p_tremble": 0.45}, 0.16, 1.3, 0.5)
+				remy.walk_to(REMY_AT + Vector3(0.32, 0, 0.3), 0.28, false)
 				p.shake(0.12)],
 			[3.45, func(): hero_a.turn_toward(REMY_AT, 0.25)],
 		],
 		"line_at": 5.0, "hold": hold_for(5, 2.0)}
-	cut(s5, 1.9, {"from": {"pos": Vector3(-9.4, 0.12, -7.88), "look": Vector3(-10.45, 0.4, -8.78), "fov": 40.0},
-		"to": {"pos": Vector3(-9.48, 0.12, -7.95), "look": Vector3(-10.45, 0.41, -8.78), "fov": 37.0}, "move": 1.4, "ease": "out"})
+	cut(s5, 1.9, {"from": {"pos": Vector3(-9.4, 0.12, -7.88), "look": Vector3(-10.45, 0.46, -8.78), "fov": 40.0},
+		"to": {"pos": Vector3(-9.48, 0.12, -7.95), "look": Vector3(-10.45, 0.45, -8.78), "fov": 37.0}, "move": 1.4, "ease": "out"})
 	cut(s5, 3.3, ots5)
 	pip_doubletake(3.3, s5.ev, REMY_AT + Vector3(0, 0.35, 0), hero5 + Vector3(0, 0.5, 0))
 	s5.ev.append([4.5, func(): startle(hero_a, REMY_AT, 0.7)])
 	after_line(s5, 0.35, func():
 		p.sfx_file(GROWL, 0.9, 0.45)
-		remy.pose_to({"p_lean": 0.35, "p_jaw": 0.6, "p_tremble": 0.3}, 0.2, 0.7, 0.4))
+		remy.pose_to({"p_lean": 0.45, "p_head": -0.35, "p_jaw": 0.6, "p_tremble": 0.35}, 0.2, 0.7, 0.4))
 	after_line(s5, 0.6, func():
 		# your toy squares up between Pip and the shadow
 		hero_a.pose_to({"p_lean": 0.25, "p_squash": -0.06, "p_arm_out": 0.5, "p_head": -0.08, "p_tremble": 0.0}, 0.18))
