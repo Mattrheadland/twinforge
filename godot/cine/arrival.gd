@@ -32,6 +32,8 @@ const LAYER := 80
 ## they're built (each a subclass of cine/styles/arrival_set.gd).
 const FILMS := {
 	"ch1": "res://cine/styles/arrival_ch1.gd",
+	"ch6": "res://cine/styles/arrival_ch6.gd",
+	"ch6_hiding": "res://cine/styles/arrival_ch6.gd",
 }
 
 static func has_film(id: String) -> bool:
