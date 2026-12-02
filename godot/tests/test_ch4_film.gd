@@ -149,7 +149,7 @@ func _film(hero: String) -> void:
 	ok(order == [1, 2, 3], "[%s] shots in script order %s" % [hero, order])
 	if hero == "rex":
 		_pacing(player, shots)
-		_set(st)
+		_set_checks(st)
 	# the cast
 	var keys: Array = player.actors.keys()
 	keys.sort()
@@ -222,7 +222,7 @@ func _pacing(player, shots: Array) -> void:
 			total += float(sh.line_at) + player.style.line_len(n) + float(sh.hold)
 	ok(total >= 14.0 and total <= 26.0, "film runs %.1f s (locked minimum 14 s, no more than 26 s)" % total)
 
-func _set(st) -> void:
+func _set_checks(st) -> void:
 	var a = st.arena
 	ok(a.T.get("sky", {}).get("stars", 0.0) > 0.5, "the bog at night (stars out)")
 	ok(a.shutter_l != null and a.shutter_r != null and a.shutter_l.get_meta("keep", false), "hinged shutters, kept out of the web merge")

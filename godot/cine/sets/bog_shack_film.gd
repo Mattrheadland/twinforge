@@ -259,7 +259,7 @@ func _shutters(at: Vector3, wall_m: Material) -> void:
 		pv.set_meta("keep", true)
 		pv.position = at + Vector3(-0.8 + side * 0.5, 3.2, 1.49)
 		add_child(pv)
-		var dir := -side          # the shutter reaches from its hinge toward the middle
+		var dir: float = -side         # the shutter reaches from its hinge toward the middle
 		for k in 3:
 			_part(pv, rbox_mesh(Vector3(0.155, 0.88, 0.05), 0.015), plank, Vector3(dir * (0.08 + k * 0.16), _fr.randf_range(-0.02, 0.02), 0.0))
 		_part(pv, rbox_mesh(Vector3(0.46, 0.07, 0.04), 0.012), brace, Vector3(dir * 0.24, 0.3, 0.035))
