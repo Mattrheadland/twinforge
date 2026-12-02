@@ -70,7 +70,7 @@ func dress() -> void:
 		if (mi as MeshInstance3D).material_overlay == ShadowLook.material():
 			(mi as MeshInstance3D).material_overlay = rm
 	for i in REX_AT.size():
-		var c = shadow_critter("rexlet", 0.42 + 0.03 * float(i % 2), Vector3(0, 0.745, 0.21), 0.08)
+		var c = shadow_critter("rexlet", 0.42 + 0.03 * float(i % 2), Vector3(0, 0.765, 0.25), 0.088)   # over the figure's own eyes (board/minions.gd _rexlet)
 		rexlets.append(c)
 	shard = Props.Shard.new()
 	p.world.add_child(shard)
@@ -176,8 +176,8 @@ func shots(_pl) -> Array:
 	#    there?" ... and the dark answers with a giggle.
 	var s1 := {"n": 1, "in": DIP,
 		"setup": _dark_state,
-		"cam": {"from": {"pos": Vector3(-9.42, 0.33, -6.38), "look": Vector3(-9.95, 0.3, -6.36), "fov": 34.0},
-			"to": {"pos": Vector3(-9.47, 0.33, -6.38), "look": Vector3(-9.95, 0.3, -6.36), "fov": 32.0},
+		"cam": {"from": {"pos": Vector3(-9.2, 0.3, -6.4), "look": Vector3(-9.95, 0.27, -6.36), "fov": 40.0},
+			"to": {"pos": Vector3(-9.26, 0.3, -6.4), "look": Vector3(-9.95, 0.27, -6.36), "fov": 37.0},
 			"move": 1.5, "ease": "inout"},
 		"ev": [
 			[0.6, func(): _eyes_open(0)],
