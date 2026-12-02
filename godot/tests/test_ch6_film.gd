@@ -37,7 +37,7 @@ func _main() -> void:
 	Arr = load("res://cine/arrival.gd")
 	Pro = load("res://cine/prologue.gd")
 	ok(Arr.has_film("ch6") and Arr.has_film("ch6_hiding"), "ch6 and ch6_hiding are films")
-	ok(Arr.has_film("ch1") and not Arr.has_film("ch2"), "the other cards are unchanged")
+	ok(Arr.has_film("ch1") and Arr.has_film("ch2") and Arr.has_film("ch3") and not Arr.has_film("prologue"), "the other cards keep their films; the prologue plays through its own player")
 	_data()
 	_voices()
 	var only := OS.get_environment("TF_TEST_HEROES")
