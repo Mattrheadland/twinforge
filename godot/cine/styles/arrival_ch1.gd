@@ -7,9 +7,9 @@
 ##  1. Very dark. EXTREME CLOSE-UP: a pair of purple eyes snaps open. WIDE: more open all round,
 ##     your toy trembles, Pip flinches.                       PIP: Hello? Who's there?  (a giggle)
 ##  2. Pip gathers itself and flares, rising. LOW ANGLE on the gang caught in the light, leaning
-##     back from it.        NARRATOR: Shadow Twins. Copies made of gloom.  They giggle, skitter
+##     back from it.        PIP (off): Shadow Twins! Gloomy copies!  They giggle, skitter
 ##     back; BACK WIDE, your toy gasps.
-##  3. CLOSE on Pip, squinting. PIP: Somebody built a gloomy copy machine... Even you!  Pip turns
+##  3. CLOSE on Pip, squinting. PIP: Remember our shadows getting sucked away?... Even you!  Pip turns
 ##     to your toy; REACTION, low and close: it looks at Pip, at the shadows, and gulps.
 ##  4. TWO-SHOT from the foot of the bed: Pip squashes, twirls, brightens; your toy turns to it.
 ##     PIP: But here's the good part...  LOW ANGLE: your toy's cheer.
@@ -201,8 +201,8 @@ func shots(_pl) -> Array:
 	S.append(s1)
 
 	# 2. Pip lights up (no cut: the camera holds where it was): it gathers itself and FLARES, rising.
-	#    LOW ANGLE on the gang, caught in the light: they flinch... NARRATOR over them: "Shadow
-	#    Twins. Copies made of gloom." Then they giggle and skitter back; BACK WIDE, your toy gasps.
+	#    LOW ANGLE on the gang, caught in the light: they flinch... Pip (off) over them: "Shadow
+	#    Twins! Gloomy copies!" Then they giggle and skitter back; BACK WIDE, your toy gasps.
 	var s2 := {"n": 2, "in": {"kind": "glide"},
 		"setup": func():
 			# carries on from shot 1 (a tap there may have cut its eye-opens short)
@@ -258,8 +258,8 @@ func shots(_pl) -> Array:
 			c.face(PIP2))
 	S.append(s2)
 
-	# 3. CLOSE on Pip, squinting at them. "Somebody built a gloomy copy machine. It can copy every
-	#    toy. Even you!" After the line Pip turns to your toy... REACTION, LOW and close: your toy
+	# 3. CLOSE on Pip, squinting at them. "Remember our shadows getting sucked away? Somebody's
+	#    turning them into copies. Even you!" After the line Pip turns to your toy... REACTION, LOW and close: your toy
 	#    looks at Pip, back at the shadows, and gulps.
 	var s3 := {"n": 3, "in": cut_in,
 		"setup": func():

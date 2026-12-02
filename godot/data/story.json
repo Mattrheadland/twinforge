@@ -110,12 +110,12 @@
           "text": "Hello? Who's there?"
         },
         {
-          "who": "narrator",
-          "text": "Shadow Twins. Copies made of gloom."
+          "who": "pip",
+          "text": "Shadow Twins! Gloomy copies!"
         },
         {
           "who": "pip",
-          "text": "Somebody built a gloomy copy machine. It can copy every toy. Even you!"
+          "text": "Remember our shadows getting sucked away? Somebody's turning them into copies. Even you!"
         },
         {
           "who": "pip",
@@ -137,12 +137,12 @@
             "text": "Hello? Who's there?"
           },
           {
-            "who": "narrator",
-            "text": "Shadow Twins. Copies made of gloom."
+            "who": "pip",
+            "text": "Shadow Twins! Gloomy copies!"
           },
           {
             "who": "pip",
-            "text": "Somebody built a gloomy copy machine. It can copy every toy. Even you!"
+            "text": "Remember our shadows getting sucked away? Somebody's turning them into copies. Even you!"
           },
           {
             "who": "pip",

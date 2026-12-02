@@ -8,12 +8,7 @@
 # (also through the watchdog); SKIP ends the film and frees it.
 extends SceneTree
 
-# The live locked script is v5. Its shot 6 (the boss-shard line) ships now with the Forge Star
-# meter; its shots 2 and 3 wait for the new opening (branch cine-ch1-v5), so those two still
-# match the v4 snapshot. Every other shot is the same in both.
 const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
-const LOCKED_V4 := "/mnt/project-files/twinforge/story/scripts/locked/v4-before-v5/cutscenes-locked-2026-12-01.json"
-const HELD_V4 := [2, 3]   # shots that still say the v4 line
 const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
 
 var Arr      # cine/arrival.gd and cine/prologue.gd, loaded at run time (they use the autoloads)
@@ -48,28 +43,28 @@ func _main() -> void:
 func _data() -> void:
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://cine/data/ch1.json"))
 	ok(d is Dictionary and d.id == "ch1" and d.plays_at_card == "ch1", "ch1.json is the ch1 scene at card ch1")
-	if FileAccess.file_exists(LOCKED) and FileAccess.file_exists(LOCKED_V4):
+	if FileAccess.file_exists(LOCKED):
+		var L = JSON.parse_string(FileAccess.get_file_as_string(LOCKED))
 		var src: Dictionary = {}
-		var src4: Dictionary = {}
-		for s in JSON.parse_string(FileAccess.get_file_as_string(LOCKED)).scenes:
+		for s in L.scenes:
 			if s.id == "ch1":
 				src = s
-		for s in JSON.parse_string(FileAccess.get_file_as_string(LOCKED_V4)).scenes:
-			if s.id == "ch1":
-				src4 = s
-		ok(src.shots.size() == 6 and src4.shots.size() == 6 and d.shots.size() == 6, "six shots, as locked")
+		ok(src.shots.size() == 6 and d.shots.size() == 6, "six shots, as locked")
 		for i in src.shots.size():
-			var a: Dictionary = src4.shots[i] if HELD_V4.has(i + 1) else src.shots[i]
+			var a: Dictionary = src.shots[i]
 			var b: Dictionary = d.shots[i]
 			ok(int(a.n) == int(b.n) and int(b.n) == i + 1, "shot %d in order" % (i + 1))
 			ok(a.line.text == b.line.text and a.line.who == b.line.who and a.line.voice == b.line.voice and a.line.say_as == b.line.say_as, "shot %d line matches the locked script" % (i + 1))
 			ok(a.pace == b.pace, "shot %d pacing matches" % (i + 1))
 	else:
 		print("(locked script not on this machine: data checked against itself only)")
-	# shot 6 ships the boss-shard line (script v5, Dec 2 2026): "a 4th shard adds nothing" fix
-	var l6: Dictionary = d.shots[5].line
-	ok(l6.who == "pip" and l6.voice == "pip" and l6.text == "Every Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!" \
-		and l6.say_as == l6.text and float(d.shots[5].pace.speak_est_s) == 8.3, "shot 6 is the boss-shard line (Pip): %s" % l6.text)
+	# the v5 lines (script v5, Dec 2 2026), pinned so they hold on a machine without the script
+	var v5 := {2: ["pip", "Shadow Twins! Gloomy copies!"],
+		3: ["pip", "Remember our shadows getting sucked away? Somebody's turning them into copies. Even you!"],
+		6: ["pip", "Every Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!"]}
+	for n in v5:
+		var ln: Dictionary = d.shots[n - 1].line
+		ok(ln.who == v5[n][0] and ln.voice == "pip" and ln.text == v5[n][1], "shot %d has the v5 line (Pip): %s" % [n, ln.text])
 	if FileAccess.file_exists(VARIANTS):
 		var V = JSON.parse_string(FileAccess.get_file_as_string(VARIANTS))
 		var want := 0
@@ -215,7 +210,7 @@ func _film() -> void:
 			ok(float(sh.get("hold", 0.0)) <= 0.0 or float(sh.hold) >= float(player.lines[n].pace.hold_after_s), "shot %d: hold is never shorter than the script's" % n)
 	ok(ncuts >= 8, "shot variety: %d cutaways and set-up changes inside shots" % ncuts)
 	ok(float(player.lines[1].pace.hold_after_s) >= 1.3, "question holds 1.3 s")
-	ok(float(player.lines[2].pace.hold_after_s) >= 1.8, "narrator's reveal holds 1.8 s")
+	ok(float(player.lines[2].pace.hold_after_s) >= 1.8, "Pip's reveal holds 1.8 s")
 	ok(player.style.hero == "rex" and player.actor("hero") != null, "your toy is in the film")
 	var sr: Node = player.actor("shadow_roo")
 	var shadowed := sr != null
