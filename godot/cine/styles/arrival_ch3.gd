@@ -13,21 +13,25 @@
 ##  3. ABOVE the treasure chest: lid open, nothing inside, pale net scrapes on its front; the lid
 ##     creaks in the wind. CLOSE on one gold coin with the Hunter's star badge; it glints. LOW over
 ##     the water looking back at the team at the edge, a pirate hat bobbing past in the
-##     foreground. PIP: That's Crookhook's hat! He must've tried to steal the hunter's treasure.
+##     foreground. PIP: That's Crookhook's hat! He tried to steal the hunter's treasure, and got
+##     caught in a net!
 ##  4. LOW behind three shadow Bubble Crabs: they clack and blow bubbles at Pip. CLOSE on Pip:
 ##     Pip watches one wobble near, bumps it... pop! PIP: Ha! Pop! Okay. Focus.  Pip shakes it off
 ##     and turns to look down the pier.
 ##  5. Down the narrow pier from behind the barrier: lanterns all the way to the end, and under
-##     the last one the silhouette of a wise old fish. CLOSER: William Bassford under his lantern,
-##     still as a statue, one slow turn of the head. PIP: William Bassford lives here. He sees
-##     everything that happens on this pier.  TWO-SHOT on your toy and Pip; a nod; the music
-##     swells; fade.
+##     the last one the silhouette of an old fish. CLOSER: it's William Bassford's Shadow Twin
+##     (the pier's mid foe), glossy-dark gloom under the lantern, eyes flickering purple, the open
+##     sea and the harbour town behind it; one slow turn of the head, the eyes flare. PIP: That's
+##     not William Bassford! The real one sees everything that happens on this pier.  TWO-SHOT on
+##     your toy and Pip; they square up; the music swells; fade.
 ##
-## Playing as: William Bassford gets "Home sweet pier, Bassford!..." in shot 5 and the end of the
-## pier stands empty under its lantern (he's with the team); Capt'n Crookhook gets "Look, it's
-## your treasure chest, Crookhook!..." in shot 3 and no hat floats by (he's wearing it); the
-## Galactic Hunter gets "...the Shadow Hunter's treasure" and the coin's star is his Shadow
-## Hunter's purple. Czernobog is giant, Remy dog-size.
+## Playing as: Ragin' Rockfish gets "Hey, that's your Shadow Twin, Rockfish!" in shot 2 (Pip turns
+## to him, he squares up to his twin); William Bassford gets "Hey, that's your Shadow Twin,
+## Bassford! Let's pop it!" in shot 5 (the same Shadow Twin stands at the end of the pier, he's
+## with the team); Capt'n Crookhook gets "Look, it's your treasure chest, Crookhook!..." in shot 3
+## and no hat floats by (he's wearing it); the Galactic Hunter gets "...the Shadow Hunter's
+## treasure, and got caught in a net!" and the coin's star is his Shadow Hunter's purple.
+## Czernobog is giant, Remy dog-size.
 ##
 ## Acting is timed to each shot's start or to the END of its line (arrival_set.after_line), never
 ## to a word inside it, so lines can be rewritten and re-recorded (tools/cine_voice.py ch3)
@@ -47,12 +51,12 @@ const BLIP := "res://audio/moves/minnow-blip.mp3"
 const BLOOP := "res://audio/moves/crab-bloop.mp3"
 const CLACK := "res://audio/moves/crab-clack.mp3"
 const POP := "res://audio/moves/glass-pop.mp3"
-const BASS_JINGLE := "res://audio/moves/bass-jingle.mp3"
 const BARK := "res://audio/moves/remy-bark.mp3"
 
 const WY := -0.6                   # sea level (fishing_pier.gd)
 const ROCK_H := 1.55               # the Shadow Rockfish, a touch bigger than a hero
-const BASS_H := 0.95               # William Bassford at the end of the pier
+const BASS_H := 0.95               # William Bassford's Shadow Twin at the end of the pier
+const BASS_EYE := Vector3(0.85, 1.0, 0.85)
 const MINNOW_H := 0.55
 const CRAB_H := 0.5
 const STAR := Color(0.55, 0.85, 1.0)        # the Galactic Hunter's star badge
@@ -72,6 +76,11 @@ var HAT_TO := Vector3(-2.6, 0, 5.5)
 var CRAB_C := Vector3(-2.75, 0, 0.9)       # the Bubble Crabs, on the boards beside the team
 var HERO5 := Vector3(-4.7, 0, -3.0)        # shot 5: peeking past the barrels at the pier
 var GUARD_LOOK := Vector3(0.0, 1.0, -4.4)
+# shot 5's close-up on the Shadow Twin, relative to its spot (arena.bass_at)
+const CU5_POS := Vector3(-0.75, 0.58, 1.9)
+const CU5_FROM := Vector3(-0.82, 0.58, 1.97)
+const CU5_LOOK := Vector3(0.08, 0.62, 1.12)
+const CU5_FOV := 41.0
 
 var HH := 1.45          # your toy's height here (Czernobog is giant, Remy dog-size)
 var PIP_S := 1.6
@@ -82,7 +91,8 @@ var hero_a
 var roo                 # Remy (when you're not playing as Remy)
 var srock               # the Shadow Rockfish on guard
 var rock_eyes: Array = []
-var bass                # William Bassford (when you're not playing as him)
+var sbass               # William Bassford's Shadow Twin under the last lantern (every run)
+var bass_eyes: Array = []
 var minnows: Array = [] # Props.Critter
 var crabs: Array = []   # Props.Critter
 var bubbles: Array = [] # pier_night.Bubble
@@ -110,8 +120,13 @@ func dress() -> void:
 	_villain_look(srock)
 	# Rockfish's eyes sit high on the front of his head (model units, the toy faces +X)
 	rock_eyes = glow_eyes_on_bone(srock, "head", [Vector3(0.42, 1.62, -0.16), Vector3(0.42, 1.62, 0.16)], 0.05)
-	if hero != "bass":
-		bass = add_toy("bass", "bass", BASS_H)
+	sbass = shadow_toy("shadow_bass", "bass", BASS_H)
+	_villain_look(sbass)
+	# on the bass's two eye bulges (model units; the body faces +X but the sculpted head is
+	# turned about 33 degrees to its left, toward -Z, so the eyes sit off-centre)
+	bass_eyes = glow_eyes_on_bone(sbass, "head", [Vector3(0.93, 0.69, -0.025), Vector3(0.63, 0.69, -0.465)], 0.045)
+	for e in bass_eyes:
+		e.scale = BASS_EYE
 	pip.scale = Vector3.ONE * PIP_S
 	if not is_instance_valid(p):
 		return
@@ -185,7 +200,7 @@ func _villain_look(a: Node3D) -> void:
 ## everything off stage, before a shot shows its own
 func clear_stage() -> void:
 	kill_tweens()
-	for a in [hero_a, roo, srock, bass]:
+	for a in [hero_a, roo, srock, sbass]:
 		if a:
 			a.visible = false
 			a.p_tremble = 0.0
@@ -206,6 +221,8 @@ func clear_stage() -> void:
 	coin.shine = 0.0
 	for e in rock_eyes:
 		e.scale = Vector3(0.55, 1.1, 0.88)
+	for e in bass_eyes:
+		e.scale = BASS_EYE
 
 func _bubble_reset(b) -> void:
 	b.visible = false
@@ -283,6 +300,32 @@ func eyes_flare() -> void:
 		t.tween_property(e, "scale", Vector3(0.8, 1.6, 1.3), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		t.tween_property(e, "scale", Vector3(0.55, 1.1, 0.88), 0.45)
 
+## the Shadow Twin's eyes: a restless purple flicker, like a lamp guttering (loops all shot)
+func bass_eyes_flicker() -> void:
+	if bass_eyes.is_empty():
+		return
+	var em: StandardMaterial3D = bass_eyes[0].material_override
+	var hm: StandardMaterial3D = null
+	for c in bass_eyes[0].get_parent().get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is QuadMesh:
+			hm = (c as MeshInstance3D).material_override
+	var hot := Color(2.2, 1.0, 3.2)
+	var halo := Color(0.75, 0.35, 1.0, 0.6)
+	var t: Tween = tw(sbass)
+	t.set_loops()
+	for k in [[0.5, 1.0], [0.05, 0.3], [0.06, 0.95], [0.35, 0.8], [0.07, 0.2], [0.1, 1.0], [0.8, 0.9], [0.05, 0.35], [0.12, 1.0]]:
+		var d: float = k[0]
+		var v: float = k[1]
+		t.tween_property(em, "albedo_color", Color(hot.r * v, hot.g * v, hot.b * v), d)
+		if hm:
+			t.parallel().tween_property(hm, "albedo_color", Color(halo.r, halo.g, halo.b, halo.a * v), d)
+
+func bass_eyes_flare() -> void:
+	for e in bass_eyes:
+		var t: Tween = tw(e)
+		t.tween_property(e, "scale", BASS_EYE * 1.5, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(e, "scale", BASS_EYE, 0.5)
+
 ## where he really is: while he walks, the Fighter carries its model forward on the odometer and
 ## the node lags behind, so his `at` mark is the place to look
 func rock_at() -> Vector3:
@@ -356,10 +399,17 @@ func shots(_pl) -> Array:
 	cut(s2, 3.6, {"from": {"pos": two(HERO2) + Vector3(0.55 * KF, -0.25, -2.3 * KF), "look": two(HERO2) + Vector3(0, 0.02, 0), "fov": 38.0},
 		"to": {"pos": two(HERO2) + Vector3(0.5 * KF, -0.25, -2.15 * KF), "look": two(HERO2) + Vector3(0, 0.04, 0), "fov": 37.0}, "move": 0.6, "ease": "out"})
 	s2.ev.append([3.7, func():
-		hero_a.pose_to({"p_lean": -0.18, "p_squash": -0.06, "p_head": 0.1}, 0.18)
+		if hero == "rockfish":
+			# his own Shadow Twin: Rockfish doesn't duck, he leans in and glares
+			hero_a.pose_to({"p_lean": 0.2, "p_jaw": 0.35, "p_head": -0.12}, 0.18)
+		else:
+			hero_a.pose_to({"p_lean": -0.18, "p_squash": -0.06, "p_head": 0.1}, 0.18)
 		pip.face(rock_at() + Vector3(0, 1.0, 0))
 		tw(pip).tween_property(pip, "worry", 0.7, 0.2)])
 	pip_bounce(4.3, s2.ev, 0.14)
+	if hero == "rockfish":
+		# "Hey, that's your Shadow Twin, Rockfish!": Pip turns to him as the line starts
+		s2.ev.append([4.75, func(): pip_turn(HERO2 + Vector3(0, HH * 0.75, 0), 0.3)])
 	after_line(s2, 0.1, func(): tw(pip).tween_property(pip, "worry", 0.3, 0.3))
 	# he wheels round at the end of his beat and glares their way
 	cut_after_line(s2, 0.3, {"from": {"pos": Vector3(1.0, 0.9, -1.6), "look": func(): return rock_head(), "fov": 34.0},
@@ -378,8 +428,8 @@ func shots(_pl) -> Array:
 
 	# 3. ABOVE the open, empty treasure chest; the lid creaks in the wind. CLOSE on the gold coin
 	#    with the Hunter's star; it glints. LOW over the water, back at the team at the edge, the
-	#    pirate hat bobbing past. "That's Crookhook's hat! He must've tried to steal the hunter's
-	#    treasure."
+	#    pirate hat bobbing past. "That's Crookhook's hat! He tried to steal the hunter's
+	#    treasure, and got caught in a net!"
 	var CH: Vector3 = arena.chest_at
 	var s3 := {"n": 3, "in": cut_in,
 		"setup": func():
@@ -511,16 +561,19 @@ func shots(_pl) -> Array:
 	S.append(s4)
 
 	# 5. Down the narrow pier from behind the barrier: the lanterns to the end and, under the last
-	#    one, a wise old fish's silhouette. CLOSER on William Bassford. "William Bassford lives
-	#    here. He sees everything that happens on this pier." TWO-SHOT; a nod; swell; fade.
+	#    one, an old fish's silhouette. CLOSER: Bassford's Shadow Twin, glossy-dark, eyes
+	#    flickering purple. "That's not William Bassford! The real one sees everything that happens
+	#    on this pier." (as Bassford: "Hey, that's your Shadow Twin, Bassford! Let's pop it!")
+	#    TWO-SHOT; they square up; swell; fade.
 	var BA: Vector3 = arena.bass_at
 	var s5 := {"n": 5, "in": cut_in,
 		"setup": func():
 			clear_stage()
 			team_at(HERO5, HERO5 + Vector3(1.2, 0, 0.45), BA)
-			if bass:
-				put(bass, BA, BA + Vector3(0.6, 0, 6.0))
-				bass.pose_to({"p_head": 0.0}, 0.01)
+			# watching the open sea until it turns on the team
+			put(sbass, BA, BA + Vector3(6.0, 0, 1.2))
+			sbass.pose_to({"p_head": 0.0}, 0.01)
+			bass_eyes_flicker()
 			end_lamp.sway = 0.6,
 		"music": {"track": MUSIC, "fade": 2.0, "vol": 0.42, "at": 0.0},
 		"cam": {"from": {"pos": Vector3(-1.05, 1.05, -3.2), "look": Vector3(-0.6, 1.25, -14.0), "fov": 44.0},
@@ -531,15 +584,23 @@ func shots(_pl) -> Array:
 			[1.6, func(): p.sfx_file(SPLASH, 0.55, 0.2)],
 		],
 		"line_at": 5.0, "hold": hold_for(5, 2.8)}
-	# CLOSER at the end of the pier: Bassford on the left third, the open sea he watches over behind him
-	# (or, as Bassford, his empty spot)
-	cut(s5, 3.4, {"from": {"pos": BA + Vector3(0.95, 0.45, 2.3), "look": BA + Vector3(0.5, 0.58, -0.2), "fov": 38.0},
-		"to": {"pos": BA + Vector3(0.88, 0.45, 2.1), "look": BA + Vector3(0.45, 0.62, -0.2), "fov": 36.0}, "move": 1.0, "ease": "inout"})
+	# CLOSER at the end of the pier: the Shadow Twin on the left third under the last lantern's
+	# glow, the open sea and the harbour town behind it; it turns from the sea to face the deck
+	# (and us). Shot from the mouth of the landing, just off the bait shack's front corner,
+	# looking out past it to the north-east, so the shack stays out of frame at any width (16:9
+	# to a wide phone): no wall edge splitting the picture behind the fish, only the crates and
+	# the lantern post in the shadows at its shoulder.
+	cut(s5, 3.4, {"from": {"pos": BA + CU5_FROM, "look": BA + CU5_LOOK, "fov": CU5_FOV + 1.0},
+		"to": {"pos": BA + CU5_POS, "look": BA + CU5_LOOK, "fov": CU5_FOV}, "move": 1.0, "ease": "inout"})
 	s5.ev.append([4.0, func():
-		if bass:
-			# one slow turn of the head toward the deck: he's seen them
-			bass.pose_to({"p_head": 0.25, "p_tail": 0.4}, 0.8, 1.2, 0.8)
-			p.sfx_file(BASS_JINGLE, 0.8, 0.2)])
+		# one slow turn from the sea toward the deck (and the camera): it's seen them. The eyes flare.
+		# the body squares up to the camera; the bass's head is sculpted turned to its left, so
+		# the face ends three-quarters on, both eyes in view
+		var y1: float = sbass._near(sbass.yaw_to(sbass.at, BA + Vector3(CU5_POS.x, 0.0, CU5_POS.z)))
+		tw(sbass).tween_property(sbass, "yaw", y1, 1.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		sbass.pose_to({"p_head": 0.25, "p_tail": 0.4}, 0.8, 1.2, 0.8)
+		bass_eyes_flare()
+		p.sfx_file(GLOOM_REV, 0.9, 0.3)])
 	# TWO-SHOT on your toy and Pip
 	cut_after_line(s5, 0.3, {"from": {"pos": two(HERO5) + Vector3(0.9 * KF, -0.15, -2.2 * KF), "look": two(HERO5), "fov": 38.0},
 		"to": {"pos": two(HERO5) + Vector3(0.8 * KF, -0.15, -2.0 * KF), "look": two(HERO5), "fov": 36.0}, "move": 2.4, "ease": "inout"})
@@ -548,11 +609,12 @@ func shots(_pl) -> Array:
 		pip_turn(HERO5 + Vector3(0, HH * 0.8, 0)))
 	after_line(s5, 1.1, func():
 		if hero == "bass":
-			# home sweet pier: Bassford gives a happy little hop
-			hero_a.hop(0.14, 0.3)
-			p.sfx_file(BASS_JINGLE, 1.0, 0.35)
+			# let's pop it: Bassford puffs up, ready
+			hero_a.hop(0.1, 0.26)
+			hero_a.pose_to({"p_lean": 0.22, "p_jaw": 0.6, "p_head": -0.12, "p_tail": 0.8}, 0.14, 0.5, 0.3)
 		else:
-			hero_a.pose_to({"p_head": -0.2}, 0.14, 0.12, 0.2)
+			hero_a.pose_to({"p_head": -0.2, "p_lean": 0.12}, 0.14, 0.4, 0.25)
+		p.sfx_file(SPARKLE, 1.1, 0.3)
 		bark()
 		pip.hop(0.1, 0.3))
 	after_line(s5, 1.5, func():
