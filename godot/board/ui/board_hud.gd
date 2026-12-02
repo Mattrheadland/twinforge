@@ -261,6 +261,7 @@ func ask_fork(dirs: Array) -> int:
 		b.position = sp - Vector2(105, 60)
 		b.position.x = clampf(b.position.x, 10, root.size.x - 220)
 		b.position.y = clampf(b.position.y, 120, root.size.y - 300)
+		b.position = _clear_of_forge(b.position, Vector2(210, 120))
 		root.add_child(b)
 		UIStyle.pop_in(b)
 		var id: int = d.id
@@ -271,6 +272,16 @@ func ask_fork(dirs: Array) -> int:
 	for b in made:
 		b.queue_free()
 	return chosen[0]
+
+## Keeps a fork button off the Forge Star chip (top right): if it would cover the chip,
+## it drops just below it, so the meter stays readable while the child picks a path.
+func _clear_of_forge(pos: Vector2, sz: Vector2) -> Vector2:
+	if forge == null or not is_instance_valid(forge):
+		return pos
+	var chip := Rect2(forge.position, forge.size).grow(12)
+	if Rect2(pos, sz).intersects(chip):
+		pos.y = minf(chip.end.y, root.size.y - 300)
+	return pos
 
 func pick_fork_externally(id: int) -> void:
 	# a tap on a 3D arrow presses the matching button

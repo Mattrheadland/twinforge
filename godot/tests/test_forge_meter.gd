@@ -244,6 +244,20 @@ func _main() -> void:
 	var MF = load("res://board/map_fx.gd")
 	ok(MF.SPRITE_PAL.size() <= 16 and MF.S_USED < MF.SPRITE_PAL.size(), "the used-space glow fits the sprite palette")
 
+	# ---- fork buttons never cover the Forge Star chip (top right)
+	var hudn = load("res://board/ui/board_hud.gd").new()
+	root.add_child(hudn)
+	for _f in 4:
+		await process_frame
+	var chip_r := Rect2(hudn.forge.position, hudn.forge.size)
+	ok(chip_r.size.x > 100 and chip_r.size.y > 60, "the Forge Star chip has its size on screen")
+	var corner := Vector2(hudn.root.size.x - 220, 120)
+	var moved: Vector2 = hudn._clear_of_forge(corner, Vector2(210, 120))
+	ok(not Rect2(moved, Vector2(210, 120)).intersects(chip_r), "a fork button at the top right drops below the chip")
+	var left := Vector2(200, 300)
+	ok(hudn._clear_of_forge(left, Vector2(210, 120)) == left, "a fork button away from the chip stays put")
+	hudn.queue_free()
+
 	print("forge meter: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
 
