@@ -95,8 +95,8 @@ func build(player) -> void:
 		glint = Node3D.new()
 		eyes.get_parent().add_child(glint)
 		glint.position = eyes.position
-		Props.halo(glint, Vector3(gx, gy, 0.055) * k, (0.12 if head_att == null else 0.075) * k, Color(1.0, 0.8, 0.4), 1.6 if head_att == null else 1.2, 1.0)
-		Props.halo(glint, Vector3(gx, gy, 0.055) * k, 0.03 * k, Color(1.0, 0.95, 0.8), 3.0, 0.0)
+		Props.halo(glint, Vector3(gx, gy, 0.055) * k, (0.07 if head_att == null else 0.042) * k, Color(1.0, 0.8, 0.4), 1.2 if head_att == null else 0.95, 1.0)
+		Props.halo(glint, Vector3(gx, gy, 0.055) * k, 0.016 * k, Color(1.0, 0.95, 0.8), 2.4, 0.0)
 		glint.visible = false
 	if hero == "payne":
 		space.ship.dark = 1.0
@@ -510,9 +510,17 @@ func shots(_pl) -> Array:
 			hunter_look(0.0, 0.0)
 			h.visible = false
 			cape.visible = false
-			porthole_m.set_shader_parameter("arc_lit", 1.0),
-		"cam": {"from": {"pos": Vector3(0.7, 1.95, 3.5), "look": DOOR_FLOOR + Vector3(0, 1.25, 0), "fov": 33.0},
-			"to": {"pos": Vector3(1.15, 1.9, 2.5), "look": DOOR_FLOOR + Vector3(0, 1.3, 0), "fov": 25.0},
+			porthole_m.set_shader_parameter("arc_lit", 1.0)
+			# over the toys' shoulders: Rex and Remy at the foot of the box in the bottom corners,
+			# heads and shoulders only, the door clear between them over the front wall
+			p.actor("rex").place(Vector3(1.0, 0, -3.3))
+			p.actor("roo").place(Vector3(3.55, 0, -3.25))
+			p.actor("crookhook").place(Vector3(0.2, 0, -3.0))
+			p.actor("rockfish").place(Vector3(4.4, 0, -2.9))
+			for id in ["rex", "roo", "crookhook", "rockfish"]:
+				p.actor(id).face(DOOR_FLOOR),
+		"cam": {"from": {"pos": Vector3(1.85, 2.45, 2.6), "look": DOOR_FLOOR + Vector3(0, 1.1, 0), "fov": 30.0},
+			"to": {"pos": Vector3(2.15, 1.8, 0.6), "look": DOOR_FLOOR + Vector3(0, 1.25, 0), "fov": 23.0},
 			"move": 6.4, "ease": "inout"},
 		"ev": [
 			[0.9, func():
@@ -585,17 +593,41 @@ func shots(_pl) -> Array:
 				p.recam({"from": {"pos": HUNTER_STOP + Vector3(0.45, 2.75, 0.55), "look": Vector3(-0.2, 0.42, -0.9), "fov": 40.0},
 					"to": {"pos": HUNTER_STOP + Vector3(0.4, 2.7, 0.75), "look": Vector3(-0.15, 0.4, -0.8), "fov": 37.0},
 					"move": 1.8, "ease": "inout"}, "dip", 0.25), "fx"],
-			[3.55, func():
+			[3.5, func():
+				# the toys scatter, each its own way: Rockfish dives behind the die, Rex bolts
+				# for the board's far side, Crookhook scrambles behind the coin pile, the pile
+				# toys run for the rug's edge. Remy alone stands his ground.
 				var fish = p.actor("rockfish")
 				fish.hop(0.35, 0.42, DIE_HIDE + Vector3(0.35, 0, -0.7))
 				p.sfx_file("res://audio/moves/rockfish-gulp.mp3", 1.0, 0.7)
-				p.actor("crookhook").cower(2.0)
-				p.actor("rex").hop(0.3, 0.4, SPOTS.rex + Vector3(-0.6, 0, 0.6))
+				var rx = p.actor("rex")
+				rx.turn_toward(SPOTS.rex + Vector3(-1.4, 0, 1.6), 0.15)
+				rx.walk_to(SPOTS.rex + Vector3(-1.2, 0, 1.5), 0.75, false)
+				rx.pose_to({"p_lean": 0.35, "p_arm_f": 1.1, "p_arm_b": 1.1, "p_jaw": 0.6}, 0.15, 0.7, 0.3)
+				var ckk = p.actor("crookhook")
+				ckk.turn_toward(game.position + Vector3(-1.3, 0, 1.6), 0.15)
+				ckk.walk_to(game.position + Vector3(-1.05, 0, 1.75), 0.8, false)
+				ckk.pose_to({"p_lean": 0.4, "p_arm_out": 1.0, "p_jaw": 0.6}, 0.15, 0.8, 0.3)
+				p.sfx_file("res://audio/moves/crookhook-oof.mp3", 1.3, 0.4)
+				for i in pile.size():
+					var a = _pile_actor(i)
+					if a and a.visible:
+						var away: Vector3 = a.at + (a.at - HUNTER_STOP).normalized() * 1.1
+						away.y = 0.0
+						a.turn_toward(away, 0.12)
+						a.walk_to(away, 0.7, false)
+						a.pose_to({"p_lean": 0.35, "p_arm_out": 1.0, "p_jaw": 0.7}, 0.15, 0.7, 0.3)
 				p.sfx("ooh")],
 			[4.0, func():
 				var fish = p.actor("rockfish")
 				fish.hop(0.25, 0.36, DIE_HIDE)
+				fish.face(HUNTER_STOP)
+				fish.pose_to({"p_squash": -0.14, "p_lean": -0.2, "p_head": -0.25}, 0.2)
+				fish.p_tremble = 0.5
+				p.actor("rex").turn_toward(HUNTER_STOP, 0.3)
 				p.actor("rex").cower(1.6)
+				p.actor("crookhook").turn_toward(HUNTER_STOP, 0.3)
+				p.actor("crookhook").cower(1.6)
 				var r = p.actor("roo")
 				r.turn_toward(HUNTER_STOP, 0.3)
 				r.pose_to({"p_lean": 0.28, "p_squash": -0.08, "p_arm_f": 0.9, "p_arm_b": 0.9, "p_jaw": 0.45, "p_head": -0.1}, 0.25, 1.6, 0.5)

@@ -668,6 +668,8 @@ class Jar extends Node3D:
 	var swirl: MeshInstance3D
 	var light: OmniLight3D
 	var smoke: CPUParticles3D
+	var upright := false   # held on a swinging arm: stay standing up
+	var wobble := 0.0      # a side-to-side rattle (radians)
 	func _init() -> void:
 		var P = load("res://cine/cine_props.gd")
 		var gm := StandardMaterial3D.new()
@@ -703,6 +705,11 @@ class Jar extends Node3D:
 
 	func _process(dt: float) -> void:
 		swirl.rotation.y += dt * 2.0
+		if upright:
+			var sc := global_basis.get_scale()
+			global_basis = Basis(Vector3.BACK, wobble).scaled(sc)
+		elif wobble != 0.0:
+			rotation.z = wobble
 
 	## Pop! The cork flies, gloom pours up out of the neck.
 	func pop(fx_parent: Node3D) -> void:

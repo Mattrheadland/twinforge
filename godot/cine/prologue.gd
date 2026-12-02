@@ -23,7 +23,7 @@ extends RefCounted
 
 const PLAYER := preload("res://cine/cine_player.gd")
 const STYLE := "res://cine/styles/style_a.gd"
-const STYLE_V5 := "res://cine/styles/style_v5.gd"   # the locked v5 script (Czernobog shown, the Gloom)
+const STYLE_V5 := "res://cine/styles/style_v5_film.gd"   # the locked v5 script (Czernobog shown, the Gloom; style_v5_film extends style_v5)
 const LAYER := 80
 
 static func play(host: Node, opts = {}) -> bool:
