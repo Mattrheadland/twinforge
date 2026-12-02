@@ -1,0 +1,258 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene finale), as-variants.json and voice-lines-locked-2026-12-01.json, copied Dec 2 2026 (v5 lines, Dec 2 14:32 pacing)",
+ "id": "finale",
+ "title": "Finale: Every Toy Is Home",
+ "style": "arrival (Style A film look, full 3D)",
+ "est_seconds": 43,
+ "min_seconds": 43,
+ "plays_at_card": "finale",
+ "when": "the final boss is beaten (card `finale`). About 43 seconds at locked pacing. The Hunter stays as bridge guard (approved). Wanda is freed here. Built in full 3D.",
+ "as_variants": {
+  "nightwing": {
+   "name": "Czernobog",
+   "skip": [
+    7
+   ],
+   "lines": [
+    {
+     "scene": "finale",
+     "shot": 6,
+     "who": "pip",
+     "text": "Is it... shrinking? Pop!",
+     "voice": "finale/06_nightwing",
+     "say_as": "Is it... shrinking? Pop!"
+    }
+   ],
+   "action": [
+    {
+     "scene": "finale",
+     "shot": 1,
+     "text": "The last giant shadow staggers in the starlight. The light swells. (Shot 6: it shrinks and pops into sparkles.)"
+    }
+   ]
+  },
+  "payne": {
+   "name": "The Galactic Hunter",
+   "board_text": [
+    {
+     "card": "finale",
+     "who_was": "hunter",
+     "who": "pip",
+     "was": "Thank you, little ones. I'll guard the Star Bridge from now on.",
+     "now": "And the real Hunter guards the Star Bridge now. No more shadows on our bridge!"
+    }
+   ]
+  },
+  "witch": {
+   "name": "Wicked Wanda",
+   "skip": [
+    2,
+    3
+   ],
+   "lines": [
+    {
+     "scene": "finale",
+     "shot": 8,
+     "who": "pip",
+     "text": "The TwinForge made you a way home. For real this time.",
+     "voice": "finale/08_witch",
+     "say_as": "The TwinForge made you a way home. For real this time."
+    }
+   ],
+   "action": [
+    {
+     "scene": "finale",
+     "shot": 5,
+     "text": "Drop 'with Wanda riding at the front'."
+    }
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Czernobog staggers in the starlight",
+   "action": "The light swells.",
+   "line": null,
+   "sound": "music only",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Far off on Mount Gloom",
+   "action": "The Gloom Forge cracks down the middle. Wanda's chains glow and snap.",
+   "line": null,
+   "sound": "crack",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
+   }
+  },
+  {
+   "n": 3,
+   "camera": "Wanda, free",
+   "action": "She dusts off her hat and grins.",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "Ha! Starlight never did like chains.",
+    "say_as": "Ha! Starlight never did like chains.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.0,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.6
+   }
+  },
+  {
+   "n": 4,
+   "camera": "Quick montage across the five worlds",
+   "action": "Every leftover Shadow Twin pops into sparkles.",
+   "line": null,
+   "sound": "pop, pop, pop",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 2.6
+   }
+  },
+  {
+   "n": 5,
+   "camera": "The Gloom Zoo",
+   "action": "Every cage swings open. Toys zoom home through the TwinForge in a rainbow line, with Wanda riding at the front.",
+   "line": null,
+   "sound": "big cheer",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
+   }
+  },
+  {
+   "n": 6,
+   "camera": "Czernobog shrinking, down, down, down, to toy size",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Is he... shrinking?",
+    "say_as": "Is he... shrinking?",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 1.5,
+    "hold_after_s": 1.3,
+    "shot_total_est_s": 3.4
+   }
+  },
+  {
+   "n": 7,
+   "camera": "Pip drops a jar over him",
+   "action": "Tiny Czernobog taps the glass, grumpy. Behind them, the rip at the end of the Star Bridge zips shut and colour floods back into the sky.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Gotcha.",
+    "say_as": "Gotcha.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 2.3
+   }
+  },
+  {
+   "n": 8,
+   "camera": "Back at the TwinForge",
+   "action": "Wanda hammers the anvils. They forge a glowing star engine, and it flies to the Hunter's ship.",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "There. A real way home. For real this time.",
+    "say_as": "There. A real way home. For real this time.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.4,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 6.0
+   }
+  },
+  {
+   "n": 9,
+   "camera": "The Hunter looks up at the stars, then down at the toys",
+   "action": "",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "Home can wait. Somebody has to guard this bridge.",
+    "say_as": "Home can wait. Somebody has to guard this bridge.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.9,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.5
+   }
+  },
+  {
+   "n": 10,
+   "camera": "Remy licks his hand",
+   "action": "The Hunter almost smiles.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "Fine. You can help.",
+    "say_as": "Fine. You can help.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 1.9,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 3.5
+   }
+  },
+  {
+   "n": 11,
+   "camera": "Group shot",
+   "action": "Everyone cheers, Wanda too.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "We did it! Every toy is home!",
+    "say_as": "We did it! Every toy is home!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 5.7
+   }
+  }
+ ]
+}
