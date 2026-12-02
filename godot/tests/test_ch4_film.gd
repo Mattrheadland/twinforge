@@ -8,6 +8,12 @@
 # light and the frog; the cast for each hero (playing as Remy there's no second Remy; playing as
 # Wanda the Shadow Twin is still there and Pip talks to her); the Shadow Wanda wears the villain
 # look on every part with glowing eyes on her head bone; SKIP ends the film and frees it.
+# Dec 2 render review (kept true): the pacing floor (wordless set-ups hold 2.5 s, the last shot
+# holds 2 s after its line); clear sight lines from the telephoto and the over-the-shoulder to the
+# window (the porch rail is broken there); Pip small and soft on the shoulder; Shadow Wanda's eyes
+# on her face, dark until they flare; the green cracks show only once the shutters are shut; the
+# night lit enough to read (moon, ambient, the shack's green spill); the frog's firefly only in
+# shot 1.
 extends SceneTree
 
 const SCENE := "ch4"
@@ -150,6 +156,7 @@ func _film(hero: String) -> void:
 	if hero == "rex":
 		_pacing(player, shots)
 		_set_checks(st)
+		_look_checks(st, shots)
 	# the cast
 	var keys: Array = player.actors.keys()
 	keys.sort()
@@ -212,6 +219,20 @@ func _pacing(player, shots: Array) -> void:
 		for e in sh.get("ev", []):
 			ok(float(e[0]) < la + 0.001, "shot %d: start-timed beat at %.2f s lands before the line (%.2f)" % [n, float(e[0]), la])
 	ok(ncuts >= 3, "shot variety: %d cutaways and set-up changes inside shots" % ncuts)
+	# the pacing floor (script writer, Dec 2): a wordless set-up holds at least 2.5 s before the
+	# next cut; the last shot holds at least 2 s after its line
+	for sh in shots:
+		var starts := [0.0]
+		var la2 := float(sh.get("line_at", sh.get("len", 0.0)))
+		for cu in sh.get("cuts", []):
+			if float(cu[0]) < la2:
+				starts.append(float(cu[0]))
+		starts.sort()
+		for i in range(1, starts.size()):
+			ok(starts[i] - starts[i - 1] >= 2.5 - 0.001, "shot %d: the wordless set-up at %.2f s holds %.2f s (>= 2.5)" % [int(sh.n), starts[i - 1], starts[i] - starts[i - 1]])
+		if sh.get("line", true) == false:
+			ok(float(sh.get("len", 0.0)) >= 2.5, "shot %d (wordless) holds at least 2.5 s" % int(sh.n))
+	ok(float(shots[shots.size() - 1].get("hold", 0.0)) >= 2.0, "the last shot holds at least 2 s after its line")
 	# the whole film stays in the script's ballpark: never shorter than locked, never dragging
 	var total := 0.0
 	for sh in shots:
@@ -245,3 +266,77 @@ func _set_checks(st) -> void:
 				if bb.size.length() < 6.0:
 					blocked = true
 	ok(not blocked, "the window is a real opening (no wall or glass in it)")
+
+## The Dec 2 render review, kept true: the window can be seen, Pip is small, Wanda's eyes are on
+## her face, the cracks and the frog's light switch with the shot, the night is lit to read.
+func _look_checks(st, shots: Array) -> void:
+	var a = st.arena
+	# clear sight lines to the window: from the telephoto (shot 3) to its middle and corners, and
+	# from the over-the-shoulder (shot 2) to its middle; no static set piece in the way (the porch
+	# rail is broken in front of the window, the rocker moved aside, the sill jars gone)
+	var targets := []
+	for dx in [-0.33, 0.0, 0.33]:
+		for dy in [-0.28, 0.0, 0.3]:
+			targets.append(st.WIN + Vector3(dx, dy, 0.08))
+	var ots: Vector3 = shots[1].cuts_after_line[0][1].from.pos
+	var lines := []
+	for t in targets:
+		lines.append([st.TELE_AT, t])
+	lines.append([ots, st.WIN + Vector3(0, -0.1, 0.08)])
+	var wide: Vector3 = shots[2].cuts_after_line[0][1].from.pos
+	lines.append([wide, st.WIN + Vector3(0, 0.0, 0.08)])
+	var blocked := []
+	if OS.get_environment("TF_DUMP_AABB") != "":
+		var f := FileAccess.open(OS.get_environment("TF_DUMP_AABB"), FileAccess.WRITE)
+		for c in a.get_children():
+			if c is MeshInstance3D and not c.has_meta("keep"):
+				var b2: AABB = (c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb()
+				if b2.size.length() < 6.0 and b2.position.x > 3.0 and b2.position.x < 9.0 and b2.position.z > -11.0 and b2.position.z < -2.5:
+					f.store_line("%f %f %f %f %f %f" % [b2.position.x, b2.position.y, b2.position.z, b2.end.x, b2.end.y, b2.end.z])
+		f.close()
+	for c in a.get_children():
+		if c is MeshInstance3D and not c.has_meta("keep"):
+			var bb: AABB = (c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb()
+			if bb.size.length() >= 6.0:
+				continue   # a merged web mesh (only a desktop build can tell)
+			for l in lines:
+				if bb.intersects_segment(l[0], l[1]):
+					blocked.append("%s %s %s" % [c.name, bb.position.snapped(Vector3.ONE * 0.01), bb.size.snapped(Vector3.ONE * 0.01)])
+					break
+	ok(blocked.is_empty(), "clear sight lines to the window from the telephoto, the over-the-shoulder and the closing wide (blocked by %s)" % [blocked])
+	# Pip rides the shoulder small, its glow soft (under the bloom; no falling sparkle dust)
+	var p2: Callable = shots[1].setup
+	p2.call()
+	var pip = st.pip
+	ok(pip.scale.x < 0.6 and pip.glow < 0.4 and pip.light.omni_range <= 2.0, "Pip is small on the shoulder with a soft glow (scale %.2f, glow %.2f)" % [pip.scale.x, pip.glow])
+	var hero_top: float = st.hero_a.global_position.y + st.hero_a.height()
+	ok(pip.at.y < hero_top and pip.at.distance_to(st.HERO_AT) < 0.75, "Pip sits at the shoulder, not above or away from your toy")
+	ok(not a.frog_lamp.visible, "the frog's firefly light is off outside shot 1")
+	ok(st.spill.light_energy > 1.0, "the shack's green spill lights its front and the team")
+	var p1: Callable = shots[0].setup
+	p1.call()
+	ok(a.frog_lamp.visible, "shot 1: a firefly lights the frog")
+	# Shadow Wanda: eyes on her face (about 3/4 of her height, hat included), dark until they flare
+	var sw = st.witch_s
+	var e0: Node3D = st.witch_eyes[0]
+	var rel: float = (e0.global_position.y - sw.global_position.y) / maxf(0.01, sw.height())
+	ok(rel > 0.68 and rel < 0.84, "Shadow Wanda's eyes sit on her face (at %.2f of her height)" % rel)
+	var p3: Callable = shots[2].setup
+	p3.call()
+	ok(not e0.visible and st.eyes_k < 0.01, "shot 3 opens with her eyes dark (they flare once she's in the window)")
+	st.set_eyes(1.0)
+	ok(e0.visible and e0.scale.length() > 0.1, "her eyes light")
+	ok(st.WANDA_OFF.x > st.WIN.x + 0.9, "she waits to the right of the window, out of the telephoto's sight")
+	# the cracks: hidden while the shutters are open (they'd fill the window), lit once shut
+	a.set_shutters(0.0)
+	ok(not a.crack.visible, "no crack glow while the shutters are open")
+	a.set_shutters(1.0)
+	a.leak_k(1.0)
+	var c1: Color = a.crack_m.albedo_color
+	a.leak_k(0.0)
+	var c0: Color = a.crack_m.albedo_color
+	ok(a.crack.visible and c1.g > c0.g * 2.0, "green light through the cracks once shut, pulsing with leak_k")
+	a.set_shutters(0.0)
+	# a night that reads: moon and ambient up from Style A's defaults, exposure above 1
+	ok(a.sun.light_energy >= 1.2 and a.env.ambient_light_energy >= 0.55 and a.env.tonemap_exposure >= 1.05, "the night is lit to read (moon %.2f, ambient %.2f, exposure %.2f)" % [a.sun.light_energy, a.env.ambient_light_energy, a.env.tonemap_exposure])
+	ok(a.T.get("sky", {}).get("sun_size", 1.0) < 0.9995, "a moon in the sky")

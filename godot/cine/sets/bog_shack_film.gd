@@ -15,7 +15,12 @@
 ##   - green light: a green window lamp, a green line under the door, green smoke out of the
 ##     stovepipe, a soft green glow filling the window from behind
 ##   - shutters on hinges (kept out of the merge) that can slam shut: set_shutters(), slam()
-##   - a frog on a lily pad that puffs its throat when it croaks: croak()
+##   - a frog on a lily pad that puffs its throat when it croaks: croak(), lit by a firefly
+##     (frog_lamp, on only while the film looks at it)
+##   - the porch rail broken in front of the window and the rocker moved aside, so a camera at a
+##     toy's height sees the whole window over the porch (Dec 2 render: the rail cut across it)
+##   - green light through the cracks of the shut shutters (a glowing panel behind their gaps,
+##     leak_k), a dust puff when they slam (dust_puff), and the shack's green glow on the water
 ## Everything else in the arena is laid out exactly as in the fight arena (the film's pieces use
 ## their own random numbers).
 extends "res://scenes/battle/arenas/bog_shack.gd"
@@ -37,37 +42,46 @@ var smoke: CPUParticles3D  # green smoke out of the stovepipe
 var steam: CPUParticles3D  # the cauldron's steam, inside the room
 var frog: Node3D
 var frog_sac: MeshInstance3D
+var frog_lamp: OmniLight3D     # a firefly lighting the frog (shot 1 only: the style switches it)
+var crack: MeshInstance3D      # the green light behind the shutters' gaps (shown once they're shut)
+var crack_m: StandardMaterial3D
+var water_glow: MeshInstance3D # the shack's green light lying on the water
+var out_mul := 1.0             # how much of the outside window bloom a shot wants (a telephoto wants little)
 var WANDA_AT := SHACK_AT + Vector3(-0.8, 2.62, 0.62)   # on the little table under the window (world)
 var _shut := 0.0
 var _fr := RandomNumberGenerator.new()
 
-## Night over the bog: a moon behind the shack, a deep teal sky, cool mist, more fireflies. The
-## fight arena's dusk stays as it is.
+## Night over the bog, readable (a Nintendo / Kingdom Hearts night, not a murk): a big moon low in
+## the sky to the left of the shack as the film first sees it, a deep blue-teal sky with a lit
+## horizon, the moonlight coming from behind the shack (so the frog, the toys and the roof get a
+## cool rim and the shack's green is the key on the near side), cool mist and fireflies. The fight
+## arena's dusk stays as it is. (The film's style sets the light levels on top: style_light.)
 func theme() -> Dictionary:
 	var t := super.theme()
-	t["sky"] = {"zenith": Color("#050E16"), "horizon": Color("#1C3A3C"), "below": Color("#0C1A1A"), "sun_dir": Vector3(-0.3, 0.22, -0.93),
-		"sun_col": Color(0.86, 0.95, 1.0), "sun_size": 0.9984, "halo": 0.75, "clouds": 0.35, "cloud_col": Color("#2E4A4E"), "cloud_shade": Color("#0C1C20"), "stars": 1.0}
+	t["sky"] = {"zenith": Color("#081A30"), "horizon": Color("#2E5866"), "below": Color("#10222A"), "sun_dir": Vector3(0.252, 0.225, -0.941),
+		"sun_col": Color(0.92, 0.97, 1.0), "sun_size": 0.9987, "halo": 0.8, "clouds": 0.3, "cloud_col": Color("#3A5A68"), "cloud_shade": Color("#10222C"), "stars": 1.0}
+	t["sun_rot"] = Vector3(-32, 165, 0)
 	t["shafts"] = {"count": 3, "col": Color(0.6, 0.78, 1.0), "alpha": 0.05, "x": Vector2(-8.0, 8.0), "z": Vector2(-10.0, -4.0), "w": Vector2(0.7, 1.4), "len": 16.0}
-	t["amb"] = Color("#3E6460")
-	t["amb_e"] = 0.3
-	t["sun"] = Color(0.62, 0.76, 1.0)
-	t["sun_e"] = 1.2
-	t["fill"] = Color("#4A8A90")
-	t["fill_e"] = 0.3
-	t["rim"] = Color(0.6, 1.0, 0.5)
+	t["amb"] = Color("#4A6E80")
+	t["amb_e"] = 0.5
+	t["sun"] = Color(0.66, 0.78, 1.0)
+	t["sun_e"] = 1.4
+	t["fill"] = Color("#5A8AA0")
+	t["fill_e"] = 0.35
+	t["rim"] = Color(0.7, 0.95, 1.0)
 	t["rim_e"] = 2.0
-	t["fog"] = Color("#162A2A")
-	t["fog_d"] = 0.032
+	t["fog"] = Color("#1E3A44")
+	t["fog_d"] = 0.028
 	var w: Dictionary = t["water"]
-	w["sky"] = Color("#3C5E62")
-	w["deep"] = Color("#0A1A18")
+	w["sky"] = Color("#5A8090")
+	w["deep"] = Color("#0C2024")
 	var g: Dictionary = t["ground"]
 	g["glow_col"] = GREEN
 	t["motes"] = [
 		{"amount": 120, "col": Color(0.75, 1.0, 0.35), "energy": 6.0, "size": 0.06, "box": Vector3(13, 2.2, 9), "pos": Vector3(2.0, 1.3, -5.5)},
 		{"amount": 40, "col": Color(0.85, 1.0, 0.45), "energy": 5.0, "size": 0.045, "box": Vector3(5, 0.8, 3), "pos": Vector3(3.5, 0.3, -7.6), "turb_max": 0.2},
 	]
-	t["mist"] = {"col": Color(0.7, 0.86, 0.82), "alpha": 0.16, "amount": 70, "y": -0.05}
+	t["mist"] = {"col": Color(0.72, 0.88, 0.86), "alpha": 0.14, "amount": 70, "y": -0.05}
 	return t
 
 ## The window lamp burns green.
@@ -82,6 +96,7 @@ func _shack(at: Vector3) -> void:
 	super._shack(at)
 	var made: Array = get_children().slice(n0)
 	var wall_m: Material = null
+	var rail_m: Material = null
 	var boards := []
 	for c in made:
 		if not (c is MeshInstance3D):
@@ -99,12 +114,31 @@ func _shack(at: Vector3) -> void:
 			_drop(c)                              # the cross bars: they'd cut through the figure in the window
 		elif q.distance_to(Vector3(-1.5, 3.15, 1.45)) < 0.01 or q.distance_to(Vector3(-0.08, 3.1, 1.5)) < 0.01:
 			_drop(c)                              # the fixed crooked shutters: now on hinges
+		elif q.distance_to(Vector3(-0.4, 2.7, 3.0)) < 0.01:
+			rail_m = c.material_override          # the porch rail: broken in front of the window below
+			_drop(c)
+		elif absf(q.z - 3.0) < 0.01 and absf(q.y - 2.25) < 0.01 and (absf(q.x + 1.2) < 0.01 or absf(q.x + 0.4) < 0.01):
+			_drop(c)                              # the two rail posts in front of the window
 		elif absf(q.z - 1.6) < 0.01 and q.y > 2.9 and q.y < 3.15 and q.x > -1.2 and q.x < -0.4:
-			# the jars on the sill move inside, onto the inner sill, where they stand against the glow
-			(c as Node3D).position.z = at.z + 1.02
+			_drop(c)                              # the jars on the sill: they'd stand in front of the figure in the window
 	if wall_m == null:
 		wall_m = mat(Color("#4E3E2E"), Color("#76604A"), at.y + 1.8, at.y + 4.6, 0.9)
+	_rail(at, rail_m if rail_m else wall_m)
 	_room(at, wall_m, boards)
+
+## The porch rail, broken in front of the window: a stub on the left with its end board hanging
+## down, a short snapped post, the rest of the rail on the right of the gap.
+func _rail(at: Vector3, m: Material) -> void:
+	box(at + Vector3(-1.8, 2.7, 3.0), Vector3(0.62, 0.1, 0.12), m, Vector3(0, 0, 0.02), 0.03)
+	box(at + Vector3(-1.34, 2.476, 3.02), Vector3(0.55, 0.09, 0.11), m, Vector3(0, 0.08, -0.95), 0.03)
+	box(at + Vector3(0.6, 2.7, 3.0), Vector3(1.4, 0.1, 0.12), m, Vector3(0, 0, -0.03), 0.03)
+	box(at + Vector3(-1.2, 2.02, 3.0), Vector3(0.1, 0.44, 0.1), m, Vector3(0, 0, 0.12), 0.02)
+
+## The rocking chair moves off the window's line, into the corner by the crate.
+func _rocker(at: Vector3, s: float) -> void:
+	if at.distance_to(SHACK_AT + Vector3(-1.0, 1.81, 2.1)) < 0.01:
+		at = SHACK_AT + Vector3(-1.45, 1.81, 1.85)
+	super._rocker(at, s)
 
 ## take a static piece out before the web merge sees it
 func _drop(c: Node) -> void:
@@ -200,13 +234,112 @@ func _room_light(at: Vector3) -> void:
 	var holder := Node3D.new()
 	holder.set_meta("keep", true)
 	add_child(holder)
-	win_glow = P.halo(holder, at + Vector3(-0.8, 3.15, -0.95), 2.4, GREEN, 1.1, 0.0)
+	win_glow = P.halo(holder, at + Vector3(-0.8, 3.15, -0.95), 2.4, GREEN, 1.4, 0.0)
 	out_glow = P.halo(holder, at + Vector3(-0.8, 3.2, 1.75), 2.6, GREEN, 0.45, 0.0)
-	leak = P.halo(holder, at + Vector3(-0.8, 3.2, 1.56), 1.2, GREEN, 0.0, 1.0)
+	leak = P.halo(holder, at + Vector3(-0.8, 3.2, 1.56), 1.2, GREEN, 0.0, 0.3)
 	steam = _wisps(at + Vector3(-0.55, 2.55, -0.45), Vector3(0.28, 0.05, 0.28), Color(0.6, 1.0, 0.5, 0.35), 0.28, 16, 2.4)
 	smoke = _wisps(at + Vector3(1.41, 6.2, -0.5), Vector3(0.1, 0.05, 0.1), Color(0.55, 0.9, 0.5, 0.22), 0.6, 18, 4.5)
 	smoke.gravity = Vector3(0.18, 0.32, 0.0)
+	# the glowing panel behind the shutters' cracks (in the window, just behind the shut shutters;
+	# hidden while they're open, so it never fills the open window)
+	crack = MeshInstance3D.new()
+	var cq := QuadMesh.new()
+	cq.size = Vector2(0.94, 0.84)
+	crack.mesh = cq
+	crack_m = StandardMaterial3D.new()
+	crack_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	crack_m.albedo_color = Color(GREEN.r * 1.6, GREEN.g * 1.6, GREEN.b * 1.6)
+	crack.material_override = crack_m
+	crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crack.position = at + Vector3(-0.8, 3.2, 1.445)
+	crack.visible = false
+	holder.add_child(crack)
+	# the shack's green light lying on the water in front of it (a soft additive pool)
+	water_glow = MeshInstance3D.new()
+	var wp := PlaneMesh.new()
+	wp.size = Vector2(3.4, 4.6)
+	water_glow.mesh = wp
+	var wm := StandardMaterial3D.new()
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	wm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	wm.albedo_color = Color(0.3, 0.8, 0.22, 0.6)
+	wm.albedo_texture = P.soft_dot()
+	water_glow.material_override = wm
+	water_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water_glow.position = Vector3(at.x - 0.5, float(T.get("water", {}).get("y", -0.3)) + 0.03, at.z + 3.2)
+	holder.add_child(water_glow)
 	_frog(FROG_AT)
+	# a firefly by the frog: its little light makes the frog read in the dark (off unless a shot
+	# looks at the frog: frog_light(true))
+	frog_lamp = OmniLight3D.new()
+	frog_lamp.light_color = Color(0.86, 1.0, 0.55)
+	frog_lamp.light_energy = 1.6
+	frog_lamp.omni_range = 1.3
+	frog_lamp.omni_attenuation = 1.1
+	frog_lamp.shadow_enabled = false
+	frog_lamp.position = Vector3(-0.32, 0.42, 0.28)   # frog-local: in front of it, up and to the left
+	frog_lamp.visible = false
+	frog.add_child(frog_lamp)
+	var fly: MeshInstance3D = P.halo(frog_lamp, Vector3.ZERO, 0.16, Color(0.85, 1.0, 0.45), 2.2, 0.0)
+	fly.name = "firefly"
+
+## the frog's firefly on or off (a light only while a shot looks at the frog)
+func frog_light(on: bool) -> void:
+	if frog_lamp:
+		frog_lamp.visible = on
+
+## A puff of dust and splinters shaken out of the shutters when they slam (world position `pos`,
+## the middle of the window): drifts out and down, caught in the green light.
+func dust_puff(pos: Vector3) -> void:
+	var P = load("res://cine/cine_props.gd")
+	for k in 2:
+		var s := CPUParticles3D.new()
+		s.one_shot = true
+		s.explosiveness = 0.85
+		s.amount = 26 if k == 0 else 12
+		s.lifetime = 1.6 if k == 0 else 0.9
+		s.local_coords = false
+		s.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		s.emission_box_extents = Vector3(0.5, 0.42, 0.04)
+		s.direction = Vector3(0, 0.2, 1)
+		s.spread = 55.0
+		s.initial_velocity_min = 0.25 if k == 0 else 0.6
+		s.initial_velocity_max = 0.7 if k == 0 else 1.4
+		s.gravity = Vector3(0, -0.35, 0) if k == 0 else Vector3(0, -6.0, 0)
+		s.damping_min = 0.6
+		s.damping_max = 1.4
+		s.scale_amount_min = 0.6
+		s.scale_amount_max = 1.3
+		var curve := Curve.new()
+		if k == 0:
+			curve.add_point(Vector2(0, 0.5)); curve.add_point(Vector2(1, 1.8))
+		else:
+			curve.add_point(Vector2(0, 1)); curve.add_point(Vector2(1, 0.4))
+		s.scale_amount_curve = curve
+		var ramp := Gradient.new()
+		var dc := Color(0.62, 0.8, 0.52, 0.6) if k == 0 else Color(0.3, 0.24, 0.16, 1.0)
+		ramp.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
+		ramp.colors = PackedColorArray([Color(dc, 0.0), dc, Color(dc, 0.0)])
+		s.color_ramp = ramp
+		var q := QuadMesh.new()
+		q.size = Vector2(0.16, 0.16) if k == 0 else Vector2(0.035, 0.05)
+		var qm := StandardMaterial3D.new()
+		qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		qm.vertex_color_use_as_albedo = true
+		qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if k == 0:
+			qm.albedo_texture = P.soft_dot()
+		q.material = qm
+		s.mesh = q
+		add_child(s)
+		s.global_position = pos
+		s.emitting = true
+		var tf: Tween = s.create_tween()
+		tf.tween_interval(s.lifetime + 0.3)
+		tf.tween_callback(s.queue_free)
 
 ## soft rising wisps (cauldron steam, stovepipe smoke)
 func _wisps(pos: Vector3, box_e: Vector3, col: Color, sz: float, n: int, life: float) -> CPUParticles3D:
@@ -261,7 +394,8 @@ func _shutters(at: Vector3, wall_m: Material) -> void:
 		add_child(pv)
 		var dir: float = -side         # the shutter reaches from its hinge toward the middle
 		for k in 3:
-			_part(pv, rbox_mesh(Vector3(0.155, 0.88, 0.05), 0.015), plank, Vector3(dir * (0.08 + k * 0.16), _fr.randf_range(-0.02, 0.02), 0.0))
+			# 0.13 wide on a 0.16 pitch: 3 cm cracks between the planks (and 7 cm where they meet)
+			_part(pv, rbox_mesh(Vector3(0.13, 0.88, 0.05), 0.015), plank, Vector3(dir * (0.08 + k * 0.16), _fr.randf_range(-0.02, 0.02), 0.0))
 		_part(pv, rbox_mesh(Vector3(0.46, 0.07, 0.04), 0.012), brace, Vector3(dir * 0.24, 0.3, 0.035))
 		_part(pv, rbox_mesh(Vector3(0.46, 0.07, 0.04), 0.012), brace, Vector3(dir * 0.24, -0.3, 0.035))
 		var zb := _part(pv, rbox_mesh(Vector3(0.62, 0.06, 0.035), 0.012), brace, Vector3(dir * 0.24, 0.0, 0.04))
@@ -291,13 +425,18 @@ func set_shutters(k: float) -> void:
 	shutter_l.rotation = Vector3(0, lerpf(-PI * 0.9, 0.0, k), lerpf(0.05, 0.0, clampf(k, 0.0, 1.0)))
 	shutter_r.rotation = Vector3(0, lerpf(PI * 0.86, 0.0, k), lerpf(-0.12, 0.0, clampf(k, 0.0, 1.0)))
 	var shut := clampf(k, 0.0, 1.0)
-	_set_halo(win_glow, lerpf(1.1, 0.0, shut))
-	_set_halo(out_glow, lerpf(0.45, 0.1, shut))
+	_set_halo(win_glow, lerpf(1.4, 0.0, shut))
+	_set_halo(out_glow, lerpf(0.5, 0.1, shut) * out_mul)
 	_set_halo(leak, 0.55 * smoothstep(0.85, 1.0, shut))
+	if crack:
+		crack.visible = shut > 0.9
 
 ## the green light through the cracks of the shut shutters: 0..1 (the cauldron pulses behind them)
 func leak_k(k: float) -> void:
-	_set_halo(leak, 0.55 * k * smoothstep(0.85, 1.0, clampf(_shut, 0.0, 1.0)))
+	_set_halo(leak, 0.7 * k * smoothstep(0.85, 1.0, clampf(_shut, 0.0, 1.0)))
+	if crack_m:
+		var e := 0.45 + 1.7 * k
+		crack_m.albedo_color = Color(GREEN.r * e, GREEN.g * e, GREEN.b * e)
 	if room_lamp:
 		room_lamp.light_energy = 2.6 * (0.6 + 0.4 * k)
 
@@ -315,7 +454,7 @@ func slam(tw: Tween, dur := 0.2) -> Tween:
 func room(k: float) -> void:
 	if room_lamp:
 		room_lamp.light_energy = 2.6 * k
-	_set_halo(win_glow, 1.1 * k * (1.0 - clampf(_shut, 0.0, 1.0)))
+	_set_halo(win_glow, 1.4 * k * (1.0 - clampf(_shut, 0.0, 1.0)))
 
 func _set_halo(h: MeshInstance3D, e: float) -> void:
 	if h and h.material_override is ShaderMaterial:
@@ -337,7 +476,7 @@ func _frog(at: Vector3) -> void:
 	frog.add_child(pad)
 	var g := mat(Color("#3E7A26"), Color("#86C44A"), at.y, at.y + 0.35, 0.35)
 	var belly := mat(Color("#C8C88A"), Color("#E8E0A8"), at.y, at.y + 0.3, 0.5)
-	var eye_w := mat(Color("#F2E880"), Color("#FFF4A0"), 0, 1, 0.2)
+	var eye_w := mat(Color("#F2E880"), Color("#FFF4A0"), 0, 1, 0.2, Color(0.95, 0.9, 0.4), 0.8)
 	var ink := mat(Color("#101010"), Color("#101010"), 0, 1, 0.1)
 	_fpart(SphereMesh.new(), 0.17, g, Vector3(0, 0.13, 0), Vector3(1.0, 0.72, 1.15))
 	_fpart(SphereMesh.new(), 0.12, g, Vector3(0, 0.22, 0.1), Vector3(1.05, 0.72, 0.95))
