@@ -25,6 +25,9 @@ const IRIS := preload("res://cine/shaders/iris.gdshader")
 const W := 1920.0
 const H := 1080.0
 const NAMES := {"pip": "PIP", "hunter": "THE HUNTER", "nightwing": "CZERNOBOG", "witch": "WICKED WANDA", "narrator": ""}
+## The own-voice clips (Pip, the Hunter) are mastered louder than Emma's (about -18 vs -22.7
+## LUFS), so they sit down to match her in the film.
+const VOICE_TRIM_DB := {"pip": -4.5, "hunter": -4.5, "nightwing": -4.5}
 const SPEAKER_ACTOR := {"hunter": "payne", "pip": "pip", "nightwing": "nightwing", "witch": "witch"}
 
 var cam: Camera3D
@@ -409,7 +412,7 @@ func _start_line() -> void:
 	var path: String = voice_files.get(n, "")
 	if path != "" and ResourceLoader.exists(path):
 		_vo.stream = load(path)
-		_vo.volume_db = linear_to_db(maxf(0.0001, float(Save.setting("voice", 1.0))))
+		_vo.volume_db = linear_to_db(maxf(0.0001, float(Save.setting("voice", 1.0)))) + float(VOICE_TRIM_DB.get(who, 0.0))
 		_vo.play()
 		placeholder.erase(n)
 	else:

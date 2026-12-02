@@ -72,6 +72,10 @@ func build(player) -> void:
 	_no_bear()
 	_cast()
 	_props()
+	# a grown-up run as the Galactic Hunter: the Hunter who nets everyone is his glossy-dark
+	# Shadow Hunter, and the real one is the toy tucked in with the kid (locked as-variants, payne)
+	if hero == "payne" and p.actor("payne") != null:
+		ShadowLook.apply(p.actor("payne"), true)
 
 ## The bedroom's teddy bear sits right where the tucked-in toys go (shots 16, 19, 20) and blocks
 ## them, so the film puts it away.

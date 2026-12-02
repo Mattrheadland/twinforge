@@ -1502,8 +1502,33 @@ func _story_start(sp: Dictionary) -> void:
 		return
 	TFStory.bring_home(st, [hero_id])   # the toy you play as is the one the Kid was hugging: it stayed safe
 	_story_write()
-	await _story_card("prologue")
+	await _story_prologue()
 	await _story_chapter(int(sp.world))
+
+## The opening film (cine/prologue.gd, Style A) the first time a save slot's story starts,
+## in place of the old prologue card. Its own 3D world plays above the board, so the board's
+## 3D stops drawing meanwhile (one world on screen at a time keeps the phone smooth), and the
+## board's music comes back after.
+func _story_prologue() -> void:
+	var st := _story()
+	if st.is_empty() or TFStory.seen(st, "prologue") or not _story_cards_on():
+		return
+	TFStory.mark_seen(st, "prologue")
+	_story_write()
+	voice.stop()
+	var vp := get_viewport()
+	var was_off := vp.disable_3d
+	if music:
+		music.stream_paused = true   # the film plays its own music box
+	# Prologue.play puts up its black cover before its first await, so the board is never
+	# seen with its 3D off
+	vp.disable_3d = true
+	await Prologue.play(self, {"hero": hero_id})
+	vp.disable_3d = was_off
+	if music:
+		music.stream_paused = false
+		if not music.playing:
+			_play_music("board")
 
 func _story_chapter(w: int) -> void:
 	if w < 0 or w >= Roster.WORLDS.size():
