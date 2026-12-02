@@ -254,7 +254,7 @@ function frame(){const p=playing?(performance.now()-t0)/1000:pos;if(playing)pos=
  const [z,dx,dy]=camT(s.cam,lt);x.setTransform(1,0,0,1,0,0);x.fillStyle=WORLD[s.world];x.fillRect(0,0,W,H);x.setTransform(z,0,0,z,W/2*(1-z)+dx,H/2*(1-z)+dy);
  for(const k of s.el){try{E[k]&&E[k](lt)}catch(e){logErr(k+': '+e.message)}}
  x.setTransform(1,0,0,1,0,0);const g=x.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.95);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(5,2,12,.7)');x.fillStyle=g;x.fillRect(0,0,W,H);R(0,0,W,H*.11,'#000');R(0,H*.89,W,H*.11,'#000');
- if(s.world==='shadow'){x.globalCompositeOperation='saturation';R(0,H*.11,W,H*.78,'hsl(0,0%,50%)');x.globalCompositeOperation='source-over';if(s.el.includes('shadowworld')||s.el.includes('ripworld')||s.el.includes('rip'))glow(800,450,140,'rgba(255,60,40,.0)')}
+
  document.getElementById('ph').style.left=(100*p/total)+'%';document.getElementById('time').textContent=fmt(p)+' / '+fmt(total);
  if(playing)raf=requestAnimationFrame(frame)}
 function fire(sh){const s=sh.s;if(!A)return;for(const k of (s.snd||[])){const [n,at]=k.split('@');sfx(n,parseFloat(at||0))}
@@ -279,7 +279,7 @@ const ACTCOL=['#5a4a7a','#8a6a2a','#2a5a7a','#6a2a8a','#3a6a4a'];
 function drawTL(){const tl=document.getElementById('tl');tl.querySelectorAll('i').forEach(n=>n.remove());const acts=document.getElementById('acts');acts.innerHTML='';let a=-1,st=0;
  T.forEach((sh,i)=>{const n=document.createElement('i');n.style.left=(100*sh.t0/total)+'%';n.style.width=(100*sh.d/total)+'%';n.style.background=ACTCOL[sh.s.act]+(sh.s.line?'':'aa');tl.insertBefore(n,tl.firstChild);
   if(sh.s.act!==a||i===T.length-1){if(a>=0){const e=(i===T.length-1)?total:sh.t0;const sp=document.createElement('span');sp.style.width=(100*(e-st)/total)+'%';sp.textContent=ACTS[a];acts.appendChild(sp)}a=sh.s.act;st=sh.t0}})}
-build();frame();
+build();if(DBG){for(const o of [1,2]){opt=o;for(const sh of T)for(const q of [.05,.5,.95]){pos=sh.t0+sh.d*q;cur=-1;frame()}}opt=1;pos=0;cur=-1;logErr('self-check done: '+T.length+' shots')}frame();
 })();
 </script>
 </body></html>
