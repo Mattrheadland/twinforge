@@ -59,7 +59,7 @@ func _main() -> void:
 	var bg := FileAccess.get_file_as_string("res://board/board_game.gd")
 	# the watchdog is shared by every film (board_game._story_film); the prologue plays through it
 	var pf := bg.substr(bg.find("func _story_prologue"), 600)
-	ok(pf.contains('await _story_film(func(): await Prologue.play(self, {"hero": hero_id}), "PrologueFilm")'), "prologue plays through the shared film watchdog")
+	ok(pf.contains('await _story_film(func(): await Prologue.play(self, {"hero": hero_id, "v5": true}), "PrologueFilm")'), "prologue plays through the shared film watchdog")
 	var fn := bg.substr(bg.find("func _story_film"), 2600)
 	ok(fn.contains("FILM_START_S") and fn.contains("FILM_MAX_S") and fn.contains('get_node_or_null("Cover")'), "watchdog on start and length")
 	ok(fn.find("vp.disable_3d = was_off") > fn.find("await _film_over"), "3D comes back after the film or the watchdog")

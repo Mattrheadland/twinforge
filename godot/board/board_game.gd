@@ -1578,7 +1578,8 @@ func _story_start(sp: Dictionary) -> void:
 	await _story_prologue()
 	await _story_chapter(int(sp.world))
 
-## The opening film (cine/prologue.gd, Style A) the first time a save slot's story starts,
+## The opening film (cine/prologue.gd, the v5 film on the locked v5 script) the first time a
+## save slot's story starts,
 ## in place of the old prologue card (played through _story_film).
 func _story_prologue() -> void:
 	var st := _story()
@@ -1586,10 +1587,10 @@ func _story_prologue() -> void:
 		return
 	TFStory.mark_seen(st, "prologue")
 	_story_write()
-	await _story_film(func(): await Prologue.play(self, {"hero": hero_id}), "PrologueFilm")
+	await _story_film(func(): await Prologue.play(self, {"hero": hero_id, "v5": true}), "PrologueFilm")
 
 const FILM_START_S := 30.0    # a film's set builds in a few seconds, even on a phone
-const FILM_MAX_S := 300.0     # the longest run is about 2:50
+const FILM_MAX_S := 420.0     # the longest run (the v5 opening) is about 4:06
 
 ## Plays a Style A film (`play` awaits Prologue.play or Arrival.play) over the board. Its own
 ## 3D world plays above the board, so the board's 3D stops drawing meanwhile (one world on
