@@ -256,6 +256,13 @@ func _main() -> void:
 	ok(not Rect2(moved, Vector2(210, 120)).intersects(chip_r), "a fork button at the top right drops below the chip")
 	var left := Vector2(200, 300)
 	ok(hudn._clear_of_forge(left, Vector2(210, 120)) == left, "a fork button away from the chip stays put")
+	var under := Button.new()
+	under.position = moved
+	under.size = Vector2(210, 120)
+	var second: Vector2 = hudn._clear_of_forge(corner, Vector2(210, 120), [under])
+	ok(not Rect2(second, Vector2(210, 120)).intersects(Rect2(under.position, under.size)), "a second top-right fork button steps past the first")
+	ok(not Rect2(second, Vector2(210, 120)).intersects(chip_r), "and still clears the chip")
+	under.free()
 	hudn.queue_free()
 
 	print("forge meter: %d passed, %d failed" % [passed, failed])
