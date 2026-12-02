@@ -265,9 +265,9 @@ func shots(_pl) -> Array:
 	# over its RIGHT shoulder (on the left stand the boardwalk's corner and rail posts; Pip, low on
 	# that shoulder, stays under the frame)
 	# 1.2 m back, so its head (low in the frame) and the whole window (high) both fit
-	var ots := HERO_AT - F * 1.2 + RIGHT * 0.15 + Vector3(0, 0.8, 0)
-	cut_after_line(s2, 0.35, {"from": {"pos": ots, "look": Vector3(5.35, 1.58, -9.6), "fov": 44.0},
-		"to": {"pos": ots + F * 0.1 + Vector3(0, 0.01, 0), "look": Vector3(5.35, 1.6, -9.6), "fov": 42.0}, "move": 2.0, "ease": "inout"})
+	var ots := HERO_AT - F * 1.2 + RIGHT * 0.15 + Vector3(0, 0.65, 0)
+	cut_after_line(s2, 0.35, {"from": {"pos": ots, "look": Vector3(5.35, 1.45, -9.6), "fov": 44.0},
+		"to": {"pos": ots + F * 0.1 + Vector3(0, 0.01, 0), "look": Vector3(5.35, 1.47, -9.6), "fov": 42.0}, "move": 2.0, "ease": "inout"})
 	after_line(s2, 0.6, func():
 		# a careful step closer, all together
 		hero_a.walk_to(HERO_AT + STEP, 0.55, false)
@@ -345,9 +345,9 @@ func shots(_pl) -> Array:
 	# close behind them, a little to the right (further back the reeds fill the frame, to the left
 	# the boardwalk's posts; higher, the toys shrink to nothing under the shack): their heads and
 	# shoulders dark at the bottom against the green-lit shack, the cracks pulsing over them
-	var wide := HERO_AT + STEP - F * 1.2 + RIGHT * 0.15 + Vector3(0, 0.8, 0)
-	cut_after_line(s3, 0.5, {"from": {"pos": wide, "look": Vector3(5.15, 1.56, -9.5), "fov": 50.0},
-		"to": {"pos": wide + F * 0.1 + Vector3(0, 0.01, 0), "look": Vector3(5.15, 1.58, -9.5), "fov": 47.0}, "move": 2.4, "ease": "inout"})
+	var wide := HERO_AT + STEP - F * 1.2 + RIGHT * 0.15 + Vector3(0, 0.65, 0)
+	cut_after_line(s3, 0.5, {"from": {"pos": wide, "look": Vector3(5.15, 1.45, -9.5), "fov": 50.0},
+		"to": {"pos": wide + F * 0.1 + Vector3(0, 0.01, 0), "look": Vector3(5.15, 1.47, -9.5), "fov": 47.0}, "move": 2.4, "ease": "inout"})
 	after_line(s3, 0.7, func():
 		# your toy squares up; Pip stays close, worried
 		hero_a.pose_to({"p_lean": 0.2, "p_arm_out": 0.4, "p_squash": -0.05, "p_tremble": 0.0}, 0.2)
