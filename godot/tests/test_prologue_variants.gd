@@ -4,6 +4,11 @@
 # clips; every other hero keeps the story's lines and voices.
 extends SceneTree
 
+class FakePlayer:
+	var r: Control
+	func title_root() -> Control:
+		return r
+
 var passed := 0
 var failed := 0
 
@@ -77,6 +82,26 @@ func _main() -> void:
 		ok(tx.get_line_count() <= 2, "Wanda shot 18 subtitle fits in 2 lines at %s" % sz)
 		ok(col.position.y + col.size.y <= 1080.0 - 8.0, "subtitle stays on screen at %s" % sz)
 		ok(col.get_child(0).position.y < tx.position.y, "speaker name sits above the line at %s" % sz)
+		vp.free()
+	# the closing title card is centred on wide screens too (iPhone film canvas about 2341 wide)
+	for sz in [Vector2i(1280, 720), Vector2i(2556, 1179), Vector2i(1920, 1080)]:
+		var vp := SubViewport.new()
+		vp.size = sz
+		root.add_child(vp)
+		Pro.fit_2d(vp)
+		var cl := CanvasLayer.new()
+		vp.add_child(cl)
+		var c := Control.new()
+		c.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cl.add_child(c)
+		var fp := FakePlayer.new()
+		fp.r = c
+		st.p = fp
+		st.title_card()
+		await process_frame
+		var holder: Control = c.get_child(c.get_child_count() - 1)
+		var centre := holder.position.x + holder.size.x * 0.5
+		ok(absf(centre - c.size.x * 0.5) < 2.0, "title card centred at %s (centre %.0f of %.0f)" % [sz, centre, c.size.x])
 		vp.free()
 	w.free()
 	print("prologue variants: %d passed, %d failed" % [passed, failed])

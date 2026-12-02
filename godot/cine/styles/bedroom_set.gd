@@ -37,6 +37,8 @@ var coin_walk := Vector3(-0.7, 0, 1.55)     # where Crookhook stops by the coins
 var die_hold := Vector3(-2.0, 1.25, -0.6)   # the die in Rex's hands (board-local)
 
 func build(player) -> void:
+	if not is_instance_valid(player):
+		return
 	p = player
 	we = WorldEnvironment.new()
 	p.world.add_child(we)

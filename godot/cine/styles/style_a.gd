@@ -473,6 +473,8 @@ func title_card() -> void:
 	holder.size = vs
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.modulate.a = 0.0
+	# laid out on 1920 wide; centred on a wider screen (the iPhone's film canvas is about 2341)
+	holder.position.x = maxf(0.0, (root.get_viewport().get_visible_rect().size.x - vs.x) * 0.5)
 	root.add_child(holder)
 	var drop := Glass.label("TWINFORGE", 168, Color("#3A1670"), 40)
 	drop.size = Vector2(vs.x, 210)
