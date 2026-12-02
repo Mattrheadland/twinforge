@@ -56,7 +56,7 @@ func _go() -> void:
 		if not is_instance_valid(_player):
 			continue
 		var n := int(_player._shot.get("n", 0))
-		if not n in seen_shots:
+		if n > 0 and not n in seen_shots:
 			seen_shots.append(n)
 		var L: Dictionary = _player.lines.get(n, {})
 		var full := str(L.get("text", ""))
