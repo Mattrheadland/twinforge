@@ -1,0 +1,198 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene ch2) and as-variants.json, copied by tools/arrival_data.py",
+ "id": "ch2",
+ "title": "Chapter 2 arrival: The Castle",
+ "style": "arrival (Style A film look; the script calls it storybook)",
+ "est_seconds": 35,
+ "plays_at_card": "ch2",
+ "when": "entering the Castle (card `ch2`). About 35 seconds at locked pacing.",
+ "as_variants": {
+  "arthur": {
+   "name": "Young Arthur",
+   "lines": [
+    {
+     "scene": "ch2",
+     "shot": 7,
+     "who": "pip",
+     "text": "Hey, that's your Shadow Twin, Arthur! Let's pop it!",
+     "voice": "ch2/07_arthur",
+     "say_as": "Hey, that's your Shadow Twin, Arthur! Let's pop it!"
+    }
+   ]
+  },
+  "nightwing": {
+   "name": "Czernobog",
+   "lines": [
+    {
+     "scene": "ch2",
+     "shot": 4,
+     "who": "hunter",
+     "text": "Huh. The spark made it. And it brought a big one.",
+     "voice": "ch2/04_nightwing",
+     "say_as": "Huh. The spark made it. And it brought a big one."
+    },
+    {
+     "scene": "ch2",
+     "shot": 6,
+     "who": "pip",
+     "text": "His ride home? And who's the Master? Not you, Czernobog. You're on our team!",
+     "voice": "ch2/06_nightwing",
+     "say_as": "His ride home? And who's the Master? Not you, Czernobog. You're on our team!"
+    }
+   ]
+  },
+  "payne": {
+   "name": "the Galactic Hunter",
+   "lines": [
+    {
+     "scene": "ch2",
+     "shot": 3,
+     "who": "hunter",
+     "text": "Cages loaded, Master. Just like you asked.",
+     "voice": "ch2/03_payne",
+     "say_as": "Cages loaded, Master. Just like you asked."
+    },
+    {
+     "scene": "ch2",
+     "shot": 4,
+     "who": "hunter",
+     "text": "Huh. The spark made it. And it brought my good twin.",
+     "voice": "ch2/04_payne",
+     "say_as": "Huh. The spark made it. And it brought my good twin."
+    },
+    {
+     "scene": "ch2",
+     "shot": 6,
+     "who": "pip",
+     "text": "A Shadow Hunter! So who's the Master?",
+     "voice": "ch2/06_payne",
+     "say_as": "A Shadow Hunter! So who's the Master?"
+    }
+   ],
+   "action": [
+    {
+     "scene": "ch2",
+     "shot": 3,
+     "text": "The Shadow Hunter taps his wrist radio. A deep rumble answers, just a flicker of purple light, no face."
+    }
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Wide, castle on a hill at night",
+   "action": "Drawbridge up. A purple searchlight sweeps from the tallest tower. The Hunter's cold blue frost creeps along the walls.",
+   "line": null,
+   "sound": "music only",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Top of the keep",
+   "action": "The Hunter's ship hovers. A crane swings cages aboard, toy silhouettes inside.",
+   "line": null,
+   "sound": "crane clanks",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 3,
+   "camera": "Close on the Hunter",
+   "action": "He taps his wrist radio. A deep rumble answers, just a flicker of purple light, no face.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "Cages loaded. Tell the Master I want my ride home.",
+    "say_as": "Cages loaded. Tell the Master I want my ride home.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.9
+   }
+  },
+  {
+   "n": 4,
+   "camera": "Remy barks; the Hunter looks down",
+   "action": "He spots the team at the gate.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "Huh. The spark made it. Stay out of my way, tiny.",
+    "say_as": "Huh. The spark made it. Stay out of my way, tiny.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 6.3
+   }
+  },
+  {
+   "n": 5,
+   "camera": "Wide",
+   "action": "The ship roars off into the clouds.",
+   "line": null,
+   "sound": "engine roar",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 6,
+   "camera": "Pip and your toy",
+   "action": "Pip frowns.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "His ride home? And who's the Master?",
+    "say_as": "His ride home? And who's the Master?",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 1.3,
+    "shot_total_est_s": 5.0
+   }
+  },
+  {
+   "n": 7,
+   "camera": "The keep door",
+   "action": "A glossy-dark Young Arthur raises a wooden sword.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "That's Arthur's Shadow Twin. Let's bring the real Arthur home!",
+    "say_as": "That's Arthur's Shadow Twin. Let's bring the real Arthur home!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.3,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 6.9
+   }
+  }
+ ]
+}

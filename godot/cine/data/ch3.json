@@ -1,0 +1,141 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene ch3) and as-variants.json, copied by tools/arrival_data.py",
+ "id": "ch3",
+ "title": "Chapter 3 arrival: The Fishing Pier",
+ "style": "arrival (Style A film look; the script calls it storybook)",
+ "est_seconds": 25,
+ "plays_at_card": "ch3",
+ "when": "entering the Fishing Pier (card `ch3`). About 25 seconds at locked pacing.",
+ "as_variants": {
+  "bass": {
+   "name": "William Bassford",
+   "lines": [
+    {
+     "scene": "ch3",
+     "shot": 5,
+     "who": "pip",
+     "text": "Home sweet pier, Bassford! You see everything that happens here.",
+     "voice": "ch3/05_bass",
+     "say_as": "Home sweet pier, Basford! You see everything that happens here."
+    }
+   ]
+  },
+  "crookhook": {
+   "name": "Capt'n Crookhook",
+   "lines": [
+    {
+     "scene": "ch3",
+     "shot": 3,
+     "who": "pip",
+     "text": "Look, it's your treasure chest, Crookhook! The hunter cleaned it out.",
+     "voice": "ch3/03_crookhook",
+     "say_as": "Look, it's your treasure chest, Crookhook! The hunter cleaned it out."
+    }
+   ]
+  },
+  "payne": {
+   "name": "the Galactic Hunter",
+   "lines": [
+    {
+     "scene": "ch3",
+     "shot": 3,
+     "who": "pip",
+     "text": "That's Crookhook's hat! He must've tried to steal the Shadow Hunter's treasure.",
+     "voice": "ch3/03_payne",
+     "say_as": "That's Crookhook's hat! He must've tried to steal the Shadow Hunter's treasure."
+    }
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Lanterns swaying over a creaky boardwalk",
+   "action": "Waves slap the posts. Shadow Rock Minnows hop out of the water.",
+   "line": null,
+   "sound": "music only",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 2,
+   "camera": "The guard post",
+   "action": "A glossy-dark Rockfish stomps up and down the boardwalk.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Hey! That's not our Rockfish!",
+    "say_as": "Hey! That's not our Rockfish!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 2.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 3.9
+   }
+  },
+  {
+   "n": 3,
+   "camera": "A treasure chest, lid open, empty",
+   "action": "Net marks on the chest, one gold coin with the Hunter's star badge. A pirate hat floats by.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "That's Crookhook's hat! He must've tried to steal the hunter's treasure.",
+    "say_as": "That's Crookhook's hat! He must've tried to steal the hunter's treasure.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 6.3
+   }
+  },
+  {
+   "n": 4,
+   "camera": "Bubble Crabs blow bubbles at Pip",
+   "action": "Pip bumps one. Pop.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Ha! Pop! Okay. Focus.",
+    "say_as": "Ha! Pop! Okay. Focus.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 1.9,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 3.5
+   }
+  },
+  {
+   "n": 5,
+   "camera": "End of the pier",
+   "action": "A wise old fish silhouette under a lantern.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "William Bassford lives here. He sees everything that happens on this pier.",
+    "say_as": "William Basford lives here. He sees everything that happens on this pier.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 5.1,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 7.7
+   }
+  }
+ ]
+}
