@@ -29,8 +29,9 @@ const SPRITE_PAL := [
 	[Color("#FFE27A"), 2.2], [Color("#FFFFFF"), 2.4], [Color("#FFF4D2"), 2.4], [Color("#E4F8FF"), 1.4],
 	[Color("#7CF8FF"), 2.0], [Color("#A8FFC8"), 1.8], [Color("#7AE8FF"), 1.6], [Color("#D09AFF"), 1.6],
 	[Color("#4AD8FF"), 0.55], [Color("#B070FF"), 0.55], [Color("#FFC83A"), 0.45],
+	[Color("#B8AE98"), 0.12],
 ]
-enum { S_GOLD, S_WHITE, S_TOWER, S_DROP, S_WISP_C, S_WISP_M, S_SPORE_C, S_SPORE_P, S_GLOW_C, S_GLOW_P, S_GLOW_GOLD }
+enum { S_GOLD, S_WHITE, S_TOWER, S_DROP, S_WISP_C, S_WISP_M, S_SPORE_C, S_SPORE_P, S_GLOW_C, S_GLOW_P, S_GLOW_GOLD, S_USED }
 ## Sprite modes (fx_sprite.gdshader).
 enum { M_TWINKLE, M_WISP, M_DROP, M_GLINT, M_SPORE, M_PULSE }
 const TOY_PAL := [Color("#FF4A4A"), Color("#3E8BFF"), Color("#FFD23A"), Color("#3DCF5A"), Color("#A86BFF"), Color("#FF9A2E"), Color("#FF7AB8"), Color("#2ED8C8")]
@@ -49,6 +50,7 @@ var lifted: Array = []   # [effect name, index, Transform3D] stars and coins tha
 var lift := 0.0          # how far they are raised for a tall toy (fit_token)
 var lily_shown := false
 var lily_wait := -1.0
+var shard_items := {}    # shard space id -> [star index, sprite indices...] (set_shard_used)
 var rnd := RandomNumberGenerator.new()
 
 static func attach(world: Node3D, board: Dictionary) -> Node3D:
@@ -149,6 +151,22 @@ func fit_token(h: float) -> void:
 				hidden = not lily_shown
 		if not hidden and mms.has(it[0]):
 			(mms[it[0]] as MultiMesh).set_instance_transform(it[1], xf)
+
+## A shard space whose Star Shard this save slot already took shows as used: its spinning
+## star turns smaller, slower and grey (fx_toy.gdshader) and its glow and twinkles fade to a
+## faint warm grey. Only instance custom data changes, so the lily pads' and the tall-toy lift's transforms still hold.
+func set_shard_used(id: int, used: bool) -> void:
+	var it = shard_items.get(id)
+	if it == null or not mms.has("stars"):
+		return
+	var sc: Color = lists.stars[it[0]][1]
+	(mms["stars"] as MultiMesh).set_instance_custom_data(it[0], Color(sc.r, sc.g, 1.0 if used else 0.0, sc.a))
+	for k in range(1, it.size()):
+		var cu: Color = lists.sprites[it[k]][1]
+		if used:
+			var mode := int(floor(cu.g + 0.5)) % 8
+			cu = Color(cu.r, mode + 8 * S_USED, cu.b, cu.a)
+		(mms["sprites"] as MultiMesh).set_instance_custom_data(it[k], cu)
 
 func _lifts(list: String, i: int) -> void:
 	lifted.append([list, i, lists[list][i][0]])
@@ -336,6 +354,7 @@ func _spaces() -> void:
 			_lifts("stars", si)
 			for t in tw:
 				_lifts("sprites", t)
+			shard_items[int(sp.id)] = [si] + tw
 			if lily:
 				lily_items.append(["stars", si, lists.stars[si][0]])
 				for t in tw:

@@ -274,6 +274,7 @@ static func use_slot(s: Dictionary, i: int) -> void:
 	var runs = sl.get("board_runs")
 	if not (runs is Dictionary and not runs.is_empty()):
 		sl["story"] = {"seen": {}, "home": {}}   # a new game plays the story from the start (core/story.gd for_slot)
+		sl.erase("forge")   # and its Forge Star starts dark (board_core/forge_meter.gd)
 		s["board_runs"] = {}
 		s["stars"] = 0
 		return
@@ -281,7 +282,7 @@ static func use_slot(s: Dictionary, i: int) -> void:
 	s["hero"] = str(sl.get("hero", s.get("hero", "")))
 	s["stars"] = int(sl.get("stars", 0))
 
-## Erase slot i's board and its story: it shows as empty / New Game again and plays the
+## Erase slot i's board, its story and its Forge Star: it shows as empty / New Game again and plays the
 ## story from the start. If it's the slot in play, the board in play goes too (no board, no
 ## stars), so the next save can't write it back. Forge-Ups, unlocked toys, Shadow looks and
 ## the grown-up settings are the player's, not the slot's: kept.

@@ -2,7 +2,8 @@
 // spinning stars, orbiting coins, tumbling toy blocks, swaying balloons, bobbing lily
 // pads, hopping frogs and jumping fish. `mode` picks the motion for a material.
 // Per instance (INSTANCE_CUSTOM): x = phase, y = palette index (-1 = no tint),
-// z, w = motion parameters (see vertex()).
+// z, w = motion parameters (see vertex()). A star with z = 1 is a used shard space: smaller,
+// slower and greyed (MapFx.set_shard_used).
 // Mesh: vertex colour is sRGB; UV.x = 1 marks the parts the instance tint colours.
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
@@ -43,9 +44,12 @@ void vertex() {
 	mat3 R = mat3(1.0);
 	vec3 off = vec3(0.0);
 	vec3 v = VERTEX;
+	float used = 0.0;
 	if (mode == 0) {
 		// star: spin on the spot, bob, and rock a little
-		R = rot_y(t * spin + ph) * rot_z(0.16 * sin(t * 1.3 + ph));
+		used = step(0.5, cu.z);
+		v *= 1.0 - 0.3 * used;
+		R = rot_y(t * spin * (1.0 - 0.6 * used) + ph) * rot_z(0.16 * sin(t * 1.3 + ph));
 		off.y = sin(t * bob_rate + ph) * bob;
 	} else if (mode == 1) {
 		// coin: z = orbit radius, w = orbit speed; each coin spins as it goes
@@ -106,6 +110,7 @@ void vertex() {
 	if (cu.y > -0.5 && UV.x > 0.5) {
 		c *= palette[int(cu.y + 0.5)];
 	}
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.95, 0.92, 0.86), 0.75 * used);
 	v_col = pow(c, vec3(2.2));
 }
 
