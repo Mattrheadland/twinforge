@@ -8,8 +8,7 @@
 # (also through the watchdog); SKIP ends the film and frees it.
 extends SceneTree
 
-# v4 lines: the locked file is v5 now, whose ch1 lines wait for the new opening (branch cine-ch1-v5)
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v4-before-v5/cutscenes-locked-2026-12-01.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
 const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
 
 var Arr      # cine/arrival.gd and cine/prologue.gd, loaded at run time (they use the autoloads)
@@ -59,6 +58,13 @@ func _data() -> void:
 			ok(a.pace == b.pace, "shot %d pacing matches" % (i + 1))
 	else:
 		print("(locked script not on this machine: data checked against itself only)")
+	# the v5 lines (script v5, Dec 2 2026), pinned so they hold on a machine without the script
+	var v5 := {2: ["pip", "Shadow Twins! Gloomy copies!"],
+		3: ["pip", "Remember our shadows getting sucked away? Somebody's turning them into copies. Even you!"],
+		6: ["pip", "Grab every Star Shard. Each one fills up the Forge Star. Let's go!"]}
+	for n in v5:
+		var ln: Dictionary = d.shots[n - 1].line
+		ok(ln.who == v5[n][0] and ln.voice == "pip" and ln.text == v5[n][1], "shot %d has the v5 line (Pip): %s" % [n, ln.text])
 	if FileAccess.file_exists(VARIANTS):
 		var V = JSON.parse_string(FileAccess.get_file_as_string(VARIANTS))
 		var want := 0
@@ -204,7 +210,7 @@ func _film() -> void:
 			ok(float(sh.get("hold", 0.0)) <= 0.0 or float(sh.hold) >= float(player.lines[n].pace.hold_after_s), "shot %d: hold is never shorter than the script's" % n)
 	ok(ncuts >= 8, "shot variety: %d cutaways and set-up changes inside shots" % ncuts)
 	ok(float(player.lines[1].pace.hold_after_s) >= 1.3, "question holds 1.3 s")
-	ok(float(player.lines[2].pace.hold_after_s) >= 1.8, "narrator's reveal holds 1.8 s")
+	ok(float(player.lines[2].pace.hold_after_s) >= 1.8, "Pip's reveal holds 1.8 s")
 	ok(player.style.hero == "rex" and player.actor("hero") != null, "your toy is in the film")
 	var sr: Node = player.actor("shadow_roo")
 	var shadowed := sr != null

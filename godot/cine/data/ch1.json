@@ -1,9 +1,9 @@
 {
- "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene ch1) and as-variants.json, copied Dec 2 2026",
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene ch1) and as-variants.json, copied Dec 2 2026 (v5 lines)",
  "id": "ch1",
  "title": "Chapter 1 arrival: Under the Bed",
  "style": "arrival (Style A film look; the script calls it storybook)",
- "est_seconds": 36,
+ "est_seconds": 34,
  "plays_at_card": "ch1",
  "when": "entering the Bedroom (card `ch1`). About 36 seconds at locked pacing.",
  "as_variants": {
@@ -46,18 +46,18 @@
    "camera": "Pip lights up",
    "action": "Glossy dark Rexlets giggle and skitter back.",
    "line": {
-    "who": "narrator",
-    "voice": "emma",
-    "text": "Shadow Twins. Copies made of gloom.",
-    "say_as": "Shadow Twins. Copies made of gloom.",
+    "who": "pip",
+    "voice": "pip",
+    "text": "Shadow Twins! Gloomy copies!",
+    "say_as": "Shadow Twins! Gloomy copies!",
     "delivery": null
    },
    "sound": null,
    "pace": {
     "settle_s": 0.6,
-    "speak_est_s": 3.0,
+    "speak_est_s": 1.9,
     "hold_after_s": 1.8,
-    "shot_total_est_s": 5.4
+    "shot_total_est_s": 4.3
    }
   },
   {
@@ -67,8 +67,8 @@
    "line": {
     "who": "pip",
     "voice": "pip",
-    "text": "Somebody built a gloomy copy machine. It can copy every toy. Even you!",
-    "say_as": "Somebody built a gloomy copy machine. It can copy every toy. Even you!",
+    "text": "Remember our shadows getting sucked away? Somebody's turning them into copies. Even you!",
+    "say_as": "Remember our shadows getting sucked away? Somebody's turning them into copies. Even you!",
     "delivery": null
    },
    "sound": null,
@@ -124,8 +124,8 @@
    "line": {
     "who": "pip",
     "voice": "pip",
-    "text": "Grab every Star Shard. Each one makes the Forge Star brighter. Let's go!",
-    "say_as": "Grab every Star Shard. Each one makes the Forge Star brighter. Let's go!",
+    "text": "Grab every Star Shard. Each one fills up the Forge Star. Let's go!",
+    "say_as": "Grab every Star Shard. Each one fills up the Forge Star. Let's go!",
     "delivery": null
    },
    "sound": null,
