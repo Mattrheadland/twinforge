@@ -57,6 +57,8 @@ static func play(host: Node, opts = {}) -> bool:
 	if OS.get_environment("TF_CINE_SCALE") != "":
 		vp.scaling_3d_scale = float(OS.get_environment("TF_CINE_SCALE"))
 	await tree.process_frame
+	if not is_instance_valid(cl):
+		return true
 	var player = PLAYER.new()
 	vp.add_child(player)
 	player.load_scene("prologue")
@@ -65,11 +67,15 @@ static func play(host: Node, opts = {}) -> bool:
 	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
 	player.style = st
 	await st.build(player)
+	if not is_instance_valid(cl) or not is_instance_valid(player):   # the board's watchdog took it down
+		return true
 	_swap_lines(player, hero)
 	var list: Array = st.shots(player)
 	list = _filter(list, st, player, o)
 	for i in 4:
 		await tree.process_frame
+	if not is_instance_valid(cl) or not is_instance_valid(player):   # the board's watchdog took it down
+		return true
 	cover.queue_free()
 	if OS.get_environment("TF_CINE_LOG") != "":
 		print("cine start frame %d, %d shots, hero %s" % [Engine.get_frames_drawn(), list.size(), st.hero])

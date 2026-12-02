@@ -44,6 +44,8 @@ func build(player) -> void:
 	p.world.add_child(arena)
 	arena.build(we)
 	await p.get_tree().process_frame
+	if not is_instance_valid(p):   # the board's watchdog took the film down while this waited
+		return
 	box = Props.ToyBox.new()
 	box.position = BOX_AT
 	p.world.add_child(box)
@@ -82,6 +84,8 @@ func build(player) -> void:
 		for k in p.actors:
 			print("cine actor %s height %.2f" % [k, p.actors[k].height()])
 	await style_light()
+	if not is_instance_valid(p):   # the board's watchdog took the film down while this waited
+		return
 
 ## Styles override: light and grade.
 func style_light() -> void:

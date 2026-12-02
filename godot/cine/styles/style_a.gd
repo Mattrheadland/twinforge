@@ -69,6 +69,8 @@ var _tws: Array = []
 func build(player) -> void:
 	SPOTS["witch"] = WANDA_AT
 	await super(player)
+	if not is_instance_valid(p):   # the board's watchdog took the film down while this waited
+		return
 	_no_bear()
 	_cast()
 	_props()
