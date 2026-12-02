@@ -406,8 +406,8 @@ func shots(_pl) -> Array:
 			shard.global_position = SHARD_AT
 			shard.scale = Vector3.ONE * 1.15,
 		"music": {"track": MUSIC, "fade": 2.0, "vol": 0.5, "at": 0.0},
-		"cam": {"from": {"pos": Vector3(-2.4, 0.18, -0.9), "look": SHARD_AT + Vector3(0, 0.03, 0), "fov": 36.0},
-			"to": {"pos": Vector3(-2.5, 0.18, -0.97), "look": SHARD_AT + Vector3(0, 0.03, 0), "fov": 34.0},
+		"cam": {"from": {"pos": Vector3(-1.62, 0.2, -0.28), "look": SHARD_AT + Vector3(0, 0.08, 0), "fov": 34.0},
+			"to": {"pos": Vector3(-1.75, 0.2, -0.37), "look": SHARD_AT + Vector3(0, 0.08, 0), "fov": 32.0},
 			"move": 1.4, "ease": "inout"},
 		"ev": [
 			[0.4, func(): _twinkle()],
