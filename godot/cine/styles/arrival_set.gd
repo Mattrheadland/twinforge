@@ -82,6 +82,14 @@ func style_light() -> void:
 	pass
 
 ## Chapters override: their shots (see arrival_ch1.gd).
+## Cinema subtitles with the speaker's name above the line, the same layout as the opening
+## (style_a_look.make_sub). On Czernobog's own run his name is left off his lines, as in
+## Wanda's Message. A film can still override this.
+func make_sub(_pl, root: Control, nm: String, text: String, who: String) -> void:
+	if hero == "nightwing" and who == "nightwing":
+		nm = ""
+	LOOK.make_sub(root, nm, text, who)
+
 func shots(_pl) -> Array:
 	return []
 

@@ -66,6 +66,7 @@ var pip          # Props.PipSpark
 var _tws: Array = []
 # the villain entrance (shots 6-8): the Hunter comes from deep space, through the Star Bridge door
 const Worlds := preload("res://cine/cine_worlds.gd")
+const LOOK := preload("res://cine/styles/style_a_look.gd")
 var door_fx          # Worlds.DoorLight: cold light pouring through the open door
 var back_glow: MeshInstance3D   # the cold glow over the box's back wall while the door is open
 var eyes: Node3D     # the Hunter's glowing eyes
@@ -327,24 +328,9 @@ func style_light() -> void:
 
 ## Cinema subtitles: white, centred in the lower bar, the speaker's name small above.
 func make_sub(_pl, root: Control, nm: String, text: String, who: String) -> void:
-	# a column pinned to the bottom margin that grows UPWARD, so a long line (3 lines at the
-	# game's 1280x720 canvas) never runs off the screen and the name always sits just above it
-	var col := VBoxContainer.new()
-	col.anchor_left = 0.12; col.anchor_right = 0.88; col.anchor_top = 1.0; col.anchor_bottom = 1.0
-	col.offset_top = -14; col.offset_bottom = -14
-	col.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	col.alignment = BoxContainer.ALIGNMENT_END
-	col.add_theme_constant_override("separation", -4)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if nm != "":
-		var n := Glass.label(nm, 28, Color("#D6B4FF") if who in ["hunter", "nightwing"] else Glass.GOLD, 8)
-		n.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		col.add_child(n)
-	var l := Glass.label(text, 46, Color(1, 1, 1, 0.96), 10)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(l)
-	root.add_child(col)
+	# one shared layout for every film (style_a_look.make_sub): a line that wraps stays inside
+	# the lower bar, the speaker's name included
+	LOOK.make_sub(root, nm, text, who)
 
 # ------------------------------------------------------------------ helpers
 
