@@ -50,9 +50,12 @@ func _main() -> void:
 	# safety: taps never reach the board under the film, and a stuck film gives the board back
 	var pro_src := FileAccess.get_file_as_string("res://cine/prologue.gd")
 	ok(pro_src.contains("svc.mouse_filter = Control.MOUSE_FILTER_STOP"), "film blocks taps to the board")
-	ok(pro_src.contains('cover.name = "Cover"') and pro_src.contains('cl.name = "PrologueFilm"'), "film names its layer and cover for the watchdog")
+	ok(pro_src.contains('cover.name = "Cover"') and pro_src.contains('cl.name = layer_name') and pro_src.contains('stage(host, "PrologueFilm"'), "film names its layer and cover for the watchdog")
 	var bg := FileAccess.get_file_as_string("res://board/board_game.gd")
-	var fn := bg.substr(bg.find("func _story_prologue"), 2600)
+	# the watchdog is shared by every film (board_game._story_film); the prologue plays through it
+	var pf := bg.substr(bg.find("func _story_prologue"), 600)
+	ok(pf.contains('await _story_film(func(): await Prologue.play(self, {"hero": hero_id}), "PrologueFilm")'), "prologue plays through the shared film watchdog")
+	var fn := bg.substr(bg.find("func _story_film"), 2600)
 	ok(fn.contains("FILM_START_S") and fn.contains("FILM_MAX_S") and fn.contains('get_node_or_null("Cover")'), "watchdog on start and length")
 	ok(fn.find("vp.disable_3d = was_off") > fn.find("await _film_over"), "3D comes back after the film or the watchdog")
 	ok(fn.contains("music.stream_paused = false"), "board music comes back")
