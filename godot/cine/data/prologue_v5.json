@@ -1,7 +1,7 @@
 {
  "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json v5 (scene prologue, 37 shots: Czernobog shown, the Gloom) and as-variants.json, copied Dec 2 2026 (with the Star Shard wording, shot 35)",
  "id": "prologue",
- "est_seconds": 174,
+ "est_seconds": 304,
  "plays_at_card": "prologue",
  "as_variants": {
   "roo": {
@@ -160,8 +160,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -205,8 +205,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -218,8 +218,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -282,8 +282,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -295,8 +295,8 @@
    "pace": {
     "settle_s": 2.1,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 4.1
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 4.6
    }
   },
   {
@@ -327,8 +327,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -340,8 +340,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -353,8 +353,8 @@
    "pace": {
     "settle_s": 2.1,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 4.1
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 4.6
    }
   },
   {
@@ -392,8 +392,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -424,8 +424,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -437,8 +437,8 @@
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -450,21 +450,21 @@
    "pace": {
     "settle_s": 2.1,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.8,
-    "shot_total_est_s": 4.9
+    "hold_after_s": 3.3,
+    "shot_total_est_s": 5.4
    }
   },
   {
    "n": 27,
    "camera": "Three quick shots",
-   "action": "Toy silhouettes tumble through spinning doors, spinning, twirling and flipping (no starters).",
+   "action": "Toy silhouettes tumble through spinning doors, spinning, twirling and flipping. In the third shot, the blast flips Battle Rex, Ragin' Rockfish and Spooky Tree (and your toy, if it's someone else) up over the rim of the toy box, and they bounce onto the kid's pillow.",
    "line": null,
-   "sound": "whooshes",
+   "sound": "whooshes, then a soft bump-bump-bump",
    "pace": {
     "settle_s": 0.6,
     "speak_est_s": 0.0,
-    "hold_after_s": 2.0,
-    "shot_total_est_s": 2.6
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
    }
   },
   {
@@ -540,7 +540,7 @@
   {
    "n": 32,
    "camera": "Slow pan to the kid's pillow",
-   "action": "Battle Rex, Ragin' Rockfish and Spooky Tree are tucked under the kid's arm, with your toy among them if it's someone else (never show the kid's face).",
+   "action": "Battle Rex, Ragin' Rockfish and Spooky Tree lie where they landed. The kid, still asleep, rolls over and hugs them in tight, with your toy among them if it's someone else (never show the kid's face).",
    "line": {
     "who": "narrator",
     "voice": "emma",

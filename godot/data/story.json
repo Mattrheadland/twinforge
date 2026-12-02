@@ -76,7 +76,7 @@
         },
         {
           "who": "pip",
-          "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+          "text": "You stayed safe because the kid was hugging you. Let's bring every toy home!"
         }
       ],
       "as": {
@@ -111,7 +111,7 @@
           },
           {
             "who": "pip",
-            "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+            "text": "You stayed safe because the kid was hugging you. Let's bring every toy home!"
           }
         ],
         "nightwing": [
@@ -145,7 +145,7 @@
           },
           {
             "who": "pip",
-            "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+            "text": "You stayed safe because the kid was hugging you. Let's bring every toy home!"
           }
         ],
         "witch": [
@@ -179,7 +179,7 @@
           },
           {
             "who": "pip",
-            "text": "You stayed safe because the Kid was hugging you. Let's bring every toy home!"
+            "text": "You stayed safe because the kid was hugging you. Let's bring every toy home!"
           }
         ]
       }

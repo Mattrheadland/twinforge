@@ -12,6 +12,16 @@
 ## slams; Forest 4, Mountaintop 4 and 14, sealed in Finale 7).
 ## The kid is never shown (only the quilt and the arm); the hero toy stays safe with the kid;
 ## the starters and the hero are never netted, tumbled or shadow-peeled.
+## How they got to the kid (tester notes, Dec 2 15:55 UTC): in shot 27's third quick shot the
+## blast flips Battle Rex, Ragin' Rockfish, Spooky Tree and your toy (if it's someone else) up
+## over the toy box's rim, and they bounce onto the kid's pillow, bump-bump-bump. In 32 they
+## lie where they landed until the kid, still asleep, rolls over and hugs them in tight. On a
+## Wanda run she is "your toy": the blast flips her off the forge with them, so she is never
+## left at the forge after the Boom (wanda_on_pillow). On a Remy run the Boom already bounced
+## him out of the box in 26 (remy_on_pillow), so he isn't in the launch and lands first.
+## Sizes: every toy keeps its roster size (ROSTER): in the box at the board-night scale, on the
+## bed at BED_K of it (the toy box world is drawn bigger than the room), so the launch and the
+## landing are two framings with a cut between, never a toy that shrinks on screen.
 extends "res://cine/styles/style_v5.gd"
 
 const TBDress := preload("res://cine/sets/toybox_dress.gd")
@@ -35,6 +45,35 @@ var arm_att: BoneAttachment3D # the rigged Hunter's front arm (the jar, the nets
 var _no_shadow: Array = []    # GeometryInstance3Ds whose shadow peeled off (restored on reset)
 var peel_light: OmniLight3D   # a cool key on the felt for shot 24 only, so the black shadows read
 var peel_order: Array = []    # shot 24: sticker indices, the one nearest the camera's first look first
+var wanda_on_pillow := false  # a Wanda run: she is the toy the blast flips onto the pillow (27)
+var arm_pivot: Node3D         # the kid's arm turns about the shoulder (32: rolls over and hugs)
+var kid_k := 1.0              # 0 asleep turned away, arm under the quilt; 1 rolled over, hugging
+var _mound0 := Vector3.ZERO
+var _head0 := Vector3.ZERO
+
+## Roster sizes (a factor of the toys' 1.9-tall models): the bedroom set's SIZES for the
+## board-night five and the Hunter, the rest by the final lineup (Rex the tallest starter, then
+## Spooky Tree and Rockfish; Arthur a small boy, Remy dog-size, Czernobog giant), the fight
+## scale's gaps eased the same way. On the bed every toy is BED_K of its size in the box.
+const ROSTER := {"rex": 0.9, "rockfish": 0.78, "tree": 0.8, "crookhook": 0.7, "roo": 0.55,
+	"witch": 0.72, "payne": 0.92, "arthur": 0.6, "bass": 0.5, "jackknife": 0.7, "wolfgang": 0.74,
+	"nightwing": 1.05}
+const BED_K := 0.555          # Battle Rex about 0.95 tall on the pillow, as before
+const KID_SHOULDER := Vector3(-9.6, 1.84, -8.1)   # the Sleeper's shoulder (style_a._props)
+const D_HUG := Vector3(1.12, -0.15, -0.23)        # shoulder to hand, over the toys (the built arm)
+const D_TUCK := Vector3(0.05, -0.29, 1.15)        # shoulder down along the kid's side, under the quilt
+# 27, the launch (box scale): where each toy cowers on the box floor by the left wall
+var FLIP_FROM := [Vector3(-2.55, 0.24, -4.9), Vector3(-3.1, 0.24, -5.6), Vector3(-2.7, 0.24, -6.35)]
+# the hero's spot when the hero isn't a starter (four in the box): in front, between Rex and Rockfish
+var FLIP_FRONT := Vector3(-2.0, 0.24, -5.45)
+# 27, the landing and 32's start (bed scale): feet on the pillow (bed index order: the hero first)
+# (the pillow is the bed's box at x -10.6..-8.0, z -9.95..-8.85, its top about 1.75; the kid's
+# head lies on its left end, so the toys land on its right end and against its front)
+# spread across the view of 27's landing camera so nobody hides behind anybody
+var LAND := [Vector3(-8.8, 1.72, -8.7), Vector3(-8.4, 1.74, -9.0), Vector3(-8.02, 1.72, -9.3), Vector3(-9.2, 1.75, -8.42)]   # feet on top of the quilt fold, never inside it
+var LAND_SPIN := [1.0, 1.3, 1.35, 1.05]          # lying back where they landed (spin_z): flat on the pillow, or propped against it
+var LAND_LOOK_Z := 4.5                           # they face the foot of the bed (+Z), heads toward the headboard
+var pillow_light: OmniLight3D                    # 27's landing only: a soft moon key over the pillow
 
 var RIP_AT := Vector3(0.3, 5.35, -6.55)
 var RIP_SCALE := 2.25
@@ -132,6 +171,179 @@ func build(player) -> void:
 	p.world.add_child(gloom_stage)
 	gloom_stage.global_position = GLOOM_AT
 	gloom_stage.visible = false
+	pillow_light = OmniLight3D.new()
+	pillow_light.light_color = Color(0.72, 0.8, 1.0)
+	pillow_light.light_energy = 1.1
+	pillow_light.omni_range = 3.6
+	pillow_light.omni_attenuation = 1.2
+	pillow_light.shadow_enabled = false
+	pillow_light.visible = false
+	p.world.add_child(pillow_light)
+	pillow_light.global_position = Vector3(-7.6, 3.1, -7.7)
+	wanda_on_pillow = hero == "witch"
+	_bed_sizes()
+	_flip_twins()
+	_kid_arm()
+
+## The toys on the bed at their roster sizes (style_a sized them all alike, the hero a touch
+## bigger; next to the box twins they launch from, that would read as a toy changing size).
+func _bed_sizes() -> void:
+	for i in bed_ids.size():
+		_bed(i).size = float(ROSTER.get(bed_ids[i], 0.72)) * BED_K
+
+## Box-scale twins of the toys on the bed ("flip0".. in bed order), for 27's launch: the same
+## toys at the size they have in the box (the board-night scale). A Remy run's Remy has no
+## launch (the Boom bounced him out in 26), and none of these ever wears the Shadow look.
+func _flip_twins() -> void:
+	var blob: Texture2D = arena.soft_dot(128)
+	var rc: Color = arena.T.get("rim", Color(1.0, 0.86, 0.7))
+	var rim_c := Color(rc.r, rc.g, rc.b, float(arena.T.get("rim_take", 0.0)))
+	for i in bed_ids.size():
+		var a = p.add_actor("flip%d" % i, bed_ids[i], float(ROSTER.get(bed_ids[i], 0.72)), blob)
+		a.visible = false
+		a.set_process(false)   # posed only while shot 27 shows them
+		arena._rim_layer(a, rim_c)
+
+## The kid's arm on a pivot at the shoulder, so 32 can roll the kid over into the hug (the
+## Sleeper builds its arm in place; its own breathing still moves the arm node).
+func _kid_arm() -> void:
+	arm_pivot = Node3D.new()
+	arm_pivot.name = "arm_pivot"
+	sleeper.arm.add_child(arm_pivot)
+	arm_pivot.global_position = KID_SHOULDER
+	for c in sleeper.arm.get_children():
+		if c != arm_pivot:
+			(c as Node3D).reparent(arm_pivot, true)
+	_mound0 = sleeper.mound.position
+	_head0 = sleeper.head.position
+	kid_pose(1.0)
+
+## A toy's middle held at c while it turns (its pivot is at its feet), so a spin reads as a
+## flip round the toy's own middle rather than a swing round its feet.
+func _centre_at(a, c: Vector3) -> void:
+	var b := Basis.from_euler(Vector3(a.spin_x, a.yaw, a.spin_z))
+	a.at = c - b * Vector3(0, a.height() * 0.5, 0)
+
+## each toy's own little bump sound as it lands (soft: the kid is asleep)
+const BUMP_SOUND := {"rex": "rex-grunt", "rockfish": "rockfish-blub", "tree": "tree-creak", "witch": "wanda-eek",
+	"roo": "remy-yelp", "arthur": "arthur-oof", "crookhook": "crookhook-oof", "bass": "bass-squeak",
+	"jackknife": "jackknife-bonk", "wolfgang": "wolf-yowl", "payne": "hunter-clank", "nightwing": "czernobog-huff"}
+
+## 27, the launch: the blast flips a box twin from where it cowers up over the box's left rim
+## in one slow cartwheel, and down out of sight behind the wall (toward the bed).
+func flip_out(a, to: Vector3, dur: float) -> void:
+	a.no_steps()
+	a.p_tremble = 0.0
+	a.pose_to({"p_arm_out": 1.0, "p_arm_f": 1.1, "p_arm_b": 1.1, "p_jaw": 0.7, "p_head": 0.35, "p_lean": -0.2}, 0.15)
+	var H: float = a.height()
+	var c0: Vector3 = a.at + Vector3(0, H * 0.5, 0)
+	var c1 := to + Vector3(0, H * 0.5, 0)
+	var t: Tween = tw(a)
+	t.tween_method(func(k: float) -> void:
+		a.spin_x = k * TAU
+		var c := c0.lerp(c1, k)
+		c.y = lerpf(c0.y, c1.y, k) + 1.75 * 4.0 * k * (1.0 - k)
+		_centre_at(a, c), 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	t.tween_callback(func() -> void:
+		a.visible = false
+		a.set_process(false))
+
+## 27, the landing: bed toy i drops in from the box's side, turning over once more, and lands
+## on its back where it will lie (LAND): bump, a little bounce, a softer one, still.
+func drop_in(i: int, dur: float, pitch: float) -> void:
+	var a = _bed(i)
+	var feet: Vector3 = LAND[i % LAND.size()]
+	var lie: float = LAND_SPIN[i % LAND_SPIN.size()]
+	a.place(feet)
+	a.no_steps()
+	a.face(feet + Vector3(0, 0, LAND_LOOK_Z))
+	a.p_tremble = 0.0
+	a.pose_to({"p_arm_out": 1.0, "p_arm_f": 1.0, "p_arm_b": 1.0, "p_jaw": 0.6, "p_head": 0.3}, 0.1)
+	var H: float = a.height()
+	var c0: Vector3 = feet + Vector3(1.7, 2.9, 1.1) + Vector3(0, H * 0.5, 0)
+	var c1: Vector3 = feet + Basis.from_euler(Vector3(0, a.yaw, lie)) * Vector3(0, H * 0.5, 0)
+	a.spin_x = PI
+	_centre_at(a, c0)
+	a.visible = true
+	var t: Tween = tw(a)
+	t.tween_method(func(k: float) -> void:
+		a.spin_x = (1.0 - k) * PI
+		a.spin_z = lie * k
+		var c := c0.lerp(c1, k)
+		c.y += 0.35 * 4.0 * k * (1.0 - k)
+		_centre_at(a, c), 0.0, 1.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(func() -> void:
+		a.spin_x = 0.0
+		p.sfx_file("land", pitch, 0.55)
+		p.sfx("softHit")
+		var snd := str(BUMP_SOUND.get(str(bed_ids[i]), ""))
+		if snd != "":
+			p.sfx_file("res://audio/moves/%s.mp3" % snd, 1.1, 0.28)
+		a.pose_to({"p_squash": 0.22, "p_arm_out": 0.35, "p_arm_f": 0.2, "p_arm_b": 0.2, "p_jaw": 0.25, "p_head": 0.0}, 0.08))
+	t.tween_method(func(k: float) -> void:
+		var y := 0.17 * sin(k / 0.62 * PI) if k < 0.62 else 0.05 * sin((k - 0.62) / 0.38 * PI)
+		a.at = feet + Vector3(0, y, 0)
+		a.spin_z = lie + 0.2 * sin(k * TAU) * (1.0 - k), 0.0, 1.0, 0.65)
+	t.tween_callback(func() -> void:
+		a.at = feet
+		a.spin_z = lie
+		a.pose_to({"p_squash": 0.0}, 0.3))
+
+## Where bed toy i cowers in the box before the blast (27). The starters always take the three
+## spots by the left wall; a hero who isn't a starter stands in front of them (Wanda at her forge).
+func _flip_from(i: int) -> Vector3:
+	var four := bed_ids.size() > FLIP_FROM.size()
+	if not four:
+		return FLIP_FROM[i]
+	if i == 0:
+		return WANDA_AT if wanda_on_pillow else FLIP_FRONT
+	return FLIP_FROM[i - 1]
+
+## Where the toys lie on the pillow after the blast (end of 27, start of 32).
+func land_state() -> void:
+	for i in bed_ids.size():
+		var a = _bed(i)
+		put(a, LAND[i % LAND.size()], LAND[i % LAND.size()] + Vector3(0, 0, LAND_LOOK_Z))
+		a.no_steps()
+		a.spin_z = LAND_SPIN[i % LAND_SPIN.size()]
+		a.p_head = 0.0
+		a.p_arm_out = 0.35
+
+## bed toy i's place tucked under the kid's arm (the same spots and tilts as tuck_all)
+func _tuck_spot(i: int) -> Dictionary:
+	var at: Vector3 = HERO_BED if i == 0 else BED_SPOTS[(i - 1) % BED_SPOTS.size()]
+	var spin: float = 0.42 if i == 0 else BED_TILT[(i - 1) % BED_TILT.size()]
+	var d := Vector3(-7.0, 1.6, -7.6) - at
+	return {"at": at, "yaw": atan2(-d.z, d.x), "spin": spin}
+
+## the hero and the starters tucked in under the kid's arm: the kid in the hug (k 1), the quilt
+## fold over their feet, and the bed toys walking again (36 hops the hero up)
+func tuck_all(with_hero := true) -> void:
+	for i in bed_ids.size():
+		var a = _bed(i)
+		a.walk_anim = not a.proc
+	super(with_hero)
+	if arm_pivot:
+		kid_pose(1.0)
+	hero_quilt.scale = Vector3(0.8, 0.18, 0.72)
+
+## The kid under the quilt: k 0 asleep turned away (body rolled to the far side, arm down along
+## it under the quilt), k 1 rolled over toward the toys with the arm across them (the hug).
+## Between, the arm lifts in a soft arc over the toys before it comes down.
+func kid_pose(k: float) -> void:
+	kid_k = k
+	var away := 1.0 - k
+	sleeper.mound.position = _mound0 + Vector3(-0.3 * away, 0.0, 0.0)
+	sleeper.mound.rotation = Vector3(0, 0, 0.18 * away)
+	sleeper.head.position = _head0 + Vector3(-0.24 * away, -0.04 * away, 0.0)
+	sleeper.head.rotation = Vector3(0, 0, 0.3 * away)
+	var q := Quaternion(D_HUG.normalized(), D_TUCK.normalized()).slerp(Quaternion.IDENTITY, k)
+	var dir: Vector3 = Basis(q) * D_HUG.normalized()
+	var ax := dir.cross(Vector3.UP)
+	var b := Basis(q)
+	if ax.length() > 0.001:
+		b = Basis(ax.normalized(), sin(k * PI) * 0.75) * b
+	arm_pivot.basis = b
 
 ## The world doors (shots 27, 35): small glowing doorways standing in painted door frames,
 ## not screen-filling swirls. Ring and swirl shrink into the frame, the glow drops so the bloom
@@ -457,11 +669,20 @@ func reset_all() -> void:
 	dress.mb_play = 1.0
 	gloom_stage.visible = false
 	gloom_set_far_rip(0.0)
+	pillow_light.visible = false
 
 func clear_stage() -> void:
 	super()
 	for s in stickers:
 		s.visible = false
+	if pillow_light:
+		pillow_light.visible = false
+	for i in bed_ids.size():
+		var f = p.actor("flip%d" % i)
+		if f:
+			f.set_process(false)
+	if arm_pivot:
+		kid_pose(1.0)
 
 ## Previews that start mid-way: put the story where v5 shot n expects it.
 func jump_state(n: int) -> void:
@@ -519,7 +740,7 @@ func shots(pl) -> Array:
 	S.append({"n": 4, "in": {"kind": "none"}, "setup": reset_all,
 		"music": {"track": MUSICBOX, "fade": 2.5, "vol": 0.9},
 		"cam": {"from": {"pos": MUSIC_AT + Vector3(0.5, 0.75, 1.6), "look": MUSIC_AT + Vector3(0, 0.45, 0), "fov": 34.0}},
-		"line_at": 1.4, "hold": 1.8, "keep_black": true})
+		"line_at": 1.4, "hold": 2.5, "keep_black": true})   # floor 6.4 s (script writer, Dec 2)
 
 	# 5. A slow drift through the moonlit bedroom, past the music box turning on the rug, to the
 	#    toy box at the foot of the bed. Warm gold light leaks from under the lid. (Music only.)
@@ -1108,8 +1329,14 @@ func shots(pl) -> Array:
 			[3.1, func(): p.music("czernobog", 1.5, 0.8, 9.0)],
 		], "len": 6.2, "tap_after": 4.0})
 
-	# 27. Three quick shots: toy silhouettes (no toy you could name, so nobody safe reads as
-	#     caught) tumble through spinning doors, spinning, twirling and flipping. (Whooshes.)
+	# 27. Three quick shots. Toy silhouettes (no toy you could name, so nobody safe reads as
+	#     caught) tumble through spinning doors, spinning and twirling (whooshes). In the third
+	#     shot the blast flips Battle Rex, Ragin' Rockfish and Spooky Tree, and your toy if it's
+	#     someone else, up over the rim of the toy box, and they bounce onto the kid's pillow
+	#     (a soft bump-bump-bump). Two framings with a cut between: the launch in the box at the
+	#     box's scale, the landing on the pillow at the bed's (sizes: see ROSTER).
+	#     A Wanda run: she is flipped off the forge with them (never left trembling there).
+	#     A Remy run: the Boom already bounced him out (26), so he only lands, first.
 	var sil_at := [SPOTS.rex, SPOTS.crookhook, SPOTS.rockfish]
 	var sil := []
 	for i in sil_ids.size():
@@ -1117,6 +1344,95 @@ func shots(pl) -> Array:
 	var tumble_sil := func(i: int, dur: float) -> void:
 		if i < sil.size():
 			tumble("sil%d" % i, portals[i], dur, TUMBLE_KINDS[i])
+	# who launches (box twins, bed order) and who lands, in landing order (the hero last, so
+	# "one of them was you" lands with the last bump; a Remy run's Remy first, already flying)
+	var launch := []
+	for i in bed_ids.size():
+		if not (i == 0 and remy_on_pillow and str(bed_ids[0]) == "roo"):
+			launch.append(i)
+	var lands := []
+	if remy_on_pillow and str(bed_ids[0]) == "roo":
+		lands.append(0)
+	for i in range(1, bed_ids.size()):
+		lands.append(i)
+	if not 0 in lands:
+		lands.append(0)
+	var LAUNCH_AT := 5.0
+	var LAUNCH_GAP := 0.24
+	var FLY := 1.35
+	var PILLOW_AT := LAUNCH_AT + LAUNCH_GAP * (launch.size() - 1) + FLY + 0.1
+	var DROP := 0.62
+	var BUMP_GAP := 0.6
+	var last_bump: float = PILLOW_AT + 0.45 + DROP + BUMP_GAP * (lands.size() - 1)
+	var ev27 := [
+		[0.05, func():
+			tw(portals[0]).tween_property(portals[0], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			p.sfx("pop")],
+		[0.25, func():
+			tumble_sil.call(0, 1.5)
+			p.sfx("whoosh")],
+		[2.3, func():
+			p.recam({"from": {"pos": Vector3(4.6, 1.5, 4.4), "look": SPOTS.crookhook + Vector3(0, 1.0, 0), "fov": 40.0},
+				"to": {"pos": Vector3(2.7, 1.5, 5.6), "look": D1 + Vector3(0, 0.05, 0), "fov": 40.0},
+				"move": 1.9, "ease": "inout"}, "cut"), "fx"],
+		[2.4, func():
+			tw(portals[1]).tween_property(portals[1], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			p.sfx("pop")],
+		[2.6, func():
+			tumble_sil.call(1, 1.5)
+			p.sfx("whoosh")],
+		# the third shot, the launch: inside the box, looking at its left wall (the bed is past it)
+		[4.6, func():
+			p.recam({"from": {"pos": Vector3(1.25, 2.45, -4.45), "look": Vector3(-3.0, 1.4, -6.05), "fov": 50.0},
+				"to": {"pos": Vector3(1.05, 2.6, -4.5), "look": Vector3(-3.4, 1.85, -6.2), "fov": 50.0},
+				"move": 2.4, "ease": "inout"}, "cut"), "fx"],
+		[4.6, func():
+			for i in launch:
+				var a = p.actor("flip%d" % i)
+				a.set_process(true)
+				var from: Vector3 = _flip_from(i)
+				put(a, from, Vector3(-4.6, 0.3, -6.0))
+				a.no_steps()
+				a.turn_toward(Vector3(0.95, 0.3, -4.5), 0.01)
+				a.p_tremble = 0.45
+				a.pose_to({"p_arm_out": 0.7, "p_head": -0.2, "p_lean": -0.1}, 0.2)],
+		[LAUNCH_AT - 0.15, func():
+			# the blast wave rolls out from the cracked star
+			p.flash(0.3, 0.45, Color(1.0, 0.85, 0.55))
+			p.sfx("whooshBig")
+			p.shake(0.3)
+			var tg: Tween = tw(dress)
+			tg.tween_property(dress, "wind", 1.0, 0.2)
+			tg.tween_property(dress, "wind", 0.3, 1.2)],
+	]
+	for j in launch.size():
+		var i: int = launch[j]
+		ev27.append([LAUNCH_AT + LAUNCH_GAP * j, func():
+			var a = p.actor("flip%d" % i)
+			var from: Vector3 = a.at
+			# out over the left wall and down behind it, toward the bed
+			flip_out(a, Vector3(-5.75, 0.35, from.z - 0.5), FLY)
+			p.sfx_file("jump", 0.85 + 0.1 * j, 0.7)
+			p.sfx_file("whoosh", 1.2 + 0.1 * j, 0.45)])
+	# the landing: the pillow, the kid asleep turned away; they drop in, bump, bump, bump
+	ev27.append([PILLOW_AT, func():
+		p.recam({"from": {"pos": Vector3(-7.05, 2.7, -6.85), "look": Vector3(-8.65, 2.04, -8.9), "fov": 42.0},
+			"to": {"pos": Vector3(-7.15, 2.6, -7.0), "look": Vector3(-8.65, 2.0, -8.9), "fov": 40.0},
+			"move": 3.8, "ease": "inout"}, "cut"), "fx"])
+	ev27.append([PILLOW_AT, func():
+		for i in launch:
+			p.actor("flip%d" % i).visible = false
+		sleeper.visible = true
+		kid_pose(0.0)
+		hero_quilt.visible = true
+		hero_quilt.scale = Vector3(0.8, 0.18, 0.72)
+		pillow_light.visible = true
+		for i in bed_ids.size():
+			_bed(i).visible = false])
+	for j in lands.size():
+		var i: int = lands[j]
+		ev27.append([PILLOW_AT + 0.45 + BUMP_GAP * j, func():
+			drop_in(i, DROP, 0.8 + 0.12 * j)])
 	S.append({"n": 27, "in": DIP,
 		"setup": func():
 			clear_stage()
@@ -1127,46 +1443,19 @@ func shots(pl) -> Array:
 				put(roo, REMY_AT)
 				roo.yaw = 0.6
 				roo.p_dizzy = 1.0
-			put(w, WANDA_AT, Vector3(0.6, 1.0, -3.0))
-			w.p_tremble = 0.4
+			if not wanda_on_pillow:
+				put(w, WANDA_AT, Vector3(0.6, 1.0, -3.0))
+				w.p_tremble = 0.4
 			portals[0].position = D0
 			portals[1].position = D1
 			portals[2].position = D2
-			for i in sil.size():
+			for i in mini(2, sil.size()):
 				put(sil[i], sil_at[i], RIP_AT)
 				sil[i].p_tremble = 0.4,
 		"cam": {"from": {"pos": Vector3(-1.4, 1.8, 6.0), "look": sil_at[0] + Vector3(-0.6, 1.4, 0.6), "fov": 42.0},
 			"to": {"pos": Vector3(-1.3, 1.55, 4.4), "look": D0 + Vector3(0.35, 0.05, 0), "fov": 40.0},
 			"move": 1.8, "ease": "inout"},
-		"ev": [
-			[0.05, func():
-				tw(portals[0]).tween_property(portals[0], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-				p.sfx("pop")],
-			[0.25, func():
-				tumble_sil.call(0, 1.5)
-				p.sfx("whoosh")],
-			[2.3, func():
-				p.recam({"from": {"pos": Vector3(4.6, 1.5, 4.4), "look": SPOTS.crookhook + Vector3(0, 1.0, 0), "fov": 40.0},
-					"to": {"pos": Vector3(2.7, 1.5, 5.6), "look": D1 + Vector3(0, 0.05, 0), "fov": 40.0},
-					"move": 1.9, "ease": "inout"}, "cut"), "fx"],
-			[2.4, func():
-				tw(portals[1]).tween_property(portals[1], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-				p.sfx("pop")],
-			[2.6, func():
-				tumble_sil.call(1, 1.5)
-				p.sfx("whoosh")],
-			[4.6, func():
-				# (from the left of the music box, so it never looms in the foreground)
-				p.recam({"from": {"pos": Vector3(2.4, 1.3, 2.6), "look": SPOTS.rockfish + Vector3(0, 1.0, 0), "fov": 42.0},
-					"to": {"pos": Vector3(2.2, 1.45, 2.4), "look": D2 + Vector3(0, 0.05, 0), "fov": 40.0},
-					"move": 1.9, "ease": "inout"}, "cut"), "fx"],
-			[4.7, func():
-				tw(portals[2]).tween_property(portals[2], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-				p.sfx("pop")],
-			[4.9, func():
-				tumble_sil.call(2, 1.5)
-				p.sfx("whooshBig")],
-		], "len": 7.0, "tap_after": 4.0})
+		"ev": ev27, "len": last_bump + 0.65 + 1.9, "tap_after": 4.0})
 
 	# 28. Medium on the Hunter. His net swoops over Remy and a pile of toys. He snatches one
 	#     big shard. HUNTER: "One shard for the Master. And a net full of toys."
@@ -1437,10 +1726,12 @@ func shots(pl) -> Array:
 			"move": 7.6, "ease": "inout"},
 		"len": 8.4, "tap_after": 5.0, "ev": ev31})
 
-	# 32. Quiet. A slow pan across the dark room to the kid's pillow: Battle Rex, Ragin'
-	#     Rockfish and Spooky Tree tucked under the kid's arm, your toy among them (the kid stays
-	#     under the quilt; never a face). The music box comes back.
+	# 32. Quiet. A slow pan across the dark room to the kid's pillow: Battle Rex, Ragin' Rockfish
+	#     and Spooky Tree (and your toy, if it's someone else) lie where they landed in 27. The
+	#     kid, still asleep, rolls over and hugs them in tight (only the quilt and the pyjama
+	#     arm; never a face). The music box comes back. Then, with the camera settled:
 	#     NARRATOR: "A few toys stayed safe, tucked in tight with the kid. One of them was you."
+	var HUG_AT := 3.1
 	S.append({"n": 32, "in": {"kind": "dip", "dur": 1.4, "open": 1.6},
 		"setup": func():
 			clear_stage()
@@ -1451,14 +1742,43 @@ func shots(pl) -> Array:
 			arena.env.ambient_light_energy = 0.32
 			arena.sun.light_energy = 0.55
 			sleeper.visible = true
-			hero_quilt.visible = true
+			kid_pose(0.0)
+			hero_quilt.visible = true   # the fold of quilt by the pillow (the toys lie on it)
+			hero_quilt.scale = Vector3(0.8, 0.18, 0.72)
 			dress.mb_play = 0.0
-			tuck_all(),
+			land_state(),
 		"music": {"track": MUSICBOX, "fade": 3.5, "vol": 0.5},
 		"cam": {"from": {"pos": Vector3(-4.2, 3.4, -3.0), "look": Vector3(-7.4, 1.8, -8.4), "fov": 44.0},
-			"to": {"pos": Vector3(-7.15, 2.45, -7.55), "look": HERO_BED + Vector3(-0.15, 0.42, -0.25), "fov": 36.0},
+			"to": {"pos": Vector3(-7.0, 2.55, -7.3), "look": HERO_BED + Vector3(-0.15, 0.36, -0.3), "fov": 38.0},
 			"move": 5.0, "ease": "inout", "drift": Vector3(0.0, 0.0, 0.025)},
-		"line_at": 1.6, "hold": 1.8})
+		"ev": [
+			[HUG_AT, func():
+				# the kid stirs and rolls over toward the toys, the arm coming up out of the quilt
+				# and over them in a slow arc
+				tw(sleeper).tween_method(kid_pose, kid_k, 1.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				p.sfx_file("whoosh", 0.45, 0.22)],
+			[HUG_AT + 1.15, func():
+				# ...and gathers them in tight: they slide in under the arm and sit up, snug
+				for i in bed_ids.size():
+					var a = _bed(i)
+					var to := _tuck_spot(i)
+					var y0: float = a.yaw
+					var y1: float = y0 + wrapf(float(to.yaw) - y0, -PI, PI)
+					var t: Tween = tw(a)
+					t.set_parallel(true)
+					t.tween_property(a, "at", to.at, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+					t.tween_property(a, "yaw", y1, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+					t.tween_property(a, "spin_z", to.spin, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+					t.tween_property(a, "p_head", -0.1, 1.1)
+					t.tween_property(a, "p_arm_out", 0.0, 1.1)
+				p.sfx_file("whoosh", 0.6, 0.16)],
+			[HUG_AT + 2.2, func():
+				# a squeeze: the hug lands
+				for i in bed_ids.size():
+					_bed(i).pose_to({"p_squash": 0.12}, 0.18, 0.25, 0.45)
+				p.sfx_file("res://cine/audio/sparkle.mp3", 1.7, 0.14)],
+		],
+		"line_at": 5.9, "hold": 1.8})
 
 	# 33. Low on the floor by the empty anvils. A tiny glow flickers awake. It's Pip.
 	#     PIP: "Ow. Hi! I'm Pip. The last spark off Wanda's anvil."
@@ -1592,7 +1912,7 @@ func shots(pl) -> Array:
 				pip.worry = 0.2, "fx"],
 			[10.5, func(): pip.hop(0.15, 0.3)],
 		],
-		"line_at": 1.9, "hold": 1.2})
+		"line_at": 1.9, "hold": 1.8})   # floor 15.1 s (script writer, Dec 2)
 
 	# 36. Two-shot. Pip hops onto your toy's shoulder.
 	#     PIP: "I'll ask the questions. You do the bopping. Deal?"

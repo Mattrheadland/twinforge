@@ -172,5 +172,14 @@ func _main() -> void:
 			cubes_ok = cubes_ok and not (o[i] in "AEIOUY") and ((i % 2 == 0) == (o[i] < "0" or o[i] > "9"))
 	ok(cubes_ok, "the shelf cubes are letter and number pairs with no vowels (no run can spell a word)")
 	ok(film.contains("func _doorways()") and film.contains("_doorways()"), "shot 27: the portals are small doorways in painted frames")
+	# how the safe toys get to the kid (tester notes, Dec 2 15:55 UTC); tools/pillow_probe.tscn
+	# plays 27 and 32 for five heroes and checks every toy's place frame by frame
+	ok(str(by[27].action).contains("over the rim of the toy box") and str(by[27].action).contains("pillow") and str(by[27].sound).contains("bump-bump-bump"), "shot 27 data: the blast flips the starters onto the pillow (bump-bump-bump)")
+	ok(str(by[32].action).contains("lie where they landed") and str(by[32].action).contains("rolls over and hugs"), "shot 32 data: they lie where they landed; the kid rolls over and hugs them")
+	ok(film.contains("flip_out(a, ") and film.contains("drop_in(i, DROP") and film.contains("func land_state()"), "shot 27: the toys flip out of the box and drop onto the pillow")
+	ok(film.contains("tween_method(kid_pose, kid_k, 1.0") and film.contains("land_state(),"), "shot 32: starts where they landed, then the kid rolls over into the hug")
+	ok(film.contains('wanda_on_pillow = hero == "witch"') and film.contains("if not wanda_on_pillow:\n\t\t\t\tput(w, WANDA_AT"), "a Wanda run never leaves her at the forge after the Boom")
+	ok(film.contains("const ROSTER := {") and film.contains("_bed(i).size = float(ROSTER.get(bed_ids[i]"), "the toys on the bed keep their roster sizes (one scale of the box)")
+	ok(FileAccess.file_exists("res://tools/pillow_probe.tscn"), "the pillow probe is there")
 	print("prologue v5: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
