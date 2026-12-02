@@ -130,7 +130,7 @@ func _board_wiring() -> void:
 	ok(fn.contains("music.stream_paused = true") and fn.find("music.stream_paused = false") > fn.find("await _film_over"), "board music pauses and comes back after")
 	ok(fn.contains("vp.disable_3d = true") and fn.find("vp.disable_3d = was_off") > fn.find("await _film_over"), "board 3D off during the film, restored after")
 	ok(fn.contains("get_node_or_null(layer_name)") and fn.contains("FILM_START_S") and fn.contains("FILM_MAX_S"), "watchdog covers the arrival films too")
-	ok(Arr.has_film("ch1") and not Arr.has_film("ch2") and not Arr.has_film("prologue"), "only ch1 is a film so far; other cards stay cards")
+	ok(Arr.has_film("ch1") and Arr.has_film("ch2") and not Arr.has_film("prologue"), "ch1 and ch2 are films; the prologue plays through its own player")
 	# once per save slot: the board's seen check is per slot (core/story.gd for_slot)
 	var d := {}
 	var s := {}

@@ -33,6 +33,7 @@ const LAYER := 80
 const FILMS := {
 	"ch1": "res://cine/styles/arrival_ch1.gd",
 	"lore_wanda": "res://cine/styles/arrival_lore_wanda.gd",
+	"ch2": "res://cine/styles/arrival_ch2.gd",
 }
 
 static func has_film(id: String) -> bool:
