@@ -68,7 +68,7 @@ var MAT := Vector3(0, 0, -0.4)
 var WANDA_AT := Vector3(-0.5, 0.73, -6.9)
 var ANVIL_TOP := Vector3(-1.08, 1.25, -6.7)
 var FORGE_TOP := Vector3(-1.7, 0.75, -6.7)
-var ENGINE_HOVER := Vector3(-1.08, 1.95, -6.62)
+var ENGINE_HOVER := Vector3(-1.4, 2.3, -7.1)
 var DOOR_IN := Vector3(2.4, 0.24, -7.95)
 var RIM_Y := 1.47
 # summit (SpaceSet-local; sp() makes it world): the pad at the origin, the rip behind it
@@ -122,7 +122,6 @@ var engine          # FX.StarEngine
 var hammer: Node3D
 var ingot: MeshInstance3D
 var tongue: MeshInstance3D
-var h_eyes: Array = []   # the Hunter's visor glows ([holder, eye, eye, glow])
 var arm_att: BoneAttachment3D
 var mont := {}           # world id -> its arena
 var mont_env := {}
@@ -152,6 +151,8 @@ func dress() -> void:
 	p.world.add_child(dress_n)
 	dress_n.build(box, game, p.world)
 	game.visible = false
+	if dress_n.music_box:
+		dress_n.music_box.visible = false   # it would stand in front of the group on the rug
 	_clear_box_floor()
 	box.lid_open = 1.0
 	box.crack.visible = false
@@ -329,44 +330,18 @@ func _tongue(a) -> MeshInstance3D:
 	holder.scale = Vector3.ONE * 0.001
 	return t
 
-## The Hunter's visor glows and his front arm (built once the rig has posed, so the sizes are
-## right): his eyes squint for the almost-smile
+## The Hunter's front arm (for his hand), found once the rig has posed. His face is his own
+## model's visor and eyes: the almost-smile is acted with his head (a tilt, a little nod).
 func _hunter_bits() -> void:
 	var h = cast.get("payne")
-	if h == null or not h_eyes.is_empty():
+	if h == null or arm_att != null:
 		return
-	var att: Node3D = null
-	var k := 1.0
-	var off := Vector3.ZERO
-	if h.f != null and "P" in h.f and h.f.P.has("head"):
-		att = h.f.P.head
-		off = Vector3(0.11, 0.09, 0.0) * h.height() / maxf(0.0001, att.global_basis.get_scale().x)
-		k = 1.0 / maxf(0.0001, att.global_basis.get_scale().x)
-	else:
-		for s in h.find_children("*", "Skeleton3D", true, false):
-			var sk := s as Skeleton3D
-			if sk.find_bone("head") >= 0:
-				var ba := BoneAttachment3D.new()
-				ba.bone_name = "head"
-				sk.add_child(ba)
-				att = ba
-			if sk.find_bone("arm_front") >= 0 and arm_att == null:
-				arm_att = BoneAttachment3D.new()
-				arm_att.bone_name = "arm_front"
-				sk.add_child(arm_att)
-		if att == null:
-			return
-		att.force_update_transform()
-		k = 1.0 / maxf(0.0001, att.global_basis.get_scale().x)
-		off = Vector3(0.11, 0.09, 0.0) * h.height() * k
-	var holder := Node3D.new()
-	att.add_child(holder)
-	holder.position = off
-	var col := Color(1.0, 0.5, 0.28)
-	var e1 := Props.halo(holder, Vector3(0.006, 0, 0.045) * k, 0.07 * k, col, 1.5, 0.0)
-	var e2 := Props.halo(holder, Vector3(0.006, 0, -0.045) * k, 0.07 * k, col, 1.5, 0.0)
-	var g := Props.halo(holder, Vector3.ZERO, 0.2 * k, col, 0.5, 1.0)
-	h_eyes = [holder, e1, e2, g]
+	for s in h.find_children("*", "Skeleton3D", true, false):
+		var sk := s as Skeleton3D
+		if sk.find_bone("arm_front") >= 0 and arm_att == null:
+			arm_att = BoneAttachment3D.new()
+			arm_att.bone_name = "arm_front"
+			sk.add_child(arm_att)
 
 ## the end of the Hunter's front arm (his hand), world
 func hunter_hand() -> Vector3:
@@ -374,15 +349,6 @@ func hunter_hand() -> Vector3:
 	if arm_att and is_instance_valid(arm_att):
 		return arm_att.global_transform * (Vector3(0.05, -0.82, 0.0) / maxf(0.00001, arm_att.global_basis.get_scale().x))
 	return h.global_position + Vector3(0, h.height() * 0.5, 0) if h else Vector3.ZERO
-
-func hunter_eyes(squint: float, glow: float) -> void:
-	if h_eyes.is_empty():
-		return
-	for i in [1, 2]:
-		var e: MeshInstance3D = h_eyes[i]
-		e.scale = Vector3(1.0, lerpf(1.0, 0.4, squint), 1.0)
-		(e.material_override as ShaderMaterial).set_shader_parameter("energy", 1.5 * glow)
-	(h_eyes[3].material_override as ShaderMaterial).set_shader_parameter("energy", 0.5 * glow)
 
 ## The bedroom arena's own floor clutter pokes up through the toy box's floor where the box
 ## stands: hide any small prop inside the box's walls, and cut what's merged into big meshes.
@@ -533,7 +499,6 @@ func clear_all() -> void:
 	summit.steam.emitting = false
 	if tongue:
 		tongue.get_parent().scale = Vector3.ONE * 0.001
-	hunter_eyes(0.0, 1.0)
 
 func door(v: float) -> void:
 	box.door_open = v
@@ -1128,8 +1093,8 @@ func _s6() -> Dictionary:
 			p.sfx_file(mv("glass-pop"), 0.9, 0.6)
 			for a in team:
 				a.cheer(0.8))
-		cut_after_line(sh, 2.4, {"from": cam(sp(Vector3(1.4, 0.75, 4.6)), sp(Vector3(0, 5.2, -14.0)), 56.0),
-			"to": cam(sp(Vector3(1.3, 0.7, 5.0)), sp(Vector3(0, 5.6, -14.0)), 56.0), "move": 3.0, "ease": "inout"})
+		cut_after_line(sh, 2.4, {"from": cam(sp(Vector3(1.2, 0.6, 4.8)), sp(Vector3(0.6, 6.6, -14.0)), 56.0),
+			"to": cam(sp(Vector3(1.1, 0.55, 5.2)), sp(Vector3(0.6, 7.0, -14.0)), 56.0), "move": 3.0, "ease": "inout"})
 		after_line(sh, 2.5, _close_rip)
 	else:
 		after_line(sh, 1.7, func():
@@ -1229,17 +1194,17 @@ func _s7() -> Dictionary:
 	E(sh, 1.7, func():
 		giant.look_at_dir = Vector3(0, 0.1, 1).normalized()
 		p.sfx_file(mv("czernobog-huff"), 2.3, 0.3))
-	cut(sh, 2.3, {"from": cam(sp(Vector3(1.05, 1.15, -0.45)), sp(Vector3(0.12, 1.05, -1.95)), 36.0),
-		"to": cam(sp(Vector3(1.03, 1.15, -0.5)), sp(Vector3(0.12, 1.07, -1.95)), 35.6), "move": 0.2, "ease": "inout"})
+	cut(sh, 2.3, {"from": cam(sp(Vector3(1.3, 0.95, -0.1)), sp(Vector3(0.15, 0.85, -1.95)), 40.0),
+		"to": cam(sp(Vector3(1.28, 0.95, -0.15)), sp(Vector3(0.15, 0.86, -1.95)), 39.6), "move": 0.2, "ease": "inout"})
 	E(sh, 2.45, func():
-		var to := sp(TINY_AT + Vector3(0.4, 1.55, 0.18))
+		var to := sp(TINY_AT + Vector3(0.45, 1.32, 0.2))
 		tw(pip).tween_property(pip, "at", to, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		pip.face(sp(Vector3(1.05, 1.15, -0.45)))
+		pip.face(sp(Vector3(1.3, 0.95, -0.1)))
 		tw(pip).tween_property(pip, "squint", 0.5, 0.3))
 	pip_bounce(2.8, sh.ev, 0.1)
 	after_line(sh, 0.05, func(): tw(pip).tween_property(pip, "squint", 0.0, 0.2))
-	cut_after_line(sh, 0.35, {"from": cam(sp(Vector3(1.4, 0.75, 4.6)), sp(Vector3(0, 5.2, -14.0)), 56.0),
-		"to": cam(sp(Vector3(1.3, 0.7, 5.0)), sp(Vector3(0, 5.6, -14.0)), 56.0), "move": 3.6, "ease": "inout"})
+	cut_after_line(sh, 0.35, {"from": cam(sp(Vector3(1.2, 0.6, 4.8)), sp(Vector3(0.6, 6.6, -14.0)), 56.0),
+		"to": cam(sp(Vector3(1.1, 0.55, 5.2)), sp(Vector3(0.6, 7.0, -14.0)), 56.0), "move": 3.6, "ease": "inout"})
 	after_line(sh, 0.45, _close_rip)
 	return sh
 
@@ -1459,8 +1424,8 @@ func _s9_setup() -> void:
 # 10. Remy licks his hand; the Hunter almost smiles. "Fine. You can help."
 func _s10() -> Dictionary:
 	var sh := {"n": 10, "in": CUT, "setup": _s10_setup,
-		"cam": {"from": cam(Vector3(0.35, 1.3, -5.45), Vector3(2.1, 1.0, -7.6), 34.0),
-			"to": cam(Vector3(0.45, 1.28, -5.6), Vector3(2.1, 1.02, -7.6), 33.0), "move": 2.2, "ease": "inout"},
+		"cam": {"from": cam(Vector3(-0.1, 1.3, -7.35), Vector3(2.0, 1.22, -7.55), 42.0),
+			"to": cam(Vector3(0.05, 1.3, -7.4), Vector3(2.0, 1.25, -7.55), 41.0), "move": 2.2, "ease": "inout"},
 		"line_at": 2.9, "hold": hold_for(10, 1.7)}
 	E(sh, 0.45, func():
 		var r = cast.get("roo")
@@ -1475,11 +1440,14 @@ func _s10() -> Dictionary:
 		if h:
 			h.pose_to({"p_lean": -0.08, "p_head": -0.3}, 0.25))
 	E(sh, 2.05, func():
-		# the almost-smile: his visor eyes narrow and warm, a little head tilt
+		# the almost-smile: a soft head tilt, then a small nod (the gruff "fine")
 		var h = cast.get("payne")
 		if h:
-			h.pose_to({"p_head": -0.14, "p_twist": 0.12}, 0.4)
-		tw(pip).tween_method(func(k: float): hunter_eyes(k * 0.7, 1.0 + 0.6 * k), 0.0, 1.0, 0.4))
+			h.pose_to({"p_head": -0.12, "p_twist": 0.14, "p_lean": -0.04}, 0.45)
+			var t: Tween = tw(h)
+			t.tween_interval(0.7)
+			t.tween_property(h, "p_head", -0.3, 0.18).set_trans(Tween.TRANS_SINE)
+			t.tween_property(h, "p_head", -0.12, 0.3).set_trans(Tween.TRANS_SINE))
 	after_line(sh, 0.2, func():
 		var r = cast.get("roo")
 		if r:
@@ -1503,7 +1471,6 @@ func _s10_setup() -> void:
 	if r:
 		put(r, Vector3(1.55, 0.24, -6.9), DOOR_IN)
 	pip_at(Vector3(1.0, 1.7, -6.3), DOOR_IN + Vector3(0, 1.0, 0), 0.9)
-	hunter_eyes(0.0, 1.0)
 
 ## Remy rears up and licks the Hunter's hand
 func _lick() -> void:
@@ -1558,7 +1525,6 @@ func _s11_setup() -> void:
 	if h:
 		put(h, Vector3(1.7, RIM_Y, -4.12), Vector3(0, 1.0, 5.0))
 		_hunter_bits()
-		hunter_eyes(0.5, 1.3)
 	if hero != "nightwing":
 		# the jar on the rim between them, tiny Czernobog inside it, still grumpy
 		jar.visible = true
