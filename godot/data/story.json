@@ -652,7 +652,7 @@
       ]
     },
     "finale": {
-      "kicker": "The End",
+      "kicker": "Finale",
       "title": "Every Toy Is Home",
       "tint": "#FFD86B",
       "lines": [
@@ -670,7 +670,7 @@
         },
         {
           "who": "hunter",
-          "text": "Thank you, little ones. I'll guard the Star Bridge from now on."
+          "text": "Home can wait. Somebody has to guard this bridge."
         },
         {
           "who": "pip",
@@ -689,7 +689,7 @@
           },
           {
             "who": "hunter",
-            "text": "Thank you, little ones. I'll guard the Star Bridge from now on."
+            "text": "Home can wait. Somebody has to guard this bridge."
           },
           {
             "who": "pip",
@@ -711,7 +711,7 @@
           },
           {
             "who": "hunter",
-            "text": "Thank you, little ones. I'll guard the Star Bridge from now on."
+            "text": "Home can wait. Somebody has to guard this bridge."
           },
           {
             "who": "pip",
