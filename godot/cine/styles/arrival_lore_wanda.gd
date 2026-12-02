@@ -797,10 +797,14 @@ func shots(_pl) -> Array:
 			_wanda_home()
 			_shadows_stand()
 			_giant_behind(cam8_to)
-			gloom.giant.eye = 1.0
+			# (Matt, Dec 2: "it shouldn't hurt your eyes, but definitely keep the epic feel")
+			# his face mostly in shadow: the menace is the shape, the horns and two red eyes.
+			# The eyes start narrowed and never go past fully open (above 1 the shared set adds
+			# rays, a bigger halo and glowing cracks, which filled the frame with red).
+			gloom.giant.eye = 0.7
 			gloom.giant.look_at_dir = (cpos9 - e9).normalized()
-			gloom.eye_light = 0.6
-			gloom.forge_glow = 0.8,
+			gloom.eye_light = 0.15
+			gloom.forge_glow = 0.55,
 		"cam": {"from": {"pos": cpos9, "look": e9 + Vector3(0, -0.5, 0), "fov": 34.0},
 			"to": {"pos": cpos9 + (e9 - cpos9) * 0.1, "look": e9 + Vector3(0, -0.4, 0), "fov": 30.0}, "move": 5.0, "ease": "inout"},
 		"ev": [],
@@ -811,13 +815,15 @@ func shots(_pl) -> Array:
 			var g = gloom.giant
 			tw(g).tween_property(g, "look", 1.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)],
 		[3.3, func():
-			# and flare
+			# and flare: they snap wide open on the thud (no flash, no bloom), a little red on his
+			# face, then a steady glare
 			var g = gloom.giant
-			var t: Tween = tw(g)
-			t.tween_property(g, "eye", 2.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-			tw(gloom).tween_property(gloom, "eye_light", 2.2, 0.2)
+			tw(g).tween_property(g, "eye", 1.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			var tl: Tween = tw(gloom)
+			tl.tween_property(gloom, "eye_light", 0.35, 0.18)
+			tl.tween_property(gloom, "eye_light", 0.25, 1.0).set_trans(Tween.TRANS_SINE).set_delay(0.3)
 			p.sfx_file("impact", 0.5, 0.5)
-			p.shake(0.35)],
+			p.shake(0.18)],
 	]
 	L.append(s9)
 
