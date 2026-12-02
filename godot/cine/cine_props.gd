@@ -896,6 +896,7 @@ class Portal extends Node3D:
 			scale = Vector3.ONE * maxf(0.001, v)
 			visible = v > 0.01
 	var spin := 1.4
+	var ring_turn := 0.3   # how fast the ring turns round its upright (0 holds it flat in a doorway)
 	var col := Color.WHITE
 	func build(c: Color, r := 1.3) -> void:
 		col = c
@@ -926,7 +927,7 @@ class Portal extends Node3D:
 
 	func _process(dt: float) -> void:
 		disc.rotation.z += dt * spin
-		ring.rotation.y += dt * spin * 0.3
+		ring.rotation.y += dt * spin * ring_turn
 
 
 # ================================================================== prologue v2 props

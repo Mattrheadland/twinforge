@@ -9,8 +9,10 @@ uniform float len_m = 1.0;
 uniform float roll = 0.12;
 uniform float shape = 0.0;       // 0 ears, 1 a hat brim, 2 a tail
 varying vec2 uvv;
+varying float lift;   // 0 flat on the felt .. 1 curled right over
 void vertex() {
 	uvv = UV;
+	lift = 0.0;
 	// PlaneMesh: the foot at z = -len/2 (v = 0), the head at z = +len/2 (v = 1)
 	float zf = len_m * 0.5 - peel * len_m * 1.15;   // the peel line, moving from head to foot
 	float d = VERTEX.z - zf;
@@ -25,6 +27,7 @@ void vertex() {
 		VERTEX.z = z2;
 		VERTEX.y += y2;
 		NORMAL = vec3(0.0, cos(th), -sin(th));
+		lift = clamp(th / 1.6, 0.0, 1.0);
 	}
 }
 float sdseg(vec2 p, vec2 a, vec2 b, float r) {
@@ -48,9 +51,20 @@ void fragment() {
 		d = min(d, sdseg(p, vec2(0.2, 0.15), vec2(0.6, 0.05), 0.07));
 	}
 	if (d > 0.0) discard;
+	// matte black on the felt (no sheen: a glossy black picks up the room's warm light and reads
+	// brown on a phone), a thin pale edge all round, brighter and with a sheen where it has
+	// lifted; the underside is pale sticker backing
+	float edge = smoothstep(-0.03, -0.004, d);
 	float fres = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.0);
-	ALBEDO = vec3(0.012);
-	ROUGHNESS = 0.18;
-	SPECULAR = 0.8;
-	EMISSION = vec3(0.4, 0.42, 0.46) * fres * 0.6 + vec3(0.25) * smoothstep(-0.02, 0.0, d) * 0.0;
+	if (!FRONT_FACING) {
+		ALBEDO = vec3(0.74, 0.75, 0.78);
+		ROUGHNESS = 0.75;
+		SPECULAR = 0.3;
+		EMISSION = vec3(0.16, 0.17, 0.19) + vec3(0.3) * edge;
+	} else {
+		ALBEDO = vec3(0.0);
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
+		EMISSION = vec3(0.4, 0.42, 0.46) * fres * 0.6 * lift + vec3(0.62, 0.64, 0.68) * edge * mix(0.3, 1.0, lift);
+	}
 }

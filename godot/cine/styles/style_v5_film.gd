@@ -33,6 +33,8 @@ var gloom_stage: Node3D       # where gloom_view() builds the Gloom set (far fro
 var gloom_cam = null          # the set's own camera for shot 19, if it gave one
 var arm_att: BoneAttachment3D # the rigged Hunter's front arm (the jar, the nets' ropes)
 var _no_shadow: Array = []    # GeometryInstance3Ds whose shadow peeled off (restored on reset)
+var peel_light: OmniLight3D   # a cool key on the felt for shot 24 only, so the black shadows read
+var peel_order: Array = []    # shot 24: sticker indices, the one nearest the camera's first look first
 
 var RIP_AT := Vector3(0.3, 5.35, -6.55)
 var RIP_SCALE := 2.25
@@ -41,9 +43,11 @@ var HAND_BACK := 4.6                           # how far back into the rip it st
 var GLOOM_AT := Vector3(0, -400, 900)          # the Gloom set's stage, far off the room
 var PILE_SPOTS := [Vector3(-1.4, 0, -2.5), Vector3(1.3, 0, -2.6), Vector3(0.25, 0, 2.45)]
 var MUSIC_AT := Vector3(3.75, 0.0, 2.1)        # the music box on the rug, front right of the board
-var D0 := Vector3(-4.2, 2.9, 1.4)
-var D1 := Vector3(1.4, 3.2, 3.5)
-var D2 := Vector3(4.6, 2.8, 1.0)
+# the three world doors stand on the floor (their centres 0.72 up), small doorways in frames
+var D0 := Vector3(-3.7, 0.72, 0.3)
+var D1 := Vector3(2.2, 0.72, 2.6)
+var D2 := Vector3(4.4, 0.72, -0.9)
+const DOOR_YAW := [0.5, 0.1, -0.35]
 
 func build(player) -> void:
 	await super(player)
@@ -55,6 +59,16 @@ func build(player) -> void:
 	dress.music_box.global_position = MUSIC_AT
 	dress.music_box.rotation.y = 0.54
 	_clear_box_floor()
+	_doorways()
+	peel_light = OmniLight3D.new()
+	peel_light.light_color = Color(0.86, 0.9, 1.0)
+	peel_light.light_energy = 1.7
+	peel_light.omni_range = 4.6
+	peel_light.omni_attenuation = 1.4
+	peel_light.shadow_enabled = false
+	peel_light.visible = false
+	p.world.add_child(peel_light)
+	peel_light.global_position = Vector3(0.8, 1.9, 1.9)
 	GFX.grey_storm(storm)
 	storm.position = RIP_AT + Vector3(0, 0.25, -1.3)
 	rip = GFX.GloomRip.new()
@@ -118,6 +132,46 @@ func build(player) -> void:
 	p.world.add_child(gloom_stage)
 	gloom_stage.global_position = GLOOM_AT
 	gloom_stage.visible = false
+
+## The world doors (shots 27, 35): small glowing doorways standing in painted door frames,
+## not screen-filling swirls. Ring and swirl shrink into the frame, the glow drops so the bloom
+## stays tight, and the big halo is all but gone.
+func _doorways() -> void:
+	for i in portals.size():
+		var po = portals[i]
+		var col: Color = po.col
+		po.ring.scale = Vector3.ONE * 0.4
+		po.ring_turn = 0.0
+		po.ring.rotation.y = 0.0
+		po.ring.material_override = Props.shiny(Color("#E8B040"), 0.8, 0.25, col, 0.22)
+		po.disc.scale = Vector3.ONE * 0.4
+		po.dm.set_shader_parameter("energy", 0.42)
+		for c in po.get_children():
+			if c != po.ring and c != po.disc and c is MeshInstance3D and (c as MeshInstance3D).material_override is ShaderMaterial:
+				((c as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("energy", 0.16)
+				((c as MeshInstance3D).mesh as QuadMesh).size = Vector2(1.5, 1.5)
+		# the frame: two posts, a lintel with a gold keystone, a threshold
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var wood: Color = col.lerp(Color(0.95, 0.9, 0.8), 0.55)
+		for sx: float in [-1.0, 1.0]:
+			TBDress.cbox_into(st, Transform3D(Basis.IDENTITY, Vector3(sx * 0.56, 0.0, 0.0)), Vector3(0.12, 1.44, 0.16), 0.025, wood)
+		TBDress.cbox_into(st, Transform3D(Basis.IDENTITY, Vector3(0, 0.78, 0)), Vector3(1.38, 0.15, 0.2), 0.03, wood)
+		TBDress.cbox_into(st, Transform3D(Basis.IDENTITY, Vector3(0, -0.7, 0.02)), Vector3(1.3, 0.05, 0.24), 0.015, wood.darkened(0.2))
+		var fr := MeshInstance3D.new()
+		fr.mesh = st.commit()
+		fr.material_override = TBDress.paint_mat(Color(1, 1, 1), Color(1.06, 1.06, 1.06), -0.8, 0.9, 0.5, 0.5)
+		po.add_child(fr)
+		var gs := SurfaceTool.new()
+		gs.begin(Mesh.PRIMITIVE_TRIANGLES)
+		TBDress.cbox_into(gs, Transform3D(Basis(Vector3.BACK, PI * 0.25), Vector3(0, 0.78, 0.11)), Vector3(0.13, 0.13, 0.03), 0.01)
+		for sx: float in [-1.0, 1.0]:
+			TBDress.cbox_into(gs, Transform3D(Basis.IDENTITY, Vector3(sx * 0.56, 0.62, 0.085)), Vector3(0.14, 0.03, 0.02), 0.006)
+		var gm := MeshInstance3D.new()
+		gm.mesh = gs.commit()
+		gm.material_override = TBDress.gilt_mat()
+		po.add_child(gm)
+		po.rotation.y = DOOR_YAW[i]
 
 ## The bedroom arena's own floor clutter (its toy blocks) pokes up through the toy box's floor
 ## where the box stands; hide any small prop that sits inside the box's walls.
@@ -199,13 +253,21 @@ func hold_jar(on: bool) -> void:
 
 ## Wanda's ladle, aimed: the handle runs from her shoulder toward target, raised by lift
 ## (radians, up over her shoulder); at lift 0 the bowl lands on target (the handle stretches a
-## touch if she is short of it).
-func ladle_aim(target: Vector3, lift: float) -> void:
+## touch if she is short of it). With a finite hide_from (a camera spot), the pivot moves out to
+## her shoulder on the side away from it, so the handle swings up beside her hat and behind it,
+## not through it.
+func ladle_aim(target: Vector3, lift: float, hide_from := Vector3.INF) -> void:
 	var w = p.actor("witch")
 	var sz := float(w.size)
 	var piv: Vector3 = w.at + Vector3(0, 0.95 * sz + float(w.hop_y), 0)
 	var x := (target - piv).normalized()
 	var z := x.cross(Vector3.UP).normalized()
+	if hide_from.is_finite():
+		var side := -1.0 if z.dot(hide_from - piv) > 0.0 else 1.0
+		var fwd := Vector3(x.x, 0, x.z).normalized()
+		piv += z * side * 0.34 * sz + fwd * 0.1 * sz
+		x = (target - piv).normalized()
+		z = x.cross(Vector3.UP).normalized()
 	var y := z.cross(x)
 	var sc: Vector3 = w.global_basis.get_scale()
 	var stretch := clampf(piv.distance_to(target) / (0.8 * sz), 1.0, 1.6)
@@ -280,6 +342,7 @@ func _gloom_cam() -> Dictionary:
 ## the Gloom's state over the box: 0 none, 1 rip open, 2 storm too, 3 eyes open,
 ## 4 the hand reaching out, 5 after the Boom (hand still there, eyes on the star)
 func gloom_state(stage: int) -> void:
+	peel_light.visible = false
 	rip.zip = 0.0
 	rip.scar = 0.0
 	rip.open = 1.0 if stage >= 1 else 0.0
@@ -602,15 +665,15 @@ func shots(pl) -> Array:
 	var away := Vector3(-0.75, 0, 0.66).normalized()
 	var dh := maxf(0.95, sqrt(maxf(0.04, reach * reach - (sh_y - hat.y) * (sh_y - hat.y))))
 	var wanda_rug := ck_end + away * dh
-	var aim := func(lift: float) -> void: ladle_aim(hat, lift)
+	var aim := func(lift: float) -> void: ladle_aim(hat, lift, Vector3(-0.2, 1.55, 3.6))
 	var ev9 := []
 	coin_sneak(0.15, ev9)
 	ev9.append([1.75, func():
 		w.pose_to({"p_arm_b": 1.25, "p_lean": -0.08}, 0.25)
-		tw(ladle).tween_method(aim, -1.1, 1.45, 0.3).set_trans(Tween.TRANS_SINE)])
+		tw(ladle).tween_method(aim, -1.1, 1.2, 0.3).set_trans(Tween.TRANS_SINE)])
 	ev9.append([2.25, func():
 		var t: Tween = tw(ladle)
-		t.tween_method(aim, 1.45, 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		t.tween_method(aim, 1.2, 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		t.tween_method(aim, 0.0, 0.5, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		t.tween_method(aim, 0.5, -1.1, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)])
 	ev9.append([2.35, func():
@@ -911,16 +974,25 @@ func shots(pl) -> Array:
 	#     starters': only the toys the story loses.
 	var ev24 := []
 	for i in stickers.size():
-		var t0 := 0.5 + 0.38 * i
+		var t0 := 0.5 + 0.45 * i
 		ev24.append([t0, func():
-			var s = stickers[i]
-			tw(s).tween_property(s, "peel", 1.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+			var k: int = peel_order[i] if i < peel_order.size() else i
+			# the head end lifts and curls like a sticker's corner, flutters there a beat, then
+			# the whole shadow tears off the felt
+			var s = stickers[k]
+			var t: Tween = tw(s)
+			t.tween_property(s, "peel", 0.36, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			t.tween_property(s, "peel", 0.29, 0.18).set_trans(Tween.TRANS_SINE)
+			t.tween_property(s, "peel", 0.42, 0.2).set_trans(Tween.TRANS_SINE)
+			t.tween_property(s, "peel", 0.34, 0.15).set_trans(Tween.TRANS_SINE)
+			t.tween_property(s, "peel", 1.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 			p.sfx_file("res://audio/moves/leaf-swirl.mp3", 1.3 + 0.1 * i, 0.4)
-			var a = p.actor(peel_ids[i])
+			var a = p.actor(peel_ids[k])
 			a.gasp(1.2)])
-		ev24.append([t0 + 1.25, func():
-			var s = stickers[i]
-			_drop_shadow(p.actor(peel_ids[i]))
+		ev24.append([t0 + 1.75, func():
+			var k: int = peel_order[i] if i < peel_order.size() else i
+			var s = stickers[k]
+			_drop_shadow(p.actor(peel_ids[k]))
 			s.fly_to(rip.at(Vector2(randf_range(-0.3, 0.3), randf_range(-0.2, 0.2))), 1.1)
 			p.sfx("whoosh")])
 	S.append({"n": 24, "in": {"kind": "cut"},
@@ -929,6 +1001,7 @@ func shots(pl) -> Array:
 			party_state()
 			entrance_after()
 			gloom_state(4)
+			peel_light.visible = true
 			_restore_shadows()
 			var dir := _shadow_dir()
 			for i in stickers.size():
@@ -938,11 +1011,15 @@ func shots(pl) -> Array:
 				if Vector2(f.x - MAT.x, f.z - MAT.z).length() < 3.05:
 					f.y = maxf(f.y, 0.118)   # on the board mat, not under it
 				stickers[i].lay(f, dir)
-				stickers[i].peel = 0.0,
+				stickers[i].peel = 0.0
+			# the shadow in the opening frame peels first (the camera holds on it)
+			var look0 := Vector3(0.6, 0.15, 1.2)
+			peel_order = range(stickers.size())
+			peel_order.sort_custom(func(x, y): return (p.actor(peel_ids[x]).at as Vector3).distance_to(look0) < (p.actor(peel_ids[y]).at as Vector3).distance_to(look0)),
 		"cam": {"from": {"pos": Vector3(1.9, 1.05, 3.9), "look": Vector3(0.6, 0.15, 1.2), "fov": 46.0},
 			"to": {"pos": Vector3(1.6, 1.4, 3.6), "look": Vector3(0.3, 0.9, 0.2), "fov": 50.0},
-			"move": 3.0, "delay": 1.2, "ease": "inout"},
-		"ev": ev24, "len": maxf(4.4, 2.6 + 0.38 * stickers.size()), "tap_after": 3.0})
+			"move": 2.6, "delay": 2.1, "ease": "inout"},
+		"ev": ev24, "len": maxf(5.2, 3.0 + 0.45 * stickers.size()), "tap_after": 3.0})
 
 	# 25. Fast push on Remy: he leaps in front of the Forge Star, barking at the giant hand.
 	S.append({"n": 25, "in": {"kind": "cut"},
@@ -1059,7 +1136,7 @@ func shots(pl) -> Array:
 				put(sil[i], sil_at[i], RIP_AT)
 				sil[i].p_tremble = 0.4,
 		"cam": {"from": {"pos": Vector3(-1.4, 1.8, 6.0), "look": sil_at[0] + Vector3(-0.6, 1.4, 0.6), "fov": 42.0},
-			"to": {"pos": Vector3(-2.2, 2.4, 6.4), "look": D0 + Vector3(0.4, -0.6, 0), "fov": 40.0},
+			"to": {"pos": Vector3(-1.3, 1.55, 4.4), "look": D0 + Vector3(0.35, 0.05, 0), "fov": 40.0},
 			"move": 1.8, "ease": "inout"},
 		"ev": [
 			[0.05, func():
@@ -1070,7 +1147,7 @@ func shots(pl) -> Array:
 				p.sfx("whoosh")],
 			[2.3, func():
 				p.recam({"from": {"pos": Vector3(4.6, 1.5, 4.4), "look": SPOTS.crookhook + Vector3(0, 1.0, 0), "fov": 40.0},
-					"to": {"pos": Vector3(3.4, 2.4, 7.0), "look": D1 + Vector3(0, -0.5, 0), "fov": 40.0},
+					"to": {"pos": Vector3(2.7, 1.5, 5.6), "look": D1 + Vector3(0, 0.05, 0), "fov": 40.0},
 					"move": 1.9, "ease": "inout"}, "cut"), "fx"],
 			[2.4, func():
 				tw(portals[1]).tween_property(portals[1], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1079,8 +1156,9 @@ func shots(pl) -> Array:
 				tumble_sil.call(1, 1.5)
 				p.sfx("whoosh")],
 			[4.6, func():
-				p.recam({"from": {"pos": Vector3(4.2, 1.2, 3.2), "look": SPOTS.rockfish + Vector3(0, 1.0, 0), "fov": 42.0},
-					"to": {"pos": Vector3(3.0, 2.2, 6.4), "look": D2 + Vector3(0, -0.4, 0), "fov": 40.0},
+				# (from the left of the music box, so it never looms in the foreground)
+				p.recam({"from": {"pos": Vector3(2.4, 1.3, 2.6), "look": SPOTS.rockfish + Vector3(0, 1.0, 0), "fov": 42.0},
+					"to": {"pos": Vector3(2.2, 1.45, 2.4), "look": D2 + Vector3(0, 0.05, 0), "fov": 40.0},
 					"move": 1.9, "ease": "inout"}, "cut"), "fx"],
 			[4.7, func():
 				tw(portals[2]).tween_property(portals[2], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1197,11 +1275,11 @@ func shots(pl) -> Array:
 				# she leaps at him, ladle high, and brings it down on his helmet at the top
 				w.pose_to({"p_arm_f": 1.4}, 0.2)
 				w.hop(0.6, 0.62, Vector3(0.75, 0.24, -6.36))
-				var helm := func(lift: float) -> void: ladle_aim(head_pos() + Vector3(0, 0.12, 0), lift)
+				var helm := func(lift: float) -> void: ladle_aim(head_pos() + Vector3(0, 0.12, 0), lift, Vector3(-0.85, 1.72, -3.8))
 				tw(ladle).tween_method(helm, 0.3, 1.6, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)],
 			[1.7, func():
 				w.pose_to({"p_arm_f": -0.2, "p_lean": 0.35}, 0.12, 0.3, 0.4)
-				var helm := func(lift: float) -> void: ladle_aim(head_pos() + Vector3(0, 0.12, 0), lift)
+				var helm := func(lift: float) -> void: ladle_aim(head_pos() + Vector3(0, 0.12, 0), lift, Vector3(-0.85, 1.72, -3.8))
 				var t: Tween = tw(ladle)
 				t.tween_method(helm, 1.6, 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 				t.tween_method(helm, 0.0, 0.7, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1461,7 +1539,7 @@ func shots(pl) -> Array:
 			gloom_state(0)
 			lamps.all_lit(false)
 			pip.place(pip35)
-			pip.glow = 1.0
+			pip.glow = 0.15   # the bloom ramps in (shot 35's first frame must read)
 			pip.awake = true
 			pip.float_amt = 1.0
 			pip.worry = 0.6
@@ -1475,6 +1553,7 @@ func shots(pl) -> Array:
 			"to": {"pos": Vector3(0.45, 1.3, -4.4), "look": pip35.lerp(star_pos, 0.55), "fov": 48.0},
 			"move": 3.0, "ease": "inout"},
 		"ev": [
+			[0.0, func(): tw(pip).tween_property(pip, "glow", 0.85, 0.6).set_trans(Tween.TRANS_SINE)],
 			[0.6, func():
 				# up at the cracked star
 				var t: Tween = tw(pip)
@@ -1486,10 +1565,10 @@ func shots(pl) -> Array:
 		"ev_line": [
 			# "...flew into every world in the toy box": the doors, spinning
 			[3.6, func():
-				p.recam({"from": {"pos": Vector3(0.4, 2.2, 7.6), "look": Vector3(0.6, 2.9, 1.8), "fov": 54.0},
-					"to": {"pos": Vector3(0.2, 2.0, 7.0), "look": Vector3(0.4, 3.0, 1.8), "fov": 52.0},
+				p.recam({"from": {"pos": Vector3(0.5, 2.5, 8.2), "look": Vector3(0.4, 0.9, 0.8), "fov": 54.0},
+					"to": {"pos": Vector3(0.4, 2.3, 7.6), "look": Vector3(0.4, 0.95, 0.8), "fov": 52.0},
 					"move": 5.0, "ease": "inout"}, "dip", 0.35)
-				pip.place(Vector3(0.0, 2.2, 5.6))
+				pip.place(Vector3(0.3, 1.7, 5.4))
 				pip.face(D1)
 				for i in 3:
 					portals[i].open = 0.0
@@ -1498,7 +1577,7 @@ func shots(pl) -> Array:
 			[4.4, func():
 				var t: Tween = tw(pip)
 				for d in [D0, D1, D2]:
-					t.tween_property(pip, "at", (d as Vector3).lerp(Vector3(0.0, 2.2, 5.6), 0.55), 0.55).set_trans(Tween.TRANS_SINE)
+					t.tween_property(pip, "at", (d as Vector3).lerp(Vector3(0.3, 1.7, 5.4), 0.55), 0.55).set_trans(Tween.TRANS_SINE)
 					t.tween_interval(0.35)
 				p.sfx_file("whoosh", 1.7, 0.2)],
 			# "...and everyone comes home. Before the kid wakes up!": back on Pip, by the anvils
