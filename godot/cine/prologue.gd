@@ -30,13 +30,40 @@ static func play(host: Node, opts = {}) -> bool:
 		hero = "rex"
 	var layer := int(o.get("layer", LAYER))
 	var tree := host.get_tree()
+	var stg := stage(host, "PrologueFilm", layer)
+	var vp: SubViewport = stg.vp
+	await tree.process_frame
+	if gone(stg):
+		return true
+	var player = PLAYER.new()
+	vp.add_child(player)
+	player.load_scene("prologue")
+	var st = load(STYLE).new()
+	st.hero = hero
+	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
+	player.style = st
+	await st.build(player)
+	if gone(stg, player):   # the board's watchdog took it down
+		return true
+	_swap_lines(player, hero)
+	var list: Array = st.shots(player)
+	list = _filter(list, st, player, o)
+	if OS.get_environment("TF_CINE_LOG") != "":
+		print("cine %d shots, hero %s" % [list.size(), st.hero])
+	return await run(stg, player, list)
+
+## The film's stage, shared by every film (the Prologue and the arrivals, cine/arrival.gd): a
+## CanvasLayer named `layer_name` above everything, a black "Cover" while the set builds (the
+## board's watchdog looks for both, board_game.gd _story_film), and a SubViewport with its own
+## 3D world whose 2D lays out on the 1080-tall canvas (fit_2d). Returns {cl, cover, vp}.
+static func stage(host: Node, layer_name: String, layer := LAYER) -> Dictionary:
 	var cl := CanvasLayer.new()
 	cl.layer = layer
-	cl.name = "PrologueFilm"
+	cl.name = layer_name
 	host.add_child(cl)
 	# a black cover while the set builds and its shaders draw once
 	var cover := ColorRect.new()
-	cover.name = "Cover"   # the board's watchdog looks for it (board_game.gd _story_prologue)
+	cover.name = "Cover"   # the board's watchdog looks for it (board_game.gd _story_film)
 	cover.color = Color.BLACK
 	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cover.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -56,33 +83,31 @@ static func play(host: Node, opts = {}) -> bool:
 	fit_2d(vp)
 	if OS.get_environment("TF_CINE_SCALE") != "":
 		vp.scaling_3d_scale = float(OS.get_environment("TF_CINE_SCALE"))
-	await tree.process_frame
-	if not is_instance_valid(cl):
+	return {"cl": cl, "cover": cover, "vp": vp}
+
+## true once the board's watchdog has taken the film down (the build must stop there)
+static func gone(stg: Dictionary, player = null) -> bool:
+	return not is_instance_valid(stg.get("cl")) or (player != null and not is_instance_valid(player))
+
+## Lift the cover once the set has drawn a few frames, play the shots, take the stage down.
+## Returns true when the player pressed SKIP (or the watchdog took the film down).
+static func run(stg: Dictionary, player, list: Array) -> bool:
+	if gone(stg, player):
 		return true
-	var player = PLAYER.new()
-	vp.add_child(player)
-	player.load_scene("prologue")
-	var st = load(STYLE).new()
-	st.hero = hero
-	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
-	player.style = st
-	await st.build(player)
-	if not is_instance_valid(cl) or not is_instance_valid(player):   # the board's watchdog took it down
-		return true
-	_swap_lines(player, hero)
-	var list: Array = st.shots(player)
-	list = _filter(list, st, player, o)
+	var tree := (stg.cl as Node).get_tree()
 	for i in 4:
 		await tree.process_frame
-	if not is_instance_valid(cl) or not is_instance_valid(player):   # the board's watchdog took it down
+	if gone(stg, player):   # the board's watchdog took it down
 		return true
-	cover.queue_free()
+	var cl = stg.cl
+	(stg.cover as Node).queue_free()
 	if OS.get_environment("TF_CINE_LOG") != "":
-		print("cine start frame %d, %d shots, hero %s" % [Engine.get_frames_drawn(), list.size(), st.hero])
+		print("cine start frame %d" % Engine.get_frames_drawn())
 	var result := [false]
 	player.finished.connect(func(skipped: bool): result[0] = skipped, CONNECT_ONE_SHOT)
 	await player.play(list)
-	cl.queue_free()
+	if is_instance_valid(cl):
+		cl.queue_free()
 	return result[0]
 
 ## The film's subtitles, title card and bars are laid out on a 1080-tall canvas, the same

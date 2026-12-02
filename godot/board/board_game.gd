@@ -1494,6 +1494,10 @@ func _story_card(id: String) -> void:
 		return
 	TFStory.mark_seen(st, id)
 	_story_write()
+	if Arrival.has_film(id):
+		# a chapter arrival made as a Style A film (cine/arrival.gd) plays in place of its card
+		await _story_film(func(): await Arrival.play(self, id, {"hero": hero_id}), Arrival.layer_name(id))
+		return
 	voice.stop()
 	await StoryCard.play(self, id, hero_id)
 
@@ -1507,25 +1511,30 @@ func _story_start(sp: Dictionary) -> void:
 	await _story_chapter(int(sp.world))
 
 ## The opening film (cine/prologue.gd, Style A) the first time a save slot's story starts,
-## in place of the old prologue card. Its own 3D world plays above the board, so the board's
-## 3D stops drawing meanwhile (one world on screen at a time keeps the phone smooth), and the
-## board's music comes back after.
-const FILM_START_S := 30.0    # the film's set builds in a few seconds, even on a phone
-const FILM_MAX_S := 300.0     # the longest run is about 2:50
-
+## in place of the old prologue card (played through _story_film).
 func _story_prologue() -> void:
 	var st := _story()
 	if st.is_empty() or TFStory.seen(st, "prologue") or not _story_cards_on():
 		return
 	TFStory.mark_seen(st, "prologue")
 	_story_write()
+	await _story_film(func(): await Prologue.play(self, {"hero": hero_id}), "PrologueFilm")
+
+const FILM_START_S := 30.0    # a film's set builds in a few seconds, even on a phone
+const FILM_MAX_S := 300.0     # the longest run is about 2:50
+
+## Plays a Style A film (`play` awaits Prologue.play or Arrival.play) over the board. Its own
+## 3D world plays above the board, so the board's 3D stops drawing meanwhile (one world on
+## screen at a time keeps the phone smooth), the board's music pauses (the film has its own),
+## and both come back after. `layer_name` is the film's CanvasLayer (Prologue.stage).
+func _story_film(play: Callable, layer_name: String) -> void:
 	voice.stop()
 	var vp := get_viewport()
 	var was_off := vp.disable_3d
 	if music:
-		music.stream_paused = true   # the film plays its own music box
-	# Prologue.play puts up its black cover before its first await, so the board is never
-	# seen with its 3D off
+		music.stream_paused = true   # the film plays its own music
+	# the film puts up its black cover before its first await, so the board is never seen
+	# with its 3D off
 	vp.disable_3d = true
 	# Watchdog: if the film never starts (its black cover is still up after FILM_START_S) or
 	# never ends (FILM_MAX_S), take it down and give the board back, so a kid is never stuck
@@ -1536,11 +1545,11 @@ func _story_prologue() -> void:
 			over[0] = true
 			_film_over.emit()
 	var run := func():
-		await Prologue.play(self, {"hero": hero_id})
+		await play.call()
 		end_film.call()
 	run.call()
 	get_tree().create_timer(FILM_START_S).timeout.connect(func():
-		var f := get_node_or_null("PrologueFilm")
+		var f := get_node_or_null(layer_name)
 		if f and f.get_node_or_null("Cover"):
 			push_warning("story film: still building after %d s, skipped" % int(FILM_START_S))
 			end_film.call())
@@ -1550,7 +1559,7 @@ func _story_prologue() -> void:
 		end_film.call())
 	if not over[0]:
 		await _film_over
-	var film := get_node_or_null("PrologueFilm")
+	var film := get_node_or_null(layer_name)
 	if film:
 		film.queue_free()
 	vp.disable_3d = was_off
