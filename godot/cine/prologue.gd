@@ -36,12 +36,14 @@ static func play(host: Node, opts = {}) -> bool:
 	host.add_child(cl)
 	# a black cover while the set builds and its shaders draw once
 	var cover := ColorRect.new()
+	cover.name = "Cover"   # the board's watchdog looks for it (board_game.gd _story_prologue)
 	cover.color = Color.BLACK
 	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cover.mouse_filter = Control.MOUSE_FILTER_STOP
 	var svc := SubViewportContainer.new()
 	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	svc.stretch = true
+	svc.mouse_filter = Control.MOUSE_FILTER_STOP   # never let a tap reach the board under the film
 	cl.add_child(svc)
 	cl.add_child(cover)
 	var vp := SubViewport.new()

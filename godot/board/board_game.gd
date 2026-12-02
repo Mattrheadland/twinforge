@@ -8,6 +8,7 @@ extends Node3D
 ## The handler must call battle_done(result) when it ends; result: {won, exchanges, boss}.
 signal battle_requested(req: Dictionary)
 signal _battle_finished(result: Dictionary)
+signal _film_over
 
 const CAM_OFFSET := Vector3(0, 7.2, 9.6)
 const CAM_LOOK := Vector3(0, 0.6, -1.6)
@@ -1509,6 +1510,9 @@ func _story_start(sp: Dictionary) -> void:
 ## in place of the old prologue card. Its own 3D world plays above the board, so the board's
 ## 3D stops drawing meanwhile (one world on screen at a time keeps the phone smooth), and the
 ## board's music comes back after.
+const FILM_START_S := 30.0    # the film's set builds in a few seconds, even on a phone
+const FILM_MAX_S := 300.0     # the longest run is about 2:50
+
 func _story_prologue() -> void:
 	var st := _story()
 	if st.is_empty() or TFStory.seen(st, "prologue") or not _story_cards_on():
@@ -1523,7 +1527,32 @@ func _story_prologue() -> void:
 	# Prologue.play puts up its black cover before its first await, so the board is never
 	# seen with its 3D off
 	vp.disable_3d = true
-	await Prologue.play(self, {"hero": hero_id})
+	# Watchdog: if the film never starts (its black cover is still up after FILM_START_S) or
+	# never ends (FILM_MAX_S), take it down and give the board back, so a kid is never stuck
+	# on a black screen with no SKIP (a script error or a device that can't load the set).
+	var over := [false]
+	var end_film := func():
+		if not over[0]:
+			over[0] = true
+			_film_over.emit()
+	var run := func():
+		await Prologue.play(self, {"hero": hero_id})
+		end_film.call()
+	run.call()
+	get_tree().create_timer(FILM_START_S).timeout.connect(func():
+		var f := get_node_or_null("PrologueFilm")
+		if f and f.get_node_or_null("Cover"):
+			push_warning("story film: still building after %d s, skipped" % int(FILM_START_S))
+			end_film.call())
+	get_tree().create_timer(FILM_MAX_S).timeout.connect(func():
+		if not over[0]:
+			push_warning("story film: ran past %d s, skipped" % int(FILM_MAX_S))
+		end_film.call())
+	if not over[0]:
+		await _film_over
+	var film := get_node_or_null("PrologueFilm")
+	if film:
+		film.queue_free()
 	vp.disable_3d = was_off
 	if music:
 		music.stream_paused = false
