@@ -9,7 +9,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # voice_rerecor
 import voice_rerecord as vr
 OUT = sys.argv[1]
 J = json.load(open('/mnt/project-files/twinforge/story/scripts/locked/voice-lines-locked-2026-12-01.json'))
-jobs = [j for j in J if j.get('scene') == 'prologue']
+# story lines, plus the grown-up "playing as" swaps (scene 'variant_player_is_<hero>:prologue'),
+# recorded as pNN<first letter of the hero>.mp3, e.g. p17w.mp3 for a Wanda run
+jobs = [j for j in J if j.get('scene') == 'prologue' or str(j.get('scene', '')).endswith(':prologue')]
+def suffix(j):
+    sc = str(j.get('scene', ''))
+    return sc.split(':')[0].replace('variant_player_is_', '')[:1] if ':' in sc else ''
 vr.init('/tmp/claude-0/kokoro/kokoro-q8.onnx', '/tmp/claude-0/kokoro/voices.npz', 'bf_emma', 0.92)
 SR = vr.SR
 def mp3(y, path, extra=None, kbps='64k'):
@@ -106,7 +111,7 @@ for j in jobs:
     n = int(j['shot']); txt = j.get('say_as') or j['text']
     if ONLY and j['voice'] not in ONLY:
         continue
-    path = os.path.join(OUT, 'p%02d.mp3' % n)
+    path = os.path.join(OUT, 'p%02d%s.mp3' % (n, suffix(j)))
     if j['voice'] == 'emma':
         mp3(emma(txt), path)
     elif j['voice'] == 'hunter':

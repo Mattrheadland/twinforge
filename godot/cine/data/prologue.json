@@ -17,6 +17,26 @@
     }
    ],
    "lines": []
+  },
+  "witch": {
+   "note": "Grown-up Wanda run (script writer, Dec 1). Shots 13-14 skip; Pip talks to the player.",
+   "action": [],
+   "lines": [
+    {
+     "scene": "prologue",
+     "shot": 17,
+     "who": "pip",
+     "text": "Ow. Hi! I'm Pip. The last spark off your anvil!",
+     "voice": "p17w"
+    },
+    {
+     "scene": "prologue",
+     "shot": 18,
+     "who": "pip",
+     "text": "Everyone's gone. But you're still here, Wanda! We have to get them home before the kid wakes up.",
+     "voice": "p18w"
+    }
+   ]
   }
  },
  "shots": [

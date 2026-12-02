@@ -62,6 +62,7 @@ static func play(host: Node, opts = {}) -> bool:
 	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
 	player.style = st
 	await st.build(player)
+	_swap_lines(player, hero)
 	var list: Array = st.shots(player)
 	list = _filter(list, st, player, o)
 	for i in 4:
@@ -74,6 +75,24 @@ static func play(host: Node, opts = {}) -> bool:
 	await player.play(list)
 	cl.queue_free()
 	return result[0]
+
+## Grown-up "playing as" runs: a hero's own lines (as_variants.<hero>.lines in the scene data)
+## replace the story's line and voice for those shots, e.g. on a Wanda run Pip talks to her.
+static func _swap_lines(player, hero: String) -> void:
+	var v = player.scene_data.get("as_variants", {}).get(hero, {})
+	if not (v is Dictionary):
+		return
+	for l in v.get("lines", []):
+		var n := int(l.get("shot", 0))
+		if n <= 0:
+			continue
+		var L: Dictionary = player.lines.get(n, {})
+		L["who"] = str(l.get("who", L.get("who", "")))
+		L["text"] = str(l.get("text", L.get("text", "")))
+		player.lines[n] = L
+		var vo := str(l.get("voice", ""))
+		if vo != "":
+			player.voice_files[n] = "res://cine/voice/%s.mp3" % vo
 
 ## Leave out the shots this hero mustn't see, plus the preview helpers (TF_CINE_FROM=n starts
 ## at shot n with the story where that shot expects it; TF_CINE_TO=m stops after shot m;

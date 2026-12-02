@@ -1,0 +1,52 @@
+# Headless test: grown-up "playing as" swaps in the opening film (cine/prologue.gd _swap_lines).
+#   godot --headless --path godot -s res://tests/test_prologue_variants.gd
+# On a Wanda run Pip talks to her in shots 17 and 18 (script writer, Dec 1) with his own recorded
+# clips; every other hero keeps the story's lines and voices.
+extends SceneTree
+
+var passed := 0
+var failed := 0
+
+func _initialize() -> void:
+	_main.call_deferred()
+
+func ok(cond: bool, what: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("FAIL: ", what)
+
+func _fresh():
+	var p = load("res://cine/cine_player.gd").new()
+	p.load_scene("prologue")
+	for n in [1, 3, 4, 5, 7, 9, 11, 12, 13, 14, 16, 17, 18, 19]:
+		p.voice_files[n] = "res://cine/voice/p%02d.mp3" % n
+	return p
+
+func _main() -> void:
+	var Pro = load("res://cine/prologue.gd")
+	var w = _fresh()
+	var story17: String = w.lines[17].text
+	var story18: String = w.lines[18].text
+	ok(story17.contains("Wanda's anvil"), "story shot 17 is the normal intro")
+	Pro._swap_lines(w, "witch")
+	ok(w.lines[17].text == "Ow. Hi! I'm Pip. The last spark off your anvil!", "Wanda run shot 17 line")
+	ok(w.lines[18].text.begins_with("Everyone's gone. But you're still here, Wanda!"), "Wanda run shot 18 line")
+	ok(w.lines[17].who == "pip" and w.lines[18].who == "pip", "Pip still says them")
+	ok(w.voice_files[17] == "res://cine/voice/p17w.mp3" and w.voice_files[18] == "res://cine/voice/p18w.mp3", "Wanda run uses the w clips")
+	ok(ResourceLoader.exists(w.voice_files[17]) and ResourceLoader.exists(w.voice_files[18]), "the w clips are imported")
+	ok(w.voice_files[19] == "res://cine/voice/p19.mp3" and w.lines[19].text == _fresh().lines[19].text, "shot 19 untouched")
+	ok(not w.lines[18].text.contains("Even Wanda"), "no 'Even Wanda' on a Wanda run")
+	ok(not w.lines[17].has("pace") or w.lines[17].pace is Dictionary, "pace kept")
+	for hero in ["rex", "roo", "payne", "nightwing", "arthur"]:
+		var p = _fresh()
+		Pro._swap_lines(p, hero)
+		ok(p.lines[17].text == story17 and p.lines[18].text == story18, hero + " keeps the story lines")
+		ok(p.voice_files[17] == "res://cine/voice/p17.mp3", hero + " keeps the story clip")
+		p.free()
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://cine/data/prologue.json"))
+	ok(d.skip_if_player_is_witch == [13.0, 14.0], "Wanda run still skips 13-14 (no second Wanda)")
+	w.free()
+	print("prologue variants: %d passed, %d failed" % [passed, failed])
+	quit(1 if failed else 0)
