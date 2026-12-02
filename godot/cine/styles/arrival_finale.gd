@@ -348,7 +348,7 @@ func hunter_hand() -> Vector3:
 	var h = cast.get("payne")
 	if arm_att and is_instance_valid(arm_att):
 		return arm_att.global_transform * (Vector3(0.05, -0.82, 0.0) / maxf(0.00001, arm_att.global_basis.get_scale().x))
-	return h.global_position + Vector3(0, h.height() * 0.5, 0) if h else Vector3.ZERO
+	return h.at + Vector3(0, h.height() * 0.5, 0) if h else Vector3.ZERO
 
 ## The bedroom arena's own floor clutter pokes up through the toy box's floor where the box
 ## stands: hide any small prop inside the box's walls, and cut what's merged into big meshes.
@@ -1424,8 +1424,8 @@ func _s9_setup() -> void:
 # 10. Remy licks his hand; the Hunter almost smiles. "Fine. You can help."
 func _s10() -> Dictionary:
 	var sh := {"n": 10, "in": CUT, "setup": _s10_setup,
-		"cam": {"from": cam(Vector3(-0.1, 1.3, -7.35), Vector3(2.0, 1.22, -7.55), 42.0),
-			"to": cam(Vector3(0.05, 1.3, -7.4), Vector3(2.0, 1.25, -7.55), 41.0), "move": 2.2, "ease": "inout"},
+		"cam": {"from": cam(Vector3(3.55, 1.35, -5.35), Vector3(2.05, 1.2, -7.55), 42.0),
+			"to": cam(Vector3(3.45, 1.33, -5.5), Vector3(2.05, 1.22, -7.55), 41.0), "move": 2.2, "ease": "inout"},
 		"line_at": 2.9, "hold": hold_for(10, 1.7)}
 	E(sh, 0.45, func():
 		var r = cast.get("roo")
