@@ -1,0 +1,85 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene ch4) and as-variants.json, copied Dec 2 2026 (v5 lines, script writer update 14:32 UTC)",
+ "id": "ch4",
+ "title": "Chapter 4 arrival: The Bog Shack",
+ "style": "arrival (Style A film look; the script calls it storybook)",
+ "est_seconds": 14,
+ "plays_at_card": "ch4",
+ "when": "entering the Bog Shack (card `ch4`). About 14 seconds at locked pacing.",
+ "as_variants": {
+  "witch": {
+   "name": "Wicked Wanda",
+   "lines": [
+    {
+     "scene": "ch4",
+     "shot": 2,
+     "who": "pip",
+     "text": "This is your shack! Maybe there's a clue inside.",
+     "voice": "ch4/02_witch",
+     "say_as": "This is your shack! Maybe there's a clue inside."
+    },
+    {
+     "scene": "ch4",
+     "shot": 3,
+     "who": "pip",
+     "text": "Hey, that's your Shadow Twin, Wanda!",
+     "voice": "ch4/03_witch",
+     "say_as": "Hey, that's your Shadow Twin, Wanda!"
+    }
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Low over misty water",
+   "action": "Fireflies. Frogs croak. A shack on stilts glows green.",
+   "line": null,
+   "sound": "music only",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Pip on your toy's shoulder",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "This is Wanda's shack. Maybe she left us a clue.",
+    "say_as": "This is Wanda's shack. Maybe she left us a clue.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.9
+   }
+  },
+  {
+   "n": 3,
+   "camera": "The shack window",
+   "action": "A glossy-dark Wanda silhouette slams the shutters. Remy growls.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "That's not Wanda!",
+    "say_as": "That's not Wanda!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 1.5,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 4.1
+   }
+  }
+ ]
+}
