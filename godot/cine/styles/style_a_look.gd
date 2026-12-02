@@ -42,15 +42,37 @@ static func make_sub(root: Control, nm: String, text: String, who: String) -> vo
 	col.alignment = BoxContainer.ALIGNMENT_END
 	col.add_theme_constant_override("separation", -4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The lower bar is 12.5% of the 1080-tall canvas (about 135). One line and its name fit; a
+	# line that wrapped to two pushed the name up into the picture. So a line too long for one
+	# row at full size is set a little smaller (40): most then fit on one row, and one that
+	# still needs two also gets a smaller name and tighter rows, so the whole block,
+	# name included, stays inside the bar. Short lines keep the full size and spacing.
+	var txt_size := 46
+	var nm_size := 28
+	var w: float = (root.size.x if root.size.x > 0.0 else 1920.0) * 0.76
+	if _rows(text, w, 46) >= 2:
+		txt_size = 40
+		if _rows(text, w, 40) >= 2:
+			nm_size = 22
+			col.add_theme_constant_override("separation", -12)
 	if nm != "":
-		var n := Glass.label(nm, 28, Color("#D6B4FF") if who in ["hunter", "nightwing"] else Glass.GOLD, 8)
+		var n := Glass.label(nm, nm_size, Color("#D6B4FF") if who in ["hunter", "nightwing"] else Glass.GOLD, 8)
 		n.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(n)
-	var l := Glass.label(text, 46, Color(1, 1, 1, 0.96), 10)
+	var l := Glass.label(text, txt_size, Color(1, 1, 1, 0.96), 10)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if nm_size == 22:
+		l.add_theme_constant_override("line_spacing", -10)
 	col.add_child(l)
 	root.add_child(col)
+
+## rows a subtitle takes at this size and width (same font and word wrap as the label)
+static func _rows(text: String, w: float, size: int) -> int:
+	var f: Font = Glass.font(true)
+	var h := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, w, size, -1,
+		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE).y
+	return maxi(1, roundi(h / f.get_height(size)))
 
 ## A chapter title over a music-only establishing shot: "CHAPTER 1" small in gold, the chapter's
 ## name big below it with a deep violet drop, both easing in, holding, and fading out. The
