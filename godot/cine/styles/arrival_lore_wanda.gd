@@ -121,6 +121,9 @@ func dress() -> void:
 		return
 	shack.pip_node = pip
 	shack.pip_e = 1.0
+	# Pip up close in a dark room: a smaller halo, so it reads as the opening's soft little glow
+	# and doesn't wash out the frame (the halo's own energy still follows pip.glow)
+	pip.halo_mi.scale = Vector3.ONE * 0.55
 	hero_a = add_hero(0.72)
 	remy = hero_a if hero == "roo" else add_toy("remy", "roo", 0.62)
 	if hero != "witch":
@@ -340,7 +343,7 @@ func _at_cauldron() -> void:
 	put(hero_a, S(HERO_C), S(Vector3(-0.55, 0.45, -0.85)))
 	if remy != hero_a:
 		put(remy, S(REMY_BACK), S(Vector3(-0.55, 0.45, -0.85)))
-	pip_at(S(PIP_C), S(Vector3(-0.55, 0.47, -0.85)), 0.8)
+	pip_at(S(PIP_C), S(Vector3(-0.55, 0.47, -0.85)), 0.55)
 
 # ---------------------------------------------------------------- the Gloom's states
 
@@ -898,7 +901,7 @@ func shots(_pl) -> Array:
 			put(hero_a, S(HERO_11), S(PIP_11))
 			if remy != hero_a:
 				put(remy, S(REMY_BACK + Vector3(-0.1, 0, 0.2)), S(PIP_11))
-			pip_at(S(PIP_11), hero_a.at + Vector3(0, 0.55, 0), 0.6)
+			pip_at(S(PIP_11), hero_a.at + Vector3(0, 0.55, 0), 0.45)
 			pip.worry = 0.4,
 		"music": {"track": MUSIC, "fade": 1.0, "vol": 0.55},
 		"cam": {"from": {"pos": S(Vector3(0.55, 0.32, 0.95)), "look": S(Vector3(-0.45, 0.62, 0.22)), "fov": 42.0},
@@ -908,7 +911,7 @@ func shots(_pl) -> Array:
 			[0.4, func():
 				# it gathers itself and lights up
 				pip.worry = 0.0
-				tw(pip).tween_property(pip, "glow", 1.5, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				tw(pip).tween_property(pip, "glow", 1.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 				var t: Tween = tw(pip)
 				t.tween_property(pip, "spin", TAU, 0.6).set_trans(Tween.TRANS_SINE)
 				t.tween_callback(func(): pip.spin = 0.0)
@@ -958,7 +961,7 @@ func shots(_pl) -> Array:
 			put(hero_a, S(HERO_14 + Vector3(0.45, 0, -0.2)), S(DOOR_OUT))
 			if remy != hero_a:
 				put(remy, S(REMY_14), S(DOOR_OUT + Vector3(-1.0, 0, 0)))
-			pip_at(S(PIP_14 + Vector3(0.4, 0, -0.1)), S(DOOR_OUT + Vector3(0, 0.9, 0)), 1.1),
+			pip_at(S(PIP_14 + Vector3(0.4, 0, -0.1)), S(DOOR_OUT + Vector3(0, 0.9, 0)), 0.7),
 		"music": {"track": MUSIC, "fade": 1.5, "vol": 0.6},
 		"cam": {"from": {"pos": S(Vector3(0.45, 0.82, -0.15)), "look": S(Vector3(-2.3, 0.62, 0.8)), "fov": 40.0},
 			"to": {"pos": S(Vector3(0.2, 0.8, -0.05)), "look": S(Vector3(-2.3, 0.6, 0.8)), "fov": 38.0},
