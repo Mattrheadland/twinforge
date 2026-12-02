@@ -127,7 +127,7 @@
         },
         {
           "who": "pip",
-          "text": "Grab every Star Shard. Each one makes the Forge Star brighter. Let's go!"
+          "text": "Every Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!"
         }
       ],
       "as": {
@@ -154,7 +154,7 @@
           },
           {
             "who": "pip",
-            "text": "Grab every Star Shard. Each one makes the Forge Star brighter. Let's go!"
+            "text": "Every Star Shard fills up the Forge Star. Pop the boss, and it lets go of the rest. Let's go!"
           }
         ]
       }
@@ -740,7 +740,7 @@
         },
         {
           "who": "pip",
-          "text": "So we need every shard. Even the one the hunter took."
+          "text": "So we need every Star Shard. Even the one the hunter took."
         }
       ],
       "as": {
@@ -767,7 +767,7 @@
           },
           {
             "who": "pip",
-            "text": "So we need every shard. Even the one the hunter took."
+            "text": "So we need every Star Shard. Even the one the hunter took."
           }
         ],
         "payne": [
@@ -813,7 +813,7 @@
           },
           {
             "who": "pip",
-            "text": "So we need every shard. Even the one the Shadow Hunter took."
+            "text": "So we need every Star Shard. Even the one the Shadow Hunter took."
           }
         ],
         "nightwing": [
@@ -859,7 +859,7 @@
           },
           {
             "who": "pip",
-            "text": "So we need every shard. Even the one the hunter took."
+            "text": "So we need every Star Shard. Even the one the hunter took."
           }
         ]
       }
