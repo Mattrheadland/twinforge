@@ -35,6 +35,8 @@ const FILMS := {
 	"lore_wanda": "res://cine/styles/arrival_lore_wanda.gd",
 	"ch2": "res://cine/styles/arrival_ch2.gd",
 	"ch3": "res://cine/styles/arrival_ch3.gd",
+	"ch6": "res://cine/styles/arrival_ch6.gd",
+	"ch6_hiding": "res://cine/styles/arrival_ch6.gd",
 }
 
 static func has_film(id: String) -> bool:

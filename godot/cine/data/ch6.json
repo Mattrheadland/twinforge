@@ -1,0 +1,390 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene mountaintop) and as-variants.json, copied Dec 2 2026 (v5, 14:32 update)",
+ "id": "ch6",
+ "title": "The Mountaintop (the turn)",
+ "style": "arrival (Style A film look, full 3D)",
+ "est_seconds": 85,
+ "plays_at_card": "ch6",
+ "when": "reaching the final boss space (card `ch6`). About 85 seconds at locked pacing. The `ch6_hiding` version for when you play as Czernobog is at the end of this scene. Built in full 3D.",
+ "as_variants": {
+  "payne": {
+   "name": "the Galactic Hunter",
+   "skip": [
+    5,
+    7,
+    10,
+    11,
+    12
+   ],
+   "action": [
+    {
+     "shot": 1,
+     "text": "The Shadow Hunter steps out (the existing Shadow Hunter rule, shots 1 to 3)."
+    },
+    {
+     "shot": 4,
+     "text": "The rip at the end of the bridge cracks wider and Czernobog rises out of the Gloom behind the Shadow Hunter, huge. Music drops to a low drone."
+    },
+    {
+     "shot": 8,
+     "text": "Young Arthur charges the Shadow Hunter."
+    },
+    {
+     "shot": 9,
+     "text": "Sacred Slice. The Shadow Hunter pops into sparkles, and the stolen shard clatters onto the rock."
+    },
+    {
+     "shot": 13,
+     "text": "Pip scoops the shard up off the rock. A beam of starlight shoots up the mountain and runs along the Star Bridge, lighting it step by step to Mount Gloom."
+    }
+   ],
+   "lines": [
+    {
+     "scene": "mountaintop",
+     "shot": 4,
+     "who": "nightwing",
+     "text": "Shadow. You let them free my toys.",
+     "voice": "ch6/04_payne",
+     "say_as": "Shadow. You let them free my toys."
+    },
+    {
+     "scene": "mountaintop",
+     "shot": 6,
+     "who": "nightwing",
+     "text": "Take their shards. Now.",
+     "voice": "ch6/06_payne",
+     "say_as": "Take their shards. Now."
+    },
+    {
+     "scene": "mountaintop",
+     "shot": 8,
+     "who": "arthur",
+     "text": "I said I'd stand up to that hunter!",
+     "voice": "ch6/08_payne",
+     "say_as": "I said I'd stand up to that hunter!"
+    }
+   ]
+  },
+  "witch": {
+   "name": "Wicked Wanda",
+   "skip": [
+    14
+   ]
+  },
+  "arthur": {
+   "name": "Young Arthur",
+   "notes": "The Castle boss frees nobody; skip home_arthur. Mountaintop shot 8 is the player, as already locked."
+  },
+  "nightwing": {
+   "name": "Czernobog",
+   "skip": [
+    16
+   ],
+   "notes": "On a Czernobog run the ch6 film is the ch6_hiding version (see ch6_hiding.json): only a giant shadow rises in shot 4, shot 15 is the Gloom Forge sending one last giant shadow.",
+   "lines": [
+    {
+     "scene": "ch6_hiding",
+     "shot": 15,
+     "who": "pip",
+     "text": "The Master is hiding! His Gloom Forge sent one last giant shadow. Let's pop it!",
+     "voice": "ch6_hiding/15_nightwing",
+     "say_as": "The Master is hiding! His Gloom Forge sent one last giant shadow. Let's pop it!"
+    }
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Wind on the summit",
+   "action": "The dark Star Bridge stretches up into the storm. The Hunter's ship is parked crooked. He steps out, halberd glowing.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "End of the line, little toys.",
+    "say_as": "End of the line, little toys.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 2.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.3
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Over the Hunter's shoulder",
+   "action": "Your team faces him, Pip glowing.",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "Hand over your shards, and nobody gets netted.",
+    "say_as": "Hand over your shards, and nobody gets netted.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 3,
+   "camera": "Pip, close",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "No way! Those shards belong to everyone!",
+    "say_as": "No way! Those shards belong to everyone!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.7
+   }
+  },
+  {
+   "n": 4,
+   "camera": "Thunder. The rip at the end of the bridge cracks wider.",
+   "action": "Czernobog rises out of the Gloom behind the Hunter, huge, wings spreading. Music drops to a low drone.",
+   "line": {
+    "who": "nightwing",
+    "voice": "czernobog",
+    "text": "Hunter. You let them free my toys.",
+    "say_as": "Hunter. You let them free my toys.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 2.1,
+    "speak_est_s": 4.7,
+    "hold_after_s": 2.6,
+    "shot_total_est_s": 9.4
+   }
+  },
+  {
+   "n": 5,
+   "camera": "The Hunter turns",
+   "action": "",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "I caught you hundreds! You promised me a way home.",
+    "say_as": "I caught you hundreds! You promised me a way home.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.9
+   }
+  },
+  {
+   "n": 6,
+   "camera": "Czernobog, very close, slow",
+   "action": "Held beat.",
+   "line": {
+    "who": "nightwing",
+    "voice": "czernobog",
+    "text": "I promise many things.",
+    "say_as": "I promise many things.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 2.1,
+    "speak_est_s": 2.8,
+    "hold_after_s": 1.8,
+    "shot_total_est_s": 6.7
+   }
+  },
+  {
+   "n": 7,
+   "camera": "Gloom curls around the Hunter",
+   "action": "His armor starts turning glossy-dark.",
+   "line": {
+    "who": "nightwing",
+    "voice": "czernobog",
+    "text": "Now you will be my shadow too.",
+    "say_as": "Now you will be my shadow too.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 4.7,
+    "hold_after_s": 1.8,
+    "shot_total_est_s": 7.1
+   }
+  },
+  {
+   "n": 8,
+   "camera": "Fast push",
+   "action": "Young Arthur runs in front of the Hunter.",
+   "line": {
+    "who": "arthur",
+    "voice": "emma",
+    "text": "Leave him alone!",
+    "say_as": "Leave him alone!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 1.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 3.3
+   }
+  },
+  {
+   "n": 9,
+   "camera": "Arthur's special",
+   "action": "Sacred Slice cuts the gloom. It snaps like a rope.",
+   "line": null,
+   "sound": "big slash sting",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.3,
+    "shot_total_est_s": 3.9
+   }
+  },
+  {
+   "n": 10,
+   "camera": "The team pulls the Hunter free",
+   "action": "Rex and Remy tug his cape.",
+   "line": null,
+   "sound": "cheer",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 2.6
+   }
+  },
+  {
+   "n": 11,
+   "camera": "The Hunter on one knee, looking at the toys",
+   "action": "",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "You saved me. After everything I did.",
+    "say_as": "You saved me. After everything I did.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.7
+   }
+  },
+  {
+   "n": 12,
+   "camera": "He holds out the stolen shard",
+   "action": "",
+   "line": {
+    "who": "hunter",
+    "voice": "hunter",
+    "text": "Here. It's yours. It always was.",
+    "say_as": "Here. It's yours. It always was.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 2.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.3
+   }
+  },
+  {
+   "n": 13,
+   "camera": "Pip catches the shard",
+   "action": "A beam of starlight shoots up the mountain from far below and runs along the Star Bridge, lighting it step by step to Mount Gloom.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "The Forge Star is whole! Look!",
+    "say_as": "The Forge Star is whole! Look!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 2.7,
+    "hold_after_s": 1.8,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 14,
+   "camera": "Far across the lit bridge",
+   "action": "Mount Gloom sits in a frame of torn, colourless sky. A tiny figure in chains at the dark forge waves both arms.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "There's Wanda! Hang on, Wanda! We're coming!",
+    "say_as": "There's Wanda! Hang on, Wanda! We're coming!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.7
+   }
+  },
+  {
+   "n": 15,
+   "camera": "Czernobog flinches from the light, then grows bigger and blocks the bridge",
+   "action": "",
+   "line": {
+    "who": "nightwing",
+    "voice": "czernobog",
+    "text": "Then come and take your toys back. If you dare.",
+    "say_as": "Then come and take your toys back. If you dare.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.5,
+    "hold_after_s": 1.8,
+    "shot_total_est_s": 8.9
+   }
+  },
+  {
+   "n": 16,
+   "camera": "Pip, close",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Okay! We dare!",
+    "say_as": "Okay! We dare!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 1.5,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 4.1
+   }
+  }
+ ]
+}
