@@ -10,9 +10,10 @@ var part := {}   # a piece of the film for previews: {"from", "to", "only", "rif
 var _end: CanvasLayer
 
 ## args: hero, plus the preview options from, to, only ("6,7,8"), rift (the shadow-dimension set
-## piece) and v5 (the locked v5 script). ?cine=entrance is v5 shots 10 to 16 (the Hunter from deep
-## space); ?cine=v5 is every v5 shot built so far; ?cine=entrance_v4 is the older entrance (shots
-## 5 to 9 of the v4 film); ?cine=rift is the rift set piece alone.
+## piece) and v5 (the locked v5 script). ?cine=gloom is v5 shots 1 to 3 (Act 0 in the Gloom);
+## ?cine=entrance is v5 shots 10 to 16 (the Hunter from deep space); ?cine=v5 is every v5 shot
+## built so far; ?cine=entrance_v4 is the older entrance (shots 5 to 9 of the v4 film); ?cine=rift
+## is the rift set piece alone.
 func setup(args: Dictionary) -> void:
 	hero = str(args.get("hero", "rex")).to_lower()
 	if hero == "":
@@ -34,6 +35,12 @@ func setup(args: Dictionary) -> void:
 			part["v5"] = true
 			part["from"] = part.get("from", 10)
 			part["to"] = part.get("to", 16)
+		"gloom":
+			# Act 0 in the Gloom on the locked v5 script: shots 1 to 3 (Czernobog's world, the
+			# crack in the sky, the jar)
+			part["v5"] = true
+			part["from"] = part.get("from", 1)
+			part["to"] = part.get("to", 3)
 		"v5":
 			part["v5"] = true
 		"entrance_v4":

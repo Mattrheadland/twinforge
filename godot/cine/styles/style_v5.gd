@@ -3,7 +3,8 @@
 ## style_a.gd (letterbox, moonlight, slow camera, real silence for the villains), which it builds
 ## on: the bedroom set, the cast, the props and the helpers all come from there.
 ##
-## Built so far: the Hunter from deep space, shots 10 to 16.
+## Built so far: Act 0 in the Gloom, shots 1 to 3 (cine/sets/gloom.gd builds the world and holds
+## those shots), and the Hunter from deep space, shots 10 to 16.
 ##   10  tilt up past the toys to the little door; its round window shows the Star Bridge's
 ##       lamps climbing into the stars
 ##   11  HARD CUT to deep space (the script's own cut); the music box stops mid-note; his battered
@@ -23,12 +24,14 @@
 extends "res://cine/styles/style_a.gd"
 
 const Space := preload("res://cine/cine_space.gd")
+const Gloom := preload("res://cine/sets/gloom.gd")   # the Gloom, Czernobog's world (shots 1-3, 19)
 const V5_VOICE := "res://cine/voice/v5/p%02d.mp3"
 const V5_SPOKEN := [2, 3, 4, 7, 12, 13, 16, 23, 28, 29, 30, 32, 33, 34, 35, 36]
 const MUSICBOX := "res://cine/audio/musicbox.mp3"
 
 var SPACE := Vector3(0, 0, 600)              # the deep-space stage (the landing pad), far off the room
 var CK := Vector3(-120, 40, 540)             # the cockpit set, inside the same sky
+var gloom        # Gloom.GloomSet (shots 1 to 3, and the view through the rip)
 var space        # Space.SpaceSet
 var cockpit      # Space.Cockpit
 var cape         # Space.Cape
@@ -62,6 +65,7 @@ func build(player) -> void:
 	cockpit.global_position = CK
 	cockpit.build()
 	cockpit.visible = false
+	gloom = Gloom.make(p.world)
 	var h = p.actor("payne")
 	var H: float = h.height()
 	cockpit.scale = Vector3.ONE * (0.6 * H / 1.32)
@@ -298,6 +302,7 @@ func jump_state(n: int) -> void:
 
 func reset_all() -> void:
 	super()
+	Gloom.world_on(self, false)
 	if space:
 		space_on(false)
 		frost_set(0.0)
@@ -311,7 +316,7 @@ func reset_all() -> void:
 # ------------------------------------------------------------------ the shots
 
 func shots(_pl) -> Array:
-	var S := []
+	var S := Gloom.shots(self)   # 1-3: Act 0 in the Gloom
 	var h = p.actor("payne")
 	var ship = space.ship
 	var home: Vector3 = space.home_point()
@@ -610,4 +615,12 @@ func shots(_pl) -> Array:
 		"ev_line": [
 			[0.2, func(): h.pose_to({"p_head": 0.12, "p_arm_f": 0.35}, 0.4)],
 		], "line_at": 7.3, "hold": 1.2})
+	# the Gloom is its own world: every shot after it starts with it put away again
+	for i in S.size():
+		if int(S[i].get("n", 0)) > 3 and S[i].has("setup"):
+			S[i]["setup"] = _out_of_gloom.bind(S[i].setup)
 	return S
+
+func _out_of_gloom(setup: Callable) -> void:
+	Gloom.world_on(self, false)
+	setup.call()
