@@ -25,6 +25,8 @@ uniform float arc = 0.0;          // the Star Bridge climbing away into the sky:
 uniform float arc_lit = 1.0;      // their brightness (the lamps die when the Hunter comes)
 uniform vec2 arc_from = vec2(-0.02, -0.04);   // where it leaves the horizon (view angles)
 uniform vec2 arc_size = vec2(0.42, 0.4);      // how far right and up it climbs
+uniform float far_rip = 0.0;      // v5: the Gloom's rip left open at the bridge's far end (grey)
+uniform float far_rip_back = 12.0;
 
 varying vec3 wpos;
 
@@ -133,6 +135,32 @@ vec3 space(vec3 d, vec2 a, vec3 cam, bool main) {
 			col = mix(col, col * 0.4 + bc * (0.22 + 0.35 * tiles + pulse * 1.2), deck * fade * 0.85 * bridge);
 			col += vec3(0.6, 0.9, 1.0) * rail * fade * 1.4 * bridge;
 		}
+	}
+	// v5: the rip that stays open at the far end of the Star Bridge (Forest 4, Mountaintop 4
+	// and 14; it seals in Finale 7). Colourless: a grey jagged slit standing over the deck.
+	if (far_rip > 0.0) {
+		vec3 fr = bridge_at + vec3(0.0, 1.1, -far_rip_back);
+		vec3 fd = normalize(fr - cam);
+		vec2 fa = vec2(atan(fd.x, -fd.z), asin(clamp(fd.y, -1.0, 1.0)));
+		float sc = 1.0 / max(0.5, distance(fr, cam));
+		vec2 q = (a - fa) / sc;
+		float hgt = 1.15;
+		float yy = clamp(abs(q.y) / hgt, 0.0, 1.0);
+		float wob = (0.22 + 0.1 * sin(q.y * 9.0 + 1.3) + 0.07 * sign(sin(q.y * 17.0))) * (1.0 - yy * yy);
+		float shp = abs(q.x + 0.06 * sin(q.y * 5.0)) - wob;
+		float inside = step(shp, 0.0) * step(abs(q.y), hgt);
+		float rim = smoothstep(0.035, 0.0, abs(shp)) * step(abs(q.y), hgt);
+		float crk = 0.0;
+		for (int i = 0; i < 5; i++) {
+			float ca = float(i) * 1.26 + 0.4;
+			vec2 cd = vec2(cos(ca), sin(ca));
+			float al = dot(q, cd);
+			float sd = abs(dot(q, vec2(-cd.y, cd.x)) + 0.03 * sin(al * 14.0));
+			crk = max(crk, smoothstep(0.02, 0.0, sd) * step(0.25, al) * smoothstep(1.1, 0.5, al));
+		}
+		vec3 gl = vec3(0.13, 0.13, 0.15) + vec3(0.7, 0.12, 0.04) * exp(-length(q * vec2(4.0, 1.6)) * 2.5) * 0.5;
+		col = mix(col, gl, inside * far_rip);
+		col += vec3(0.72, 0.74, 0.8) * max(rim, crk * 0.6) * far_rip * 1.3;
 	}
 	return col;
 }

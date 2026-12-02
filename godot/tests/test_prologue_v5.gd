@@ -125,5 +125,31 @@ func _main() -> void:
 	# the preview links
 	var cs := FileAccess.get_file_as_string("res://cine/cine_screen.gd")
 	ok(cs.contains('"entrance":') and cs.contains('part.get("from", 10)') and cs.contains('part.get("to", 16)'), "?cine=entrance is v5 shots 10 to 16")
+	# the full film (style_v5_film.gd on top of the entrance in style_v5.gd): which shots are
+	# built, the Gloom set hook for shot 19, the rip left open at the bridge's far end
+	var pro_src := FileAccess.get_file_as_string("res://cine/prologue.gd")
+	ok(pro_src.contains('STYLE_V5 := "res://cine/styles/style_v5_film.gd"'), "the v5 option plays style_v5_film.gd")
+	var film := FileAccess.get_file_as_string("res://cine/styles/style_v5_film.gd")
+	var ent := FileAccess.get_file_as_string("res://cine/styles/style_v5.gd")
+	ok(film.begins_with("##") and film.contains('extends "res://cine/styles/style_v5.gd"'), "style_v5_film extends the entrance")
+	var built := []
+	var rx := RegEx.new()
+	rx.compile('S\\.append\\(\\{"n": (\\d+)')
+	for src in [film, ent]:
+		for m in rx.search_all(src):
+			built.append(int(m.get_string(1)))
+	built.sort()
+	ok(built == range(4, 38), "v5 shots 4 to 37 are built (1 to 3 come from the Gloom set)")
+	ok(film.contains('const GLOOM_SET := "res://cine/sets/gloom.gd"') and film.contains("build_gloom_view(gloom_stage)") and film.contains("func gloom_view() -> bool"), "shot 19 has the Gloom set hook (build_gloom_view)")
+	var ww := FileAccess.get_file_as_string("res://cine/shaders/world_window.gdshader")
+	ok(ww.contains("uniform float far_rip") and film.contains("gloom_set_far_rip(1.0)"), "the rip stays open at the Star Bridge's far end (seen through the door)")
+	ok(film.contains("rip.zip") and film.contains("rip.scar"), "shot 31: the rip over the box zips shut into a scar")
+	ok(film.contains("hand.steam = 1.0"), "shot 22: the hand steams")
+	ok(film.contains("s.fly_to(rip.at("), "shot 24: the peeled shadows fly into the rip")
+	ok(film.contains("k in SAFE or k == hero"), "shot 24: never the hero's or a starter's shadow")
+	var rs := FileAccess.get_file_as_string("res://cine/shaders/gloom_rip.gdshader")
+	ok(rs.contains("no colour") and not rs.contains("purple"), "the rip is colourless (only the forge glow and the eyes)")
+	ok(film.contains("func jar_pop()") and not film.contains("jar.pop("), "shot 18: the jar pops with no cloud (the air cracks instead)")
+	ok(film.contains("func _cut_inside_box(") and film.contains("_clear_box_floor()"), "the bedroom's floor clutter never pokes up through the toy box")
 	print("prologue v5: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)

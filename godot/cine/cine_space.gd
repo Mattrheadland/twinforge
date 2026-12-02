@@ -849,7 +849,7 @@ class DoorFrost extends MeshInstance3D:
 		var sh := Shader.new()
 		sh.code = """
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec3 col : source_color = vec3(0.6, 0.85, 1.0);
 uniform vec2 from_uv = vec2(0.5, 0.55);
@@ -858,21 +858,25 @@ uniform float amount = 0.0;
 void fragment() {
 	vec2 d = (UV - from_uv) * vec2(aspect, 1.0);
 	float r = length(d);
-	float a = atan(d.y, d.x);
-	// soft, low-frequency noise so the ice reads as frost, not static
-	float n = texture(noise, UV * 1.3).r;
-	float n2 = texture(noise, UV * 3.0 + 0.3).r;
+	// matte rime creeping out from the handle: soft white-blue frost with feathered crystal
+	// arms, a faint cold glow only right at the handle (frost, not electricity)
+	vec2 fu = UV * vec2(aspect, 1.0);   // the door leaf is tall: keep the rime's grain round
+	float n = texture(noise, fu * 1.3).r;
+	float n2 = texture(noise, fu * 3.0 + 0.3).r;
+	float n3 = texture(noise, fu * 9.0 + 0.7).r;
 	float reach = amount * (0.3 + 0.16 * n);
 	float front = smoothstep(reach, reach - 0.12, r);
-	// fern-like crystal arms out from the handle, feathered along their length
-	float spokes = pow(abs(cos(a * 5.0 + n * 3.0)), 30.0) * smoothstep(reach + 0.04, 0.0, r);
-	float branch = pow(abs(sin(r * 22.0 + a * 2.0 + n2 * 3.0)), 20.0) * front * spokes * 2.0;
-	// rime thickest at the creeping edge, a bright line where it is still growing
-	float crust = smoothstep(0.55, 0.85, n2) * front * smoothstep(0.0, reach, r);
-	float edge = front * (1.0 - front) * 4.0;
-	float glow_core = exp(-r * 18.0) * amount;
-	float v = front * 0.12 + spokes * 0.8 + branch * 0.4 + crust * 0.35 + edge * 0.45 + glow_core * 1.4;
-	ALBEDO = col * v * 1.4;
+	// crystal plates: flat facets of rime, each its own shade
+	float facet = smoothstep(0.42, 0.5, n2 + 0.25 * n3);
+	// fine dendrites only in the growing band at the edge of the frost
+	float band = smoothstep(reach + 0.05, reach - 0.02, r) * (1.0 - smoothstep(reach - 0.02, reach - 0.14, r));
+	float dend = smoothstep(0.58, 0.72, n3) * band;
+	float rime = front * (0.45 + 0.4 * facet) * (0.8 + 0.2 * n3);
+	float glow_core = exp(-r * 30.0) * amount * 0.5;
+	float v = clamp(rime * 0.6 + dend * 0.45, 0.0, 1.0);
+	vec3 frost_c = mix(col, vec3(0.93, 0.96, 1.0), 0.7) * (0.8 + 0.12 * facet + 0.08 * n3);
+	ALBEDO = frost_c * (0.88 + 0.3 * glow_core);
+	ALPHA = clamp(v * 0.85 + glow_core * 0.3, 0.0, 0.9);
 }
 """
 		mat.shader = sh

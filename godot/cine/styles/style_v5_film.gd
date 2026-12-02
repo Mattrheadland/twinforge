@@ -1,0 +1,1595 @@
+## The opening film on the locked v5 script, the rest of it round the entrance (style_v5.gd,
+## shots 10-16): the toy box world (4-9) and the Gloom breaking in, the Boom, the capture,
+## the wake-up and the title (17-37). Shots 1-3 (the Gloom and Czernobog's throne) come from
+## the Gloom world set (sets/gloom.gd, its own branch); shot 19 looks into that world through
+## the rip via gloom_view() (see GLOOM_SET below), with a stand-in until the set is merged.
+##
+## Colour rule (Matt, Dec 2): the rip and the storm are colourless; the only colour in them is
+## the Gloom's far red forge glow and Czernobog's eyes.
+## Story logic the tester checks: his hand steams in the starlight (22); the toys' shadows peel
+## off into the rip (24: where the Shadow Twins come from); the rip zips shut over the box (31)
+## but one stays open at the far end of the Star Bridge (seen through the door before it
+## slams; Forest 4, Mountaintop 4 and 14, sealed in Finale 7).
+## The kid is never shown (only the quilt and the arm); the hero toy stays safe with the kid;
+## the starters and the hero are never netted, tumbled or shadow-peeled.
+extends "res://cine/styles/style_v5.gd"
+
+const TBDress := preload("res://cine/sets/toybox_dress.gd")
+const GFX := preload("res://cine/cine_gloomfx.gd")
+## The Gloom world set from cine-gloom-world. When it is merged, shot 19 calls its
+## build_gloom_view(parent) (static or on an instance): it builds the Gloom under `parent`
+## (whose origin is the viewpoint, looking down -Z) and may return {"cam": {...}} (a shot
+## camera in parent space) for the push's last beat. Until then shot 19 stays on the rip's own
+## view of the Gloom (the rip shader's layers).
+const GLOOM_SET := "res://cine/sets/gloom.gd"
+
+var dress                     # TBDress.ToyDress
+var rip                       # GFX.GloomRip
+var hand                      # GFX.ShadowHand
+var hand_shadow               # GFX.HandShadow
+var stickers: Array = []      # GFX.ShadowSticker, one per peeled toy
+var peel_ids: Array = []      # the actor keys whose shadows peel off (never the hero or a starter)
+var gloom_stage: Node3D       # where gloom_view() builds the Gloom set (far from the room)
+var gloom_cam = null          # the set's own camera for shot 19, if it gave one
+var arm_att: BoneAttachment3D # the rigged Hunter's front arm (the jar, the nets' ropes)
+var _no_shadow: Array = []    # GeometryInstance3Ds whose shadow peeled off (restored on reset)
+
+var RIP_AT := Vector3(0.3, 5.35, -6.55)
+var RIP_SCALE := 2.25
+var HAND_TO := Vector3(-1.25, 3.05, -5.25)     # where the fingertips reach in shot 22
+var HAND_BACK := 4.6                           # how far back into the rip it starts
+var GLOOM_AT := Vector3(0, -400, 900)          # the Gloom set's stage, far off the room
+var PILE_SPOTS := [Vector3(-1.4, 0, -2.5), Vector3(1.3, 0, -2.6), Vector3(0.25, 0, 2.45)]
+var MUSIC_AT := Vector3(3.75, 0.0, 2.1)        # the music box on the rug, front right of the board
+var D0 := Vector3(-4.2, 2.9, 1.4)
+var D1 := Vector3(1.4, 3.2, 3.5)
+var D2 := Vector3(4.6, 2.8, 1.0)
+
+func build(player) -> void:
+	await super(player)
+	if not is_instance_valid(p):
+		return
+	dress = TBDress.ToyDress.new()
+	p.world.add_child(dress)
+	dress.build(box, game, p.world)
+	dress.music_box.global_position = MUSIC_AT
+	dress.music_box.rotation.y = 0.54
+	_clear_box_floor()
+	GFX.grey_storm(storm)
+	storm.position = RIP_AT + Vector3(0, 0.25, -1.3)
+	rip = GFX.GloomRip.new()
+	p.world.add_child(rip)
+	rip.global_position = RIP_AT
+	rip.scale = Vector3.ONE * RIP_SCALE
+	rip.build()
+	rip.open = 0.0
+	hand = GFX.ShadowHand.new()
+	p.world.add_child(hand)
+	hand.build()
+	hand.scale = Vector3.ONE * 2.2
+	hand.set_rip(rip, box.star.global_position)
+	hand.visible = false
+	hand_shadow = GFX.HandShadow.new()
+	p.world.add_child(hand_shadow)
+	hand_shadow.build(5.0, 8.0)
+	# the shadow stickers: the toys on the rug that aren't the hero or a starter
+	var cands := ["crookhook", "roo"]
+	for i in pile.size():
+		cands.append("forged" if pile[i] == forged else "pile%d" % i)
+	for k in cands:
+		var a = p.actor(k)
+		if a == null or k in SAFE or k == hero or (k != "forged" and not k.begins_with("pile") and str(k) == str(hero)):
+			continue
+		if k == "roo" and remy_on_pillow:
+			continue
+		var s = GFX.ShadowSticker.new()
+		p.world.add_child(s)
+		var H: float = a.height()
+		s.build(H * 1.1, H * 0.75, 2 if k == "roo" else (1 if k == "crookhook" else 0))
+		s.visible = false
+		stickers.append(s)
+		peel_ids.append(k)
+	# the jar rides the rigged Hunter's front arm (his hand at the end of it)
+	var h = p.actor("payne")
+	for sk in h.find_children("*", "Skeleton3D", true, false):
+		var bi: int = (sk as Skeleton3D).find_bone("arm_front")
+		if bi >= 0:
+			arm_att = BoneAttachment3D.new()
+			arm_att.bone_name = "arm_front"
+			sk.add_child(arm_att)
+			break
+	if arm_att:
+		var k := 1.0 / maxf(0.00001, arm_att.global_basis.get_scale().x)
+		jar.reparent(arm_att, false)
+		jar.position = Vector3(0.1, -0.86, 0.02) * k
+		jar.scale = Vector3.ONE * 0.38 * k
+		jar.upright = true
+		# a brighter purple swirl than the storm's, so the jar reads in the cold light
+		var jm := jar.swirl.material_override as ShaderMaterial
+		jm.set_shader_parameter("deep", Color(0.22, 0.06, 0.4))
+		jm.set_shader_parameter("mid", Color(0.58, 0.22, 0.92))
+		jm.set_shader_parameter("edge", Color(1.0, 0.62, 1.0))
+		rope1.a = arm_att
+		rope1.a_off = Vector3(0.05, -0.82, 0.0) * k
+		rope2.a = arm_att
+		rope2.a_off = Vector3(0.05, -0.82, 0.0) * k
+	gloom_stage = Node3D.new()
+	gloom_stage.name = "gloom_stage"
+	p.world.add_child(gloom_stage)
+	gloom_stage.global_position = GLOOM_AT
+	gloom_stage.visible = false
+
+## The bedroom arena's own floor clutter (its toy blocks) pokes up through the toy box's floor
+## where the box stands; hide any small prop that sits inside the box's walls.
+func _clear_box_floor() -> void:
+	var gb: Transform3D = box.global_transform
+	var inv := gb.affine_inverse()
+	for m in arena.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		if ab.size.length() > 3.0:
+			continue
+		var c: Vector3 = inv * ab.get_center()
+		if absf(c.x) < 4.45 and absf(c.z) < 2.25:
+			mi.visible = false
+	# ...and some of it is merged into one big mesh: cut the triangles that sit inside the box
+	for m in arena.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.visible and mi.mesh is ArrayMesh:
+			_cut_inside_box(mi, inv)
+
+func _cut_inside_box(mi: MeshInstance3D, inv: Transform3D) -> void:
+	var src := mi.mesh as ArrayMesh
+	var xf: Transform3D = inv * mi.global_transform
+	var inside := func(v: Vector3) -> bool:
+		var q: Vector3 = xf * v
+		return absf(q.x) < 4.45 and absf(q.z) < 2.25 and q.y > 0.01 and q.y < 3.0
+	var out := ArrayMesh.new()
+	var cut := 0
+	for si in src.get_surface_count():
+		var arr: Array = src.surface_get_arrays(si)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if idx.is_empty():
+			idx.resize(verts.size())
+			for i in verts.size():
+				idx[i] = i
+		var keep := PackedInt32Array()
+		for t in range(0, idx.size() - 2, 3):
+			if inside.call(verts[idx[t]]) and inside.call(verts[idx[t + 1]]) and inside.call(verts[idx[t + 2]]):
+				cut += 1
+				continue
+			keep.append(idx[t]); keep.append(idx[t + 1]); keep.append(idx[t + 2])
+		arr[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
+		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+	if cut > 0:
+		mi.mesh = out
+
+## The rigged Hunter has no hand node; the end of his front arm is the hand.
+func _hand(h) -> Vector3:
+	if arm_att and is_instance_valid(arm_att) and h == p.actor("payne"):
+		return arm_att.global_transform * (Vector3(0.05, -0.82, 0.0) / maxf(0.00001, arm_att.global_basis.get_scale().x))
+	return super(h)
+
+## The rigged Hunter's arm bone swings the other way from the toy Fighters' (positive arm_f
+## lifts his arm backwards), so his arm poses go through this.
+func ha(v: float) -> float:
+	return -v if arm_att else v
+
+func hold_jar(on: bool) -> void:
+	jar.visible = on
+	# a whole jar again (a pop leaves the cork gone and the swirl squeezed away)
+	jar.cork.visible = true
+	jar.cork.position = Vector3(0, 0.72, 0)
+	jar.cork.rotation = Vector3.ZERO
+	jar.swirl.visible = true
+	jar.swirl.scale = Vector3.ONE
+	jar.light.light_energy = 0.7 if arm_att else 1.4   # close to his visor: a softer glow
+	jar.light.omni_range = 1.8 if arm_att else 3.0
+	jar.wobble = 0.0
+	if arm_att:
+		var k := 1.0 / maxf(0.00001, arm_att.global_basis.get_scale().x)
+		jar.position = Vector3(0.1, -0.86, 0.02) * k
+		jar.scale = Vector3.ONE * 0.38 * k
+	else:
+		super(on)
+
+## Wanda's ladle, aimed: the handle runs from her shoulder toward target, raised by lift
+## (radians, up over her shoulder); at lift 0 the bowl lands on target (the handle stretches a
+## touch if she is short of it).
+func ladle_aim(target: Vector3, lift: float) -> void:
+	var w = p.actor("witch")
+	var sz := float(w.size)
+	var piv: Vector3 = w.at + Vector3(0, 0.95 * sz + float(w.hop_y), 0)
+	var x := (target - piv).normalized()
+	var z := x.cross(Vector3.UP).normalized()
+	var y := z.cross(x)
+	var sc: Vector3 = w.global_basis.get_scale()
+	var stretch := clampf(piv.distance_to(target) / (0.8 * sz), 1.0, 1.6)
+	ladle.global_position = piv
+	ladle.global_basis = (Basis(z, lift) * Basis(x, y, z)).scaled(sc) * Basis.from_scale(Vector3(stretch, 1, 1))
+
+## POP. No cloud (the v5 script): the cork flies, the purple squeezes to one bright spark
+## and is gone, and the air itself cracks (the rip does the rest).
+func jar_pop() -> void:
+	var c: Node3D = jar.cork
+	var t: Tween = tw(c)
+	t.tween_property(c, "position", c.position + Vector3(0.4, 1.6, 0.3), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(c, "rotation", Vector3(4.0, 0, 2.0), 0.5)
+	t.tween_property(c, "position", c.position + Vector3(0.9, -2.5, 0.6), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(c.hide)
+	var sw: Node3D = jar.swirl
+	var ts: Tween = tw(sw)
+	ts.tween_property(sw, "scale", Vector3.ONE * 1.5, 0.08)
+	ts.tween_property(sw, "scale", Vector3.ONE * 0.02, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	ts.tween_callback(sw.hide)
+	var lt: OmniLight3D = jar.light
+	var tl: Tween = tw(lt)
+	tl.tween_property(lt, "light_energy", 2.5, 0.08)
+	tl.tween_property(lt, "light_energy", 0.0, 0.5)
+	rip.flash_now()
+
+## The Czernobog run: nobody names him (eyes and a voice only).
+func make_sub(pl, root: Control, nm: String, text: String, who: String) -> void:
+	if hero == "nightwing" and who == "nightwing":
+		nm = ""
+	super(pl, root, nm, text, who)
+
+# ------------------------------------------------------------------ the Gloom hook
+
+## Shot 19's view into the Gloom. Builds the Gloom world set under gloom_stage once, if
+## sets/gloom.gd is there and has build_gloom_view(parent); returns true when it did.
+func gloom_view() -> bool:
+	if gloom_stage.get_child_count() > 0:
+		return true
+	if not ResourceLoader.exists(GLOOM_SET):
+		return false
+	var G = load(GLOOM_SET)
+	if G == null:
+		return false
+	var out = null
+	if G.has_method("build_gloom_view"):
+		out = G.build_gloom_view(gloom_stage)
+	else:
+		var inst = G.new()
+		if inst.has_method("build_gloom_view"):
+			if inst is Node:
+				gloom_stage.add_child(inst)
+			out = inst.build_gloom_view(gloom_stage)
+		else:
+			return false
+	if out is Dictionary and out.has("cam"):
+		gloom_cam = out.cam
+	return gloom_stage.get_child_count() > 0
+
+## the Gloom's camera in world space (the set's own, or straight down its -Z)
+func _gloom_cam() -> Dictionary:
+	var c: Dictionary = {"pos": Vector3(0, 0.6, 6.0), "look": Vector3(0, 1.2, -10.0), "fov": 46.0}
+	if gloom_cam is Dictionary:
+		c = (gloom_cam as Dictionary).duplicate()
+	var out := {}
+	for key in c:
+		out[key] = c[key] + GLOOM_AT if c[key] is Vector3 else c[key]
+	return out
+
+# ------------------------------------------------------------------ helpers
+
+## the Gloom's state over the box: 0 none, 1 rip open, 2 storm too, 3 eyes open,
+## 4 the hand reaching out, 5 after the Boom (hand still there, eyes on the star)
+func gloom_state(stage: int) -> void:
+	rip.zip = 0.0
+	rip.scar = 0.0
+	rip.open = 1.0 if stage >= 1 else 0.0
+	rip.eyes_open = 1.0 if stage >= 3 else 0.0
+	rip.eyes_look = Vector2(-0.12, -0.08) if stage >= 4 else Vector2.ZERO
+	storm.grow = 1.0 if stage >= 2 else 0.0
+	dress.wind = 0.6 if stage >= 2 else 0.0
+	hand.visible = stage >= 4
+	hand.steam = 1.0 if stage >= 4 else 0.0
+	hand_shadow.amount = 0.7 if stage >= 4 else 0.0
+	if stage >= 4:
+		hand_reach(1.0)
+		hand.curl = 0.25
+		hand.spread = 0.7
+		hand.flick_k = 0.0
+	if stage >= 2:
+		arena.env.ambient_light_energy = LIGHT.amb * 0.5
+		arena.sun.light_energy = LIGHT.sun * 0.45
+	gloom_set_far_rip(1.0 if stage >= 1 else 0.0)
+
+## the rip left at the far end of the Star Bridge (seen through the door and its window)
+func gloom_set_far_rip(v: float) -> void:
+	if box.pocket and box.pocket.mat:
+		box.pocket.mat.set_shader_parameter("far_rip", v)
+	if porthole_m:
+		porthole_m.set_shader_parameter("far_rip", v)
+
+## the hand along its reach: 0 back inside the rip .. 1 fingertips at HAND_TO
+func hand_reach(k: float) -> void:
+	# the arm comes out of the lower part of the tear, under the eyes, so it never hides them
+	var dir := (HAND_TO - (RIP_AT + Vector3(0.1, -0.5, 0))).normalized()
+	var L: float = 1.9 * hand.scale.x
+	var wrist: Vector3 = HAND_TO - dir * L - dir * HAND_BACK * (1.0 - k)
+	hand.global_transform = Transform3D(Basis.looking_at(-dir, Vector3(0, 1, 0.3).normalized()).scaled(hand.scale), wrist)
+	# its shadow on the rug runs out toward the toys as it reaches
+	var sk := clampf(k, 0.0, 1.0)
+	hand_shadow.global_position = Vector3(-0.6, 0.135, lerpf(-4.8, -1.0, sk))
+	hand_shadow.rotation = Vector3(0, PI, 0)   # fingers toward the toys (+Z), the arm back toward the box
+
+## everything on the rug and in the box goes still and cold (after the Hunter's entrance)
+func entrance_after() -> void:
+	cool_state()
+	space_door(1.0)
+	frost_set(0.0)
+	cape.visible = true
+	cape.gust = 0.3
+	var h = p.actor("payne")
+	h.place(HUNTER_STOP)
+	h.face(HUNTER_STOP + Vector3(0, 0, 2))
+	h.visible = true
+	h.p_arm_f = ha(0.2)
+	hunter_look(0.25, 1.15)
+	game.die.position = die_land
+	game.die.rotation = Vector3(0, 0.6, 0)
+	for id in SPOTS:
+		if id != "witch":
+			var a = p.actor(id)
+			a.visible = true
+			a.turn_toward(HUNTER_STOP, 0.01)
+			a.p_tremble = 0.2
+	p.actor("rockfish").place(DIE_HIDE)
+	_pile_on_rug(true)
+
+## the pile toys (the cast who get netted later) round the board, from board night on
+func _pile_on_rug(on: bool) -> void:
+	for i in pile.size():
+		var a = _pile_actor(i)
+		if a == null:
+			continue
+		if on:
+			put(a, PILE_SPOTS[i % PILE_SPOTS.size()], MAT)
+		else:
+			a.visible = false
+
+func _restore_shadows() -> void:
+	for g in _no_shadow:
+		if is_instance_valid(g[0]):
+			(g[0] as GeometryInstance3D).cast_shadow = g[1]
+	_no_shadow.clear()
+
+func _drop_shadow(a) -> void:
+	for g in a.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		if gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			_no_shadow.append([gi, gi.cast_shadow])
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## the way the room's moonlight throws shadows across the floor
+func _shadow_dir() -> Vector3:
+	var d: Vector3 = -arena.sun.global_basis.z
+	d.y = 0.0
+	if d.length() < 0.05:
+		return Vector3(0.4, 0, 1).normalized()
+	return d.normalized()
+
+func reset_all() -> void:
+	super()
+	if rip == null:
+		return
+	rip.open = 0.0
+	rip.zip = 0.0
+	rip.scar = 0.0
+	rip.eyes_open = 0.0
+	storm.grow = 0.0
+	hand.visible = false
+	hand.steam = 0.0
+	hand_shadow.amount = 0.0
+	for s in stickers:
+		s.visible = false
+	_restore_shadows()
+	dress.wind = 0.0
+	dress.mb_play = 1.0
+	gloom_stage.visible = false
+	gloom_set_far_rip(0.0)
+
+func clear_stage() -> void:
+	super()
+	for s in stickers:
+		s.visible = false
+
+## Previews that start mid-way: put the story where v5 shot n expects it.
+func jump_state(n: int) -> void:
+	if n >= 10 and n <= 16:
+		super(n)
+		_pile_on_rug(true)
+		return
+	reset_all()
+	space_on(false)
+	frost_set(0.0)
+	cape.visible = false
+	if n >= 4 and n <= 9:
+		p.music(MUSICBOX, 0.5, 0.9)
+	if n >= 6:
+		box.lid_open = 1.0
+		box.crack.visible = false
+		box.crack_light.visible = false
+	if n >= 7:
+		wanda_home()
+	if n >= 8 and n <= 9:
+		party_state()
+		_pile_on_rug(true)
+	if n >= 17 and n <= 26:
+		party_state()
+		entrance_after()
+		gloom_state(0 if n <= 17 else (1 if n <= 19 else (2 if n <= 20 else (3 if n <= 21 else 4))))
+	if n >= 27:
+		after_boom()
+		cool_state()
+		if n <= 31:
+			gloom_state(5)
+			space_door(1.0)
+		arena.env.ambient_light_energy = 0.22
+		arena.sun.light_energy = 0.35
+	if n >= 32:
+		gloom_state(0)
+		lamps.all_lit(false)
+		space_door(0.0)
+
+# ------------------------------------------------------------------ the shots
+
+func shots(pl) -> Array:
+	var S: Array = super(pl)
+	var star_pos: Vector3 = box.star.global_position
+	var w = p.actor("witch")
+	var h = p.actor("payne")
+	var roo = p.actor("roo")
+	var ck = p.actor("crookhook")
+	var hero_a = p.actor("hero")
+	var nt = p.actor("forged")
+	var door := DOOR_FLOOR + Vector3(0, 1.3, -0.3)
+
+	# 4. Black. A soft music-box tune starts.
+	#    NARRATOR: "When the lights go out, the toy box wakes up."
+	S.append({"n": 4, "in": {"kind": "none"}, "setup": reset_all,
+		"music": {"track": MUSICBOX, "fade": 2.5, "vol": 0.9},
+		"cam": {"from": {"pos": MUSIC_AT + Vector3(0.5, 0.75, 1.6), "look": MUSIC_AT + Vector3(0, 0.45, 0), "fov": 34.0}},
+		"line_at": 1.4, "hold": 1.8, "keep_black": true})
+
+	# 5. A slow drift through the moonlit bedroom, past the music box turning on the rug, to the
+	#    toy box at the foot of the bed. Warm gold light leaks from under the lid. (Music only.)
+	S.append({"n": 5, "in": {"kind": "dip", "dur": 0.2, "open": 2.0},
+		"setup": func():
+			reset_all()
+			dress.mb_play = 1.0,
+		"cam": {"from": {"pos": MUSIC_AT + Vector3(0.75, 0.7, 1.35), "look": MUSIC_AT + Vector3(-0.1, 0.42, 0), "fov": 34.0},
+			"to": {"pos": Vector3(3.4, 3.1, 1.9), "look": Vector3(-0.2, 1.4, -6.0), "fov": 40.0},
+			"move": 6.2, "ease": "inout"},
+		"len": 6.4, "tap_after": 3.0})
+
+	# 6. Push in under the lid as it creaks open, then rise up over it: the whole toy box world
+	#    opens up. Felt hills, block towers, and in the middle the TwinForge under the glowing
+	#    Forge Star. (Music swells.)
+	S.append({"n": 6, "in": {"kind": "glide"},
+		"setup": func():
+			reset_all()
+			wanda_home(),
+		"cam": {"from": {"pos": Vector3(3.4, 3.1, 1.9), "look": Vector3(-0.2, 1.4, -6.0), "fov": 40.0},
+			"to": {"pos": Vector3(0.9, 1.95, -3.0), "look": Vector3(-0.4, 1.55, -6.9), "fov": 42.0},
+			"move": 2.8, "ease": "in"},
+		"ev": [
+			[0.15, func():
+				p.sfx_file("res://cine/audio/creak.mp3", 1.0, 0.8)
+				tw(box).tween_property(box, "lid_open", 1.0, 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				box.star.bright = 0.4
+				var tb: Tween = tw(box)
+				tb.tween_property(box.star, "bright", 1.3, 2.2).set_delay(0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				tb.tween_property(box.star, "bright", 1.0, 1.0)],
+			[1.3, func():
+				box.crack.visible = false
+				box.crack_light.visible = false
+				p.music_level(1.0, 2.0)
+				p.sfx("star", 2.0)],
+			[2.8, func():
+				p.recam({"to": {"pos": Vector3(1.9, 4.7, -1.4), "look": Vector3(-0.3, 0.9, -6.6), "fov": 46.0},
+					"move": 3.6, "ease": "out"}, "glide")
+				p.sfx_file("res://cine/audio/sparkle.mp3", 0.9, 0.6), "fx"],
+		], "len": 7.2, "tap_after": 3.0})
+
+	# 7. Close on the anvils. Wanda hammers a shower of sparks into a brand new toy. It blinks
+	#    awake and hops off; she pats its head. WANDA: "There you are, dearie."
+	var ev7 := []
+	ev7.append([0.2, func():
+		ingot.visible = true
+		ingot.scale = Vector3.ONE])
+	strike(0.35, ev7)
+	strike(1.25, ev7)
+	strike(2.15, ev7, true)
+	var nt_by := Vector3(-0.98, 0.73, -6.38)
+	ev7.append([2.8, func():
+		ingot.visible = false
+		p.flash(0.25, 0.4, Color(1.0, 0.8, 0.5))
+		p.sfx_file("res://cine/audio/sparkle.mp3", 1.1, 0.7)
+		w.pose_to({"p_head": 0.2, "p_jaw": 0.4, "p_excite": 0.6}, 0.3, 1.2, 0.5)
+		if nt:
+			put(nt, ANVIL_TOP + Vector3(0, 0.02, 0), Vector3(0.1, 1.0, -4.7))
+			nt.shrink = 0.01
+			tw(nt).tween_property(nt, "shrink", 1.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)])
+	ev7.append([3.35, func():
+		if nt:
+			# it blinks awake: a little shiver, head up, arms out
+			nt.pose_to({"p_head": 0.35, "p_excite": 1.0, "p_arm_out": 0.5}, 0.2, 0.5, 0.3)
+			nt.hop(0.12, 0.25)
+			p.sfx_file("select", 1.7, 0.3)])
+	ev7.append([3.95, func():
+		if nt:
+			nt.hop(0.3, 0.4, nt_by)
+			p.sfx("jump")])
+	ev7.append([4.45, func():
+		if nt:
+			nt.face(WANDA_AT)
+		w.turn_toward(nt_by, 0.3)])
+	ev7.append([4.85, func():
+		w.pose_to({"p_arm_f": 0.85, "p_lean": 0.2, "p_head": -0.15}, 0.22, 0.9, 0.35)
+		if nt:
+			nt.pose_to({"p_squash": -0.12, "p_head": -0.2}, 0.1, 0.12, 0.15)
+			p.sfx_file("res://audio/moves/squire-tap.mp3", 1.4, 0.35)])
+	ev7.append([5.3, func():
+		if nt:
+			nt.pose_to({"p_squash": -0.12, "p_head": -0.2}, 0.1, 0.12, 0.15)
+			p.sfx_file("res://audio/moves/squire-tap.mp3", 1.5, 0.3)])
+	ev7.append([6.4, func():
+		if nt:
+			nt.pose_to({"p_excite": 1.0, "p_arm_out": 0.6}, 0.2, 0.4, 0.3)
+			nt.hop(0.4, 0.45, Vector3(-0.6, 0.24, -5.4))
+			p.sfx("jump")])
+	S.append({"n": 7, "in": DIP,
+		"setup": func():
+			kill_tweens()
+			wanda_home()
+			box.lid_open = 1.0
+			box.crack.visible = false
+			box.crack_light.visible = false
+			box.star.bright = 1.0,
+		"cam": {"from": {"pos": Vector3(0.45, 1.8, -4.45), "look": Vector3(-1.0, 1.3, -6.8), "fov": 36.0},
+			"to": {"pos": Vector3(0.15, 1.6, -4.65), "look": Vector3(-0.9, 1.15, -6.6), "fov": 34.0},
+			"move": 2.4, "ease": "inout", "drift": Vector3(0.0, 0.0, 0.03)},
+		"ev": ev7, "line_at": 4.6, "hold": 0.8, "min_len": 7.2})
+
+	# 8. Wide, board night. Battle Rex rolls a giant die; it bonks Ragin' Rockfish, who flops
+	#    over. Everyone laughs.
+	var ev8 := []
+	die_throw(0.4, ev8)
+	ev8.append([1.75, func():
+		var fish = p.actor("rockfish")
+		fish.pose_to({"p_lean": -0.5, "p_squash": 0.1, "p_head": 0.4}, 0.25, 1.4, 0.5)
+		fish.spin_z = 0.0
+		tw(fish).tween_property(fish, "spin_z", 1.2, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		p.sfx_file("res://audio/moves/rockfish-blub.mp3", 1.1, 0.5)])
+	ev8.append([3.4, func():
+		var fish = p.actor("rockfish")
+		tw(fish).tween_property(fish, "spin_z", 0.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)])
+	all_laugh(2.3, ev8)
+	ev8.append([2.4, func():
+		for i in pile.size():
+			var a = _pile_actor(i)
+			if a:
+				a.laugh(1.6)
+		p.sfx_file("res://audio/moves/giggle.mp3", 1.0, 0.5)])
+	S.append({"n": 8, "in": DIP,
+		"setup": func():
+			kill_tweens()
+			party_state()
+			_pile_on_rug(true)
+			warm_state()
+			if nt:
+				nt.visible = false,
+		"cam": {"from": {"pos": Vector3(-1.5, 6.6, 9.0), "look": MAT + Vector3(0, 0.4, -1.5), "fov": 40.0},
+			"to": {"pos": Vector3(0.6, 3.3, 6.6), "look": MAT + Vector3(0, 0.9, -0.8), "fov": 38.0},
+			"move": 3.0, "ease": "inout", "drift": Vector3(0.05, 0.0, 0.04)},
+		"ev": ev8, "len": 5.4, "tap_after": 3.0})
+
+	# 9. Two quick gags. a) Capt'n Crookhook sneaks a coin; without looking, Wanda's ladle taps
+	#    his hat and he drops it. b) Remy Roo chases his own tail and falls over. (Giggles.)
+	# Wanda stands with her back to the coins; the ladle swings back over her shoulder and the
+	# bowl lands square on his hat (aimed, so it hits whatever size the toys are)
+	var ck_end: Vector3 = game.position + coin_walk
+	var hat := ck_end + Vector3(0, ck.height() * 0.9, 0)
+	var reach := 0.8 * float(w.size)
+	var sh_y := 0.95 * float(w.size)
+	var away := Vector3(-0.75, 0, 0.66).normalized()
+	var dh := maxf(0.95, sqrt(maxf(0.04, reach * reach - (sh_y - hat.y) * (sh_y - hat.y))))
+	var wanda_rug := ck_end + away * dh
+	var aim := func(lift: float) -> void: ladle_aim(hat, lift)
+	var ev9 := []
+	coin_sneak(0.15, ev9)
+	ev9.append([1.75, func():
+		w.pose_to({"p_arm_b": 1.25, "p_lean": -0.08}, 0.25)
+		tw(ladle).tween_method(aim, -1.1, 1.45, 0.3).set_trans(Tween.TRANS_SINE)])
+	ev9.append([2.25, func():
+		var t: Tween = tw(ladle)
+		t.tween_method(aim, 1.45, 0.0, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		t.tween_method(aim, 0.0, 0.5, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.tween_method(aim, 0.5, -1.1, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)])
+	ev9.append([2.35, func():
+		p.sfx_file("res://audio/moves/squire-tap.mp3", 1.0, 0.8)
+		p.sfx_file("res://audio/moves/crookhook-oof.mp3", 1.1, 0.6)
+		ck.bonk(0.5)
+		var c: Node3D = game.coins[game.coins.size() - 1]
+		c.scale = Vector3.ONE
+		c.position = ck.at - game.position + Vector3(0.15, 0.8, 0.1)
+		var t: Tween = tw(c)
+		t.tween_property(c, "position", Vector3(-0.95, 0.12, 1.05), 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		p.sfx("coin")])
+	ev9.append([2.9, func():
+		ck.pose_to({"p_head": -0.2, "p_jaw": 0.5, "p_arm_f": 0.0}, 0.2, 0.6, 0.4)
+		w.pose_to({"p_jaw": 0.3, "p_head": 0.1}, 0.2, 0.6, 0.4)])
+	# b) Remy
+	ev9.append([3.5, func():
+		# head-on to Remy; Wanda steps round to the coins' far side, out of his shot
+		w.place(ck_end + Vector3(0.6, 0, 0.1))
+		ladle.visible = false
+		p.recam({"from": {"pos": SPOTS.roo + Vector3(0.3, 0.9, 2.2), "look": SPOTS.roo + Vector3(0, 0.32, 0), "fov": 36.0},
+			"to": {"pos": SPOTS.roo + Vector3(0.25, 0.85, 2.0), "look": SPOTS.roo + Vector3(0, 0.28, 0), "fov": 34.0},
+			"move": 2.6, "ease": "inout"}, "cut"), "fx"])
+	tail_chase(3.6, 1.8, ev9)
+	ev9.append([5.45, func():
+		roo.bonk(0.7)
+		roo.pose_to({"p_dizzy": 1.0, "p_lean": -0.4}, 0.15, 1.0, 0.4)
+		roo.spin_z = 0.0
+		tw(roo).tween_property(roo, "spin_z", 1.35, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		p.sfx_file("res://audio/moves/dizzy.mp3", 1.0, 0.5)
+		p.sfx_file("res://audio/moves/giggle.mp3", 1.1, 0.6)])
+	S.append({"n": 9, "in": DIP,
+		"setup": func():
+			kill_tweens()
+			party_state()
+			_pile_on_rug(true)
+			game.die.position = die_land
+			game.die.rotation = Vector3(0, 0.6, 0)
+			if nt:
+				nt.visible = false
+			put(w, wanda_rug, wanda_rug + away)
+			hammer.visible = false
+			ladle.visible = true
+			aim.call(-1.1)
+			roo.spin_z = 0.0
+			for c in game.coins:
+				c.scale = Vector3.ONE,
+		"cam": {"from": {"pos": Vector3(-0.2, 1.55, 3.6), "look": Vector3(-1.0, 0.6, 1.2), "fov": 38.0},
+			"to": {"pos": Vector3(-0.35, 1.45, 3.3), "look": Vector3(-1.0, 0.55, 1.25), "fov": 36.0},
+			"move": 3.4, "ease": "inout"},
+		"ev": ev9, "len": 6.9, "tap_after": 3.0})
+
+	# ---------------------------------------------------------------- the Gloom breaks in
+
+	# 17. Medium on the Hunter. He holds up the jar of swirling purple. The lid starts twisting
+	#     by itself. (A low hum, rising.)
+	S.append({"n": 17, "in": DIP,
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(0)
+			hold_jar(false),
+		# from his left: the jar, in his right hand, stands clear of his chest
+		"cam": {"from": {"pos": HUNTER_STOP + Vector3(0.8, 0.95, 2.3), "look": func(): return head_pos() + Vector3(-0.15, -0.35, 0), "fov": 40.0},
+			"to": {"pos": HUNTER_STOP + Vector3(0.7, 0.9, 1.9), "look": func(): return head_pos() + Vector3(-0.15, -0.22, 0), "fov": 36.0},
+			"move": 4.0, "ease": "inout"},
+		"ev": [
+			[0.3, func():
+				hold_jar(true)
+				var s0: Vector3 = jar.scale
+				jar.scale = s0 * 0.3
+				tw(jar).tween_property(jar, "scale", s0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				h.pose_to({"p_arm_f": ha(0.95), "p_lean": -0.08, "p_head": 0.12}, 0.5)
+				p.sfx("charge")],
+			[1.4, func():
+				p.sfx_file("res://audio/moves/potion-storm.mp3", 0.5, 0.45)
+				var t: Tween = tw(jar.cork)
+				t.tween_property(jar.cork, "rotation:y", TAU * 3.0, 2.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				tw(jar.swirl).tween_property(jar.swirl, "scale", Vector3.ONE * 1.25, 2.4)],
+			[2.2, func():
+				var t: Tween = tw(jar)
+				for i in 8:
+					t.tween_property(jar, "wobble", 0.08 * (1.0 if i % 2 == 0 else -1.0), 0.08)
+				t.tween_property(jar, "wobble", 0.0, 0.08)],
+		], "len": 4.4, "tap_after": 3.0})
+
+	# 18. Close on the jar. POP. The purple doesn't make a cloud: it tears the air open, a jagged
+	#     rip like cracked glass hanging over the toy box. (Glass crack.)
+	S.append({"n": 18, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(0)
+			hold_jar(true)
+			jar.swirl.scale = Vector3.ONE * 1.25
+			h.p_arm_f = ha(0.95),
+		"cam": {"from": {"pos": func(): return jar.global_position + Vector3(-0.3, 0.08, 0.95), "look": jar, "lift": Vector3(0, 0.1, 0), "fov": 32.0},
+			"to": {"pos": Vector3(1.9, 1.6, -2.4), "look": RIP_AT + Vector3(0, -0.3, 0), "fov": 50.0},
+			"move": 1.5, "delay": 0.75, "ease": "inout"},
+		"ev": [
+			[0.45, func():
+				jar_pop()
+				p.sfx("pop")
+				p.sfx_file("res://audio/moves/glass-pop.mp3", 0.8, 0.9)],
+			[0.75, func():
+				rip.open = 0.04
+				tw(rip).tween_property(rip, "open", 0.18, 0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+				p.sfx_file("res://audio/moves/glass-pop.mp3", 0.55, 0.8)
+				p.shake(0.2)],
+			[1.55, func():
+				var t: Tween = tw(rip)
+				t.tween_property(rip, "open", 1.0, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				rip.burst()
+				gloom_set_far_rip(1.0)
+				p.sfx_file("res://audio/moves/glass-pop.mp3", 0.42, 1.0)
+				p.sfx("whooshBig")
+				p.shake(0.6)
+				p.flash(0.25, 0.35, Color(0.85, 0.87, 0.92))
+				for id in SPOTS:
+					if id != "witch":
+						p.actor(id).cower(1.6)
+				for i in pile.size():
+					var a = _pile_actor(i)
+					if a:
+						a.cower(1.6)],
+			[1.7, func():
+				var te: Tween = tw(arena)
+				te.tween_property(arena.env, "ambient_light_color", Color(0.3, 0.3, 0.34), 1.2)
+				te.parallel().tween_property(arena.sun, "light_energy", LIGHT.sun * 0.5, 1.2)],
+		], "len": 4.2, "tap_after": 2.6})
+
+	# 19. Push into the rip. All the music drops out. Inside is the Gloom: no colour, upside-down
+	#     black mountains, dead grey stars, the far-off forge glowing red. (The music box, played
+	#     backwards, very faint: a slowed music box stands in.)
+	S.append({"n": 19, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(1)
+			hold_jar(false)
+			arena.env.ambient_light_color = Color(0.3, 0.3, 0.34)
+			arena.sun.light_energy = LIGHT.sun * 0.5
+			p.music_stop(0.1),
+		"cam": {"from": {"pos": RIP_AT + Vector3(0.6, -1.6, 7.0), "look": RIP_AT + Vector3(0, -0.1, 0), "fov": 46.0},
+			"to": {"pos": RIP_AT + Vector3(0.1, -0.15, 1.35), "look": RIP_AT + Vector3(-0.25, 0.05, -2.0), "fov": 40.0},
+			"move": 4.6, "ease": "in"},
+		"ev": [
+			[0.2, func():
+				p.music(MUSICBOX, 1.2, 0.16)
+				p.music_warp(0.6, 0.55)],
+			[2.2, func(): rip.flash_now(), "fx"],
+			# the Gloom world set's own view, once it is merged (the hook): cut through the rip
+			[3.9, func():
+				if gloom_view():
+					gloom_stage.visible = true
+					var gc := _gloom_cam()
+					p.recam({"from": gc, "to": gc, "move": 1.0}, "dip", 0.35), "fx"],
+		], "len": 5.4, "tap_after": 3.0})
+
+	# 20. Wide. A storm boils out of the rip. Lightning. Wind tears at the felt hills. Toys grab
+	#     whatever they can. (Thunder, wind, a deep choir builds: the gloom theme stands in.)
+	S.append({"n": 20, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			gloom_stage.visible = false
+			party_state()
+			entrance_after()
+			gloom_state(1)
+			storm.grow = 0.15
+			p.music_stop(0.2),
+		"cam": {"from": {"pos": Vector3(3.6, 3.0, 5.6), "look": Vector3(0.0, 2.6, -4.5), "fov": 50.0},
+			"to": {"pos": Vector3(3.2, 2.7, 4.8), "look": Vector3(0.0, 2.8, -4.6), "fov": 50.0},
+			"move": 5.5, "ease": "inout"},
+		"ev": [
+			[0.1, func():
+				tw(storm).tween_property(storm, "grow", 1.0, 2.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				tw(dress).tween_property(dress, "wind", 1.0, 1.5)
+				p.sfx_file("res://audio/moves/midnight-storm.mp3", 0.8, 0.8)
+				p.sfx("whooshBig")
+				var te: Tween = tw(arena)
+				te.tween_property(arena.env, "ambient_light_energy", LIGHT.amb * 0.5, 2.0)
+				te.parallel().tween_property(arena.sun, "light_energy", LIGHT.sun * 0.42, 2.0)
+				for id in ["rex", "rockfish", "crookhook", "roo"]:
+					var a = p.actor(id)
+					a.pose_to({"p_lean": -0.34, "p_squash": -0.08, "p_arm_f": 1.1, "p_arm_b": 0.9, "p_head": -0.2}, 0.4, 3.6, 0.8)
+					a.p_tremble = 0.5
+				for i in pile.size():
+					var a = _pile_actor(i)
+					if a:
+						a.pose_to({"p_lean": -0.3, "p_arm_out": 1.0, "p_head": -0.2}, 0.4, 3.6, 0.8)
+						a.p_tremble = 0.6],
+			[0.6, func(): p.music("czernobog", 2.5, 0.85, 4.0)],
+			[1.2, func():
+				bolt(Vector3(-3.0, 1.4, -5.0), 1.0)
+				rip.flash_now(), "fx"],
+			[2.0, func():
+				# toys grab whatever they can: Rex hugs the die, Crookhook the coin pile
+				p.actor("rex").walk_to(SPOTS.rex + Vector3(0.55, 0, 0.35), 0.5)
+				ck.walk_to(game.position + coin_walk + Vector3(-0.2, 0, -0.25), 0.5)],
+			[2.6, func():
+				p.actor("rex").pose_to({"p_arm_f": 1.4, "p_arm_b": 1.4, "p_lean": 0.25}, 0.2, 2.0, 0.5)
+				ck.pose_to({"p_arm_f": 1.2, "p_lean": 0.3, "p_squash": -0.1}, 0.2, 2.0, 0.5)],
+			[3.1, func():
+				bolt(Vector3(3.2, 1.2, -5.4), 0.8)
+				rip.flash_now(), "fx"],
+		], "len": 5.6, "tap_after": 3.0})
+
+	# 21. Hold on the rip. The choir cuts to silence. Czernobog's eyes open inside it. Held beat.
+	S.append({"n": 21, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(2),
+		"cam": {"from": {"pos": RIP_AT + Vector3(0.0, -1.4, 6.0), "look": RIP_AT + Vector3(0, -0.15, 0), "fov": 38.0},
+			"to": {"pos": RIP_AT + Vector3(0.0, -1.2, 5.3), "look": RIP_AT + Vector3(0, -0.1, 0), "fov": 37.0},
+			"move": 6.0, "ease": "inout"},
+		"ev": [
+			[0.0, func(): p.music_stop(0.05)],
+			[1.4, func():
+				var t: Tween = tw(rip)
+				t.tween_property(rip, "eyes_open", 0.35, 0.5).set_trans(Tween.TRANS_SINE)
+				t.tween_interval(0.25)
+				t.tween_property(rip, "eyes_open", 0.1, 0.12)
+				t.tween_property(rip, "eyes_open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				p.sfx_file("res://audio/moves/czernobog-huff.mp3", 0.6, 0.6)],
+			[2.6, func(): p.sfx_file("res://audio/moves/stone-rumble.mp3", 0.4, 0.35)],
+		], "len": 5.4, "tap_after": 3.5})
+
+	# 22. Low angle from the toys. His giant shadow hand reaches through, fingers taller than the
+	#     block towers, steaming where the starlight touches it. Its shadow falls over everyone.
+	S.append({"n": 22, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(3)
+			hand.visible = true
+			hand.steam = 0.0
+			hand.curl = 0.6
+			hand.spread = 0.2
+			hand_reach(0.0)
+			hand_shadow.amount = 0.0,
+		"cam": {"from": {"pos": Vector3(0.0, 0.38, 0.9), "look": Vector3(-0.5, 3.1, -5.6), "fov": 54.0},
+			"to": {"pos": Vector3(0.05, 0.36, 1.2), "look": Vector3(-0.6, 3.0, -5.4), "fov": 54.0},
+			"move": 4.5, "ease": "inout"},
+		"ev": [
+			[0.2, func():
+				tw(hand).tween_method(hand_reach, 0.0, 1.0, 2.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				tw(hand).tween_property(hand, "curl", 0.25, 2.2).set_delay(0.4)
+				tw(hand).tween_property(hand, "spread", 0.75, 2.2).set_delay(0.4)
+				tw(hand_shadow).tween_property(hand_shadow, "amount", 0.7, 2.2).set_delay(0.3)
+				p.sfx_file("res://audio/moves/stone-rumble.mp3", 0.42, 0.9)
+				p.sfx_file("res://audio/moves/czernobog-wings.mp3", 0.5, 0.5)
+				p.shake(0.35)],
+			[1.4, func():
+				hand.steam = 1.0
+				p.sfx_file("res://audio/moves/huff-puff.mp3", 0.6, 0.35)
+				var te: Tween = tw(arena)
+				te.tween_property(arena.sun, "light_energy", LIGHT.sun * 0.3, 1.5)
+				for id in ["rex", "rockfish", "crookhook", "roo"]:
+					var a = p.actor(id)
+					a.turn_toward(Vector3(-0.5, 3.0, -5.0), 0.4)
+					a.cower(2.2)
+				for i in pile.size():
+					var a = _pile_actor(i)
+					if a:
+						a.cower(2.2)],
+		], "len": 4.8, "tap_after": 3.0})
+
+	# 23. The eyes turn to the Forge Star. CZERNOBOG: "Mine."
+	S.append({"n": 23, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(4)
+			rip.eyes_look = Vector2.ZERO,
+		# from the left and low, so the arm (out of the tear's lower half, toward the star) falls
+		# below the eyes
+		"cam": {"from": {"pos": Vector3(-3.4, 1.9, 1.6), "look": RIP_AT.lerp(star_pos, 0.35) + Vector3(0, 0.3, 0), "fov": 52.0},
+			"to": {"pos": Vector3(-3.2, 1.95, 1.2), "look": RIP_AT.lerp(star_pos, 0.38) + Vector3(0, 0.3, 0), "fov": 50.0},
+			"move": 4.0, "ease": "inout"},
+		"ev": [
+			[0.5, func():
+				tw(rip).tween_property(rip, "eyes_look", Vector2(-0.15, -0.02), 0.9).set_trans(Tween.TRANS_SINE)
+				p.sfx_file("res://audio/moves/czernobog-huff.mp3", 0.5, 0.5)],
+			[1.2, func():
+				tw(box.star).tween_property(box.star, "bright", 0.75, 0.6)
+				tw(hand).tween_property(hand, "curl", 0.45, 0.8)],
+		], "line_at": 1.6, "hold": 1.4})
+
+	# 24. Close on the floor. The toys' shadows peel off the felt like stickers and get sucked up
+	#     into the rip (this is where the Shadow Twins come from). Not the hero's, not the
+	#     starters': only the toys the story loses.
+	var ev24 := []
+	for i in stickers.size():
+		var t0 := 0.5 + 0.38 * i
+		ev24.append([t0, func():
+			var s = stickers[i]
+			tw(s).tween_property(s, "peel", 1.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+			p.sfx_file("res://audio/moves/leaf-swirl.mp3", 1.3 + 0.1 * i, 0.4)
+			var a = p.actor(peel_ids[i])
+			a.gasp(1.2)])
+		ev24.append([t0 + 1.25, func():
+			var s = stickers[i]
+			_drop_shadow(p.actor(peel_ids[i]))
+			s.fly_to(rip.at(Vector2(randf_range(-0.3, 0.3), randf_range(-0.2, 0.2))), 1.1)
+			p.sfx("whoosh")])
+	S.append({"n": 24, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(4)
+			_restore_shadows()
+			var dir := _shadow_dir()
+			for i in stickers.size():
+				var a = p.actor(peel_ids[i])
+				a.visible = true
+				var f: Vector3 = a.at
+				if Vector2(f.x - MAT.x, f.z - MAT.z).length() < 3.05:
+					f.y = maxf(f.y, 0.118)   # on the board mat, not under it
+				stickers[i].lay(f, dir)
+				stickers[i].peel = 0.0,
+		"cam": {"from": {"pos": Vector3(1.9, 1.05, 3.9), "look": Vector3(0.6, 0.15, 1.2), "fov": 46.0},
+			"to": {"pos": Vector3(1.6, 1.4, 3.6), "look": Vector3(0.3, 0.9, 0.2), "fov": 50.0},
+			"move": 3.0, "delay": 1.2, "ease": "inout"},
+		"ev": ev24, "len": maxf(4.4, 2.6 + 0.38 * stickers.size()), "tap_after": 3.0})
+
+	# 25. Fast push on Remy: he leaps in front of the Forge Star, barking at the giant hand.
+	S.append({"n": 25, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(4)
+			box.star.bright = 0.85
+			put(roo, Vector3(-1.4, 0, -2.3))
+			roo.yaw = 0.4
+			for id in SPOTS:
+				if id != "roo" and id != "witch":
+					p.actor(id).turn_toward(RIP_AT, 0.01)
+					p.actor(id).p_tremble = 0.3,
+		"cam": {"from": {"pos": Vector3(-0.6, 1.3, 2.0), "look": "roo", "look_h": 0.5, "fov": 40.0},
+			"to": {"pos": Vector3(-0.9, 1.75, -1.2), "look": star_pos + Vector3(0.3, -0.5, 0), "fov": 44.0},
+			"move": 1.3, "ease": "out"},
+		"ev": [
+			[0.12, func():
+				roo.hop(1.7, 0.72, Vector3(-1.5, 1.47, -4.12))
+				p.sfx("jump")],
+			[0.88, func():
+				roo.turn_toward(HAND_TO, 0.25)
+				roo.pose_to({"p_arm_out": 1.0, "p_arm_f": 0.8, "p_arm_b": 0.8, "p_head": 0.45, "p_jaw": 0.5, "p_excite": 1.0}, 0.25)
+				p.sfx("land")],
+			[1.35, func():
+				roo.pose_to({"p_jaw": 0.9, "p_head": 0.55, "p_lean": 0.2}, 0.08, 0.15, 0.15)
+				roo.hop(0.12, 0.2)
+				p.sfx_file("res://audio/moves/remy-bark.mp3", 1.0, 0.9)],
+			[1.9, func():
+				roo.pose_to({"p_jaw": 0.9, "p_head": 0.55, "p_lean": 0.2}, 0.08, 0.15, 0.15)
+				roo.hop(0.12, 0.2)
+				p.sfx_file("res://audio/moves/remy-bark.mp3", 1.05, 0.9)],
+			[2.6, func():
+				tw(hand).tween_property(hand, "curl", 0.55, 0.6)
+				p.sfx_file("res://audio/moves/czernobog-huff.mp3", 0.55, 0.45)],
+		], "len": 4.0, "tap_after": 2.5})
+
+	# 26. The hand flicks. White flash, then a held beat of silence. BOOM: the Forge Star cracks;
+	#     shards shoot out like fireworks through every door. (The one snap cut in the film.)
+	var targets := [Vector3(-12, 6, -6), Vector3(-8, 9, 2), Vector3(-3, 10, 8), Vector3(4, 10, 8), Vector3(9, 9, 1), Vector3(13, 6, -5), Vector3(6, 11, -9), Vector3(-6, 11, -9)]
+	S.append({"n": 26, "in": {"kind": "cut"},
+		"setup": func():
+			kill_tweens()
+			party_state()
+			entrance_after()
+			gloom_state(4)
+			hand.curl = 0.55
+			put(roo, Vector3(-1.5, 1.47, -4.12))
+			roo.turn_toward(HAND_TO, 0.01)
+			roo.p_arm_out = 1.0,
+		"cam": {"from": {"pos": star_pos + Vector3(2.3, 0.9, 4.2), "look": star_pos + Vector3(0.2, 0.55, 0.6), "fov": 44.0},
+			"to": {"pos": star_pos + Vector3(2.0, 0.9, 10.5), "look": star_pos + Vector3(0, 1.4, 0), "fov": 50.0},
+			"move": 2.0, "delay": 2.6, "ease": "out"},
+		"ev": [
+			[0.0, func(): box.star.spin = 3.0],
+			[0.45, func():
+				tw(hand).tween_property(hand, "flick_k", 1.0, 0.35).set_trans(Tween.TRANS_SINE)
+				p.sfx_file("res://audio/moves/czernobog-huff.mp3", 0.5, 0.5)],
+			[0.85, func():
+				var t: Tween = tw(hand)
+				t.tween_property(hand, "flick_k", -0.6, 0.08).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+				t.tween_property(hand, "flick_k", 0.0, 0.5)],
+			[0.92, func():
+				p.flash(1.0, 1.5, Color(1, 1, 1))
+				p.music_stop(0.02)
+				p.sfx_file("res://audio/moves/minnow-flick.mp3", 0.5, 0.9)],
+			[2.5, func():
+				if not box.star.cracked:
+					box.star.crack(p.world, targets, p.cam)
+				p.sfx("boom")
+				p.sfx_file("res://cine/audio/sparkle.mp3", 1.0, 0.9)
+				p.shake(1.0)
+				p.flash(0.6, 0.6, Color(1.0, 0.85, 0.5))
+				roo.bonk(1.4)
+				if remy_on_pillow:
+					# the Boom bounces Remy clean out of the box, off toward the kid's bed
+					roo.hop(2.6, 0.9, Vector3(-6.2, 1.2, -6.6))
+					var tv: Tween = tw(roo)
+					tv.tween_property(roo, "shrink", 0.001, 0.25).set_delay(0.65)
+					tv.tween_callback(func(): roo.visible = false)
+				else:
+					roo.hop(0.8, 0.6, REMY_AT)
+				tw(arena).tween_property(arena.env, "ambient_light_energy", 0.22, 1.0)],
+			[3.1, func(): p.music("czernobog", 1.5, 0.8, 9.0)],
+		], "len": 6.2, "tap_after": 4.0})
+
+	# 27. Three quick shots: toy silhouettes (no toy you could name, so nobody safe reads as
+	#     caught) tumble through spinning doors, spinning, twirling and flipping. (Whooshes.)
+	var sil_at := [SPOTS.rex, SPOTS.crookhook, SPOTS.rockfish]
+	var sil := []
+	for i in sil_ids.size():
+		sil.append(p.actor("sil%d" % i))
+	var tumble_sil := func(i: int, dur: float) -> void:
+		if i < sil.size():
+			tumble("sil%d" % i, portals[i], dur, TUMBLE_KINDS[i])
+	S.append({"n": 27, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(5)
+			arena.env.ambient_light_energy = 0.22
+			if not remy_on_pillow:
+				put(roo, REMY_AT)
+				roo.yaw = 0.6
+				roo.p_dizzy = 1.0
+			put(w, WANDA_AT, Vector3(0.6, 1.0, -3.0))
+			w.p_tremble = 0.4
+			portals[0].position = D0
+			portals[1].position = D1
+			portals[2].position = D2
+			for i in sil.size():
+				put(sil[i], sil_at[i], RIP_AT)
+				sil[i].p_tremble = 0.4,
+		"cam": {"from": {"pos": Vector3(-1.4, 1.8, 6.0), "look": sil_at[0] + Vector3(-0.6, 1.4, 0.6), "fov": 42.0},
+			"to": {"pos": Vector3(-2.2, 2.4, 6.4), "look": D0 + Vector3(0.4, -0.6, 0), "fov": 40.0},
+			"move": 1.8, "ease": "inout"},
+		"ev": [
+			[0.05, func():
+				tw(portals[0]).tween_property(portals[0], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				p.sfx("pop")],
+			[0.25, func():
+				tumble_sil.call(0, 1.5)
+				p.sfx("whoosh")],
+			[2.3, func():
+				p.recam({"from": {"pos": Vector3(4.6, 1.5, 4.4), "look": SPOTS.crookhook + Vector3(0, 1.0, 0), "fov": 40.0},
+					"to": {"pos": Vector3(3.4, 2.4, 7.0), "look": D1 + Vector3(0, -0.5, 0), "fov": 40.0},
+					"move": 1.9, "ease": "inout"}, "cut"), "fx"],
+			[2.4, func():
+				tw(portals[1]).tween_property(portals[1], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				p.sfx("pop")],
+			[2.6, func():
+				tumble_sil.call(1, 1.5)
+				p.sfx("whoosh")],
+			[4.6, func():
+				p.recam({"from": {"pos": Vector3(4.2, 1.2, 3.2), "look": SPOTS.rockfish + Vector3(0, 1.0, 0), "fov": 42.0},
+					"to": {"pos": Vector3(3.0, 2.2, 6.4), "look": D2 + Vector3(0, -0.4, 0), "fov": 40.0},
+					"move": 1.9, "ease": "inout"}, "cut"), "fx"],
+			[4.7, func():
+				tw(portals[2]).tween_property(portals[2], "open", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				p.sfx("pop")],
+			[4.9, func():
+				tumble_sil.call(2, 1.5)
+				p.sfx("whooshBig")],
+		], "len": 7.0, "tap_after": 4.0})
+
+	# 28. Medium on the Hunter. His net swoops over Remy and a pile of toys. He snatches one
+	#     big shard. HUNTER: "One shard for the Master. And a net full of toys."
+	#     (The Remy run: the Boom bounced Remy onto the kid's pillow, so he isn't in the net.)
+	var pile_spots := [Vector3(-2.95, 0, -1.95), Vector3(-1.6, 0, -2.95), Vector3(-2.85, 0, -3.0)]
+	var shard_at := Vector3(-0.45, 0.32, -1.75)
+	S.append({"n": 28, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(5)
+			space_door(1.0)
+			hunter_look(0.0, 0.8)
+			cape.visible = true
+			if not remy_on_pillow:
+				put(roo, REMY_AT, Vector3(0.6, 0, -1.8))
+				roo.p_dizzy = 0.8
+				roo.p_tremble = 0.3
+			for i in pile.size():
+				var a = _pile_actor(i)
+				put(a, pile_spots[i % pile_spots.size()], Vector3(0.6, 0, -1.8))
+				a.p_dizzy = 0.6
+				a.p_tremble = 0.3
+			h.place(RIM, -PI * 0.5 + 0.6)
+			h.visible = true
+			h.p_arm_f = ha(0.0)
+			big_shard.visible = true
+			big_shard.global_position = shard_at
+			big_shard.scale = Vector3.ONE * 1.5,
+		"cam": {"from": {"pos": Vector3(2.6, 2.0, 1.9), "look": Vector3(0.3, 1.2, -3.2), "fov": 42.0},
+			"to": {"pos": Vector3(1.7, 1.75, 1.0), "look": Vector3(-0.9, 1.0, -2.4), "fov": 40.0},
+			"move": 3.6, "ease": "inout"},
+		"ev": [
+			[0.3, func():
+				h.hop(0.55, 0.6, Vector3(0.35, 0, -2.85))
+				p.sfx("jump")],
+			[0.95, func():
+				footfall(1.0)
+				h.turn_toward(NET_AT, 0.35)],
+			[1.4, func():
+				h.pose_to({"p_arm_f": ha(-0.5), "p_lean": -0.2}, 0.25)
+				p.sfx("whoosh")],
+			[1.65, func():
+				h.pose_to({"p_arm_f": ha(1.4), "p_lean": 0.2}, 0.15, 0.4, 0.4)
+				net1.throw_to(_hand(h), NET_AT, 0.8, 1.8)
+				p.sfx("whooshBig")],
+			[2.45, func():
+				p.sfx_file("land", 0.7, 0.8)
+				p.sfx("softHit")
+				rope1.visible = true
+				for i in pile.size():
+					_pile_actor(i).gasp(1.0)],
+			[2.5, func():
+				if not remy_on_pillow:
+					roo.gasp(1.2)],
+			[2.95, func(): h.walk_to(Vector3(0.1, 0, -2.15), 0.6)],
+			[3.6, func():
+				h.turn_toward(shard_at, 0.2)
+				h.pose_to({"p_arm_f": ha(0.9), "p_lean": 0.25}, 0.2)
+				var from: Vector3 = big_shard.global_position
+				var lift := func(k: float) -> void:
+					big_shard.global_position = from.lerp(_hand(h) + Vector3(0, 0.15 * k, 0), k)
+				tw(big_shard).tween_method(lift, 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+				p.sfx("coin")],
+			[4.0, func():
+				h.pose_to({"p_arm_f": ha(1.6), "p_lean": -0.1, "p_head": 0.2}, 0.35)
+				var hold := func(_k: float) -> void:
+					big_shard.global_position = _hand(h) + Vector3(0, 0.12, 0)
+				tw(big_shard).tween_method(hold, 0.0, 1.0, 6.0)
+				p.sfx("star", 1.0)],
+		], "line_at": 4.9})
+
+	# 29. The TwinForge. Wanda swings her ladle. WHUMP, right on his helmet, and he wobbles. A
+	#     second net drops over her. HUNTER: "And the forge-keeper. The Master needs you."
+	var w_net := Vector3(0.15, 0.24, -6.5)
+	S.append({"n": 29, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(5)
+			space_door(1.0)
+			hunter_look(0.0, 0.8)
+			cape.visible = true
+			put(w, WANDA_AT)
+			hammer.visible = false
+			ladle.visible = true
+			ladle.position = Vector3(0.12, 0.95, 0.16)
+			ladle.rotation = Vector3(0, 0, 0.3)
+			ladle.scale = Vector3.ONE
+			h.place(Vector3(1.25, 0.24, -6.25))
+			h.face(WANDA_AT)
+			h.visible = true
+			h.p_arm_f = ha(0.0)
+			w.face(h.at),
+		"cam": {"from": {"pos": Vector3(-0.95, 1.75, -3.7), "look": Vector3(0.55, 1.5, -6.5), "fov": 46.0},
+			"to": {"pos": Vector3(-0.75, 1.7, -3.85), "look": Vector3(0.6, 1.45, -6.5), "fov": 44.0},
+			"move": 2.8, "ease": "inout"},
+		"ev": [
+			[0.4, func():
+				w.pose_to({"p_lean": 0.3, "p_head": -0.15, "p_jaw": 0.5}, 0.25)
+				p.sfx_file("select", 0.7, 0.3)],
+			[0.8, func():
+				w.hop(0.35, 0.45, w_net)
+				p.sfx("jump")],
+			[1.3, func():
+				# she leaps at him, ladle high, and brings it down on his helmet at the top
+				w.pose_to({"p_arm_f": 1.4}, 0.2)
+				w.hop(0.6, 0.62, Vector3(0.75, 0.24, -6.36))
+				var helm := func(lift: float) -> void: ladle_aim(head_pos() + Vector3(0, 0.12, 0), lift)
+				tw(ladle).tween_method(helm, 0.3, 1.6, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)],
+			[1.7, func():
+				w.pose_to({"p_arm_f": -0.2, "p_lean": 0.35}, 0.12, 0.3, 0.4)
+				var helm := func(lift: float) -> void: ladle_aim(head_pos() + Vector3(0, 0.12, 0), lift)
+				var t: Tween = tw(ladle)
+				t.tween_method(helm, 1.6, 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				t.tween_method(helm, 0.0, 0.7, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				t.tween_callback(func():
+					ladle.position = Vector3(0.12, 0.95, 0.16)
+					ladle.scale = Vector3.ONE
+					ladle.rotation = Vector3(0, 0, 0.6)
+					tw(ladle).tween_property(ladle, "rotation:z", -1.2, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))],
+			[1.84, func():
+				p.sfx_file("res://audio/moves/pumpkin-thonk.mp3", 0.8, 1.0)
+				p.sfx_file("res://audio/moves/hunter-clank.mp3", 1.1, 0.7)
+				p.sfx("softHit")
+				Props.sparks(p.world, head_pos() + Vector3(0, 0.1, 0), 18, Color(1.6, 1.5, 1.2), 1.6)
+				h.bonk(0.35)
+				h.pose_to({"p_lean": -0.25, "p_head": 0.3}, 0.1, 0.5, 0.4)
+				var t: Tween = tw(h)
+				for i in 5:
+					t.tween_property(h, "spin_z", 0.1 * (1.0 if i % 2 == 0 else -1.0) * (1.0 - i * 0.18), 0.12)
+				t.tween_property(h, "spin_z", 0.0, 0.12)],
+			[2.0, func():
+				# she bounces back off him, onto the spot the net is coming down on
+				w.hop(0.25, 0.4, w_net)],
+			[2.6, func():
+				h.pose_to({"p_arm_f": ha(1.5), "p_head": 0.15}, 0.3)
+				p.sfx("whoosh")],
+			[2.8, func(): net2.drop_on(w_net, 3.2, 0.45)],
+			[3.25, func():
+				p.sfx_file("land", 0.55, 1.0)
+				p.sfx("bigHit")
+				p.shake(0.3)
+				rope2.visible = true
+				ladle.visible = false   # knocked out of her hand under the net
+				w.gasp(1.0)
+				w.p_tremble = 0.5
+				h.pose_to({"p_arm_f": ha(0.6)}, 0.4)],
+		], "line_at": 4.2})
+
+	# 30. Close on the net. Wanda kicks and wriggles as he drags both nets out through the
+	#     little door. WANDA: "Let go of me, you big tin can!"
+	var n1_at := Vector3(1.0, 0.24, -6.9)
+	var ev30 := []
+	wriggle(0.1, 6.6, ev30)
+	ev30.append([3.6, func():
+		h.pose_to({"p_lean": -0.35, "p_arm_f": ha(0.9)}, 0.2, 0.25, 0.3)
+		p.sfx_file("whoosh", 0.7, 0.4)
+		drag(net2, [w], net2.global_position.lerp(DOOR_IN, 0.18), 0.45)])
+	ev30.append([4.5, func():
+		p.recam({"to": {"pos": Vector3(2.1, 1.6, -4.55), "look": door + Vector3(-0.4, -0.5, 0.5), "fov": 40.0},
+			"move": 2.6, "ease": "inout"}, "glide"), "fx"])
+	ev30.append([4.6, func():
+		h.pose_to({"p_lean": -0.35, "p_arm_f": ha(0.9)}, 0.2)
+		h.walk_to(DOOR_IN + Vector3(0, 0, -1.2), 1.6, false)
+		var toys1 := []
+		if not remy_on_pillow:
+			toys1.append(roo)
+		for i in pile.size():
+			toys1.append(_pile_actor(i))
+		drag(net1, toys1, DOOR_IN + Vector3(0, 0, -1.3), 2.4, Tween.EASE_IN)
+		p.sfx_file("whoosh", 0.55, 0.5)])
+	ev30.append([6.1, func():
+		h.visible = false
+		cape.visible = false
+		drag(net2, [w], DOOR_IN + Vector3(0, 0, -1.2), 2.2, Tween.EASE_IN)])
+	ev30.append([8.4, func():
+		net2.wobble = 0.0
+		w.p_tremble = 0.0
+		w.visible = false
+		net1.visible = false
+		net2.visible = false
+		rope1.visible = false
+		rope2.visible = false])
+	S.append({"n": 30, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(5)
+			space_door(1.0)
+			hunter_look(0.0, 0.8)
+			cape.visible = true
+			put(w, w_net, Vector3(0.6, 0.24, -4.6))
+			ladle.visible = false   # lost under the net in 29
+			net2.visible = true
+			net2.global_position = w_net
+			net2.scale = Vector3.ONE
+			net1.visible = true
+			net1.global_position = n1_at
+			net1.scale = Vector3.ONE
+			if not remy_on_pillow:
+				put(roo, n1_at + Vector3(0.2, 0, 0.3), Vector3(0.6, 0.24, -4.6))
+				roo.p_tremble = 0.5
+			var offs := [Vector3(-0.45, 0, -0.2), Vector3(0.4, 0, -0.35), Vector3(-0.2, 0, 0.45)]
+			for i in pile.size():
+				var a = _pile_actor(i)
+				put(a, n1_at + offs[i % 3], Vector3(0.6, 0.24, -4.6))
+				a.p_tremble = 0.4
+			h.place(DOOR_IN)
+			h.face(w_net)
+			h.visible = true
+			h.p_arm_f = ha(0.9)
+			rope1.visible = true
+			rope2.visible = true,
+		"cam": {"from": {"pos": Vector3(-0.75, 1.88, -4.3), "look": w_net + Vector3(0.1, 0.92, 0), "fov": 45.0},
+			"to": {"pos": Vector3(-0.6, 1.8, -4.45), "look": w_net + Vector3(0.08, 0.88, 0), "fov": 42.0},
+			"move": 0.6, "ease": "inout"},
+		"ev": ev30, "line_at": 1.2, "hold": 1.8, "min_len": 8.8})
+
+	# 31. Wide. The hand pulls back. The rip zips shut into a scar, then it's gone. Through the
+	#     open door, far down the Star Bridge, a crack of the Gloom stays open (where he went).
+	#     The door slams. The bridge's lights go out one by one. (Distant thunder, then quiet.)
+	var ev31 := []
+	ev31.append([0.3, func():
+		tw(hand).tween_method(hand_reach, 1.0, 0.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tw(hand_shadow).tween_property(hand_shadow, "amount", 0.0, 1.0)
+		p.sfx_file("res://audio/moves/czernobog-swoop.mp3", 0.6, 0.6)])
+	ev31.append([1.7, func():
+		hand.visible = false
+		hand.steam = 0.0
+		var t: Tween = tw(rip)
+		t.tween_property(rip, "eyes_open", 0.0, 0.3)
+		t.tween_property(rip, "zip", 1.0, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		t.parallel().tween_property(rip, "scar", 1.0, 0.6)
+		t.tween_property(rip, "scar", 0.0, 1.2).set_delay(0.3)
+		t.tween_callback(func(): rip.open = 0.0)
+		p.sfx_file("res://audio/moves/sword-draw.mp3", 0.6, 0.6)
+		p.sfx_file("res://audio/moves/glass-pop.mp3", 0.5, 0.5)])
+	ev31.append([2.2, func():
+		var t: Tween = tw(storm)
+		t.tween_property(storm, "grow", 0.0, 3.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw(dress).tween_property(dress, "wind", 0.0, 2.0)])
+	ev31.append([4.05, func():
+		tw(box).tween_property(box, "door_open", 0.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw(box.pocket).tween_property(box.pocket, "open", 0.0, 0.2).set_delay(0.18)
+		tw(door_fx).tween_property(door_fx, "amount", 0.0, 0.2).set_delay(0.12)
+		tw(back_glow).tween_callback(func(): back_glow.visible = false).set_delay(0.25)
+		p.music_stop(0.9)])
+	ev31.append([4.3, func():
+		p.sfx("bigHit")
+		p.sfx_file("block", 0.55, 0.9)
+		p.shake(0.4)])
+	for i in 9:
+		ev31.append([4.9 + i * 0.3, func():
+			lamps.set_lit(i, false)
+			p.sfx_file("select", 0.62 - i * 0.015, 0.14)])
+	ev31.append([5.5, func(): p.sfx_file("thunder", 0.5, 0.22), "fx"])
+	S.append({"n": 31, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(5)
+			space_door(1.0)
+			gloom_set_far_rip(1.0)
+			lamps.all_lit(true),
+		"cam": {"from": {"pos": Vector3(3.5, 3.4, 3.4), "look": Vector3(0.8, 3.15, -7.2), "fov": 52.0},
+			"to": {"pos": Vector3(3.2, 3.3, 2.6), "look": Vector3(1.4, 2.1, -7.6), "fov": 44.0},
+			"move": 7.6, "ease": "inout"},
+		"len": 8.4, "tap_after": 5.0, "ev": ev31})
+
+	# 32. Quiet. A slow pan across the dark room to the kid's pillow: Battle Rex, Ragin'
+	#     Rockfish and Spooky Tree tucked under the kid's arm, your toy among them (the kid stays
+	#     under the quilt; never a face). The music box comes back.
+	#     NARRATOR: "A few toys stayed safe, tucked in tight with the kid. One of them was you."
+	S.append({"n": 32, "in": {"kind": "dip", "dur": 1.4, "open": 1.6},
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(0)
+			space_door(0.0)
+			lamps.all_lit(false)
+			arena.env.ambient_light_energy = 0.32
+			arena.sun.light_energy = 0.55
+			sleeper.visible = true
+			hero_quilt.visible = true
+			dress.mb_play = 0.0
+			tuck_all(),
+		"music": {"track": MUSICBOX, "fade": 3.5, "vol": 0.5},
+		"cam": {"from": {"pos": Vector3(-4.2, 3.4, -3.0), "look": Vector3(-7.4, 1.8, -8.4), "fov": 44.0},
+			"to": {"pos": Vector3(-7.15, 2.45, -7.55), "look": HERO_BED + Vector3(-0.15, 0.42, -0.25), "fov": 36.0},
+			"move": 5.0, "ease": "inout", "drift": Vector3(0.0, 0.0, 0.025)},
+		"line_at": 1.6, "hold": 1.8})
+
+	# 33. Low on the floor by the empty anvils. A tiny glow flickers awake. It's Pip.
+	#     PIP: "Ow. Hi! I'm Pip. The last spark off Wanda's anvil."
+	var pip_at := Vector3(-1.7, 0.84, -6.05)
+	S.append({"n": 33, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(0)
+			lamps.all_lit(false)
+			pip.place(pip_at)
+			pip.glow = 0.0
+			pip.awake = false
+			pip.worry = 0.0
+			pip.float_amt = 0.0
+			pip.spin = 0.0
+			pip.face(Vector3(-1.1, 0.8, -4.7)),
+		"cam": {"from": {"pos": Vector3(-1.0, 0.82, -4.65), "look": pip_at + Vector3(0, 0.3, -0.3), "fov": 40.0},
+			"to": {"pos": Vector3(-1.15, 0.78, -4.85), "look": pip_at + Vector3(0, 0.22, -0.2), "fov": 37.0},
+			"move": 2.2, "ease": "inout"},
+		"ev": [
+			[0.9, func():
+				var t: Tween = tw(pip)
+				for g in [0.45, 0.05, 0.7, 0.15, 1.0]:
+					t.tween_property(pip, "glow", g, 0.16)
+				p.sfx_file("res://cine/audio/sparkle.mp3", 1.5, 0.35)],
+			[1.9, func():
+				pip.awake = true
+				pip.hop(0.22, 0.45, pip_at + Vector3(0, 0.16, 0))
+				tw(pip).tween_property(pip, "float_amt", 1.0, 0.6)
+				p.sfx_file("jump", 1.9, 0.3)],
+		],
+		"ev_line": [[0.75, func(): pip.hop(0.12, 0.3)]],
+		"line_at": 3.0})
+
+	# 34. Pip's view of the cracked star, the empty box and the empty TwinForge. Pip spins
+	#     around, worried. PIP: "Everyone's gone. Even Wanda! That hunter took her to his Master."
+	var pip18 := Vector3(-1.42, 1.0, -5.92)
+	var pip18_end := Vector3(-0.85, 1.05, -5.55)
+	S.append({"n": 34, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(0)
+			lamps.all_lit(false)
+			pip.place(pip18)
+			pip.glow = 1.0
+			pip.awake = true
+			pip.float_amt = 1.0
+			pip.worry = 0.0
+			pip.spin = 0.0
+			pip.face(star_pos),
+		"cam": {"from": {"pos": Vector3(-1.05, 1.0, -5.0), "look": star_pos + Vector3(0, -0.1, 0), "fov": 48.0},
+			"to": {"pos": Vector3(-1.6, 1.25, -4.75), "look": Vector3(0.9, 0.85, -7.3), "fov": 44.0},
+			"move": 3.4, "delay": 0.9, "ease": "inout"},
+		"ev": [
+			[0.3, func():
+				tw(pip).tween_property(pip, "worry", 1.0, 0.4)
+				tw(pip).tween_property(pip, "spin", TAU * 2.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				p.sfx_file("whoosh", 1.6, 0.25)],
+			[1.4, func():
+				tw(pip).tween_property(pip, "at", pip18_end, 2.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)],
+			[3.6, func():
+				pip.spin = 0.0
+				pip.face(Vector3(-1.6, 1.25, -4.75))],
+		],
+		"line_at": 3.6})
+
+	# 35. Pip points up at the cracked Forge Star, then at the spinning doors.
+	#     PIP: "And the Forge Star's broken. Its Star Shards flew into every world in the toy
+	#     box. Find the Star Shards, fix the Forge Star, and everyone comes home. Before the kid
+	#     wakes up!"  (Pip has no arms: Pip points by darting, a little trail behind.)
+	var pip35 := Vector3(-0.9, 1.2, -5.3)
+	S.append({"n": 35, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(0)
+			lamps.all_lit(false)
+			pip.place(pip35)
+			pip.glow = 1.0
+			pip.awake = true
+			pip.float_amt = 1.0
+			pip.worry = 0.6
+			pip.spin = 0.0
+			pip.face(star_pos)
+			portals[0].position = D0
+			portals[1].position = D1
+			portals[2].position = D2,
+		# inside the box, just behind its front wall (the dressed wall's rope would fill the frame)
+		"cam": {"from": {"pos": Vector3(0.35, 1.35, -4.45), "look": pip35.lerp(star_pos, 0.5), "fov": 50.0},
+			"to": {"pos": Vector3(0.45, 1.3, -4.4), "look": pip35.lerp(star_pos, 0.55), "fov": 48.0},
+			"move": 3.0, "ease": "inout"},
+		"ev": [
+			[0.6, func():
+				# up at the cracked star
+				var t: Tween = tw(pip)
+				t.tween_property(pip, "at", star_pos + Vector3(0.6, -0.35, 0.5), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				t.tween_interval(0.5)
+				t.tween_property(pip, "at", pip35 + Vector3(0, 0.2, 0), 0.6).set_trans(Tween.TRANS_SINE)
+				p.sfx_file("res://cine/audio/sparkle.mp3", 1.3, 0.3)],
+		],
+		"ev_line": [
+			# "...flew into every world in the toy box": the doors, spinning
+			[3.6, func():
+				p.recam({"from": {"pos": Vector3(0.4, 2.2, 7.6), "look": Vector3(0.6, 2.9, 1.8), "fov": 54.0},
+					"to": {"pos": Vector3(0.2, 2.0, 7.0), "look": Vector3(0.4, 3.0, 1.8), "fov": 52.0},
+					"move": 5.0, "ease": "inout"}, "dip", 0.35)
+				pip.place(Vector3(0.0, 2.2, 5.6))
+				pip.face(D1)
+				for i in 3:
+					portals[i].open = 0.0
+					tw(portals[i]).tween_property(portals[i], "open", 1.0, 0.5).set_delay(0.3 + 0.35 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				p.sfx("pop"), "fx"],
+			[4.4, func():
+				var t: Tween = tw(pip)
+				for d in [D0, D1, D2]:
+					t.tween_property(pip, "at", (d as Vector3).lerp(Vector3(0.0, 2.2, 5.6), 0.55), 0.55).set_trans(Tween.TRANS_SINE)
+					t.tween_interval(0.35)
+				p.sfx_file("whoosh", 1.7, 0.2)],
+			# "...and everyone comes home. Before the kid wakes up!": back on Pip, by the anvils
+			[9.4, func():
+				for i in 3:
+					tw(portals[i]).tween_property(portals[i], "open", 0.0, 0.4)
+				p.recam({"from": {"pos": Vector3(-0.3, 1.3, -4.4), "look": pip35, "fov": 40.0},
+					"to": {"pos": Vector3(-0.4, 1.25, -4.5), "look": pip35, "fov": 38.0},
+					"move": 4.0, "ease": "inout"}, "dip", 0.35)
+				pip.place(pip35)
+				pip.face(Vector3(-0.3, 1.3, -4.4))
+				pip.worry = 0.2, "fx"],
+			[10.5, func(): pip.hop(0.15, 0.3)],
+		],
+		"line_at": 1.9, "hold": 1.2})
+
+	# 36. Two-shot. Pip hops onto your toy's shoulder.
+	#     PIP: "I'll ask the questions. You do the bopping. Deal?"
+	S.append({"n": 36, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(0)
+			lamps.all_lit(false)
+			sleeper.visible = true
+			hero_quilt.visible = true
+			tuck_all()
+			hero_a.face(Vector3(-6.7, 1.6, -6.9))
+			hero_a.spin_z = 0.3
+			pip.place(Vector3(-7.2, 3.1, -6.6))
+			pip.glow = 1.0
+			pip.awake = true
+			pip.worry = 0.0
+			pip.spin = 0.0
+			pip.float_amt = 1.0
+			pip.visible = false,
+		"cam": {"from": {"pos": Vector3(-6.55, 2.5, -6.55), "look": Vector3(-8.45, 2.0, -7.95), "fov": 35.0},
+			"to": {"pos": Vector3(-6.75, 2.4, -6.75), "look": HERO_STAND + Vector3(0, 0.55, 0), "fov": 33.0},
+			"move": 2.0, "ease": "inout"},
+		"ev": [
+			[0.3, func():
+				tw(hero_a).tween_property(hero_a, "spin_z", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+				hero_a.hop(0.3, 0.45, HERO_STAND)
+				p.sfx_file("jump", 1.3, 0.3)],
+			[0.9, func():
+				hero_a.face(Vector3(-6.75, 1.6, -6.75))
+				hero_a.pose_to({"p_arm_out": 0.3}, 0.3)],
+			[1.1, func():
+				pip.visible = true
+				pip.face(Vector3(-6.75, 2.4, -6.75))
+				var from: Vector3 = pip.at
+				var sh: Vector3 = HERO_STAND + Vector3(0, hero_a.height() * 0.9, 0) + hero_a.global_basis * Vector3(0, 0, 0.22)
+				var arc := func(k: float) -> void:
+					var q := from.lerp(sh, k)
+					q.y += 0.6 * sin(k * PI)
+					pip.at = q
+				tw(pip).tween_method(arc, 0.0, 1.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				p.sfx_file("res://cine/audio/sparkle.mp3", 1.6, 0.3)],
+			[1.95, func():
+				pip.hop(0.1, 0.22)
+				pip.float_amt = 0.25
+				p.sfx_file("jump", 2.0, 0.25)
+				hero_a.pose_to({"p_look": 0.5, "p_head": 0.15, "p_excite": 0.6}, 0.3, 1.2, 0.5)],
+		],
+		"line_at": 2.7, "hold": 1.3})
+
+	# 37. Title: "TWINFORGE: The Great Toy Box Mix-Up", over the sleeping room, the music box
+	#     swelling. A slow crane up, then a gentle fade.
+	S.append({"n": 37, "in": DIP,
+		"setup": func():
+			clear_stage()
+			after_boom()
+			gloom_state(0)
+			lamps.all_lit(false)
+			sleeper.visible = true
+			hero_quilt.visible = true
+			tuck_all(false)
+			put(hero_a, HERO_STAND, Vector3(-6.75, 1.6, -6.75)),
+		"cam": {"from": {"pos": Vector3(3.0, 5.2, 8.6), "look": Vector3(-2.6, 1.6, -6.6), "fov": 44.0},
+			"to": {"pos": Vector3(2.4, 6.6, 9.8), "look": Vector3(-2.6, 2.4, -6.6), "fov": 44.0},
+			"move": 7.6, "ease": "inout"},
+		"ev": [
+			[0.6, func():
+				p.music_level(0.85, 2.0)
+				title_card()
+				p.sfx("star", 1.0)
+				p.sfx_file("res://cine/audio/sparkle.mp3", 0.9, 0.6)],
+			[6.0, func():
+				p.music_stop(1.8)
+				p.fade_to(1.0, 1.5)],
+		], "len": 7.6, "tap_after": 2.5})
+
+	S.sort_custom(func(a, b): return int(a.n) < int(b.n))
+	return S
