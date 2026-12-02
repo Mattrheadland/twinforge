@@ -64,12 +64,13 @@ const HERO_IN := Vector3(-1.35, 0, 0.78)      # shot 1: a few steps in
 const REMY_IN := Vector3(-1.55, 0, 0.32)
 const PIP_IN := Vector3(-1.15, 0.95, 0.42)
 const HERO_C := Vector3(-0.98, 0, 0.12)       # at the cauldron (shots 2, 5's cutaway, 10)
-const REMY_C := Vector3(-0.22, 0, -0.27)      # shot 2: Remy right at it, pawing
-const REMY_BACK := Vector3(0.4, 0, -0.18)     # ... then jumped back by the stool
+const REMY_BACK := Vector3(0.4, 0, -0.18)     # by the stool (shots 5, 10 to 12)
+const REMY_C2 := Vector3(-1.02, 0, -0.5)      # shot 2: at the cauldron's door side, pawing
+const REMY_J2 := Vector3(-1.32, 0, -0.12)     # ... and jumped back
 const PIP_C := Vector3(-0.62, 0.92, -0.2)
 const PIP_11 := Vector3(-0.32, 0.86, 0.12)
 const HERO_11 := Vector3(-0.72, 0, 0.42)
-const PIP_13 := Vector3(0.4, 1.0, -1.38)      # at the window
+const PIP_13 := Vector3(0.05, 1.05, -1.3)     # left of the window, clear of the camera's view through it
 const HERO_13 := Vector3(0.78, 0, -1.12)
 const REMY_13 := Vector3(1.32, 0, -1.18)
 const REMY_14 := Vector3(-2.02, 0, 0.82)      # at the door, nose out
@@ -225,12 +226,11 @@ func _shadows() -> void:
 	shadows[0].add_child(star_glint)
 	star_glint.position = Vector3(0, 0.3, 0.12)
 	var sm := MeshInstance3D.new()
-	sm.mesh = Props.star_mesh(0.05, 0.022, 0.018)
+	sm.mesh = Props.star_mesh(0.065, 0.028, 0.02)   # in the XY plane: it faces out of the shadow's chest
 	var gm := StandardMaterial3D.new()
 	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	gm.albedo_color = Color(2.4, 1.8, 0.6)
 	sm.material_override = gm
-	sm.rotation.x = PI * 0.5
 	star_glint.add_child(sm)
 	Props.halo(star_glint, Vector3.ZERO, 0.32, Color(1.0, 0.8, 0.35), 0.9)
 	star_glint.visible = false
@@ -505,8 +505,8 @@ func shots(_pl) -> Array:
 	cut(s1, 2.5, {"from": {"pos": S(Vector3(-1.05, 1.05, 1.15)), "look": S(Vector3(-1.75, 1.18, 1.86)), "fov": 38.0},
 		"to": {"pos": S(Vector3(-1.1, 1.06, 1.12)), "look": S(Vector3(-1.72, 1.15, 1.86)), "fov": 36.0}, "move": 1.4, "ease": "inout"})
 	# back on Pip and your toy in the doorway's light for the line (settled 0.6 s ahead of it)
-	cut(s1, 3.5, {"from": {"pos": S(Vector3(-0.2, 0.95, 0.15)), "look": S(Vector3(-1.25, 0.75, 0.6)), "fov": 40.0},
-		"to": {"pos": S(Vector3(-0.27, 0.94, 0.18)), "look": S(Vector3(-1.25, 0.77, 0.6)), "fov": 38.5}, "move": 0.5, "ease": "out"})
+	cut(s1, 3.5, {"from": {"pos": S(Vector3(0.38, 0.86, 0.02)), "look": S(Vector3(-1.32, 0.6, 0.56)), "fov": 37.0},
+		"to": {"pos": S(Vector3(0.32, 0.85, 0.04)), "look": S(Vector3(-1.32, 0.61, 0.56)), "fov": 36.0}, "move": 0.5, "ease": "out"})
 	after_line(s1, 0.2, func():
 		if remy != hero_a:
 			remy.turn_toward(cauldron, 0.5)
@@ -520,19 +520,17 @@ func shots(_pl) -> Array:
 		"setup": func():
 			clear_stage()
 			to_shack()
-			put(hero_a, S(HERO_C + Vector3(-0.25, 0, 0.2)), cauldron)
 			if remy != hero_a:
-				put(remy, S(REMY_C + Vector3(-0.35, 0, 0.35)), cauldron)
-			pip_at(S(PIP_C + Vector3(-0.2, 0, 0.15)), cauldron, 0.7)
+				put(hero_a, S(Vector3(-1.62, 0, 0.42)), cauldron)
+			put(remy, S(Vector3(-1.45, 0, -0.05)), cauldron)
+			pip_at(S(Vector3(-0.85, 0.95, -0.15)), cauldron, 0.7)
 			pip.worry = 0.6,
 		"music": {"track": MUSIC, "fade": 1.5, "vol": 0.2},
-		"cam": {"from": {"pos": S(Vector3(0.12, 0.5, 0.5)), "look": S(Vector3(-0.5, 0.42, -0.8)), "fov": 40.0},
-			"to": {"pos": S(Vector3(0.05, 0.52, 0.42)), "look": S(Vector3(-0.52, 0.44, -0.82)), "fov": 38.0},
+		"cam": {"from": {"pos": S(Vector3(0.42, 0.6, 0.32)), "look": S(Vector3(-0.7, 0.4, -0.66)), "fov": 40.0},
+			"to": {"pos": S(Vector3(0.36, 0.6, 0.26)), "look": S(Vector3(-0.72, 0.4, -0.68)), "fov": 38.0},
 			"move": 2.0, "ease": "inout"},
 		"ev": [
-			[0.2, func():
-				if remy != hero_a:
-					remy.walk_to(S(REMY_C), 0.6)],
+			[0.2, func(): remy.walk_to(S(REMY_C2), 0.6)],
 			[0.9, func():
 				# a whine, and a paw at the cold iron
 				p.sfx_file(YELP, 1.25, 0.3)
@@ -545,9 +543,8 @@ func shots(_pl) -> Array:
 				p.sfx_file(BUBBLE, 1.0, 0.85)
 				tw(shack).tween_property(shack, "bubble", 1.0, 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)],
 			[3.0, func():
-				if remy != hero_a:
-					startle(remy, cauldron, 0.8)
-					remy.walk_to(S(REMY_BACK), 0.5, false)
+				startle(remy, cauldron, 0.8)
+				remy.walk_to(S(REMY_J2), 0.5, false)
 				pip_flinch(cauldron)],
 			[3.3, func():
 				if hero_a != remy:
@@ -627,14 +624,14 @@ func shots(_pl) -> Array:
 			to_gloom()
 			_wanda_home()
 			_shadows_stand(),
-		"cam": {"from": {"pos": cam_close + TO_CAM * 0.4, "look": face_w, "fov": 34.0},
-			"to": {"pos": cam_close, "look": face_w + Vector3(0, 0.02, 0), "fov": 33.0},
+		"cam": {"from": {"pos": cam_close + TO_CAM * 0.4 + Vector3(0, -0.1, 0), "look": face_w + Vector3(0, -0.14, 0), "fov": 34.0},
+			"to": {"pos": cam_close + Vector3(0, -0.1, 0), "look": face_w + Vector3(0, -0.12, 0), "fov": 33.0},
 			"move": 1.6, "ease": "inout"},
 		"ev": [
 			[0.6, func():
 				# leans close, as if telling a secret
 				if wanda:
-					wanda.pose_to({"p_lean": 0.32, "p_head": -0.12}, 0.4)],
+					wanda.pose_to({"p_lean": 0.18, "p_head": 0.06}, 0.4)],
 			[1.4, func():
 				# the wink: a tilt of the head, a twinkle
 				if wanda:
@@ -649,18 +646,23 @@ func shots(_pl) -> Array:
 		var c = shadows[0]
 		glint_cam.from.look = c.at + Vector3(0, 0.3, 0)
 		glint_cam.to.look = c.at + Vector3(0, 0.3, 0)
-		glint_cam.from.pos = c.at + Vector3(0, 0.38, 0) + TO_CAM * 0.95
-		glint_cam.to.pos = c.at + Vector3(0, 0.36, 0) + TO_CAM * 0.85
+		glint_cam.from.pos = c.at + Vector3(0, 0.36, 0) + TO_CAM * 1.65
+		glint_cam.to.pos = c.at + Vector3(0, 0.35, 0) + TO_CAM * 1.5
 		p.recam(glint_cam, "cut")
 		star_glint.visible = true
 		star_glint.scale = Vector3.ONE * 0.2
 		var t: Tween = tw(star_glint)
 		t.tween_property(star_glint, "scale", Vector3.ONE * 1.4, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		t.tween_property(star_glint, "scale", Vector3.ONE, 0.4)
-		tw(star_glint).tween_property(star_glint, "rotation:y", TAU, 1.2).set_trans(Tween.TRANS_SINE)
+		# a little rock side to side (a full spin would show it edge-on, a gold sliver)
+		star_glint.rotation.y = -0.35
+		var r: Tween = tw(star_glint)
+		r.tween_property(star_glint, "rotation:y", 0.35, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		r.tween_property(star_glint, "rotation:y", 0.0, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		p.sfx_file(SPARKLE, 1.7, 0.35))
-	var react_cam := {"from": {"pos": S(Vector3(-0.78, 0.62, -1.46)), "look": S(Vector3(-0.55, 0.62, -0.05)), "fov": 42.0},
-		"to": {"pos": S(Vector3(-0.74, 0.6, -1.42)), "look": S(Vector3(-0.55, 0.62, -0.05)), "fov": 40.0}, "move": 1.6, "ease": "inout"}
+	# from behind the cauldron, over the rim and the brew, down onto the faces lit green
+	var react_cam := {"from": {"pos": S(Vector3(-0.68, 1.02, -1.52)), "look": S(Vector3(-0.74, 0.6, -0.08)), "fov": 42.0},
+		"to": {"pos": S(Vector3(-0.68, 1.0, -1.46)), "look": S(Vector3(-0.74, 0.6, -0.08)), "fov": 40.0}, "move": 1.6, "ease": "inout"}
 	if not s5.has("cuts_after_line"):
 		s5["cuts_after_line"] = []
 	s5.cuts_after_line.append([0.15, glint_cam])
@@ -671,7 +673,7 @@ func shots(_pl) -> Array:
 		_brew_on(1.0)
 		_at_cauldron()
 		pip.worry = 0.2
-		pip.glow = 0.9
+		pip.glow = 0.6
 		hero_a.pose_to({"p_lean": 0.25, "p_head": -0.15, "p_excite": 0.4}, 0.3)
 		p.recam(react_cam, "cut")
 		var t: Tween = tw(pip)
@@ -719,8 +721,8 @@ func shots(_pl) -> Array:
 			_wanda_home()
 			_shadows_stand()
 			p.music_level(0.3, 1.2),
-		"cam": {"from": {"pos": cam_close + TO_CAM * 0.25, "look": face_w + Vector3(0, 0.03, 0), "fov": 33.0},
-			"to": {"pos": cam_close - TO_CAM * 0.2, "look": face_w + Vector3(0, 0.04, 0), "fov": 30.0},
+		"cam": {"from": {"pos": cam_close + TO_CAM * 0.25 + Vector3(0, -0.1, 0), "look": face_w + Vector3(0, -0.12, 0), "fov": 33.0},
+			"to": {"pos": cam_close - TO_CAM * 0.2 + Vector3(0, -0.1, 0), "look": face_w + Vector3(0, -0.11, 0), "fov": 30.0},
 			"move": 1.4, "ease": "inout"},
 		"ev": [
 			[0.3, func():
@@ -732,7 +734,7 @@ func shots(_pl) -> Array:
 			[1.35, func():
 				if wanda:
 					_wanda_to_us(0.25)
-					wanda.pose_to({"p_lean": 0.34, "p_head": -0.15, "p_squash": -0.04}, 0.35)],
+					wanda.pose_to({"p_lean": 0.2, "p_head": 0.04, "p_squash": -0.04}, 0.35)],
 		],
 		"line_at": 2.1, "hold": hold_for(7, 1.8)}
 	L.append(s7)
@@ -783,7 +785,7 @@ func shots(_pl) -> Array:
 	var f9: Vector3 = Gp(WANDA_G) - gloom.giant.global_position
 	f9.y = 0.0
 	f9 = f9.normalized()
-	var cpos9: Vector3 = e9 + (Basis(Vector3.UP, deg_to_rad(35.0)) * f9) * 6.0 + Vector3(0, -0.5, 0)
+	var cpos9: Vector3 = e9 + (Basis(Vector3.UP, deg_to_rad(35.0)) * f9) * 9.0 + Vector3(0, -1.4, 0)
 	gloom.giant.visible = false
 	var s9 := {"n": 9, "in": {"kind": "cut"},
 		"setup": func():
@@ -796,8 +798,8 @@ func shots(_pl) -> Array:
 			gloom.giant.look_at_dir = (cpos9 - e9).normalized()
 			gloom.eye_light = 0.6
 			gloom.forge_glow = 0.8,
-		"cam": {"from": {"pos": cpos9, "look": e9, "fov": 30.0},
-			"to": {"pos": cpos9 + (e9 - cpos9) * 0.08, "look": e9, "fov": 27.0}, "move": 5.0, "ease": "inout"},
+		"cam": {"from": {"pos": cpos9, "look": e9 + Vector3(0, -0.5, 0), "fov": 34.0},
+			"to": {"pos": cpos9 + (e9 - cpos9) * 0.1, "look": e9 + Vector3(0, -0.4, 0), "fov": 30.0}, "move": 5.0, "ease": "inout"},
 		"ev": [],
 		"len": 5.2, "min_len": 4.1, "tap_after": 3.6}
 	s9.ev = [
@@ -870,12 +872,12 @@ func shots(_pl) -> Array:
 			put(hero_a, S(HERO_11), S(PIP_11))
 			if remy != hero_a:
 				put(remy, S(REMY_BACK), S(PIP_11))
-			pip_at(S(PIP_11), S(Vector3(-0.55, 0.6, -0.85)), 0.6)
+			pip_at(S(PIP_11), S(Vector3(-0.55, 0.6, -0.85)), 0.4)
 			pip.worry = 0.85
 			pip.float_amt = 0.5,
 		"music": {"track": MUSIC, "fade": 2.5, "vol": 0.3},
-		"cam": {"from": {"pos": S(Vector3(0.36, 0.95, -0.42)), "look": S(PIP_11 + Vector3(0, -0.06, 0)), "fov": 38.0},
-			"to": {"pos": S(Vector3(0.3, 0.93, -0.36)), "look": S(PIP_11 + Vector3(0, -0.05, 0)), "fov": 36.0},
+		"cam": {"from": {"pos": S(Vector3(-1.22, 0.82, 1.24)), "look": S(PIP_11 + Vector3(0, -0.12, 0)), "fov": 40.0},
+			"to": {"pos": S(Vector3(-1.16, 0.81, 1.18)), "look": S(PIP_11 + Vector3(0, -0.11, 0)), "fov": 38.0},
 			"move": 1.2, "ease": "inout"},
 		"ev": [
 			[0.5, func():
@@ -933,9 +935,11 @@ func shots(_pl) -> Array:
 			put(hero_a, S(HERO_13), S(WIN_C))
 			if remy != hero_a:
 				put(remy, S(REMY_13), S(WIN_C))
-			pip_at(S(PIP_13), S(WIN_C), 1.1),
-		"cam": {"from": {"pos": S(Vector3(0.58, 0.98, 0.25)), "look": S(WIN_C), "fov": 40.0},
-			"to": {"pos": S(Vector3(0.42, 1.08, -1.0)), "look": shack.bridge_point(), "fov": 36.0},
+			pip_at(S(PIP_13), S(WIN_C), 0.55),
+		"cam": {"from": {"pos": S(Vector3(0.62, 0.98, 0.3)), "look": S(WIN_C), "fov": 40.0},
+			# on the line the Star Bridge was placed along (a toy's eye through the window's middle),
+			# so the whole dead arc sits inside the glass
+			"to": {"pos": S(Vector3(0.27, 0.74, -0.2)), "look": S(Vector3(0.425, 1.125, -1.9)), "fov": 36.0},
 			"move": 2.0, "delay": 0.0, "ease": "inout"},
 		"ev": [],
 		"line_at": 2.6, "hold": hold_for(13, 1.4)}

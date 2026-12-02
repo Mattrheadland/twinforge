@@ -203,6 +203,13 @@ func _film(hero: String) -> void:
 			ok(float(sh.get("len", 0.0)) >= float(sh.get("min_len", 0.0)), "%s shot %d: a picture-only shot runs its length" % [hero, n])
 			total += float(sh.get("len", 0.0))
 		ncuts += sh.get("cuts", []).size() + sh.get("cuts_after_line", []).size()
+	# the script's pacing floor (Dec 2): the last shot holds 2 s after its line before the board;
+	# a wordless action shot holds at least 2.5 s
+	var last: Dictionary = shots[shots.size() - 1]
+	ok(int(last.n) == 14 and float(last.get("hold", 0.0)) >= 2.0, "%s: the last shot holds %.1f s after its line (2 s floor)" % [hero, float(last.get("hold", 0.0))])
+	for sh in shots:
+		if not (player.lines.has(int(sh.n)) and str(player.lines[int(sh.n)].get("text", "")) != ""):
+			ok(float(sh.get("len", 0.0)) >= 2.5 + 0.6, "%s shot %d: a wordless shot holds at least 2.5 s after it settles" % [hero, int(sh.n)])
 	if hero != "witch":
 		ok(total >= MIN_S, "%s: runs at least %.0f s (%.1f s)" % [hero, MIN_S, total])
 		ok(ncuts >= 5, "%s: cutaways inside shots (%d)" % [hero, ncuts])

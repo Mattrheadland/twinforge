@@ -13,19 +13,19 @@ shader_type spatial;
 render_mode unshaded, cull_back;
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
-uniform vec3 amb_up : source_color = vec3(0.13, 0.15, 0.25);
-uniform vec3 amb_dn : source_color = vec3(0.05, 0.05, 0.08);
+uniform vec3 amb_up : source_color = vec3(0.34, 0.38, 0.6);
+uniform vec3 amb_dn : source_color = vec3(0.13, 0.13, 0.2);
 uniform float amb_e = 1.0;
 uniform float floor_y = 0.0;
 uniform vec3 moon_col : source_color = vec3(0.62, 0.72, 1.0);
-uniform float moon_e = 1.0;
+uniform float moon_e = 1.8;
 uniform vec3 moon_dir = vec3(-0.25, -0.62, 0.78);   // the way the moonlight travels
 uniform vec4 win = vec4(0.05, 0.75, 0.8, 1.5);      // the window's opening: x0, x1, y0, y1 (world)
 uniform float win_z = -1.9;                          // ... in the plane z = win_z (world)
 uniform float win_cross = 0.022;                      // half width of the mullions
 uniform vec3 door_pos = vec3(-2.3, 0.65, 0.8);
 uniform vec3 door_col : source_color = vec3(0.3, 0.4, 0.7);
-uniform float door_e = 0.35;
+uniform float door_e = 1.1;
 uniform vec3 glow_pos = vec3(0.0);
 uniform vec3 glow_col : source_color = vec3(0.35, 1.0, 0.42);
 uniform float glow_e = 0.0;
@@ -33,7 +33,7 @@ uniform float glow_r = 2.8;
 uniform vec3 pip_pos = vec3(0.0, -50.0, 0.0);
 uniform vec3 pip_col : source_color = vec3(1.0, 0.8, 0.45);
 uniform float pip_e = 0.0;
-uniform float pip_r = 2.0;
+uniform float pip_r = 2.6;
 uniform float dust = 0.55;
 
 varying vec3 wpos;

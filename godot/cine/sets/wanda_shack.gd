@@ -91,12 +91,12 @@ static func room_on(st, on: bool) -> void:
 			arena.fill.visible = false
 		env.fog_enabled = false
 		env.ambient_light_color = Color(0.22, 0.27, 0.48)
-		env.ambient_light_energy = 0.5
+		env.ambient_light_energy = 0.9
 		env.tonemap_exposure = 1.0
 		for c in arena.get_children():
 			if c is DirectionalLight3D and c != arena.sun and c != arena.fill:
 				c.light_color = Color(0.55, 0.68, 1.0)
-				c.light_energy = 0.9
+				c.light_energy = 1.2
 		s.moon.visible = true
 		s.visible = true
 	else:
