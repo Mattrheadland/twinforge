@@ -1,0 +1,372 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene wanda_message, with the v5 card fixes) and as-variants.json, copied Dec 2 2026",
+ "id": "lore_wanda",
+ "scene": "wanda_message",
+ "title": "Wanda's Message (the big reveal)",
+ "style": "3d (Style A film look, full 3D: the shack and the Gloom)",
+ "est_seconds": 83,
+ "plays_at_card": "lore_wanda",
+ "when": "after the Bog Shack boss is beaten (card `lore_wanda`). Today that card plays after Wanda comes home, and she no longer comes home at the Bog (see Build changes). About 81 seconds at locked pacing. The midpoint twist: the hidden villain is revealed, and we find out where Wanda is. Built in full 3D.",
+ "as_variants": {
+  "witch": {
+   "name": "Wicked Wanda",
+   "skip": [
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "lines": [
+    {
+     "scene": "wanda_message",
+     "shot": 1,
+     "who": "pip",
+     "text": "Your shadow popped. Look, the cauldron!",
+     "voice": "lore_wanda/01_witch",
+     "say_as": "Your shadow popped. Look, the cauldron!"
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 8,
+     "who": "nightwing",
+     "text": "Who... is watching me?",
+     "voice": "lore_wanda/08_witch",
+     "say_as": "Who... is watching me?"
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 11,
+     "who": "pip",
+     "text": "That was Czernobog. He's the hunter's Master!",
+     "voice": "lore_wanda/11_witch",
+     "say_as": "That was Czernobog. He's the hunter's Master!"
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 12,
+     "who": "pip",
+     "text": "We have to stop him!",
+     "voice": "lore_wanda/12_witch",
+     "say_as": "We have to stop him!"
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 13,
+     "who": "pip",
+     "text": "Mount Gloom is past the Star Bridge. It only lights up when the Forge Star is whole.",
+     "voice": "lore_wanda/13_witch",
+     "say_as": "Mount Gloom is past the Star Bridge. It only lights up when the Forge Star is whole."
+    }
+   ]
+  },
+  "payne": {
+   "name": "Galactic Hunter",
+   "lines": [
+    {
+     "scene": "wanda_message",
+     "shot": 4,
+     "who": "witch",
+     "text": "The Shadow Hunter took me to Mount Gloom. Czernobog makes me forge his shadows.",
+     "voice": "lore_wanda/04_payne",
+     "say_as": "The Shadow Hunter took me to Mount Gloom. Czernobog makes me forge his shadows."
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 11,
+     "who": "pip",
+     "text": "Czernobog has Wanda! He's the Shadow Hunter's Master!",
+     "voice": "lore_wanda/11_payne",
+     "say_as": "Czernobog has Wanda! He's the Shadow Hunter's Master!"
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 14,
+     "who": "pip",
+     "text": "So we need every Star Shard. Even the one the Shadow Hunter took.",
+     "voice": "lore_wanda/14_payne",
+     "say_as": "So we need every Star Shard. Even the one the Shadow Hunter took."
+    }
+   ]
+  },
+  "nightwing": {
+   "name": "Czernobog",
+   "lines": [
+    {
+     "scene": "wanda_message",
+     "shot": 4,
+     "who": "witch",
+     "text": "The hunter took me to Mount Gloom. The Master makes me forge his shadows.",
+     "voice": "lore_wanda/04_nightwing",
+     "say_as": "The hunter took me to Mount Gloom. The Master makes me forge his shadows."
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 7,
+     "who": "witch",
+     "text": "And remember. He never keeps a promise.",
+     "voice": "lore_wanda/07_nightwing",
+     "say_as": "And remember. He never keeps a promise."
+    },
+    {
+     "scene": "wanda_message",
+     "shot": 11,
+     "who": "pip",
+     "text": "Whoever that was, he's the hunter's Master!",
+     "voice": "lore_wanda/11_nightwing",
+     "say_as": "Whoever that was, he's the hunter's Master!"
+    }
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Inside the empty shack",
+   "action": "Cobwebs. A cold cauldron. Jars on dusty shelves. Pip looks around.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Her shadow popped. But Wanda didn't come home.",
+    "say_as": "Her shadow popped. But Wanda didn't come home.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Close on the cauldron",
+   "action": "Remy whines and paws at it. It bubbles to life on its own and glows green.",
+   "line": null,
+   "sound": "bubbling",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
+   }
+  },
+  {
+   "n": 3,
+   "camera": "The brew",
+   "action": "A picture forms: the Gloom, the same colourless world from the Prologue, and Wanda in chains at its red forge.",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "Dearies! Can you hear me? It's Wanda!",
+    "say_as": "Dearies! Can you hear me? It's Wanda!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 4,
+   "camera": "Wanda, in the brew",
+   "action": "Behind her, glossy-dark shadows drip off the anvil.",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "The hunter took me to Mount Gloom. Czernobog makes me forge his shadows.",
+    "say_as": "The hunter took me to Mount Gloom. Czernobog makes me forge his shadows.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.2,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 7.8
+   }
+  },
+  {
+   "n": 5,
+   "camera": "Wanda leans close and winks",
+   "action": "",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "But I hid a tiny star in every one. That's why they pop!",
+    "say_as": "But I hid a tiny star in every one. That's why they pop!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.2,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 7.8
+   }
+  },
+  {
+   "n": 6,
+   "camera": "Wanda glances over her shoulder",
+   "action": "",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "In the Gloom, nobody plays. Not ever. He wants every world just like it.",
+    "say_as": "In the Gloom, nobody plays. Not ever. He wants every world just like it.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.7,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 8.3
+   }
+  },
+  {
+   "n": 7,
+   "camera": "Close on Wanda",
+   "action": "",
+   "line": {
+    "who": "witch",
+    "voice": "emma",
+    "text": "And remember. Czernobog never keeps a promise.",
+    "say_as": "And remember. Czernobog never keeps a promise.",
+    "delivery": "whisper"
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 8,
+   "camera": "The brew. Music cuts out.",
+   "action": "Two huge eyes open in the dark behind her.",
+   "line": {
+    "who": "nightwing",
+    "voice": "czernobog",
+    "text": "Who... are you talking to, witch?",
+    "say_as": "Who... are you talking to, witch?",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 2.1,
+    "speak_est_s": 4.0,
+    "hold_after_s": 2.6,
+    "shot_total_est_s": 8.7
+   }
+  },
+  {
+   "n": 9,
+   "camera": "Close on the eyes. They slowly turn toward the camera.",
+   "action": "Held beat.",
+   "line": null,
+   "sound": "silence",
+   "pace": {
+    "settle_s": 2.1,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 4.1
+   }
+  },
+  {
+   "n": 10,
+   "camera": "Wide",
+   "action": "Pip squeaks. Remy knocks the lid shut. THUNK.",
+   "line": null,
+   "sound": "lid slam",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 11,
+   "camera": "Pip, a little shaken",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Czernobog has Wanda! He's the hunter's Master!",
+    "say_as": "Czernobog has Wanda! He's the hunter's Master!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 4.7
+   }
+  },
+  {
+   "n": 12,
+   "camera": "Pip, fired up",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "We have to save Wanda!",
+    "say_as": "We have to save Wanda!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 2.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 3.9
+   }
+  },
+  {
+   "n": 13,
+   "camera": "Pip points out the window to a dark arc in the sky",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "She's past the Star Bridge. It only lights up when the Forge Star is whole.",
+    "say_as": "She's past the Star Bridge. It only lights up when the Forge Star is whole.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 6.3,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 7.9
+   }
+  },
+  {
+   "n": 14,
+   "camera": "Pip and Remy",
+   "action": "Remy sniffs toward the forest.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "So we need every Star Shard. Even the one the hunter took.",
+    "say_as": "So we need every Star Shard. Even the one the hunter took.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 5.1,
+    "hold_after_s": 2.0,
+    "shot_total_est_s": 7.7
+   }
+  }
+ ]
+}
