@@ -65,6 +65,7 @@ static func play(host: Node, opts = {}) -> bool:
 	var st = load(STYLE).new()
 	st.hero = hero
 	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
+	st.preview_rift = bool(o.get("rift", false))
 	player.style = st
 	await st.build(player)
 	if not is_instance_valid(cl) or not is_instance_valid(player):   # the board's watchdog took it down
@@ -118,7 +119,8 @@ static func _swap_lines(player, hero: String) -> void:
 
 ## Leave out the shots this hero mustn't see, plus the preview helpers (TF_CINE_FROM=n starts
 ## at shot n with the story where that shot expects it; TF_CINE_TO=m stops after shot m;
-## TF_CINE_ONLY=14,16,19 plays just those shots).
+## TF_CINE_ONLY=14,16,19 plays just those shots). The same three come as options "from", "to"
+## and "only" (the web preview: ?cine=prologue&from=5&to=9); the environment wins when set.
 static func _filter(list: Array, st, player, o: Dictionary) -> Array:
 	var drop: Array = []
 	var skip = o.get("skip_shots", null)
@@ -126,11 +128,15 @@ static func _filter(list: Array, st, player, o: Dictionary) -> Array:
 		skip = player.scene_data.get("skip_if_player_is_witch", [13, 14])
 	for n in (skip if skip is Array else []):
 		drop.append(int(n))
-	var from := int(OS.get_environment("TF_CINE_FROM"))
-	var to := int(OS.get_environment("TF_CINE_TO"))
+	var env_from := OS.get_environment("TF_CINE_FROM")
+	var env_to := OS.get_environment("TF_CINE_TO")
+	var env_only := OS.get_environment("TF_CINE_ONLY")
+	var from := int(env_from) if env_from != "" else int(o.get("from", 0))
+	var to := int(env_to) if env_to != "" else int(o.get("to", 0))
 	var only: Array = []
-	for t in OS.get_environment("TF_CINE_ONLY").split(",", false):
-		only.append(int(t))
+	for t in (env_only if env_only != "" else str(o.get("only", ""))).split(",", false):
+		if int(t) > 0:
+			only.append(int(t))
 	if not only.is_empty():
 		from = int(only.min())
 	var keep := []

@@ -51,7 +51,7 @@ func build(player) -> void:
 	box = Props.ToyBox.new()
 	box.position = BOX_AT
 	p.world.add_child(box)
-	box.build()
+	box.build(true, true)   # a real Star Bridge door with deep space behind it
 	game = Props.BoardNight.new()
 	game.position = MAT
 	p.world.add_child(game)

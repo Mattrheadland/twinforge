@@ -400,11 +400,13 @@ class ToyBox extends Node3D:
 			if door_l:
 				door_l.rotation.y = -v * 1.75
 				door_r.rotation.y = v * 1.75
-				door_glow.visible = v > 0.01
-				door_light.light_energy = v * 3.0
+				door_glow.visible = v > 0.01 and pocket == null
+				door_light.light_energy = v * 3.0 * door_light_k
 	var _shut_angle := 0.0
+	var pocket          # CineWorlds.WorldPocket behind a real hole (build(..., hole = true))
+	var door_light_k := 1.0
 
-	func build(lite := true) -> void:
+	func build(lite := true, hole := false) -> void:
 		var P = load("res://cine/cine_props.gd")
 		var red = P.mat(Color("#8E2A2A"), Color("#B8443A"), 0.0, BACK_H, 0.55)
 		var trim = P.mat(Color("#C8963A"), Color("#F0C468"), 0.0, BACK_H, 0.35)
@@ -418,9 +420,28 @@ class ToyBox extends Node3D:
 		P.add_box(self, Vector3(0, FRONT_H * 0.5, hz - t * 0.5), Vector3(W, FRONT_H, t), red)
 		P.add_box(self, Vector3(0, FRONT_H + 0.05, hz - t * 0.5), Vector3(W + 0.12, 0.12, t + 0.12), trim)
 		P.add_box(self, Vector3(0, 0.1, hz - t * 0.5), Vector3(W + 0.12, 0.2, t + 0.14), trim)
-		# back wall: inside face darker; the door cut is faked with the door leaves over it
-		P.add_box(self, Vector3(0, BACK_H * 0.5, -hz + t * 0.5), Vector3(W, BACK_H, t), red)
-		P.add_box(self, Vector3(0, BACK_H * 0.5, -hz + t + 0.01), Vector3(W - 0.3, BACK_H - 0.3, 0.02), inner, Vector3.ZERO, false)
+		# back wall: inside face darker. Without `hole` the door cut is faked with the door leaves
+		# over it; with it the wall is built round a real opening and another world shows through
+		if hole:
+			var dx0 := door_x - 0.75
+			var dx1 := door_x + 0.75
+			var dy1 := 0.24 + 2.75
+			var x0 := -W * 0.5
+			var x1 := W * 0.5
+			for seg in [[x0, dx0, 0.0, BACK_H], [dx1, x1, 0.0, BACK_H], [dx0, dx1, dy1, BACK_H]]:
+				var cx: float = (seg[0] + seg[1]) * 0.5
+				var cy: float = (seg[2] + seg[3]) * 0.5
+				var sx: float = seg[1] - seg[0]
+				var sy: float = seg[3] - seg[2]
+				P.add_box(self, Vector3(cx, cy, -hz + t * 0.5), Vector3(sx, sy, t), red)
+				var ix0 := maxf(seg[0], x0 + 0.15)
+				var ix1 := minf(seg[1], x1 - 0.15)
+				var iy0 := maxf(seg[2], 0.15)
+				var iy1 := minf(seg[3], BACK_H - 0.15)
+				P.add_box(self, Vector3((ix0 + ix1) * 0.5, (iy0 + iy1) * 0.5, -hz + t + 0.01), Vector3(ix1 - ix0, iy1 - iy0, 0.02), inner, Vector3.ZERO, false)
+		else:
+			P.add_box(self, Vector3(0, BACK_H * 0.5, -hz + t * 0.5), Vector3(W, BACK_H, t), red)
+			P.add_box(self, Vector3(0, BACK_H * 0.5, -hz + t + 0.01), Vector3(W - 0.3, BACK_H - 0.3, 0.02), inner, Vector3.ZERO, false)
 		P.add_box(self, Vector3(0, BACK_H + 0.05, -hz + t * 0.5), Vector3(W + 0.12, 0.12, t + 0.12), trim)
 		# sides slope from the front height up to the back
 		for sx: float in [-1.0, 1.0]:
@@ -538,6 +559,16 @@ class ToyBox extends Node3D:
 				door_l = pv
 			else:
 				door_r = pv
+		if hole:
+			# deep space behind the opening: the pocket runs back from the wall's inside face to
+			# just short of the bedroom's back wall (z -10 in the room)
+			pocket = load("res://cine/cine_worlds.gd").WorldPocket.new()
+			pocket.position = Vector3(door_x, 0.24, -hz + t)
+			add_child(pocket)
+			pocket.build(Vector3(2.1, 2.85, 1.58), 0, global_position + Vector3(door_x, 0.24, -hz + t), 0.55)
+			door_light.light_color = Color(0.55, 0.8, 1.0)
+			door_light.position = Vector3(0, 1.9, -0.55)
+			door_light.omni_range = 6.5
 		door_open = 0.0
 
 static func slope_wall(d: float, h_front: float, h_back: float, t: float) -> ArrayMesh:

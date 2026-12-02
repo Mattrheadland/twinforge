@@ -29,6 +29,7 @@ void fragment() {
 """
 
 var hero := "rex"
+var preview_rift := false    # adds the shadow-dimension rift set piece as a preview shot (n 101)
 var remy_on_pillow := false  # set by Prologue.play (default: hero is Remy)
 # who plays which part this time (set in _cast from the hero)
 var forged := ""             # the brand new toy Wanda hammers awake (shot 4), later netted
@@ -63,6 +64,19 @@ var hero_quilt: MeshInstance3D
 var big_shard: Node3D
 var pip          # Props.PipSpark
 var _tws: Array = []
+# the villain entrance (shots 6-8): the Hunter comes from deep space, through the Star Bridge door
+const Worlds := preload("res://cine/cine_worlds.gd")
+var door_fx          # Worlds.DoorLight: cold light pouring through the open door
+var back_glow: MeshInstance3D   # the cold glow over the box's back wall while the door is open
+var eyes: Node3D     # the Hunter's glowing eyes
+var sil              # Worlds.Silhouette on the Hunter (backlit, then revealed)
+var rift             # Worlds.ShadowRift: the shadow dimension's portal (set piece, preview shot)
+var LIGHT := {}      # the room's board-night light, kept so the entrance can kill it and bring it back
+const SHIP_FROM := Vector2(0.1, 0.72)   # the ship's light coming down out of the sky (view angles)
+const SHIP_AT := Vector2(0.21, 0.5)     # where it hovers over the bridge
+var THRESHOLD := Vector3(2.4, 0.24, -8.05)   # the Hunter's mark in the Star Bridge doorway
+var ARRIVE := Vector3(2.4, 0.24, -9.2)       # where the beam sets him down, out on the bridge
+var DIE_HIDE := Vector3(1.05, 0.0, 0.0)      # Rockfish ducks behind the giant die here
 
 # ------------------------------------------------------------------ build
 
@@ -78,6 +92,25 @@ func build(player) -> void:
 	# Shadow Hunter, and the real one is the toy tucked in with the kid (locked as-variants, payne)
 	if hero == "payne" and p.actor("payne") != null:
 		ShadowLook.apply(p.actor("payne"), true)
+	_entrance_props()
+
+func _entrance_props() -> void:
+	door_fx = Worlds.DoorLight.new()
+	p.world.add_child(door_fx)
+	door_fx.global_position = Vector3(2.4, 0.245, -8.36)
+	door_fx.build(1.5, 2.75, 1.7)
+	back_glow = Props.halo(p.world, Vector3(2.3, 3.0, -7.9), 5.5, Color(0.45, 0.75, 1.0), 0.0)
+	back_glow.visible = false
+	var h = p.actor("payne")
+	h.f.pose(0.0)   # one pose so the parts sit where they will be
+	eyes = Worlds.eye_glow(h)
+	Worlds.eye_glow_set(eyes, 0.0)
+	sil = Worlds.Silhouette.new()
+	sil.attach(h)
+	rift = Worlds.ShadowRift.new()
+	p.world.add_child(rift)
+	rift.build(1.25)
+	rift.open = 0.0
 
 ## The bedroom's teddy bear sits right where the tucked-in toys go (shots 16, 19, 20) and blocks
 ## them, so the film puts it away.
@@ -278,6 +311,8 @@ func style_light() -> void:
 	env.glow_hdr_threshold = 0.95
 	box.star.base_energy = 3.2
 	box.star.bright = 1.0
+	LIGHT = {"sun": arena.sun.light_energy, "fill": arena.fill.light_energy if arena.fill else 0.0,
+		"amb": env.ambient_light_energy, "amb_c": env.ambient_light_color, "exp": env.tonemap_exposure}
 	p.vignette(0.62)
 	p.letterbox = 1.0
 	p.handheld = 0.035
@@ -371,6 +406,10 @@ func reset_all() -> void:
 	super()
 	kill_tweens()
 	lamps.all_lit(true)
+	warm_state()
+	space_door(0.0)
+	hunter_look(0.0, 0.0)
+	rift.open = 0.0
 	hammer_rest.visible = false
 	for n in [net1, net2, rope1, rope2, big_shard, sleeper, hero_quilt, pip, ingot]:
 		n.visible = false
@@ -390,12 +429,14 @@ func jump_state(n: int) -> void:
 	if n >= 5:
 		party_state()
 	if n >= 7:
-		box.door_open = 1.0
+		space_door(1.0)
+		cool_state()
 		for id in SPOTS:
 			p.actor(id).turn_toward(DOOR_FLOOR, 0.01)
 	if n >= 9:
 		storm.grow = 1.0
 		p.actor("payne").visible = true
+		hunter_look(0.0, 0.8)
 	if n >= 11:
 		after_boom()
 		arena.env.ambient_light_energy = 0.22
@@ -403,7 +444,7 @@ func jump_state(n: int) -> void:
 	if n >= 16:
 		storm.grow = 0.0
 		lamps.all_lit(false)
-		box.door_open = 0.0
+		space_door(0.0)
 
 ## one hammer blow: the arm comes up, the hammer comes down on the glowing lump, sparks
 func strike(t0: float, ev: Array, last := false) -> void:
@@ -459,6 +500,111 @@ func wriggle(t0: float, until: float, ev: Array) -> void:
 
 func _hand(h) -> Vector3:
 	return h.global_position + h.global_basis * Vector3(0.6, 1.6, 0.4)
+
+# ------------------------------------------------------------------ the villain entrance
+
+## board night's warm light, as built
+func warm_state() -> void:
+	if LIGHT.is_empty():
+		return
+	arena.sun.light_energy = LIGHT.sun
+	if arena.fill:
+		arena.fill.light_energy = LIGHT.fill
+	arena.env.ambient_light_energy = LIGHT.amb
+	arena.env.ambient_light_color = LIGHT.amb_c
+	arena.env.tonemap_exposure = LIGHT.exp
+	box.star.bright = 1.0
+
+const COOL_AMB := Color(0.22, 0.3, 0.62)
+
+## the warmth gone out of the room: cold, dim, the star low (what cool_down ends on)
+func cool_state() -> void:
+	if LIGHT.is_empty():
+		return
+	arena.sun.light_energy = LIGHT.sun * 0.62
+	if arena.fill:
+		arena.fill.light_energy = LIGHT.fill * 0.5
+	arena.env.ambient_light_energy = LIGHT.amb * 0.72
+	arena.env.ambient_light_color = COOL_AMB
+	arena.env.tonemap_exposure = LIGHT.exp * 0.9
+	box.star.bright = 0.55
+
+## The lights stutter: the room, the exposure and the Forge Star dip and catch in an uneven
+## pattern for `dur` seconds, then settle where they were (or where cool_down takes them).
+func flicker(dur: float, depth := 0.6) -> void:
+	var sun0: float = arena.sun.light_energy
+	var exp0: float = arena.env.tonemap_exposure
+	var star0: float = box.star.bright
+	var amb0: float = arena.env.ambient_light_energy
+	var f := func(k: float) -> void:
+		var x := k * dur
+		var m := 1.0 - depth * clampf(sin(x * 23.0) * sin(x * 13.0 + 1.3) * 2.2 + 0.25 * sin(x * 41.0), 0.0, 1.0) * (1.0 - k * k)
+		arena.sun.light_energy = sun0 * m
+		arena.env.tonemap_exposure = exp0 * (0.7 + 0.3 * m)
+		arena.env.ambient_light_energy = amb0 * (0.6 + 0.4 * m)
+		box.star.bright = star0 * (0.25 + 0.75 * m)
+		for i in lamps.halos.size():
+			lamps.halos[i].visible = m > 0.55 or (i % 3 == 0 and m > 0.3)
+	tw(arena).tween_method(f, 0.0, 1.0, dur)
+	tw(lamps).tween_callback(lamps.all_lit.bind(true)).set_delay(dur + 0.02)
+
+## the warmth drains out over `dur` seconds
+func cool_down(dur: float) -> void:
+	var t: Tween = tw(arena)
+	t.set_parallel(true)
+	t.tween_property(arena.sun, "light_energy", LIGHT.sun * 0.62, dur).set_trans(Tween.TRANS_SINE)
+	if arena.fill:
+		t.tween_property(arena.fill, "light_energy", LIGHT.fill * 0.5, dur)
+	t.tween_property(arena.env, "ambient_light_energy", LIGHT.amb * 0.72, dur)
+	t.tween_property(arena.env, "ambient_light_color", COOL_AMB, dur)
+	t.tween_property(arena.env, "tonemap_exposure", LIGHT.exp * 0.9, dur)
+	t.tween_property(box.star, "bright", 0.55, dur)
+
+## the Star Bridge door onto deep space: 0 shut and dark .. 1 wide open, cold light pouring out
+func space_door(v: float) -> void:
+	box.door_open = v
+	box.pocket.open = v
+	box.pocket.beam = 0.0
+	box.pocket.ship = 0.75 * v
+	box.pocket.ship_at = SHIP_AT
+	door_fx.amount = v
+	back_glow.visible = v > 0.01
+	(back_glow.material_override as ShaderMaterial).set_shader_parameter("energy", 0.5 * v)
+
+## the Hunter's look: how dark his backlit silhouette is, and how hot his eyes glow
+func hunter_look(dark: float, glow: float) -> void:
+	sil.set_amount(dark)
+	Worlds.eye_glow_set(eyes, glow)
+
+func _hunter_look_tween(dark_to: float, glow_to: float, dur: float) -> void:
+	var d0: float = sil.amount
+	var g0 := 0.0
+	if eyes and eyes.get_child_count() > 0:
+		g0 = float((eyes.get_child(0).material_override as ShaderMaterial).get_shader_parameter("energy")) / 2.6
+	tw(p).tween_method(func(k: float): hunter_look(lerpf(d0, dark_to, k), lerpf(g0, glow_to, k)), 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE)
+
+## a low rumble that builds (the game's stone rumble, slowed right down, in two layers)
+func rumble(gain := 0.8) -> void:
+	p.sfx_file("res://audio/moves/stone-rumble.mp3", 0.5, gain)
+	p.sfx_file("res://audio/moves/stone-rumble.mp3", 0.38, gain * 0.7)
+
+## a heavy machine footfall: a servo whine, a thud, the floor jolts
+func footfall(power := 1.0) -> void:
+	p.sfx_file("res://audio/moves/servo-step.mp3", 0.72, 0.9 * power)
+	p.sfx_file("land", 0.5, 0.95 * power)
+	p.shake(0.32 * power)
+
+## Every toy on the rug stops and turns to look at the door, one after another (heads first).
+func freeze_turn(order: Array, gap := 0.32) -> void:
+	var i := 0
+	for id in order:
+		var a = p.actor(id)
+		var t: Tween = tw(a)
+		t.tween_interval(i * gap)
+		t.tween_callback(func():
+			a.pose_to({"p_head": 0.22, "p_look": -0.4}, 0.25, 0.5, 0.5)
+			a.turn_toward(DOOR_FLOOR, 0.7))
+		i += 1
 
 # ------------------------------------------------------------------ the title card
 
@@ -631,55 +777,243 @@ func shots(_pl) -> Array:
 			"move": 2.6, "ease": "inout", "drift": Vector3(0.05, 0.0, 0.04)},
 		"ev": ev5, "hold": 1.6})
 
-	# 6. Over the toys' shoulders to the little door at the back of the box. The music stops;
-	#    the Star Bridge door creaks open; a boot steps through. (No line.)
+	# ---------------------------------------------------------------- the villain entrance
+	# 6-8 rebuilt (Matt, Dec 2: "an epic, evil entrance", "from outer space or another
+	# dimension"). The board night's warmth dies, the Star Bridge door blows open onto deep space,
+	# a ship's beam sets the Galactic Hunter down on the bridge, he strides to the doorway as a
+	# backlit silhouette with burning eyes, then leaps onto the rim over the toys. Real silence
+	# before the leap, a villain hit on the landing. Picture only: the words are the script's.
+	# Cameras stay on the right of the toys-to-door line (the 180-degree rule).
+	var CUT := {"kind": "cut"}   # a straight cut between held set-ups inside one shot
+
+	# 6. (No line.) a) Warm medium on the toys, still giggling; the lights stutter, the music box
+	#    sags and dies, a rumble; they freeze and turn to the back of the box.
+	#    b) Over their shoulders to the Star Bridge door: cold light leaks round it, the lamps
+	#    flicker, it shudders, then blows open onto deep space. c) Low, inside the box, through
+	#    the door: a ship's light comes down out of the stars, its beam sets the Hunter down on
+	#    the bridge, his eyes light, and he walks to the doorway, each step a jolt. Silence.
 	var ev6 := []
-	ev6.append([0.6, func(): p.music_stop(1.4)])
-	ev6.append([2.4, func():
-		p.sfx_file("res://cine/audio/creak.mp3", 0.8, 1.0)
-		tw(box).tween_property(box, "door_open", 1.0, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)])
-	all_look_door(3.1, ev6)
-	hunter_step(4.3, ev6)
+	ev6.append([0.0, func():
+		p.actor("rex").laugh(1.1)
+		p.actor("crookhook").laugh(1.3)
+		p.actor("roo").pose_to({"p_excite": 0.8, "p_jaw": 0.4}, 0.2, 0.9, 0.4)])
+	ev6.append([1.0, func():
+		flicker(0.9, 0.55)
+		p.music_warp(2.6, 0.38)
+		p.sfx_file("res://audio/moves/tree-creak.mp3", 0.55, 0.25)])
+	ev6.append([1.25, func():
+		for id in ["rex", "crookhook", "roo", "rockfish"]:
+			p.actor(id).freeze(), "fx"])
+	ev6.append([2.0, func():
+		rumble(0.75)
+		p.shake(0.12)])
+	ev6.append([2.5, func():
+		flicker(1.1, 0.8)
+		cool_down(3.2), "fx"])
+	ev6.append([2.9, func(): freeze_turn(["rockfish", "rex", "crookhook", "roo"], 0.3)])
+	ev6.append([3.0, func():
+		w.turn_toward(DOOR_FLOOR, 0.9)
+		w.pose_to({"p_head": 0.2}, 0.3)])
+	# b) over the shoulders to the door
+	ev6.append([4.4, func():
+		p.recam({"from": {"pos": Vector3(1.35, 1.95, 1.4), "look": door + Vector3(-0.15, -0.1, 0), "fov": 33.0},
+			"to": {"pos": Vector3(1.6, 1.92, -0.3), "look": door + Vector3(0, -0.05, 0), "fov": 29.0},
+			"move": 3.6, "ease": "inout"}, "cut")
+		box.door_open = 0.035
+		box.pocket.open = 0.6
+		door_fx.amount = 0.18
+		lamps.all_lit(true), "fx"])
+	ev6.append([4.6, func():
+		var t: Tween = tw(box)
+		for i in 9:
+			t.tween_property(box, "door_open", 0.02 + 0.035 * float(i % 2), 0.11)
+		t.tween_property(box, "door_open", 0.03, 0.2)
+		rumble(0.9)
+		p.shake(0.22)
+		flicker(1.4, 0.7)])
+	ev6.append([5.2, func():
+		w.gasp(1.2)
+		w.pose_to({"p_arm_f": 1.25, "p_lean": -0.15}, 0.3, 2.5, 0.6)
+		p.sfx("ooh")])
+	ev6.append([6.4, func():
+		tw(box).tween_property(box, "door_open", 1.0, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw(box.pocket).tween_property(box.pocket, "open", 1.0, 0.45)
+		tw(door_fx).tween_property(door_fx, "amount", 1.0, 0.5)
+		back_glow.visible = true
+		tw(back_glow).tween_method(func(v: float): (back_glow.material_override as ShaderMaterial).set_shader_parameter("energy", v), 0.0, 0.5, 0.6)
+		p.flash(0.4, 0.7, Color(0.6, 0.85, 1.0))
+		p.shake(0.6)
+		p.sfx_file("res://audio/moves/gravity-vwoom.mp3", 0.7, 0.9)
+		p.sfx("whooshBig")
+		p.sfx_file("thunder", 0.55, 0.35)
+		w.cower(2.0)])
+	# c) low, inside the box, through the door: the arrival from deep space
+	ev6.append([7.9, func():
+		p.recam({"from": {"pos": Vector3(1.6, 0.66, -5.35), "look": Vector3(2.42, 1.5, -8.9), "fov": 44.0},
+			"to": {"pos": Vector3(1.78, 0.62, -5.9), "look": Vector3(2.4, 1.62, -8.8), "fov": 40.0},
+			"move": 6.8, "ease": "inout"}, "cut")
+		box.door_open = 1.0
+		box.pocket.open = 1.0
+		box.pocket.ship = 0.0
+		box.pocket.ship_at = SHIP_FROM
+		door_fx.amount = 1.0
+		h.visible = false, "fx"])
+	ev6.append([8.4, func():
+		tw(box.pocket).tween_property(box.pocket, "ship", 1.0, 1.4)
+		tw(box.pocket).tween_property(box.pocket, "ship_at", SHIP_AT, 2.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		p.sfx_file("res://audio/moves/gravity-vwoom.mp3", 0.42, 0.55)])
+	ev6.append([10.0, func():
+		var t: Tween = tw(box.pocket)
+		t.tween_property(box.pocket, "beam", 1.0, 0.35).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		p.sfx_file("res://audio/moves/orbital-strike.mp3", 0.85, 0.6)])
+	ev6.append([10.35, func():
+		h.place(ARRIVE, -PI * 0.5)
+		h.visible = true
+		h.p_arm_f = 0.0
+		hold_jar(false)
+		hunter_look(1.0, 0.0)
+		h.shrink = 0.02
+		tw(h).tween_property(h, "shrink", 1.0, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		box.pocket.beam_sparkle()
+		p.sfx_file("res://cine/audio/sparkle.mp3", 0.7, 0.7)
+		p.sfx_file("res://audio/moves/shield-up.mp3", 0.75, 0.6)])
+	ev6.append([11.1, func():
+		tw(box.pocket).tween_property(box.pocket, "beam", 0.0, 0.9).set_trans(Tween.TRANS_SINE)
+		footfall(1.1)
+		h.pose_to({"p_squash": -0.1}, 0.08, 0.1, 0.3)])
+	ev6.append([11.8, func():
+		# the eyes catch: a stutter, then they burn
+		var t: Tween = tw(p)
+		for g in [0.6, 0.0, 0.9, 0.15, 1.25]:
+			t.tween_method(func(v: float): Worlds.eye_glow_set(eyes, v), 0.0 if g > 0.5 else 1.0, g, 0.07)
+		p.sfx_file("charge", 0.6, 0.5)
+		p.sfx_file("res://audio/moves/hunter-clank.mp3", 0.7, 0.6)])
+	ev6.append([12.6, func():
+		h.pose_to({"p_head": -0.08}, 0.4)
+		h.stride(THRESHOLD, 2, 0.8, func(_i): footfall(1.0 if _i == 0 else 1.3))])
+	ev6.append([14.3, func(): h.pose_to({"p_head": 0.12, "p_arm_f": 0.25}, 0.5)])
 	S.append({"n": 6, "in": DIP,
 		"setup": func():
+			kill_tweens()
+			party_state()
+			warm_state()
+			space_door(0.0)
+			hunter_look(0.0, 0.0)
+			game.die.position = die_land
+			game.die.rotation = Vector3(0, 0.6, 0)
+			if nt:
+				nt.visible = false
 			for id in SPOTS:
 				if id != "witch":
-					p.actor(id).face(MAT)
+					p.actor(id).face(MAT + Vector3(0, 0, 0.6))
 			w.face(ANVIL_TOP)
+			h.visible = false
 			p.actor("rockfish").p_dizzy = 0.0,
-		"cam": {"from": {"pos": Vector3(0.9, 1.75, 2.9), "look": door + Vector3(-0.8, -0.2, 0), "fov": 34.0},
-			"to": {"pos": Vector3(1.4, 1.95, 0.6), "look": door + Vector3(0, -0.1, 0), "fov": 30.0},
-			"move": 6.6, "ease": "inout"},
-		"ev": ev6, "len": 6.8, "tap_after": 5.4})
+		"cam": {"from": {"pos": Vector3(2.4, 1.3, 3.7), "look": Vector3(-0.5, 0.72, -0.9), "fov": 44.0},
+			"to": {"pos": Vector3(2.0, 1.22, 3.1), "look": Vector3(-0.3, 0.75, -1.1), "fov": 41.0},
+			"move": 4.2, "ease": "inout"},
+		"ev": ev6, "len": 16.0, "tap_after": 5.0})
 
-	# 7. Low angle, slow tilt up the Galactic Hunter on the box's rim. He holds up a jar of
-	#    swirling purple. "Sorry, little toys. Orders are orders."
+	# 7. a) Low among the toys, looking up at the box's rim: silence, then a jet roar and the
+	#    Hunter lands on the rim right over them. BOOM: the villain hit. A slow tilt up from his
+	#    boots to the burning visor as the moonlight finds him. b) Down over his shoulder: the
+	#    toys cower, Rockfish dives behind the die, Remy squares up and growls. c) Close and low
+	#    on the Hunter; he lifts the jar of swirling purple.
+	#    "Sorry, little toys. Orders are orders."
+	var ev7 := []
+	ev7.append([0.35, func():
+		p.sfx_file("res://audio/moves/plasma-sweep.mp3", 0.6, 0.8)
+		p.sfx_file("res://audio/moves/czernobog-swoop.mp3", 0.75, 0.5)
+		h.leap_to(RIM, 1.5, 0.75, 0.2, func():
+			p.sfx_file("boom", 0.72, 1.0)
+			p.sfx("bigHit")
+			p.sfx_file("res://audio/moves/hunter-clank.mp3", 0.6, 0.8)
+			p.music("czernobog", 0.05, 1.0, 0.0)
+			p.shake(0.95)
+			p.flash(0.22, 0.5, Color(0.6, 0.85, 1.0))
+			Props.sparks(p.world, RIM + Vector3(0, 0.05, 0), 30, Color(0.7, 0.85, 1.2), 2.2)
+			h.turn_to(-PI * 0.5 + 0.3, 0.5)
+			for id in ["rockfish", "rex", "crookhook", "roo"]:
+				var a = p.actor(id)
+				a.turn_toward(RIM, 0.25)
+				a.cower(1.6))])
+	ev7.append([1.8, func(): _hunter_look_tween(0.35, 1.4, 2.6)])
+	ev7.append([3.9, func():
+		Worlds.eye_glow_set(eyes, 2.2)
+		_hunter_look_tween(0.35, 1.2, 0.5)
+		p.sfx_file("res://audio/moves/shield-zap.mp3", 0.6, 0.4), "fx"])
+	# b) over his shoulder, down on the toys
+	ev7.append([4.7, func():
+		p.recam({"from": {"pos": Vector3(2.45, 3.05, -5.15), "look": Vector3(-0.2, 0.42, -0.8), "fov": 40.0},
+			"to": {"pos": Vector3(2.4, 2.95, -5.0), "look": Vector3(-0.15, 0.4, -0.75), "fov": 38.0},
+			"move": 2.6, "ease": "inout"}, "cut"), "fx"])
+	ev7.append([4.85, func():
+		var fish = p.actor("rockfish")
+		fish.hop(0.35, 0.42, DIE_HIDE + Vector3(0.35, 0, -0.7))
+		p.sfx_file("res://audio/moves/rockfish-gulp.mp3", 1.0, 0.7)])
+	ev7.append([5.35, func():
+		var fish = p.actor("rockfish")
+		fish.hop(0.25, 0.36, DIE_HIDE)
+		fish.face(Vector3(1.3, 0, -4.1))])
+	ev7.append([5.8, func():
+		var fish = p.actor("rockfish")
+		fish.pose_to({"p_squash": -0.14, "p_lean": -0.2, "p_head": -0.25}, 0.2)
+		fish.p_tremble = 0.5
+		p.actor("rex").cower(1.8)
+		p.actor("crookhook").cower(1.8)
+		p.sfx("ooh")])
+	ev7.append([5.5, func():
+		var r = p.actor("roo")
+		r.turn_toward(RIM, 0.3)
+		r.pose_to({"p_lean": 0.28, "p_squash": -0.08, "p_arm_f": 0.9, "p_arm_b": 0.9, "p_jaw": 0.45, "p_head": -0.1}, 0.25, 1.6, 0.5)
+		p.sfx_file("res://audio/moves/remy-growl.mp3", 1.0, 0.8)])
+	# c) back on him, close and low: the jar
+	ev7.append([7.2, func():
+		p.recam({"from": {"pos": Vector3(2.0, 1.02, -2.45), "look": RIM + Vector3(0.05, 1.3, 0), "fov": 37.0},
+			"to": {"pos": Vector3(1.9, 1.1, -2.7), "look": RIM + Vector3(0.05, 1.42, 0), "fov": 32.0},
+			"move": 1.1, "ease": "out"}, "cut")
+		hunter_look(0.25, 1.1), "fx"])
+	ev7.append([7.45, func():
+		hold_jar(true)
+		jar.scale = Vector3.ONE * 0.3
+		tw(jar).tween_property(jar, "scale", Vector3.ONE * 0.9, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		h.pose_to({"p_arm_f": 1.3, "p_lean": -0.1, "p_head": 0.1}, 0.45)
+		_hunter_look_tween(0.0, 0.9, 0.8)
+		p.sfx("charge")])
 	S.append({"n": 7, "in": DIP,
 		"setup": func():
-			box.door_open = 1.0
-			h.place(RIM, -PI * 0.5 + 0.3)
+			kill_tweens()
+			space_door(1.0)
+			cool_state()
+			h.place(THRESHOLD, -PI * 0.5)
 			h.visible = true
+			h.p_arm_f = 0.25
 			hold_jar(false)
+			hunter_look(1.0, 1.25)
+			p.music_stop(0.05)
+			game.die.position = die_land
+			game.die.rotation = Vector3(0, 0.6, 0)
 			for id in SPOTS:
-				p.actor(id).turn_toward(RIM, 0.01),
-		"cam": {"from": {"pos": RIM + Vector3(0.9, -1.15, 3.2), "look": RIM + Vector3(0, 0.15, 0), "fov": 48.0},
-			"to": {"pos": RIM + Vector3(0.7, -1.05, 3.0), "look": RIM + Vector3(0, 1.9, 0), "fov": 46.0},
-			"move": 3.4, "ease": "inout"},
-		"ev": [
-			[0.3, func(): p.sfx_file("thunder", 0.6, 0.35), "fx"],
-			[2.6, func():
-				hold_jar(true)
-				h.pose_to({"p_arm_f": 1.3, "p_lean": -0.1, "p_head": 0.1}, 0.5)
-				p.sfx("charge")],
-		], "hold": 1.8})
+				var a = p.actor(id)
+				a.turn_toward(DOOR_FLOOR, 0.01)
+				a.p_tremble = 0.15,
+		"cam": {"from": {"pos": Vector3(1.95, 0.32, -1.5), "look": RIM + Vector3(0.0, 0.55, 0), "fov": 47.0},
+			"to": {"pos": Vector3(1.85, 0.4, -1.85), "look": RIM + Vector3(0.0, 1.8, 0), "fov": 40.0},
+			"move": 2.6, "delay": 1.6, "ease": "inout"},
+		"ev": ev7, "line_at": 8.9, "hold": 1.8})
 
 	# 8. Close on the jar: pop! Gloom pours out and boils into a storm cloud inside the toy box.
-	#    Lightning. (No line: the gloom theme comes in under the thunder.)
+	#    Lightning; the toys lean into the wind. (No line: the gloom theme comes in under the
+	#    thunder.)
 	S.append({"n": 8, "in": DIP,
 		"setup": func():
+			kill_tweens()
+			space_door(1.0)
+			cool_state()
 			h.place(RIM, -PI * 0.5 + 0.3)
 			h.visible = true
 			hold_jar(true)
+			hunter_look(0.0, 0.9)
 			h.p_arm_f = 1.3,
 		"cam": {"from": {"pos": func(): return jar.global_position + Vector3(0.4, 0.15, 1.5), "look": jar, "lift": Vector3(0, 0.3, 0), "fov": 36.0},
 			"to": {"pos": RIM + Vector3(1.2, 0.9, 5.2), "look": storm.global_position + Vector3(0, -1.2, 0), "fov": 44.0},
@@ -693,8 +1027,13 @@ func shots(_pl) -> Array:
 				tw(storm).tween_property(storm, "grow", 1.0, 2.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 				var te: Tween = tw(arena)
 				te.tween_property(arena.sun, "light_energy", 0.35, 2.0)
-				te.parallel().tween_property(arena.env, "ambient_light_energy", 0.3, 2.0)],
-			[1.4, func(): p.music("czernobog", 0.4, 0.95)],
+				te.parallel().tween_property(arena.env, "ambient_light_energy", 0.3, 2.0)
+				for id in SPOTS:
+					if id != "witch":
+						var a = p.actor(id)
+						a.pose_to({"p_lean": -0.32, "p_squash": -0.08, "p_arm_f": 1.0, "p_head": -0.2}, 0.4, 2.6, 0.8)
+						a.p_tremble = 0.4],
+			[1.4, func(): p.music("czernobog", 0.4, 0.95, 4.0)],
 			[2.0, func(): bolt(box.global_position + Vector3(-3.0, 1.4, 1.0), 1.0), "fx"],
 			[3.3, func(): bolt(box.global_position + Vector3(2.5, 1.2, 0.5), 0.8), "fx"],
 		], "len": 5.6, "tap_after": 4.2})
@@ -704,6 +1043,8 @@ func shots(_pl) -> Array:
 	S.append({"n": 9, "in": DIP,
 		"setup": func():
 			storm.grow = 1.0
+			space_door(1.0)
+			box.star.bright = 1.0
 			hold_jar(false)
 			put(roo, Vector3(-1.4, 0, -2.3))
 			roo.yaw = 0.4
@@ -830,7 +1171,8 @@ func shots(_pl) -> Array:
 			clear_stage()
 			after_boom()
 			storm.grow = 1.0
-			box.door_open = 1.0
+			space_door(1.0)
+			hunter_look(0.0, 0.8)
 			if not remy_on_pillow:
 				put(roo, REMY_AT, Vector3(0.6, 0, -1.8))
 				roo.p_dizzy = 0.8
@@ -899,7 +1241,8 @@ func shots(_pl) -> Array:
 			clear_stage()
 			after_boom()
 			storm.grow = 1.0
-			box.door_open = 1.0
+			space_door(1.0)
+			hunter_look(0.0, 0.8)
 			put(w, WANDA_AT)
 			hammer.visible = false
 			ladle.visible = true
@@ -983,7 +1326,8 @@ func shots(_pl) -> Array:
 			clear_stage()
 			after_boom()
 			storm.grow = 1.0
-			box.door_open = 1.0
+			space_door(1.0)
+			hunter_look(0.0, 0.8)
 			put(w, w_net, Vector3(0.6, 0.24, -4.6))
 			ladle.visible = true
 			net2.visible = true
@@ -1017,6 +1361,10 @@ func shots(_pl) -> Array:
 	var ev15 := []
 	ev15.append([0.45, func():
 		tw(box).tween_property(box, "door_open", 0.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		# deep space shuts off behind it
+		tw(box.pocket).tween_property(box.pocket, "open", 0.0, 0.2).set_delay(0.18)
+		tw(door_fx).tween_property(door_fx, "amount", 0.0, 0.2).set_delay(0.12)
+		tw(back_glow).tween_callback(func(): back_glow.visible = false).set_delay(0.25)
 		p.music_stop(0.9)])
 	ev15.append([0.7, func():
 		p.sfx("bigHit")
@@ -1036,7 +1384,8 @@ func shots(_pl) -> Array:
 			clear_stage()
 			after_boom()
 			storm.grow = 1.0
-			box.door_open = 1.0
+			space_door(1.0)
+			hunter_look(0.0, 0.8)
 			lamps.all_lit(true),
 		"cam": {"from": {"pos": Vector3(3.6, 3.7, 2.4), "look": Vector3(1.0, 1.5, -7.4), "fov": 40.0},
 			"to": {"pos": Vector3(3.2, 3.9, 2.8), "look": Vector3(0.8, 1.6, -7.4), "fov": 40.0},
@@ -1052,7 +1401,7 @@ func shots(_pl) -> Array:
 			clear_stage()
 			after_boom()
 			storm.grow = 0.0
-			box.door_open = 0.0
+			space_door(0.0)
 			lamps.all_lit(false)
 			arena.env.ambient_light_energy = 0.32
 			arena.sun.light_energy = 0.55
@@ -1207,4 +1556,57 @@ func shots(_pl) -> Array:
 				p.music_stop(1.8)
 				p.fade_to(1.0, 1.5)],
 		], "len": 7.6, "tap_after": 2.5})
+
+	if preview_rift:
+		S.append(rift_shot())
 	return S
+
+## Preview only (?cine=rift), not in the film: the shadow dimension's rift as a set piece, ready
+## for Czernobog and the Shadow Twins when the script calls for it. It tears open in the air over
+## the rug, ink tendrils reach out, glossy shadow blobs bubble at its mouth, and a Shadow Twin
+## (a glossy-dark copy of one of the forged toys, never a safe one) drops out onto the rug.
+func rift_shot() -> Dictionary:
+	var at := Vector3(0.7, 2.35, -2.3)
+	var twin = p.actor("forged") if p.actor("forged") else p.actor("pile1")
+	return {"n": 101, "in": DIP,
+		"setup": func():
+			kill_tweens()
+			party_state()
+			cool_state()
+			space_door(0.0)
+			storm.grow = 0.0
+			arena.env.ambient_light_energy = LIGHT.amb * 0.55
+			game.die.position = die_land
+			for id in SPOTS:
+				if id != "witch":
+					p.actor(id).face(at)
+			rift.global_position = at
+			rift.rotation = Vector3(0, 0.12, 0)
+			rift.open = 0.0
+			if twin:
+				twin.visible = false
+				ShadowLook.apply(twin, true),
+		"cam": {"from": {"pos": Vector3(2.1, 0.75, 3.6), "look": at + Vector3(-0.1, -0.5, 0), "fov": 47.0},
+			"to": {"pos": Vector3(1.85, 0.7, 2.7), "look": at + Vector3(-0.1, -0.35, 0), "fov": 44.0},
+			"move": 8.0, "ease": "inout"},
+		"ev": [
+			[0.5, func():
+				rumble(0.7)
+				flicker(1.0, 0.6)],
+			[1.2, func():
+				tw(rift).tween_property(rift, "open", 1.0, 1.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				p.sfx_file("res://audio/moves/potion-storm.mp3", 0.6, 0.8)
+				p.sfx_file("res://audio/moves/czernobog-wings.mp3", 0.7, 0.6)
+				p.shake(0.4)
+				for id in ["rockfish", "rex", "crookhook", "roo"]:
+					p.actor(id).cower(2.4)],
+			[2.2, func(): p.music("czernobog", 0.3, 0.9, 0.0)],
+			[3.6, func():
+				if twin:
+					twin.place(at + Vector3(0, -0.4, 0.1))
+					twin.face(Vector3(1.8, 0, 2.6))
+					twin.leap_to(Vector3(0.75, 0, -1.3), 0.5, 0.6, 0.05, func():
+						footfall(0.8)
+						twin.pose_to({"p_arm_out": 0.8, "p_jaw": 0.5, "p_lean": 0.2}, 0.3, 1.2, 0.5))
+					p.sfx_file("res://audio/moves/czernobog-swoop.mp3", 0.9, 0.6)],
+		], "len": 9.0, "tap_after": 2.0}

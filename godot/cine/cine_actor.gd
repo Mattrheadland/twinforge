@@ -158,6 +158,73 @@ func gasp(hold := 0.9) -> void:
 	hop(0.22, 0.3)
 	pose_to({"p_lean": -0.35, "p_head": 0.35, "p_arm_out": 0.8, "p_arm_f": 0.6, "p_arm_b": 0.5, "p_jaw": 0.6, "p_tremble": 0.25}, 0.18, hold, 0.6)
 
+## A big leap along an arc to `to`: a crouch to wind up (anticipation), a stretch on take-off,
+## the arc, then a squash on landing that overshoots and settles (follow-through). `on_land` is
+## called the moment the feet touch down. Returns the tween; the whole leap takes
+## `windup + dur + 0.35` seconds.
+func leap_to(to: Vector3, h := 1.2, dur := 0.7, windup := 0.3, on_land := Callable()) -> Tween:
+	var from := at
+	var tw: Tween = create_tween()
+	tw.tween_property(self, "p_squash", -0.16, windup).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(self, "p_lean", 0.18, windup)
+	tw.tween_property(self, "p_squash", 0.14, 0.08)
+	tw.tween_method(func(k: float):
+		var q := from.lerp(to, k)
+		at = q
+		hop_y = h * 4.0 * k * (1.0 - k), 0.0, 1.0, dur).set_trans(Tween.TRANS_LINEAR)
+	tw.parallel().tween_property(self, "p_squash", 0.0, dur * 0.6)
+	tw.parallel().tween_property(self, "p_lean", -0.1, dur)
+	tw.tween_callback(func():
+		at = to
+		hop_y = 0.0
+		if on_land.is_valid():
+			on_land.call())
+	tw.tween_property(self, "p_squash", -0.18, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(self, "p_lean", 0.12, 0.07)
+	tw.tween_property(self, "p_squash", 0.05, 0.14).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(self, "p_lean", 0.0, 0.2)
+	tw.tween_property(self, "p_squash", 0.0, 0.14).set_trans(Tween.TRANS_SINE)
+	return tw
+
+## Heavy, deliberate steps to `to` (a machine's stride): each step lifts a little, plants with
+## a jolt, and calls `on_step` as the foot lands. Returns the tween.
+func stride(to: Vector3, steps: int, step_dur := 0.7, on_step := Callable()) -> Tween:
+	var from := at
+	var tw: Tween = create_tween()
+	for i in steps:
+		var a := from.lerp(to, float(i) / steps)
+		var b := from.lerp(to, float(i + 1) / steps)
+		tw.tween_property(self, "p_lean", 0.1, step_dur * 0.3).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_method(func(k: float):
+			at = a.lerp(b, k)
+			hop_y = sin(k * PI) * 0.07, 0.0, 1.0, step_dur * 0.62).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_callback(func():
+			hop_y = 0.0
+			if on_step.is_valid():
+				on_step.call(i))
+		tw.tween_property(self, "p_squash", -0.06, 0.06)
+		tw.parallel().tween_property(self, "p_lean", -0.04, 0.08)
+		tw.tween_property(self, "p_squash", 0.0, step_dur * 0.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(self, "p_lean", 0.0, 0.3)
+	return tw
+
+## Shrink down in fear: crouch, lean away, arms up in front, head ducked, a tremble.
+func cower(hold := 1.4) -> void:
+	pose_to({"p_squash": -0.12, "p_lean": -0.3, "p_head": -0.3, "p_arm_f": 1.3, "p_arm_b": 1.1, "p_arm_out": 0.15, "p_jaw": 0.35}, 0.2, hold, 0.7)
+	var tw: Tween = create_tween()
+	tw.tween_property(self, "p_tremble", 0.55, 0.15)
+	tw.tween_interval(hold)
+	tw.tween_property(self, "p_tremble", 0.12, 0.6)
+
+## Stop dead: the laugh, the bounce and any excitement drop out at once (a freeze take).
+func freeze() -> void:
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(self, "laughing", 0.0, 0.12)
+	tw.tween_property(self, "p_excite", 0.0, 0.12)
+	tw.tween_property(self, "p_jaw", 0.15, 0.12)
+	tw.tween_property(self, "p_squash", -0.04, 0.1)
+
 ## A hit lands on the toy (the Fighter's own spring kick).
 func bonk(power := 0.9) -> void:
 	f.hit(power)
