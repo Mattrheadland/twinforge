@@ -759,6 +759,8 @@ func show_sub(who: String, text: String) -> void:
 	for c in _sub_root.get_children():
 		c.queue_free()
 	var nm: String = NAMES.get(who, who.to_upper())
+	if who == "hunter" and style and "hero" in style and str(style.hero) == "payne":
+		nm = "SHADOW HUNTER"   # on the Hunter's own run, every Hunter on screen is his Shadow copy
 	if style and style.has_method("make_sub"):
 		style.make_sub(self, _sub_root, nm, text, who)
 	else:
