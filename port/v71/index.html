@@ -175,14 +175,14 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"../shared/engine-fc74679e3b97","experimentalVK":false,"fileSizes":{"index.pck":10145752,"../shared/engine-fc74679e3b97.wasm":39514754,"../shared/art-d76ccf737f8d.pck":16347264},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js","mainPack":"index.pck"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"../shared/engine-fc74679e3b97","experimentalVK":false,"fileSizes":{"index.pck":11056436,"../shared/engine-fc74679e3b97.wasm":39514754,"../shared/art-9b213f47a500.pck":17192532},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js","mainPack":"index.pck"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 // TwinForge (tools/web_share_split.py): the engine, the art pack and the board pack live in
 // ../shared/ under names that change only when they do, so a new version reuses them.
-window.tfBoardPck = '../shared/board-c7c2b49ebc0c.pck';
-const TF_ART = '../shared/art-d76ccf737f8d.pck';
-const TF_REST = '../shared/rest-dc9e6c79f948.pck';
+window.tfBoardPck = '../shared/board-d98b25516efb.pck';
+const TF_ART = '../shared/art-9b213f47a500.pck';
+const TF_REST = '../shared/rest-564d0bb0ea4a.pck';
 // On a first visit, let this folder's service worker take the page before anything big is
 // fetched, so the downloads are saved and the next visit (or the next version) reuses them.
 const tfWorker = (async () => {
