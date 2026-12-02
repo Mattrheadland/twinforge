@@ -167,9 +167,11 @@ func team_at(step: Vector3) -> void:
 
 ## a camera low and close in front of `at` (Remy), a little to its left, looking up at its face;
 ## your toy and Pip stay out of the frame on its right
-func low_on(at: Vector3) -> Dictionary:
-	var pos: Vector3 = at + F * 0.95 - RIGHT * 0.25 + Vector3(0, 0.2, 0)
-	var look: Vector3 = at + F * 0.15 + Vector3(0, 0.42, 0)   # its face (the growl drops the head forward)
+## k scales the framing to the dog's size (1.0 is Remy at 0.62; Roo as your toy is bigger),
+## so the head sits in frame the same way for both.
+func low_on(at: Vector3, k := 1.0) -> Dictionary:
+	var pos: Vector3 = at + (F * 0.95 - RIGHT * 0.25 + Vector3(0, 0.2, 0)) * k
+	var look: Vector3 = at + (F * 0.15 + Vector3(0, 0.42, 0)) * k   # its face (the growl drops the head forward)
 	return {"from": {"pos": pos, "look": look, "fov": 33.0},
 		"to": {"pos": pos.lerp(look, 0.08), "look": look + Vector3(0, 0.01, 0), "fov": 31.0}, "move": 1.6, "ease": "out"}
 
@@ -331,7 +333,7 @@ func shots(_pl) -> Array:
 				p.shake(0.12)],
 		],
 		"line_at": 7.7, "hold": hold_for(3, 3.2), "tap_after": 1.0}
-	cut(s3, 3.4, low_on(REMY_AT + STEP if remy_a != hero_a else HERO_AT + STEP))
+	cut(s3, 3.4, low_on(REMY_AT + STEP if remy_a != hero_a else HERO_AT + STEP, remy_a.size / 0.62))
 	if remy_a != hero_a:
 		s3.ev.append([3.7, func(): startle(hero_a, WIN, 1.8)])
 	cut(s3, 5.9, {"from": {"pos": two3 + Vector3(-0.05, -0.05, -1.26), "look": two3, "fov": 34.0},

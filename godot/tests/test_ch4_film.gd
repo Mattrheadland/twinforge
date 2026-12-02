@@ -157,6 +157,20 @@ func _film(hero: String) -> void:
 		_pacing(player, shots)
 		_set_checks(st)
 		_look_checks(st, shots)
+	# the growl close-up frames the dog's face the same way whatever its size (Roo as your toy
+	# is bigger than Remy beside you): the look sits at the same share of its height, the camera
+	# no nearer than its height allows
+	var low = null
+	for c in shots[2].get("cuts", []):
+		if absf(float(c[0]) - 3.4) < 0.01:
+			low = c[1]
+	ok(low != null, "[%s] shot 3 cuts to the low growl shot at 3.4 s" % hero)
+	if low != null:
+		var dog_h: float = st.remy_a.height()
+		var face_k: float = (low.from.look.y - st.HERO_AT.y) / dog_h
+		var dist: float = Vector2(low.from.pos.x - low.from.look.x, low.from.pos.z - low.from.look.z).length() / dog_h
+		ok(face_k > 0.3 and face_k < 0.42, "[%s] growl shot looks at the dog's face (Remy's framing) (%.2f of its height)" % [hero, face_k])
+		ok(dist > 0.7, "[%s] growl shot stands back far enough for the whole head (%.2f heights)" % [hero, dist])
 	# the cast
 	var keys: Array = player.actors.keys()
 	keys.sort()
