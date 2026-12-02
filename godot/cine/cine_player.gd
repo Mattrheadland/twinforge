@@ -76,6 +76,7 @@ var _fade: ColorRect
 var _flash: ColorRect
 var _iris: ColorRect
 var _sub_root: Control
+var _sub_tw: Tween   # the one subtitle fade; killed before each new show or hide so a late hide never blanks a new line
 var _sub_name: Label
 var _sub_text: Label
 var _sub_panel: Control
@@ -765,8 +766,10 @@ func show_sub(who: String, text: String) -> void:
 		style.make_sub(self, _sub_root, nm, text, who)
 	else:
 		_default_sub(nm, text)
-	var tw: Tween = create_tween()
-	tw.tween_property(_sub_root, "modulate:a", 1.0, 0.3)
+	if _sub_tw:
+		_sub_tw.kill()
+	_sub_tw = create_tween()
+	_sub_tw.tween_property(_sub_root, "modulate:a", 1.0, 0.3)
 
 func _default_sub(nm: String, text: String) -> void:
 	var vs := Vector2(W, H)
@@ -777,9 +780,11 @@ func _default_sub(nm: String, text: String) -> void:
 	_sub_root.add_child(l)
 
 func _hide_sub(delay := 0.6) -> void:
-	var tw: Tween = create_tween()
-	tw.tween_interval(delay)
-	tw.tween_property(_sub_root, "modulate:a", 0.0, 0.35)
+	if _sub_tw:
+		_sub_tw.kill()
+	_sub_tw = create_tween()
+	_sub_tw.tween_interval(delay)
+	_sub_tw.tween_property(_sub_root, "modulate:a", 0.0, 0.35)
 
 func title_root() -> Control:
 	return _title_root

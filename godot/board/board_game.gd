@@ -1215,7 +1215,9 @@ func _boss(sp: Dictionary) -> void:
 	var foe: String = sp.foe
 	var f: Node3D = figures.get(sp.id)
 	if sp.final:
-		await _story_card("ch6" if foe == "nightwing" else "ch6_hiding")
+		# The final foe is always Czernobog (nightwing). The ch6 film itself switches to its
+		# "Czernobog is hiding" version when the player is Czernobog, so the board doesn't choose.
+		await _story_card("ch6")
 		await _forge_catch()
 	_play_music("boss")
 	var base := _behind(sp)
