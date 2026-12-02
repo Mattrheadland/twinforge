@@ -39,7 +39,7 @@ const SLATE := Color("#3A3A62")              # slate roofs, blue-violet at night
 var search_at := Vector3.ZERO      # the searchlight, under the tallest tower's roof
 var door_light: OmniLight3D         # the cold glow spilling out of the keep door
 var door_glow_m: ShaderMaterial     # the glow inside the door (the film brightens it)
-var crenel := Vector3(0, KEEP_H, KEEP_Z - 0.75)   # where the Hunter stands on the roof
+var crenel := Vector3(0, KEEP_H, KEEP_Z - 0.6)   # where the Hunter stands on the roof
 
 var _xmats := {}
 
@@ -206,7 +206,7 @@ func _keep_door() -> void:
 		var hinge := Vector3(sx * DOOR_HW, 0, KEEP_Z - 0.48)
 		var T0 := Transform3D(Basis(Vector3.UP, sx * 1.25), hinge)
 		for k in 4:
-			var px := -sx * (0.125 + k * 0.25)
+			var px: float = -sx * (0.125 + k * 0.25)
 			_pm(T0, rbox_mesh(Vector3(0.23, DOOR_SPRING - 0.06, 0.1), 0.02), Vector3(px, (DOOR_SPRING - 0.06) * 0.5 + 0.03, 0), oak)
 		for yy in [0.45, 1.25, 2.05]:
 			_pm(T0, rbox_mesh(Vector3(0.96, 0.08, 0.03), 0.01), Vector3(-sx * 0.5, yy, 0.06), iron)
@@ -527,7 +527,7 @@ func build_exterior(parent: Node3D) -> Dictionary:
 		_bb(KT, Vector3(float(xm), kh + 0.6, 0.15), Vector3(1.0, 0.95, 0.6), _stone(_stone_col(0.08), _stone_col(-0.06)), Vector3.ZERO, 0.06, 0.02)
 	for wx in [-3.6, 0.0, 3.6]:
 		for wy in [7.5, 12.5]:
-			var lit := not (wx > 1.0 and wy < 10.0)
+			var lit: bool = not (wx > 1.0 and wy < 10.0)
 			_add(parent, rbox_mesh(Vector3(0.9, 1.6, 0.1), 0.04), _m(parent, Color("#2A1E48"), Color("#4C3A8E"), 0, 60, 0.6, COLD, 1.3) if lit else _m(parent, Color("#141218")),
 				Transform3D(Basis.IDENTITY, KC + Vector3(wx, wy, 0.45)), false)
 	for sx in [-1.0, 1.0]:

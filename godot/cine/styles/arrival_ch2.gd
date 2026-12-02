@@ -77,6 +77,7 @@ var ARTHUR_OUT := Vector3(0, 0, -14.35)        # on the door sill
 
 var HH := 1.45          # your toy's height here (Czernobog is giant, Remy dog-size)
 var PIP_S := 2.0        # Pip's size in this set
+const PIP_GLOW := 0.5   # Pip's glow at night up close (ch1 uses 0.7 indoors; at 2x scale 1.0 whites out the frame)
 var PIP_AT := Vector3.ZERO
 var TWO := Vector3.ZERO # between your toy and Pip (two-shot look point)
 var KF := 1.0           # camera distance factor for a giant hero
@@ -113,7 +114,7 @@ func dress() -> void:
 	var CN = load(ARENA_SCRIPT)
 	HH = {"nightwing": 3.0, "roo": 1.25, "payne": 1.7}.get(hero, 1.45)
 	KF = clampf(HH / 1.45, 1.0, 2.0)
-	PIP_AT = Vector3(HERO_AT.x - 0.45 * HH, clampf(HH * 0.92, 1.25, 2.6), HERO_AT.z + 0.35)
+	PIP_AT = Vector3(HERO_AT.x - 0.8 * HH, clampf(HH * 0.85, 1.15, 2.4), HERO_AT.z - 0.15)
 	TWO = (HERO_AT + Vector3(0, HH * 0.72, 0)).lerp(PIP_AT, 0.5)
 	hero_a = add_hero(HH)
 	if hero != "roo":
@@ -372,7 +373,7 @@ func team_at_gate() -> void:
 	put(hero_a, HERO_AT, KEEP_LOOK)
 	if roo:
 		put(roo, ROO_AT, KEEP_LOOK)
-	pip_at(PIP_AT, KEEP_LOOK + Vector3(0, 6, 0))
+	pip_at(PIP_AT, KEEP_LOOK + Vector3(0, 6, 0), PIP_GLOW)
 	pip.light.omni_range = 4.8
 
 ## the Hunter on the roof, cape on, visor lit
@@ -568,8 +569,8 @@ func shots(_pl) -> Array:
 			ship_hover(true)
 			hunter_on(HUNTER_LOAD + Vector3(0.2, 0, -0.5), SHIP_AT)
 			pip.worry = 0.3,
-		"cam": {"from": {"pos": Vector3(1.9, 0.9 * KF, -0.9 + 1.4 * (KF - 1.0)), "look": Vector3(0.0, 9.0, -15.0), "fov": 44.0},
-			"to": {"pos": Vector3(1.75, 0.85 * KF, -1.2 + 1.4 * (KF - 1.0)), "look": Vector3(0.0, 9.8, -15.0), "fov": 42.0},
+		"cam": {"from": {"pos": Vector3(2.0, 0.75 * KF, -0.6 + 1.4 * (KF - 1.0)), "look": Vector3(0.0, 5.0, -15.0), "fov": 54.0},
+			"to": {"pos": Vector3(1.85, 0.75 * KF, -0.9 + 1.4 * (KF - 1.0)), "look": Vector3(0.0, 5.6, -15.0), "fov": 52.0},
 			"move": 1.2, "ease": "inout"},
 		"ev": [
 			[0.7, func(): bark()],
@@ -598,12 +599,12 @@ func shots(_pl) -> Array:
 		pip.face(cren + Vector3(0, 2, 0))
 		hero_a.turn_toward(cren, 0.3)])
 	# low angle from the gatehouse walk, up at him against the sky
-	cut(s4, 4.9, {"from": {"pos": Vector3(1.6, 7.6, -11.5), "look": func(): return hunter_head() + Vector3(0, -0.15, 0), "fov": 36.0},
-		"to": {"pos": Vector3(1.5, 7.55, -11.7), "look": func(): return hunter_head() + Vector3(0, -0.1, 0), "fov": 34.0}, "move": 0.9, "ease": "inout"})
+	cut(s4, 4.9, {"from": {"pos": Vector3(2.2, 10.6, -3.6), "look": func(): return hunter_head() + Vector3(0, -0.55, 0), "fov": 14.0},
+		"to": {"pos": Vector3(2.1, 10.6, -3.9), "look": func(): return hunter_head() + Vector3(0, -0.5, 0), "fov": 12.5}, "move": 0.9, "ease": "inout"})
 	after_line(s4, 0.15, func():
 		hunter.pose_to({"p_lean": 0.05, "p_head": -0.1}, 0.4))
-	cut_after_line(s4, 0.35, {"from": {"pos": TWO + Vector3(0.3, -0.25, 2.6 * KF), "look": TWO + Vector3(0, 0.1, 0), "fov": 40.0},
-		"to": {"pos": TWO + Vector3(0.28, -0.25, 2.45 * KF), "look": TWO + Vector3(0, 0.12, 0), "fov": 38.0}, "move": 1.8, "ease": "inout"})
+	cut_after_line(s4, 0.35, {"from": {"pos": TWO + Vector3(3.0 * KF, -0.35, -1.5 * KF), "look": TWO + Vector3(-0.3, 0.15, 0), "fov": 42.0},
+		"to": {"pos": TWO + Vector3(2.8 * KF, -0.35, -1.4 * KF), "look": TWO + Vector3(-0.3, 0.18, 0), "fov": 40.0}, "move": 1.8, "ease": "inout"})
 	after_line(s4, 0.5, func():
 		# the team bristles: your toy squares up, Remy growls, Pip puffs up
 		hero_a.pose_to({"p_lean": 0.22, "p_squash": -0.06, "p_arm_out": 0.45, "p_head": 0.1}, 0.2)
@@ -626,8 +627,8 @@ func shots(_pl) -> Array:
 			hero_a.face(Vector3(4, 10, -18))
 			ship_hover(true)
 			hunter_on(cren, HERO_AT),
-		"cam": {"from": {"pos": Vector3(0.6, 1.0, 2.6), "look": Vector3(0.6, 10.5, -15.0), "fov": 44.0},
-			"to": {"pos": Vector3(0.5, 1.0, 2.2), "look": Vector3(2.6, 14.0, -16.5), "fov": 42.0},
+		"cam": {"from": {"pos": Vector3(0.6, 1.0, 2.6), "look": Vector3(0.6, 7.0, -15.0), "fov": 58.0},
+			"to": {"pos": Vector3(0.5, 1.0, 2.2), "look": Vector3(2.0, 10.0, -16.5), "fov": 56.0},
 			"move": 3.0, "ease": "inout"},
 		"ev": [
 			[0.35, func():
@@ -653,7 +654,7 @@ func shots(_pl) -> Array:
 		"to": {"pos": Vector3(-2.7, 15.6, -16.2), "look": func(): return ship.global_position + Vector3(0, 0.6, 0), "fov": 36.0}, "move": 3.6, "ease": "out"})
 	s5.ev.append([3.5, func():
 		# full burn: it turns its nose to the clouds and roars away
-		var d := away - ship.global_position
+		var d: Vector3 = away - ship.global_position
 		var t: Tween = tw(ship)
 		t.tween_method(func(k: float):
 			ship_aim(Vector3(0, 0, -1).lerp(d.normalized(), k)), 0.0, 1.0, 0.5)
@@ -716,15 +717,17 @@ func shots(_pl) -> Array:
 			clear_stage()
 			team_at_gate()
 			put(sarthur, ARTHUR_IN, HERO_AT)
-			sarthur.pose_to({"p_lean": 0.1, "p_head": -0.1}, 0.01),
-		"cam": {"from": {"pos": Vector3(0.0, 1.3, -11.0), "look": Vector3(0, 1.35, -15.2), "fov": 38.0},
-			"to": {"pos": Vector3(0.0, 1.2, -11.9), "look": Vector3(0, 1.25, -15.0), "fov": 34.0},
+			sarthur.pose_to({"p_lean": 0.1, "p_head": -0.1}, 0.01)
+			arena.door_light.light_energy = 3.0
+			arena.door_glow_m.set_shader_parameter("glow_energy", 2.1),
+		"cam": {"from": {"pos": Vector3(0.5, 1.0, -8.4), "look": Vector3(0, 1.9, -15.2), "fov": 42.0},
+			"to": {"pos": Vector3(0.15, 1.1, -10.6), "look": Vector3(0, 1.5, -15.0), "fov": 36.0},
 			"move": 3.4, "ease": "inout"},
 		"ev": [
 			[0.3, func():
 				# the cold glow inside the keep swells
-				tw(arena.door_light).tween_property(arena.door_light, "light_energy", 3.4, 1.0).set_trans(Tween.TRANS_SINE)
-				tw(arena).tween_method(func(v: float): arena.door_glow_m.set_shader_parameter("glow_energy", v), 1.1, 2.6, 1.0)
+				tw(arena.door_light).tween_property(arena.door_light, "light_energy", 4.6, 1.0).set_trans(Tween.TRANS_SINE)
+				tw(arena).tween_method(func(v: float): arena.door_glow_m.set_shader_parameter("glow_energy", v), 2.1, 3.0, 1.0)
 				p.sfx_file(GLOOM_REV, 0.9, 0.55)],
 			[0.7, func():
 				sarthur.walk_to(ARTHUR_OUT, 2.0)
