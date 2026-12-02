@@ -262,6 +262,10 @@ func _main() -> void:
 	var second: Vector2 = hudn._clear_of_forge(corner, Vector2(210, 120), [under])
 	ok(not Rect2(second, Vector2(210, 120)).intersects(Rect2(under.position, under.size)), "a second top-right fork button steps past the first")
 	ok(not Rect2(second, Vector2(210, 120)).intersects(chip_r), "and still clears the chip")
+	# reverse order: the pushed button is placed first, then a plain one just under the chip
+	var plain := Vector2(corner.x, chip_r.end.y + 4)
+	var third: Vector2 = hudn._clear_of_forge(plain, Vector2(210, 120), [under])
+	ok(not Rect2(third, Vector2(210, 120)).intersects(Rect2(under.position, under.size)), "a plain button under the chip steps past a button pushed there first")
 	under.free()
 	hudn.queue_free()
 

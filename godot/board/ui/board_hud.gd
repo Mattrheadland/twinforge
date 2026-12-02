@@ -275,15 +275,14 @@ func ask_fork(dirs: Array) -> int:
 
 ## Keeps a fork button off the Forge Star chip (top right): if it would cover the chip,
 ## it drops just below it, so the meter stays readable while the child picks a path.
-## Buttons already placed (others) are stepped past too, so two forks in the top-right
-## column never land on each other.
+## Every fork button also steps past the buttons already placed (others), whichever order
+## they come in, so a button pushed off the chip never lands on its neighbour.
 func _clear_of_forge(pos: Vector2, sz: Vector2, others: Array = []) -> Vector2:
 	if forge == null or not is_instance_valid(forge):
 		return pos
 	var chip := Rect2(forge.position, forge.size).grow(12)
-	if not Rect2(pos, sz).intersects(chip):
-		return pos
-	pos.y = chip.end.y
+	if Rect2(pos, sz).intersects(chip):
+		pos.y = chip.end.y
 	var moved := true
 	while moved:
 		moved = false
