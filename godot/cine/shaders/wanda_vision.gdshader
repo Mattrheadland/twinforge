@@ -17,12 +17,16 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 void fragment() {
 	vec2 q = (UV - 0.5) * vec2(aspect, 1.0);
 	float a = atan(q.y, q.x);
-	float wob = texture(noise, vec2(a * 0.3 + TIME * 0.04, TIME * 0.05)).r - 0.5;
+	// noise is looked up round a circle (cos, sin of the angle), not by the raw angle: atan jumps
+	// from -PI to PI on the left edge, which drew a hard seam across the rim at mid-height
+	vec2 dw = vec2(cos(a + TIME * 0.13), sin(a + TIME * 0.13));
+	float wob = texture(noise, dw * 0.3 + vec2(0.0, TIME * 0.05)).r - 0.5;
 	// an ellipse that fits the frame
 	float e = length(q / vec2(aspect * 0.5, 0.5));
 	float edge = smoothstep(0.7 + wob * 0.12, 1.05 + wob * 0.1, e);
 	// swirling brew in the rim
-	float sw = texture(noise, vec2(a * 0.6 - TIME * 0.05, e * 1.5 + TIME * 0.03)).r;
+	vec2 ds = vec2(cos(a - TIME * 0.08), sin(a - TIME * 0.08));
+	float sw = texture(noise, ds * 0.6 + vec2(0.37, e * 1.5 + TIME * 0.03)).r;
 	vec3 c = mix(deep, green * (0.6 + 0.9 * sw), smoothstep(0.85, 1.2, e + sw * 0.2));
 	// bubbles drifting up through the rim
 	vec2 cell = vec2(UV.x * aspect * 9.0, UV.y * 9.0 + TIME * 0.6);
