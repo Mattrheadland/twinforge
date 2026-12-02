@@ -53,6 +53,7 @@ static func play(host: Node, opts = {}) -> bool:
 	vp.msaa_3d = host.get_viewport().msaa_3d
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	svc.add_child(vp)
+	fit_2d(vp)
 	if OS.get_environment("TF_CINE_SCALE") != "":
 		vp.scaling_3d_scale = float(OS.get_environment("TF_CINE_SCALE"))
 	await tree.process_frame
@@ -77,6 +78,19 @@ static func play(host: Node, opts = {}) -> bool:
 	await player.play(list)
 	cl.queue_free()
 	return result[0]
+
+## The film's subtitles, title card and bars are laid out on a 1080-tall canvas, the same
+## design size as the game's own HUD (project stretch: canvas_items, expand). A SubViewport
+## doesn't inherit the window's stretch, so without this its 2D runs in raw pixels: a
+## subtitle was half again too big in a 720p window and smaller than designed on a phone.
+static func fit_2d(vp: SubViewport) -> void:
+	vp.size_2d_override_stretch = true
+	var fit := func():
+		var s := vp.size
+		if s.y > 0:
+			vp.size_2d_override = Vector2i(roundi(1080.0 * s.x / s.y), 1080)
+	vp.size_changed.connect(fit)
+	fit.call()
 
 ## Grown-up "playing as" runs: a hero's own lines (as_variants.<hero>.lines in the scene data)
 ## replace the story's line and voice for those shots, e.g. on a Wanda run Pip talks to her.

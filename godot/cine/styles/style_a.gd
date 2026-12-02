@@ -289,16 +289,24 @@ func style_light() -> void:
 
 ## Cinema subtitles: white, centred in the lower bar, the speaker's name small above.
 func make_sub(_pl, root: Control, nm: String, text: String, who: String) -> void:
-	var l := Glass.label(text, 46, Color(1, 1, 1, 0.96), 10)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.anchor_left = 0.12; l.anchor_right = 0.88; l.anchor_top = 1.0; l.anchor_bottom = 1.0
-	l.offset_top = -128; l.offset_bottom = -14
-	root.add_child(l)
+	# a column pinned to the bottom margin that grows UPWARD, so a long line (3 lines at the
+	# game's 1280x720 canvas) never runs off the screen and the name always sits just above it
+	var col := VBoxContainer.new()
+	col.anchor_left = 0.12; col.anchor_right = 0.88; col.anchor_top = 1.0; col.anchor_bottom = 1.0
+	col.offset_top = -14; col.offset_bottom = -14
+	col.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	col.alignment = BoxContainer.ALIGNMENT_END
+	col.add_theme_constant_override("separation", -4)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if nm != "":
 		var n := Glass.label(nm, 28, Color("#D6B4FF") if who in ["hunter", "nightwing"] else Glass.GOLD, 8)
-		n.anchor_left = 0.3; n.anchor_right = 0.7; n.anchor_top = 1.0; n.anchor_bottom = 1.0
-		n.offset_top = -168; n.offset_bottom = -124
-		root.add_child(n)
+		n.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(n)
+	var l := Glass.label(text, 46, Color(1, 1, 1, 0.96), 10)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(l)
+	root.add_child(col)
 
 # ------------------------------------------------------------------ helpers
 
