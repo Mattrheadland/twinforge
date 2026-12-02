@@ -2,7 +2,7 @@
 // and are kept in one cache that outlives this version, so the next version reuses what
 // didn't change. Files no version here names any more are dropped when this one starts.
 const TF_SHARED = 'TwinForge-shared:' + new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
-const TF_SHARED_FILES = ["art-4f2ba9565613.pck", "board-9e3472e8136b.pck", "engine-fc74679e3b97.audio.position.worklet.js", "engine-fc74679e3b97.audio.worklet.js", "engine-fc74679e3b97.wasm", "rest-c502fe935e51.pck"];
+const TF_SHARED_FILES = ["art-8eec217f9d23.pck", "board-98c08a0fdda8.pck", "engine-fc74679e3b97.audio.position.worklet.js", "engine-fc74679e3b97.audio.worklet.js", "engine-fc74679e3b97.wasm", "rest-1351a6633fa9.pck"];
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
 	event.waitUntil((async () => {
@@ -103,7 +103,7 @@ self.addEventListener('fetch', (event) => {
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1796172566|5466664';
+const CACHE_VERSION = '1796178054|4845152';
 /** @type {string} */
 const TF_FOLDER = new URL(self.registration.scope).pathname.replace(/v\d+\/$/, '');
 const CACHE_PREFIX = 'TwinForge-' + TF_FOLDER + '-sw-cache-';
