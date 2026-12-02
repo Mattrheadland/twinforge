@@ -333,7 +333,8 @@ func shots(_pl) -> Array:
 				p.shake(0.12)],
 		],
 		"line_at": 7.7, "hold": hold_for(3, 3.2), "tap_after": 1.0}
-	cut(s3, 3.4, low_on(REMY_AT + STEP if remy_a != hero_a else HERO_AT + STEP, remy_a.size / 0.62))
+	# Roo as your toy stands tall at the cut and after the growl: a little more room so its ears stay in
+	cut(s3, 3.4, low_on(REMY_AT + STEP, 1.0) if remy_a != hero_a else low_on(HERO_AT + STEP, hero_a.height() / 0.62 * 1.18))
 	if remy_a != hero_a:
 		s3.ev.append([3.7, func(): startle(hero_a, WIN, 1.8)])
 	cut(s3, 5.9, {"from": {"pos": two3 + Vector3(-0.05, -0.05, -1.26), "look": two3, "fov": 34.0},

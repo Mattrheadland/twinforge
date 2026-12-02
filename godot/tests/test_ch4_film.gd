@@ -169,8 +169,11 @@ func _film(hero: String) -> void:
 		var dog_h: float = st.remy_a.height()
 		var face_k: float = (low.from.look.y - st.HERO_AT.y) / dog_h
 		var dist: float = Vector2(low.from.pos.x - low.from.look.x, low.from.pos.z - low.from.look.z).length() / dog_h
-		ok(face_k > 0.3 and face_k < 0.42, "[%s] growl shot looks at the dog's face (Remy's framing) (%.2f of its height)" % [hero, face_k])
+		ok(face_k > 0.6 and face_k < 0.85, "[%s] growl shot looks at the dog's face (%.2f of its height)" % [hero, face_k])
 		ok(dist > 0.7, "[%s] growl shot stands back far enough for the whole head (%.2f heights)" % [hero, dist])
+		if hero != "roo":
+			var want: Vector3 = st.REMY_AT + st.STEP + st.F * 0.95 - st.RIGHT * 0.25 + Vector3(0, 0.2, 0)
+			ok(low.from.pos.distance_to(want) < 0.01, "[%s] Remy's growl shot is the one framed from renders" % hero)
 	# the cast
 	var keys: Array = player.actors.keys()
 	keys.sort()
