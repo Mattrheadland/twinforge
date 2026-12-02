@@ -604,14 +604,15 @@ class ToyDress extends Node3D:
 			_sway.append([tmi, tmi.rotation, float(i) * 1.37])
 		# letter-block towers, each a few bevelled cubes stacked a little crooked
 		var bcols := [Color("#E8443A"), Color("#2F7DE1"), Color("#F5C431"), Color("#3CB25A"), Color("#FF8A3A"), Color("#B868E8")]
-		var letters := "TWINFORGESTAR"
-		var towers := [[Vector3(-2.95, fy, -1.78), 4, 0.36], [Vector3(-4.0, fy, -0.22), 3, 0.4], [Vector3(1.32, fy, -1.78), 3, 0.34],
-			[Vector3(4.02, fy, -0.62), 5, 0.36], [Vector3(-3.55, fy, 1.72), 2, 0.34]]
-		var li := 0
+		# each stack spells one curated word, read top to bottom (never a cycled run of letters:
+		# random runs could spell anything, and this is a kids' game)
+		var towers := [[Vector3(-2.95, fy, -1.78), "STAR", 0.36], [Vector3(-4.0, fy, -0.22), "ABC", 0.4], [Vector3(1.32, fy, -1.78), "PIP", 0.34],
+			[Vector3(4.02, fy, -0.62), "TOY", 0.38], [Vector3(-3.55, fy, 1.72), "FUN", 0.32]]
 		for ti in towers.size():
 			var tw_: Array = towers[ti]
 			var base: Vector3 = tw_[0]
-			var n: int = tw_[1]
+			var word: String = tw_[1]
+			var n: int = word.length()
 			var s: float = tw_[2]
 			var y := base.y
 			for k in n:
@@ -623,8 +624,7 @@ class ToyDress extends Node3D:
 				# a raised letter on the face toward the room, and a border inset
 				var face := bas * Vector3(0, 0, 1)
 				var lb := Label3D.new()
-				lb.text = letters[li % letters.length()]
-				li += 1
+				lb.text = word[n - 1 - k]   # stacked from the bottom, so the word reads downward
 				lb.font_size = 96
 				lb.pixel_size = s * 0.0068
 				lb.outline_size = 14

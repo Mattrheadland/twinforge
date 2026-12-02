@@ -33,9 +33,10 @@ float edge_r(float a) {
 	float t = fract(f);
 	float h0 = hsh(mod(i0, n) + 3.0);
 	float h1 = hsh(mod(i0 + 1.0, n) + 3.0);
-	float k0 = mod(i0, 2.0) < 1.0 ? 1.0 : 0.5 + 0.3 * hsh(mod(i0, n) + 40.0);
-	float k1 = mod(i0 + 1.0, 2.0) < 1.0 ? 1.0 : 0.5 + 0.3 * hsh(mod(i0 + 1.0, n) + 40.0);
-	float r = mix((0.7 + 0.45 * h0) * k0, (0.7 + 0.45 * h1) * k1, t);
+	// shallow notches: a broken-glass hole, not a starburst of long black spikes
+	float k0 = mod(i0, 2.0) < 1.0 ? 1.0 : 0.84 + 0.08 * hsh(mod(i0, n) + 40.0);
+	float k1 = mod(i0 + 1.0, 2.0) < 1.0 ? 1.0 : 0.84 + 0.08 * hsh(mod(i0 + 1.0, n) + 40.0);
+	float r = mix((0.8 + 0.24 * h0) * k0, (0.8 + 0.24 * h1) * k1, t);
 	float shape = 1.0 + 0.16 * sin(a + 1.3) + 0.1 * sin(2.0 * a + 0.4);
 	float g = (a / 6.2831853 + 0.5) * 67.0;
 	float chip = 0.045 * (hsh(mod(floor(g), 67.0) + 90.0) - 0.5) * (1.0 - abs(fract(g) * 2.0 - 1.0));
@@ -117,34 +118,66 @@ void fragment() {
 	float as = atan(ps.y, ps.x);
 	float ers = edge_r(as) * mix(0.6, 1.0, open) * (1.0 - pinch) * step(0.001, open);
 	float inside = step(rs, ers);
-	// fracture lines out from the rim
+	// cracked glass round the hole: thin bright fractures running out from the rim, each with a
+	// kink or two, a branch and a couple of hairlines off it (drawn only outside the hole)
 	float fl = 0.0;
-	for (int i = 0; i < 9; i++) {
-		float fa = float(i) * 0.6981 + hsh(float(i)) * 0.5;
+	float hair = 0.0;
+	float aa = max(fwidth(p.x), 0.0015);
+	for (int i = 0; i < 11; i++) {
+		float fi = float(i);
+		float fa = fi * 0.5712 + (hsh(fi) - 0.5) * 0.35;
 		vec2 d = vec2(cos(fa), sin(fa));
+		vec2 n = vec2(-d.y, d.x);
 		float along = dot(p, d);
-		float side = dot(p, vec2(-d.y, d.x));
-		side += 0.04 * sin(along * 13.0 + float(i) * 2.0) + 0.03 * sign(sin(along * 7.0 + float(i)));
-		float len = 0.9 + 0.7 * hsh(float(i) + 9.0);
-		float on = smoothstep(0.012, 0.0, abs(side)) * step(0.3, along) * smoothstep(len * 1.5, len * 0.7, along);
-		fl = max(fl, on);
+		// a crack is a few straight runs with sharp kinks, not a wiggle
+		float side = dot(p, n) + 0.05 * (abs(fract(along * 1.6 + hsh(fi + 3.0)) - 0.5) - 0.25);
+		float len = 0.95 + 0.75 * hsh(fi + 9.0);
+		float w = mix(0.006, 0.0018, smoothstep(0.7, len + 0.5, along));
+		float main_l = smoothstep(w + aa, w * 0.3, abs(side)) * step(0.25, along) * smoothstep(len + 0.55, len, along);
+		// a branch partway along, peeling off to one side
+		float bsg = hsh(fi + 17.0) < 0.5 ? -1.0 : 1.0;
+		float b0 = 0.95 + 0.4 * hsh(fi + 21.0);
+		float ba_ = 0.5 + 0.25 * hsh(fi + 23.0);
+		vec2 bd = d * cos(ba_) + n * (sin(ba_) * bsg);
+		vec2 q = p - d * b0;
+		float bal = dot(q, bd);
+		float bside = dot(q, vec2(-bd.y, bd.x)) + 0.025 * (abs(fract(bal * 3.0 + fi) - 0.5) - 0.25);
+		float blen = 0.25 + 0.3 * hsh(fi + 29.0);
+		float branch = smoothstep(0.003 + aa, 0.0008, abs(bside)) * step(0.0, bal) * smoothstep(blen, blen * 0.4, bal);
+		// hairlines: short, faint ticks off the main split
+		for (int j = 0; j < 2; j++) {
+			float fj = float(j);
+			float h0 = 0.7 + 0.55 * hsh(fi * 3.0 + fj + 41.0);
+			vec2 hd = d * 0.55 + n * (fj < 0.5 ? 0.83 : -0.83);
+			vec2 hq = p - d * h0;
+			float hal = dot(hq, hd);
+			float hs = dot(hq, vec2(-hd.y, hd.x));
+			hair = max(hair, smoothstep(0.0016 + aa, 0.0, abs(hs)) * step(0.0, hal) * smoothstep(0.12 + 0.08 * hsh(fi + fj + 50.0), 0.0, hal));
+		}
+		fl = max(fl, max(main_l, branch * 0.9));
 	}
-	fl *= cracks * smoothstep(0.0, 0.3, open) * (1.0 - zip);
-	// the glassy rim and a soot fringe round it
-	float rim = smoothstep(0.022, 0.0, abs(rs - ers)) * step(0.001, ers);
-	float soot = smoothstep(0.25, 0.0, rs - ers) * (1.0 - inside) * step(0.001, ers);
+	float crack_k = cracks * smoothstep(0.0, 0.3, open) * (1.0 - zip) * (1.0 - inside);
+	fl *= crack_k;
+	hair *= crack_k * 0.6;
+	// the broken edge itself: a thin bright glass rim, a faint glassy bevel just inside it, and
+	// only a thin dark lip outside (no soot spikes)
+	float rim = smoothstep(0.016 + aa, 0.0, abs(rs - ers)) * step(0.001, ers);
+	float bevel = smoothstep(0.07, 0.0, ers - rs) * inside * step(0.001, ers);
+	float soot = smoothstep(0.05, 0.0, rs - ers) * (1.0 - inside) * step(0.001, ers);
 	// the scar: a dark seam along the middle after the zip
 	float seam = scar * smoothstep(0.03, 0.0, abs(p.y + 0.06 * sin(p.x * 9.0))) * smoothstep(1.0, 0.7, abs(p.x));
-	float alpha = max(max(inside, rim), max(fl * 0.85, max(soot * 0.55, seam)));
+	float alpha = max(max(inside, rim), max(max(fl, hair), max(soot * 0.35, seam)));
 	if (alpha < 0.02) discard;
 	vec3 ro = CAMERA_POSITION_WORLD;
 	vec3 rd_w = normalize(wpos - ro);
 	mat3 inv = inverse(mat3(MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].xyz, MODEL_MATRIX[2].xyz));
 	vec3 rd = normalize(inv * rd_w);
 	vec3 col = inside > 0.5 ? gloom(p, rd) : vec3(0.0);
-	col = mix(col, vec3(0.0), soot * (1.0 - inside) * 0.9);
-	col = mix(col, vec3(0.82, 0.84, 0.88) * 1.15, rim);
-	col = mix(col, vec3(0.9, 0.92, 0.95) * 1.3, fl * (1.0 - inside));
+	col = mix(col, vec3(0.0), soot * (1.0 - inside) * 0.6);
+	col = mix(col, vec3(0.62, 0.64, 0.68), bevel * 0.45);
+	col = mix(col, vec3(0.9, 0.92, 0.95) * 1.2, rim);
+	col = mix(col, vec3(0.95, 0.96, 0.98) * 1.35, fl);
+	col = mix(col, vec3(0.85, 0.87, 0.9), hair);
 	col = mix(col, vec3(0.04), seam);
 	ALBEDO = col;
 	ALPHA = clamp(alpha, 0.0, 1.0);

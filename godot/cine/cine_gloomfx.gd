@@ -397,7 +397,7 @@ class ShadowSticker extends MeshInstance3D:
 		var m := ShaderMaterial.new()
 		m.shader = STICKER
 		m.set_shader_parameter("len_m", length)
-		m.set_shader_parameter("roll", length * 0.12)
+		m.set_shader_parameter("roll", length * 0.16)
 		m.set_shader_parameter("shape", float(shape))
 		material_override = m
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

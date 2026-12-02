@@ -43,7 +43,8 @@ const GLYPHS := {
 	"4": [[1.5, 0, 1.5, 4], [1.5, 4, 0, 1.2], [0, 1.2, 2, 1.2]],
 	"7": [[0, 4, 2, 4], [2, 4, 0.7, 0]],
 }
-const ORDER := "ABC123DEHOT4SMXZL7"
+# letters and numbers alternate and there are no vowels, so no run of faces can spell a word
+const ORDER := "C1D2H3L4M7T2X3Z4"
 
 var _paint: SurfaceTool
 var _marks: SurfaceTool

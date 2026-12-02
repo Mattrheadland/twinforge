@@ -151,5 +151,26 @@ func _main() -> void:
 	ok(rs.contains("no colour") and not rs.contains("purple"), "the rip is colourless (only the forge glow and the eyes)")
 	ok(film.contains("func jar_pop()") and not film.contains("jar.pop("), "shot 18: the jar pops with no cloud (the air cracks instead)")
 	ok(film.contains("func _cut_inside_box(") and film.contains("_clear_box_floor()"), "the bedroom's floor clutter never pokes up through the toy box")
+	# letter blocks: only curated words, never a cycling letter run that could spell something
+	var td := FileAccess.get_file_as_string("res://cine/sets/toybox_dress.gd")
+	var words_ok := not td.contains("TWINFORGESTAR")
+	var wre := RegEx.new()
+	wre.compile('Vector3\\([^)]*\\), "([A-Z0-9]+)", [0-9.]+\\]')
+	var nw := 0
+	for m in wre.search_all(td):
+		nw += 1
+		words_ok = words_ok and m.get_string(1) in ["ABC", "PIP", "TOY", "FUN", "123", "STAR"]
+	ok(words_ok and nw >= 5, "the toy box's letter stacks each spell a curated word (ABC, PIP, TOY, FUN, 123, STAR)")
+	var bed := FileAccess.get_file_as_string("res://scenes/battle/arenas/bedroom.gd")
+	var ore := RegEx.new()
+	ore.compile('const ORDER := "([A-Z0-9]+)"')
+	var om := ore.search(bed)
+	var cubes_ok := om != null
+	if om:
+		var o := om.get_string(1)
+		for i in o.length():
+			cubes_ok = cubes_ok and not (o[i] in "AEIOUY") and ((i % 2 == 0) == (o[i] < "0" or o[i] > "9"))
+	ok(cubes_ok, "the shelf cubes are letter and number pairs with no vowels (no run can spell a word)")
+	ok(film.contains("func _doorways()") and film.contains("_doorways()"), "shot 27: the portals are small doorways in painted frames")
 	print("prologue v5: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
