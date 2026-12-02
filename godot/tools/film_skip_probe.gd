@@ -1,7 +1,8 @@
 extends Node
 ## Probe: SKIP (and a tap) mid-shot in the opening film. Plays shots TF_CINE_FROM..TO, taps at
 ## TF_TAP="shot:secs" (fires what the shot still owes, the fire_all path) and presses SKIP at
-## TF_SKIP="shot:secs". Prologue.play must return skipped=true and the film must be gone.
+## TF_SKIP="shot:secs" (held down for a second: a hold skips the whole film; a tap only moves on a
+## line, tools/line_skip_probe.gd). Prologue.play must return skipped=true and the film must be gone.
 ##   TF_CINE_FROM=6 TF_CINE_TO=9 TF_TAP=6:6.0 TF_SKIP=7:2.0 TF_PROBE_HERO=witch \
 ##   godot --headless --path godot res://tools/film_skip_probe.tscn   (TF_PROBE_V5=1: the v5 film)
 var _player: Node
@@ -40,8 +41,8 @@ func _go() -> void:
 			_player._advance = true
 			tap = []
 		if not sk.is_empty() and n == sk[0] and _player._t >= sk[1]:
-			print("skip probe: SKIP in shot %d at %.2f" % [n, _player._t])
-			_player._skip.pressed.emit()
+			print("skip probe: SKIP held in shot %d at %.2f" % [n, _player._t])
+			_player._skip.button_down.emit()   # held: the ring fills and the film skips after HOLD_S
 			sk = []
 	for i in 30:
 		await get_tree().process_frame

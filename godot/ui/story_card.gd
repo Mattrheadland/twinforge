@@ -3,7 +3,9 @@
 ## speaker's picture (Pip, a toy, the Hunter, Czernobog, or the Forge Star for the
 ## storyteller), each line read aloud by Emma and shown as it's read. Lines move on by
 ## themselves when the voice ends, a tap moves on sooner, BACK shows and reads the line
-## before again (after that the card waits for a tap on each line), SKIP ends the card.
+## before again (after that the card waits for a tap on each line). SKIP (Matt, Dec 2): a tap
+## moves on to the next line now, like pressing A through a chat; holding it for a second (a
+## ring fills beside it) ends the card.
 ##   await StoryCard.play(host, "ch1")
 ##   await StoryCard.play_lines(host, "Home!", "Battle Rex is home!", tint, lines, {"cage": "rex"})
 class_name StoryCard
@@ -54,6 +56,10 @@ var _line_done := false   # the current line has been read out: only then does a
 var _back: Button
 var _manual := false     # BACK was used: lines wait for a tap instead of moving on alone
 var _caged := false
+var _hold_t := -1.0      # how long SKIP has been held (-1: not held)
+var _hold_ring: Control
+var _skip_tap_at := 0
+const HOLD_S := 1.0
 
 static func play(host: Node, card_id: String, hero := "") -> void:
 	var c := TFStory.card_for(card_id, hero)
@@ -176,8 +182,48 @@ func _build() -> void:
 	_root.add_child(_back)
 	var skip := Glass.pill("SKIP", Color("#6A6F86"), Vector2(250, 104), 44)
 	skip.position = Vector2(W - 250 - 60, H - 104 - 50)
-	skip.pressed.connect(func(): Sound.sfx("tap"); _end())
+	skip.button_down.connect(func(): _hold_t = 0.0)
+	skip.button_up.connect(_on_skip_up)
 	_root.add_child(skip)
+	_hold_ring = CineHoldRing.new()
+	_hold_ring.position = Vector2(W - 250 - 60 - 112, H - 104 - 50 + 4)
+	_hold_ring.size = Vector2(96, 96)
+	_hold_ring.visible = false
+	_root.add_child(_hold_ring)
+
+## SKIP let go before the hold filled: the next line, now (a double tap counts once)
+func _on_skip_up() -> void:
+	if _hold_t < 0.0 or _finished:
+		return
+	_hold_t = -1.0
+	_hold_ring.visible = false
+	skip_line()
+
+## a tap on SKIP: stop this line and go on to the next (the last line ends the card)
+func skip_line() -> bool:
+	if _finished or Time.get_ticks_msec() - _skip_tap_at < 300:
+		return false
+	_skip_tap_at = Time.get_ticks_msec()
+	Sound.sfx("tap")
+	Sound.stop_voice()
+	if _reveal and _reveal.is_valid():
+		_reveal.kill()
+	if _pip:
+		_pip.talking = false
+	_next()
+	return true
+
+func _process(dt: float) -> void:
+	if _hold_t < 0.0:
+		return
+	_hold_t += dt
+	_hold_ring.visible = _hold_t > 0.18 and not _finished
+	(_hold_ring as CineHoldRing).fill = clampf((_hold_t - 0.18) / (HOLD_S - 0.18), 0.0, 1.0)
+	if _hold_t >= HOLD_S:
+		_hold_t = -1.0
+		_hold_ring.visible = false
+		Sound.sfx("whoosh")
+		_end()
 
 func _on_input(e: InputEvent) -> void:
 	var tap: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed)

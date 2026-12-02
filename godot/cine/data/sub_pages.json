@@ -1,0 +1,16 @@
+{
+ "res://cine/voice/v5/p35.mp3": {
+  "text": "And the Forge Star's broken. Its Star Shards flew into every world in the toy box. Find the Star Shards, fix the Forge Star, and everyone comes home. Before the kid wakes up!",
+  "pages": [
+   {
+    "text": "And the Forge Star's broken. Its Star Shards flew into every world in the toy box.",
+    "at": 0.0
+   },
+   {
+    "text": "Find the Star Shards, fix the Forge Star, and everyone comes home. Before the kid wakes up!",
+    "at": 5.54
+   }
+  ],
+  "clip_s": 11.54
+ }
+}

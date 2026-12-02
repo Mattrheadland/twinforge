@@ -4,8 +4,13 @@
 ##
 ## Pacing follows the locked scripts (Matt, Dec 1: "not rushed"): the camera move ends,
 ## the picture settles (settle_s), the line plays, then the picture holds (hold_after_s).
-## A line never starts mid camera move; a tap moves on only once the line has finished;
-## SKIP always works. Per-shot timings come from cine/data/<scene>.json (the locked
+## A line never starts mid camera move; a tap moves on only once the line has finished.
+## SKIP (Matt, Dec 2): a tap moves on one box at a time, like pressing A through a chat in an
+## old handheld game: a line that's playing ends (or jumps to its next subtitle box), a line
+## that hasn't started starts now, a shot with no words goes on to the next shot. Holding SKIP
+## for a second (a ring fills beside it) skips the whole scene.
+## Subtitles: every spoken line shows its words from the scene data; a long line shows them a
+## box at a time (cine/data/sub_pages.json, timed to the pauses in its recording). Per-shot timings come from cine/data/<scene>.json (the locked
 ## script's pace block); a shot may ask for more.
 ##
 ## Voices: a line's audio comes from `voice_files[n]` (a res:// path or a site path the
@@ -38,6 +43,17 @@ var lines := {}          # shot n -> {"who", "text", "pace"}
 var scene_data := {}    # the whole locked scene (cine/data/<id>.json)
 var voice_files := {}    # shot n -> audio path; missing = placeholder murmur
 var placeholder := {}    # shot n -> true when the line played as a placeholder
+var sub_pages := {}      # clip path -> {"text", "pages": [{"text", "at"}]} (cine/data/sub_pages.json)
+var _pages: Array = []   # the playing line's subtitle boxes
+var _page := 0
+var _page_t0 := 0.0      # when the playing line started (for a line with no recording)
+var _skip_shot := false  # a SKIP tap ends this shot
+var _skip_tap_at := -10.0
+var _hold_t := -1.0      # how long SKIP has been held (-1: not held)
+var _hold_ring: Control
+var _skip_hint: Label
+const HOLD_S := 1.0      # hold SKIP this long to skip the whole scene
+const TAP_GAP_S := 0.3   # a double tap counts once
 var style            # the style script instance (cine/styles/*.gd)
 
 # camera state
@@ -134,6 +150,9 @@ func load_scene(scene_id: String) -> void:
 		return
 	var d = JSON.parse_string(f.get_as_text())
 	scene_data = d if d is Dictionary else {}
+	if sub_pages.is_empty() and FileAccess.file_exists("res://cine/data/sub_pages.json"):
+		var sp = JSON.parse_string(FileAccess.get_file_as_string("res://cine/data/sub_pages.json"))
+		sub_pages = sp if sp is Dictionary else {}
 	for s in d.get("shots", []):
 		var l = s.get("line")
 		lines[int(s.n)] = {"who": str(l.who) if l else "", "text": str(l.text) if l else "", "pace": s.get("pace", {})}
@@ -188,8 +207,11 @@ func _begin(s: Dictionary) -> void:
 	_t = 0.0
 	_fired = {}
 	_advance = false
+	_skip_shot = false
 	_line_on = false
 	_line_done = true
+	_pages = []
+	_page = 0
 	if s.has("setup"):
 		(s.setup as Callable).call()
 	var c: Dictionary = s.get("cam", {})
@@ -239,9 +261,18 @@ func _play_shot() -> void:
 		_events()
 		if not _line_on and _t >= _line_at:
 			_start_line()
+		if _line_on and not _line_done and _page + 1 < _pages.size():
+			var pos := (_vo.get_playback_position() if _vo.playing else _t - _page_t0)
+			if pos >= float(_pages[_page + 1].get("at", INF)):
+				_page += 1
+				show_sub(str(L_who()), str(_pages[_page].text))
 		if _line_on and not _line_done and _t >= _line_at + _line_len and not _vo.playing:
 			_line_done = true
 			_hide_sub(float(_shot.get("sub_out", 0.9)))
+		if _skip_shot:
+			_skip_shot = false
+			_fire_all()
+			break
 		_hint.visible = _line_done and _t > 0.8 and _t < _end_at - 0.3 and bool(_shot.get("tap_hint", false))
 		if _t >= _end_at and _line_done:
 			break
@@ -276,12 +307,70 @@ func _fire_all() -> void:
 			if evs[k].size() > 2 and evs[k][2] == "fx":
 				continue   # pure effects don't need replaying
 			(evs[k][1] as Callable).call()
+	if _line_on:
+		var lev: Array = _shot.get("ev_line", [])
+		for k in lev.size():
+			var key := "l%d" % k
+			if not _fired.has(key) and bool(_shot.get("fire_on_tap", true)):
+				_fired[key] = true
+				if lev[k].size() > 2 and lev[k][2] == "fx":
+					continue
+				(lev[k][1] as Callable).call()
 
 func skip() -> void:
 	if _skipped:
 		return
 	_skipped = true
 	_vo.stop()
+	_blip_left = 0.0
+
+## A tap on SKIP: move on one box. Returns what it did ("page", "start", "end", "" when it
+## was ignored), for the tests.
+func skip_line() -> String:
+	if _skipped or not _running or _shot.is_empty():
+		return ""
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _skip_tap_at < TAP_GAP_S:
+		return ""   # a double tap counts once
+	_skip_tap_at = now
+	if _line_on and not _line_done:
+		if _page + 1 < _pages.size():
+			# the next subtitle box of this line: the voice jumps to it
+			_page += 1
+			var at := float(_pages[_page].get("at", 0.0))
+			if _vo.playing:
+				_vo.seek(at)
+			else:
+				_blip_left = maxf(0.0, _line_len - at)
+			_page_t0 = _t - at
+			_line_len = maxf(_t - _line_at, 0.0) + maxf(0.0, _clip_len() - at)
+			_end_at = _line_at + _line_len + float(_shot.get("hold", L_pace().get("hold_after_s", 1.0)))
+			show_sub(L_who(), str(_pages[_page].text))
+			return "page"
+		_vo.stop()
+		_blip_left = 0.0
+		_line_done = true
+		_hide_sub(0.0)
+		_skip_shot = true
+		return "end"
+	if not _line_on and _line_at < INF:
+		# the line hasn't started: start it now (the picture keeps moving under it)
+		var hold := _end_at - _line_at - _line_len
+		_line_at = _t
+		_end_at = _line_at + _line_len + hold
+		_start_line()
+		return "start"
+	_skip_shot = true
+	return "end"
+
+func L_who() -> String:
+	return str(lines.get(int(_shot.get("n", 0)), {}).get("who", "narrator"))
+
+func L_pace() -> Dictionary:
+	return lines.get(int(_shot.get("n", 0)), {}).get("pace", {})
+
+func _clip_len() -> float:
+	return _vo.stream.get_length() if _vo.playing and _vo.stream else _line_len
 
 func _on_tap(e: InputEvent) -> void:
 	var tap: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed)
@@ -426,9 +515,17 @@ func _start_line() -> void:
 	var ak: String = SPEAKER_ACTOR.get(who, "")
 	if ak != "" and actor(ak) and actor(ak).has_method("say"):
 		actor(ak).say(_line_len)
-	show_sub(who, text)
+	# a long line shows a box at a time, when its recording is the one the boxes were timed to
+	_pages = [{"text": text, "at": 0.0}]
+	_page = 0
+	_page_t0 = _t
+	var sp = sub_pages.get(path, {})
+	if sp is Dictionary and str(sp.get("text", "")) == text and sp.get("pages", []) is Array and not sp.pages.is_empty():
+		_pages = sp.pages
+	show_sub(who, str(_pages[0].text))
 
 func _process(dt: float) -> void:
+	_hold_tick(dt)
 	# music levels (crossfade + duck under a line)
 	var talking := _vo.playing or _blip_left > 0.0
 	var base := float(Save.setting("music", 0.6)) * 0.55
@@ -571,8 +668,23 @@ func _build_ui() -> void:
 	_skip.anchor_left = 1.0; _skip.anchor_right = 1.0; _skip.anchor_top = 0.0; _skip.anchor_bottom = 0.0
 	_skip.offset_left = -220 - 48; _skip.offset_right = -48; _skip.offset_top = 40; _skip.offset_bottom = 40 + 92
 	_skip.modulate.a = 0.82
-	_skip.pressed.connect(func(): Sound.sfx("tap"); skip())
+	_skip.button_down.connect(func(): _hold_t = 0.0)
+	_skip.button_up.connect(_on_skip_up)
 	ui.add_child(_skip)
+	_hold_ring = CineHoldRing.new()
+	_hold_ring.anchor_left = 1.0; _hold_ring.anchor_right = 1.0
+	_hold_ring.offset_left = -220 - 48 - 104; _hold_ring.offset_right = -220 - 48 - 16
+	_hold_ring.offset_top = 42; _hold_ring.offset_bottom = 42 + 88
+	_hold_ring.visible = false
+	ui.add_child(_hold_ring)
+	_skip_hint = Glass.label("Hold to skip all", 26, Color(1, 1, 1, 0.85), 6)
+	_skip_hint.anchor_left = 1.0; _skip_hint.anchor_right = 1.0
+	_skip_hint.offset_left = -420; _skip_hint.offset_right = -48
+	_skip_hint.offset_top = 40 + 92 + 6; _skip_hint.offset_bottom = 40 + 92 + 46
+	_skip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_skip_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skip_hint.modulate.a = 0.0
+	ui.add_child(_skip_hint)
 	_flash = ColorRect.new()
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flash.color = Color(1, 1, 1, 0)
@@ -596,6 +708,8 @@ func _build_ui() -> void:
 	ui.move_child(_title_root, ui.get_child_count() - 1)
 	ui.move_child(_sub_root, ui.get_child_count() - 1)
 	ui.move_child(_skip, ui.get_child_count() - 1)
+	ui.move_child(_hold_ring, ui.get_child_count() - 1)
+	ui.move_child(_skip_hint, ui.get_child_count() - 1)
 	get_viewport().size_changed.connect(_layout_bars)
 	_layout_bars()
 
@@ -720,6 +834,37 @@ func fade_to(a: float, dur: float) -> Tween:
 
 func set_skip_visible(v: bool) -> void:
 	_skip.visible = v
+	if not v:
+		_hold_t = -1.0
+		_hold_ring.visible = false
+
+## SKIP let go before the hold filled: a tap (one box on)
+func _on_skip_up() -> void:
+	if _hold_t < 0.0:
+		return   # the hold already skipped the scene, or it was cancelled
+	_hold_t = -1.0
+	_hold_ring.visible = false
+	if _skipped:
+		return
+	Sound.sfx("tap")
+	if skip_line() != "":
+		_skip_hint.modulate.a = 1.0
+		var tw: Tween = create_tween()
+		tw.tween_interval(2.2)
+		tw.tween_property(_skip_hint, "modulate:a", 0.0, 0.5)
+
+func _hold_tick(dt: float) -> void:
+	if _hold_t < 0.0:
+		return
+	_hold_t += dt
+	_hold_ring.visible = _hold_t > 0.18 and not _skipped
+	(_hold_ring as CineHoldRing).fill = clampf((_hold_t - 0.18) / (HOLD_S - 0.18), 0.0, 1.0)
+	if _hold_t >= HOLD_S:
+		_hold_t = -1.0
+		_hold_ring.visible = false
+		Sound.sfx("whoosh")
+		skip()
+
 
 ## the little "tap to go on" chevron
 class Hint extends Control:
