@@ -1,0 +1,100 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene epilogue) and as-variants.json, copied Dec 2 2026 (v5 lines, script writer update 14:32 UTC)",
+ "id": "epilogue",
+ "title": "Epilogue: Morning",
+ "style": "arrival (Style A film look; the script calls it storybook)",
+ "est_seconds": 21,
+ "plays_at_card": "epilogue",
+ "when": "after the finale (card `epilogue`). About 21 seconds at locked pacing.",
+ "as_variants": {
+  "nightwing": {
+   "name": "Czernobog",
+   "action": [
+    {
+     "scene": "epilogue",
+     "shot": 3,
+     "text": "The shelf: an empty jar with its lid on. A tiny purple glint inside, a tiny sting... and it's gone. No narration."
+    }
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Sunrise through the window",
+   "action": "Birds. A blanket stirs (the kid is never shown).",
+   "line": {
+    "who": "narrator",
+    "voice": "emma",
+    "text": "In the morning, every toy was home.",
+    "say_as": "In the morning, every toy was home.",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Inside the toy box",
+   "action": "Every toy in its spot. Battle Rex winks. At the TwinForge, Wanda hums and polishes a brand new toy.",
+   "line": null,
+   "sound": "soft music",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
+   }
+  },
+  {
+   "n": 3,
+   "camera": "The shelf",
+   "action": "Tiny Czernobog in his jar. One eye glows, a tiny sting... and it flicks off.",
+   "line": null,
+   "sound": "sting",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 2.5,
+    "shot_total_est_s": 3.1
+   }
+  },
+  {
+   "n": 4,
+   "camera": "The bedroom wall",
+   "action": "A small new door flickers with light.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Psst. A new door. More worlds are waiting!",
+    "say_as": "Psst. A new door. More worlds are waiting!",
+    "delivery": "whisper"
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 5,
+   "camera": "End card",
+   "action": "\"The End... for now.\"",
+   "line": null,
+   "sound": "sting",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 4.0,
+    "shot_total_est_s": 4.6
+   }
+  }
+ ]
+}

@@ -1,0 +1,106 @@
+{
+ "source": "story/scripts/locked/cutscenes-locked-2026-12-01.json (scene ch5) and as-variants.json, copied Dec 2 2026 (v5 lines, script writer update 14:32 UTC)",
+ "id": "ch5",
+ "title": "Chapter 5 arrival: The Haunted Forest",
+ "style": "arrival (Style A film look; the script calls it storybook)",
+ "est_seconds": 17,
+ "plays_at_card": "ch5",
+ "when": "entering the Haunted Forest (card `ch5`). About 17 seconds at locked pacing.",
+ "as_variants": {
+  "jackknife": {
+   "name": "Jack-Knife",
+   "lines": [
+    {
+     "scene": "ch5",
+     "shot": 2,
+     "who": "pip",
+     "text": "Big Bad Wolfgang is up there!",
+     "voice": "ch5/02_jackknife",
+     "say_as": "Big Bad Wolfgang is up there!"
+    }
+   ]
+  },
+  "wolfgang": {
+   "name": "Big Bad Wolfgang",
+   "lines": [
+    {
+     "scene": "ch5",
+     "shot": 2,
+     "who": "pip",
+     "text": "Jack-Knife is up there!",
+     "voice": "ch5/02_wolfgang",
+     "say_as": "Jack-Knife is up there!"
+    }
+   ],
+   "skip": [
+    3
+   ]
+  }
+ },
+ "shots": [
+  {
+   "n": 1,
+   "camera": "Moonlit trees, fireflies",
+   "action": "Nets hang high in the branches with toy shapes inside. Jitterbones rattle below.",
+   "line": null,
+   "sound": "music only",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  },
+  {
+   "n": 2,
+   "camera": "Up at the nets",
+   "action": "A glossy-dark Spooky Tree creaks below them.",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "Jack-Knife and Big Bad Wolfgang are up there!",
+    "say_as": "Jack-Knife and Big Bad Wolfgang are up there!",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.5,
+    "hold_after_s": 1.0,
+    "shot_total_est_s": 5.1
+   }
+  },
+  {
+   "n": 3,
+   "camera": "A long howl. Everyone jumps.",
+   "action": "",
+   "line": {
+    "who": "pip",
+    "voice": "pip",
+    "text": "That's Wolfgang. He's not bad. I think?",
+    "say_as": "That's Wolfgang. He's not bad. I think?",
+    "delivery": null
+   },
+   "sound": null,
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 3.1,
+    "hold_after_s": 1.3,
+    "shot_total_est_s": 5.0
+   }
+  },
+  {
+   "n": 4,
+   "camera": "Crane up past the treetops",
+   "action": "A path climbs a mountain into storm clouds. A dark bridge of dead star-lights arcs from the top, and far off at its end the purple rip into the Gloom glows.",
+   "line": null,
+   "sound": "music swells",
+   "pace": {
+    "settle_s": 0.6,
+    "speak_est_s": 0.0,
+    "hold_after_s": 3.0,
+    "shot_total_est_s": 3.6
+   }
+  }
+ ]
+}
