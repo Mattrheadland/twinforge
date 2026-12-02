@@ -47,8 +47,9 @@ const DECK_W := 2.5
 const TILES := 96                       # glass tiles from the summit to Mount Gloom
 const MOUNT := Vector3(23.6, 50.0, -158.5)   # the top of Mount Gloom (its flat top)
 const MOUNT_R := 9.0
-const FORGE := Vector3(26.4, 50.0, -161.6)   # the Gloom Forge
-const POST := Vector3(22.0, 50.0, -160.2)    # Wanda's post (her chains)
+# (Mount Gloom's top is a shallow cone, 0.45 above MOUNT at its middle, so these sit on it, not in it)
+const FORGE := Vector3(26.4, 50.2, -161.6)   # the Gloom Forge
+const POST := Vector3(22.0, 50.32, -160.2)   # Wanda's post (her chains)
 const TEAR_DIST := 72.0                      # the torn sky, this far behind Mount Gloom
 const SUMMIT_R := 10.6                       # the plateau's broken edge
 
@@ -1088,7 +1089,7 @@ void fragment() {
 	ALBEDO = vec3(0.02, 0.005, 0.04);
 	ROUGHNESS = 0.3;
 	SPECULAR = 0.6;
-	EMISSION = mix(vec3(0.12, 0.03, 0.22), vec3(0.75, 0.35, 1.0), fres) * (0.6 + n * 0.8);
+	EMISSION = mix(vec3(0.05, 0.012, 0.1), vec3(0.62, 0.28, 0.92), fres) * (0.45 + n * 0.75);
 	ALPHA = clamp(fade * (0.75 + n * 0.5) * smoothstep(0.0, 0.25, n + fade - 0.3), 0.0, 1.0);
 }
 """

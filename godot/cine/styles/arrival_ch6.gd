@@ -112,6 +112,7 @@ var hero_a
 var hunter                   # the Hunter (or his Shadow Twin on the Hunter's own run)
 var team := {}               # role -> actor: "arthur", "rex", "remy" (your toy takes its own role)
 var wanda                    # Wanda in chains at the Gloom Forge (shot 14)
+var wanda_light: OmniLight3D
 var ship
 var cape
 var hero_cape
@@ -207,12 +208,21 @@ func dress() -> void:
 	# Wanda, chained at the Gloom Forge far up the bridge (not on her own run)
 	if hero != "witch":
 		wanda = add_toy("chained", "witch", 0.85)
-		var wat := Set.POST + Vector3(0.75, 0, 0.55)
+		var wat := Set.POST + Vector3(0.75, 0.05, 0.55)
 		wanda.place(wat)
 		wanda.face(Set.B3)
 		arena.chain(Set.POST + Vector3(0.05, 1.05, 0.05), wat + Vector3(0, 0.42, 0), 0.12)
 		arena.chain(Set.POST + Vector3(0.05, 0.55, 0.05), wat + Vector3(0, 0.12, 0.05), 0.08)
 		wanda.visible = false
+		# the forge's glow on her (only lit for the shot that shows her)
+		wanda_light = OmniLight3D.new()
+		p.world.add_child(wanda_light)
+		wanda_light.position = wat + Vector3(1.4, 1.6, 1.8)
+		wanda_light.light_color = Color(1.0, 0.55, 0.4)
+		wanda_light.light_energy = 1.6
+		wanda_light.omni_range = 5.0
+		wanda_light.shadow_enabled = false
+		wanda_light.visible = false
 	# Czernobog: the giant from the Gloom (cine/sets/gloom.gd), with wings that spread
 	giant = Gloom.Giant.new()
 	p.world.add_child(giant)
@@ -231,7 +241,7 @@ func dress() -> void:
 	pillar.position = GIANT_AT + Vector3(0, -26.0, 0)
 	rope = Set.GloomRope.new()
 	p.world.add_child(rope)
-	rope.from_fn = func() -> Vector3: return giant.fist_point("arm_front") if is_instance_valid(giant) else Vector3.ZERO
+	rope.from_fn = func() -> Vector3: return giant_hand()
 	rope.to_fn = func() -> Vector3: return hunter.global_position + Vector3(0, HUNTER_H * 0.45, 0)
 	rope.coil_r = 0.42
 	rope.coil_h = HUNTER_H * 0.55
@@ -399,6 +409,7 @@ func stage(n: int) -> void:
 	if wanda:
 		wanda.visible = n >= 13
 		_rest(wanda)
+		wanda_light.visible = n == 14
 	comet.visible = false
 	pip.glow = 1.0
 
@@ -437,6 +448,12 @@ func arthur_guard() -> Vector3:
 	d.y = 0.0
 	return HUNTER_AT + d.normalized() * 1.15
 
+## his reaching hand, out in front of his chest (where the gloom tendril comes from)
+func giant_hand() -> Vector3:
+	if not is_instance_valid(giant):
+		return Vector3.ZERO
+	return giant.global_transform * (Vector3(0.42, 0.92 + 0.12 * float(giant.arms), 0.2) * float(giant.k))
+
 func giant_eyes() -> Vector3:
 	return giant.eye_point()
 
@@ -468,7 +485,8 @@ func giant_say(dur: float) -> void:
 func hunter_head() -> Vector3:
 	if head_att and is_instance_valid(head_att):
 		return head_att.global_position + Vector3(0, HUNTER_H * 0.08, 0)
-	return hunter.global_position + Vector3(0, HUNTER_H * 0.85, 0)
+	# (his `at` mark, not the node: a walking toy's node lags behind its model)
+	return hunter.at + Vector3(0, HUNTER_H * 0.85, 0)
 
 func _head_bone(a) -> BoneAttachment3D:
 	for s in a.find_children("*", "Skeleton3D", true, false):
@@ -757,8 +775,8 @@ func shots(_pl) -> Array:
 		"line_at": 1.6, "hold": hold_for(7, 1.8)}
 	s7.ev.append([1.6, func(): giant_say(line_len(7))])
 	# close on his helmet: the dark climbing, his eyes flickering violet
-	cut_after_line(s7, 0.15, {"from": {"pos": func(): return hunter_head() + Vector3(-1.2, -0.3, 3.2), "look": func(): return hunter_head() + Vector3(0, -0.5, 0), "fov": 32.0},
-		"to": {"pos": func(): return hunter_head() + Vector3(-1.1, -0.28, 2.9), "look": func(): return hunter_head() + Vector3(0, -0.45, 0), "fov": 31.0}, "move": 1.6, "ease": "inout"})
+	cut_after_line(s7, 0.15, {"from": {"pos": guard_cam(2.9, -1.1, 0.95), "look": func(): return hunter_head() + Vector3(0, -0.45, 0), "fov": 34.0},
+		"to": {"pos": guard_cam(2.6, -1.0, 0.92), "look": func(): return hunter_head() + Vector3(0, -0.4, 0), "fov": 33.0}, "move": 1.6, "ease": "inout"})
 	after_line(s7, 0.5, func():
 		_eye_tint(Color(0.8, 0.45, 1.0))
 		var t: Tween = tw(hunter)
@@ -798,8 +816,8 @@ func shots(_pl) -> Array:
 	var cut_pt := func() -> Vector3: return cut_point()
 	var s9 := {"n": 9, "in": cut_in,
 		"setup": func(): stage(9),
-		"cam": {"from": {"pos": Vector3(0.2, 0.55, 3.6), "look": Vector3(3.6, 2.6, -5.2), "fov": 56.0},
-			"to": {"pos": Vector3(0.15, 0.58, 3.4), "look": Vector3(3.6, 2.9, -5.2), "fov": 55.0},
+		"cam": {"from": {"pos": Vector3(-3.0, 0.6, 0.5), "look": Vector3(3.6, 2.6, -5.2), "fov": 56.0},
+			"to": {"pos": Vector3(-2.9, 0.62, 0.35), "look": Vector3(3.6, 2.9, -5.2), "fov": 55.0},
 			"move": 1.8, "ease": "inout"},
 		"ev": [
 			[0.15, func():
@@ -1036,8 +1054,8 @@ func shots(_pl) -> Array:
 	after_line(s13, 0.0, func():
 		pip_turn(Set.bridge_point(0.0), 0.3))
 	# the cliff from out over the abyss: the beam shoots up the mountain from far below
-	cut_after_line(s13, 0.35, {"from": {"pos": Vector3(-21.0, -4.0, -9.0), "look": Vector3(0.0, -12.0, -26.0), "fov": 48.0},
-		"to": {"pos": Vector3(-20.0, -1.5, -9.5), "look": Vector3(0.0, -3.0, -14.0), "fov": 48.0}, "move": 1.7, "ease": "inout"})
+	cut_after_line(s13, 0.35, {"from": {"pos": Vector3(-13.0, -7.0, -47.0), "look": Vector3(0.0, -12.0, -30.0), "fov": 50.0},
+		"to": {"pos": Vector3(-12.0, -3.0, -45.0), "look": Vector3(0.0, -1.0, -12.0), "fov": 50.0}, "move": 1.7, "ease": "inout"})
 	after_line(s13, 0.45, func():
 		var t: Tween = tw(beam)
 		t.tween_property(beam, "run", 1.0, 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1045,8 +1063,8 @@ func shots(_pl) -> Array:
 		p.sfx_file("charge", 0.7, 0.6)
 		p.sfx_file("whoosh-big", 0.8, 0.5))
 	# low at the bridge's foot looking up it: the light runs up it step by step
-	cut_after_line(s13, 2.1, {"from": {"pos": Vector3(1.6, 0.35, -4.6), "look": Vector3(-0.4, 1.0, -12.0), "fov": 50.0},
-		"to": {"pos": Vector3(1.9, 0.6, -3.9), "look": Vector3(4.0, 22.0, -80.0), "fov": 46.0}, "move": 4.4, "ease": "inout"})
+	cut_after_line(s13, 2.1, {"from": {"pos": Vector3(-0.8, 0.55, -3.4), "look": Vector3(0.0, 1.1, -14.0), "fov": 50.0},
+		"to": {"pos": Vector3(-0.85, 0.75, -3.0), "look": Vector3(3.0, 16.0, -70.0), "fov": 46.0}, "move": 4.4, "ease": "inout"})
 	after_line(s13, 2.25, func():
 		p.flash(0.35, 0.5, Color(1.0, 0.85, 0.5))
 		p.shake(0.2)
@@ -1073,14 +1091,21 @@ func shots(_pl) -> Array:
 			if wanda:
 				wanda.visible = true
 				wanda.face(Set.B3 + Vector3(0, 0, 4)),
-		"cam": {"from": {"pos": Set.bridge_point(0.86) + Vector3(-1.8, 2.6, 2.0), "look": Set.MOUNT + Vector3(-0.8, 2.0, 0.0), "fov": 30.0},
-			"to": {"pos": Set.bridge_point(0.88) + Vector3(-1.7, 2.3, 1.2), "look": Set.MOUNT + Vector3(-0.9, 1.8, 0.0), "fov": 26.0},
+		# far across: the lit bridge running in to Mount Gloom under its torn sky...
+		"cam": {"from": {"pos": Set.bridge_point(0.85) + Vector3(-2.2, 7.5, 3.0), "look": Set.POST + Vector3(0.6, 0.9, 0.4), "fov": 30.0},
+			"to": {"pos": Set.bridge_point(0.86) + Vector3(-2.1, 7.0, 2.4), "look": Set.POST + Vector3(0.6, 0.8, 0.4), "fov": 25.0},
 			"move": 1.2, "ease": "inout", "drift": Vector3(0, 0, 0.35)},
 		"ev": [
-			[0.1, func(): _wanda_wave(8)],
+			[0.1, func(): _wanda_wave(12)],
 			[1.1, func(): p.sfx_file(S_EEK, 1.15, 0.25)],
 		],
 		"line_at": 2.0, "hold": hold_for(14, 1.3)}
+	# ...then the long lens finds her: the tiny figure in chains at her post, waving both arms, the
+	# forge's red mouth beside her and the colourless sky behind
+	var wat := Set.POST + Vector3(0.75, 0.05, 0.55)
+	cut(s14, 1.1, {"from": {"pos": wat + Vector3(-0.55, 1.35, 3.9), "look": wat + Vector3(0.5, 0.42, 0), "fov": 30.0},
+		"to": {"pos": wat + Vector3(-0.55, 1.35, 3.9), "look": wat + Vector3(0.5, 0.42, 0), "fov": 30.0}, "move": 0.0,
+		"drift": Vector3(0.02, -0.01, -0.12)})
 	# back with the team at the bridge's foot, looking up at it
 	cut_after_line(s14, 0.15, {"from": {"pos": HERO_F + Vector3(0.6, 0.35, 2.4), "look": Set.bridge_point(0.12) + Vector3(0, 1.5, 0), "fov": 46.0},
 		"to": {"pos": HERO_F + Vector3(0.55, 0.38, 2.2), "look": Set.bridge_point(0.12) + Vector3(0, 1.8, 0), "fov": 45.0}, "move": 1.5, "ease": "inout"})
@@ -1165,18 +1190,20 @@ func shots(_pl) -> Array:
 				giant.eye = 1.1
 				pillar.amount = 0.0
 				pip.worry = 0.2,
-			"cam": {"from": {"pos": PIP_F + Vector3(-0.95, -0.1, 2.0), "look": PIP_F + Vector3(0, 0.0, 0), "fov": 34.0},
-				"to": {"pos": PIP_F + Vector3(-0.88, -0.09, 1.82), "look": PIP_F + Vector3(0, 0.02, 0), "fov": 32.0},
+			# low and close in front of Pip, tilted up so Czernobog looms over the bridge behind it
+			"cam": {"from": {"pos": PIP_F + Vector3(-0.7, -0.35, 2.0), "look": PIP_F + Vector3(0.25, 0.75, -2.0), "fov": 36.0},
+				"to": {"pos": PIP_F + Vector3(-0.64, -0.33, 1.85), "look": PIP_F + Vector3(0.25, 0.78, -2.0), "fov": 35.0},
 				"move": 0.8, "ease": "inout"},
 			"ev": [
 				[0.3, func():
 					tw(pip).tween_property(pip, "worry", 0.0, 0.2)
 					pip_turn(HERO_F + Vector3(0, 0.6, 0), 0.25)
 					var t: Tween = tw(pip)
-					t.tween_property(pip, "glow", 1.3, 0.25).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-					t.tween_property(pip, "glow", 1.1, 0.4)
+					t.tween_property(pip, "glow", 1.15, 0.25).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+					t.tween_property(pip, "glow", 0.95, 0.4)
 					p.sfx_file("charge", 1.9, 0.25)],
-				[0.8, func(): pip_turn(block + Vector3(0, 10, 0), 0.25)],
+				# it says its line to the camera, three-quarter on, the giant behind it
+				[0.8, func(): pip_turn(PIP_F + Vector3(-0.8, -0.1, 2.0), 0.25)],
 			],
 			"line_at": 1.5, "hold": hold_for(16, 3.4), "tap_after": 1.8}
 		pip_bounce(1.05, s16.ev, 0.16)
@@ -1187,6 +1214,7 @@ func shots(_pl) -> Array:
 		cut_after_line(s16, 0.3, {"from": {"pos": HERO_F + Vector3(-0.8, 0.5, 3.6), "look": block + Vector3(0, 10.0, 0), "fov": 56.0},
 			"to": {"pos": HERO_F + Vector3(-0.75, 0.48, 3.3), "look": block + Vector3(0, 10.5, 0), "fov": 55.0}, "move": 2.4, "ease": "inout"})
 		after_line(s16, 0.45, func():
+			pip_turn(block + Vector3(0, 10, 0), 0.3)
 			for a in [hero_a, team.arthur, team.rex, team.remy]:
 				a.pose_to({"p_lean": 0.3, "p_squash": -0.08, "p_arm_out": 0.35, "p_arm_f": 0.6}, 0.2)
 			p.sfx_file(S_ROAR, 1.1, 0.35)
@@ -1222,8 +1250,9 @@ func _hiding_15(block: Vector3) -> Dictionary:
 		"setup": func():
 			stage(15)
 			comet.visible = false,
-		"cam": {"from": {"pos": Vector3(-5.6, 0.5, 1.0), "look": func(): return giant.position + Vector3(0, GIANT_H * 0.6, 0), "fov": 54.0},
-			"to": {"pos": Vector3(-5.5, 0.48, 0.8), "look": func(): return giant.position + Vector3(0, GIANT_H * 0.6, 0), "fov": 53.0},
+		# held still on where the shadow stands, so it sinks out of the frame as it melts
+		"cam": {"from": {"pos": Vector3(-5.6, 0.5, 1.0), "look": GIANT_AT + Vector3(0, GIANT_H * 0.5, 0), "fov": 54.0},
+			"to": {"pos": Vector3(-5.5, 0.48, 0.8), "look": GIANT_AT + Vector3(0, GIANT_H * 0.48, 0), "fov": 53.0},
 			"move": 1.0, "ease": "inout"},
 		"ev": [
 			[0.2, func():
@@ -1278,12 +1307,13 @@ func _hiding_15(block: Vector3) -> Dictionary:
 	cut(s, 4.4, {"from": {"pos": HERO_F + Vector3(-1.6, 0.4, 5.8), "look": block + Vector3(0, 6.0, 0), "fov": 58.0},
 		"to": {"pos": HERO_F + Vector3(-1.5, 0.38, 5.6), "look": block + Vector3(0, 12.0, 0), "fov": 57.0}, "move": 1.8, "ease": "inout"})
 	# Pip, close, fired up for the line
-	cut(s, 6.3, {"from": {"pos": PIP_F + Vector3(-0.95, -0.1, 2.0), "look": PIP_F, "fov": 34.0},
-		"to": {"pos": PIP_F + Vector3(-0.88, -0.09, 1.82), "look": PIP_F + Vector3(0, 0.02, 0), "fov": 32.0}, "move": 0.0})
+	# (low and in front of Pip, tilted up so the shadow looms over the bridge behind it)
+	cut(s, 6.3, {"from": {"pos": PIP_F + Vector3(-0.7, -0.35, 2.0), "look": PIP_F + Vector3(0.25, 0.75, -2.0), "fov": 36.0},
+		"to": {"pos": PIP_F + Vector3(-0.7, -0.35, 2.0), "look": PIP_F + Vector3(0.25, 0.75, -2.0), "fov": 36.0}, "move": 0.0})
 	pip_bounce(6.45, s.ev, 0.14)
-	s.ev.append([6.5, func():
-		pip_turn(HERO_F + Vector3(0, 0.6, 0), 0.25)
-		tw(pip).tween_property(pip, "glow", 1.25, 0.3)])
+	s.ev.append([6.35, func():
+		pip_turn(PIP_F + Vector3(-0.8, -0.1, 2.0), 0.25)
+		tw(pip).tween_property(pip, "glow", 1.0, 0.3)])
 	cut_after_line(s, 0.25, {"from": {"pos": HERO_F + Vector3(-0.8, 0.5, 3.6), "look": block + Vector3(0, 10.0, 0), "fov": 56.0},
 		"to": {"pos": HERO_F + Vector3(-0.75, 0.48, 3.3), "look": block + Vector3(0, 10.5, 0), "fov": 55.0}, "move": 2.4, "ease": "inout"})
 	after_line(s, 0.4, func():
