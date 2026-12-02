@@ -163,6 +163,7 @@ func _film(hero: String) -> void:
 	if hero == "rex":
 		_pacing(player, shots)
 		_set_checks(st)
+		_staging(st, shots)
 	# the cast
 	var keys: Array = player.actors.keys()
 	keys.sort()
@@ -193,6 +194,13 @@ func _film(hero: String) -> void:
 		"[%s] the Shadow Spooky Tree has two glowing eyes riding its chest bone" % hero)
 	ok(st.bones.size() == 3, "[%s] three Jitterbones" % hero)
 	ok(st.pip.scale.x <= 0.6 and 0.4 * st.pip.scale.x < st.hero_a.height() * 0.5, "[%s] Pip rides smaller than your toy (scale %.2f)" % [hero, st.pip.scale.x])
+	ok(st.PIP_GLOW <= 0.4 and st.pip.halo_mi.scale.x <= 0.5, "[%s] Pip glows softly (glow %.2f, halo %.2f): no bloom over the hero's head" % [hero, st.PIP_GLOW, st.pip.halo_mi.scale.x])
+	for i in 2:
+		var nt = st.jk_net if i == 0 else st.wolf_net
+		ok(st.net_keys[i].visible == (nt != null), "[%s] net %d has its own moon key only while a toy is in it" % [hero, i])
+		if nt != null:
+			ok(nt.height() >= 0.6 and nt.height() <= a_net_fit(st), "[%s] the toy in net %d is big enough to know (%.2f m) and fits the bag" % [hero, i, nt.height()])
+			ok(st.net_keys[i].global_position.distance_to(st.arena.net_center(i)) < 1.2 and st.net_keys[i].omni_range <= 2.0, "[%s] net %d's key sits right by it (small range)" % [hero, i])
 	if hero == "jackknife" or hero == "wolfgang":
 		ok(str(player.voice_files.get(2, "")).ends_with("/02_%s.mp3" % hero), "[%s] shot 2 plays its own clip" % hero)
 	ok(player.letterbox > 0.99, "[%s] Style A letterbox" % hero)
@@ -244,7 +252,64 @@ func _pacing(player, shots: Array) -> void:
 			total += float(sh.get("len", 0.0))
 		else:
 			total += float(sh.line_at) + player.style.line_len(n) + float(sh.hold)
-	ok(total >= 17.0 and total <= 34.0, "film runs %.1f s (locked minimum 17 s, no more than 34 s)" % total)
+	ok(total >= 17.0 and total <= 36.0, "film runs %.1f s (locked minimum 17 s, no more than 36 s)" % total)
+
+## a caught toy fits the bag: no taller than the bag's height (two half-domes, 0.75 r each)
+func a_net_fit(st) -> float:
+	return st.arena.NET_R * 1.5
+
+## The staging fixes from the first render (Dec 2): the team's front cameras look into the wood,
+## not onto the open plain; Pip talks face-on; the nets read; the last shot settles on the far
+## view and holds it.
+func _staging(st, shots: Array) -> void:
+	for nm in ["front_three", "front_two"]:
+		var c: Dictionary = st.call(nm)
+		var d: Vector3 = (c.from.look - c.from.pos)
+		d.y = 0.0
+		d = d.normalized()
+		ok(d.z < 0.6 and d.x < -0.5, "%s looks into the west wood, not the open plain (dir %s)" % [nm, d])
+	var tj: Dictionary = st.team_jump()
+	ok((tj.from.look - tj.from.pos).dot(st.F) > 0.0, "the jump wide looks past the team toward the nets")
+	var to_pip: Vector3 = st.PIP_TALK - st.PIP
+	var to_cam: Vector3 = st.front_three().from.pos - st.PIP
+	to_pip.y = 0.0
+	to_cam.y = 0.0
+	ok(to_pip.normalized().dot(to_cam.normalized()) > 0.3, "Pip talks turned toward the front camera (seen face-on)")
+	var a = st.arena
+	# the net close-ups sit clear of the oak (its trunk stands at (0.9, -9.4) in the arena, about
+	# 1 m round at the base) and of its limbs, and look at the toy's face
+	for i in 2:
+		for d in [3.0, 2.6]:
+			var nc_cam: Dictionary = st.net_close(i, d)
+			var cp: Vector3 = nc_cam.from.pos
+			var clear := Vector2(cp.x, cp.z).distance_to(Vector2(0.9, -9.4)) > 1.8
+			for pts in a.limbs:
+				for q in pts:
+					clear = clear and cp.distance_to(q) > 0.7
+			ok(clear, "net %d's close-up (%.1f m) is clear of the oak's trunk and limbs" % [i, d])
+			ok((cp - a.net_center(i)).dot(st.net_front(i)) > 0.0, "net %d's close-up sees the caught toy's front" % i)
+	for i in 2:
+		var m: ShaderMaterial = a.nets[i].up.dome.material_override
+		var cells: Vector2 = m.get_shader_parameter("cells")
+		ok(cells.x <= 20.0 and float(m.get_shader_parameter("width")) <= 0.06, "net %d's cords are opened up so the toy reads through" % i)
+	# shot 4 ends on the far view: the peak, the storm over it and the rip all in the letterboxed
+	# frame, and it holds there at least 3 s before the fade
+	var s4: Dictionary = shots[shots.size() - 1]
+	ok(int(s4.n) == 4 and s4.cam.to.pos == st.FAR_CAM and s4.cam.to.look == st.FAR_LOOK, "shot 4's crane ends on the far view")
+	ok(st.FAR_FADE - st.CRANE_S >= 3.0 and float(s4.len) >= st.FAR_FADE + 0.9, "the far view holds %.1f s before the fade" % (st.FAR_FADE - st.CRANE_S))
+	var fwd: Vector3 = (st.FAR_LOOK - st.FAR_CAM).normalized()
+	var right: Vector3 = fwd.cross(Vector3.UP).normalized()
+	var up: Vector3 = right.cross(fwd)
+	var fov: float = float(s4.cam.to.fov)
+	var half_v: float = atan(tan(deg_to_rad(fov * 0.5)) * (16.0 / 9.0) / 2.35)
+	var half_h: float = atan(tan(deg_to_rad(fov * 0.5)) * 16.0 / 9.0)
+	for q in [["the peak", a.peak], ["the storm over it", a.peak + Vector3(0, 8.0, 0)], ["the rip", a.RIFT_AT]]:
+		var v: Vector3 = q[1] - st.FAR_CAM
+		var z: float = v.dot(fwd)
+		var inside: bool = z > 0.0 and absf(atan2(v.dot(up), z)) < half_v * 0.92 and absf(atan2(v.dot(right), z)) < half_h * 0.92
+		ok(inside, "the crane's end frames %s" % q[0])
+	ok(a.storm.disc.visible == false and a.far.find_children("*", "MeshInstance3D", false, false).size() > 0, "the storm is a heap of clouds (no flat swirl disc)")
+	ok((a.rift_glow.material_override as ShaderMaterial).shader.code.contains("fog_disabled"), "the rip's glow ignores the depth fog (no pale square)")
 
 func _set_checks(st) -> void:
 	var a = st.arena
@@ -268,6 +333,7 @@ func _set_checks(st) -> void:
 	var fog_end: float = a.env.fog_depth_end
 	a.far_view(true)
 	ok(a.far.visible and a.env.fog_depth_end > 120.0, "the far view opens the fog out (%.0f m)" % a.env.fog_depth_end)
+	ok(a.sky_mat.get_shader_parameter("sun_dir") == a.FAR_MOON, "the moon moves up-left, clear of the peak and the bridge, for the far view")
 	ok(a.rift != null and a.rift.open > 0.99 and a.star_lamps != null and a.star_lamps.bulbs.size() >= 10, "the rip is open; the bridge has its star-lights")
 	var dead := true
 	for h in a.star_lamps.halos:
@@ -275,3 +341,4 @@ func _set_checks(st) -> void:
 	ok(dead, "every star-light on the bridge is out")
 	a.far_view(false)
 	ok(not a.far.visible and absf(a.env.fog_depth_end - fog_end) < 0.01, "the fight arena's fog comes back after the far view")
+	ok(a.sky_mat.get_shader_parameter("sun_dir") == a.T.sky.sun_dir, "the moon goes back after the far view")
