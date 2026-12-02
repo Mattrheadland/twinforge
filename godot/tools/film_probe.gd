@@ -8,7 +8,10 @@ extends Node
 ##   TF_PROBE_OUT=DIR TF_PROBE_HERO=rex xvfb-run -a godot --rendering-driver opengl3 --fixed-fps 6 --path . res://tools/ch1_film_probe.tscn
 ## Also saves a frame of every cutaway / new set-up inside a shot (ch1-shotN-cutK).
 ## TF_CINE_ONLY=3,5 renders just those shots. TF_PROBE_SIZE=1280x720 (default).
+## TF_PROBE_EVERY=0.5 also saves a frame every 0.5 s of film time (<film>-tNN.N), for reviewing motion.
 var out := ""
+var every := 0.0
+var _next_every := 0.0
 var film := "ch1"
 var _shot_seen := {}
 var _clock := 0.0
@@ -27,6 +30,7 @@ func _main() -> void:
 	out = OS.get_environment("TF_PROBE_OUT")
 	if OS.get_environment("TF_FILM") != "":
 		film = OS.get_environment("TF_FILM")
+	every = float(OS.get_environment("TF_PROBE_EVERY")) if OS.get_environment("TF_PROBE_EVERY") != "" else 0.0
 	var hero := OS.get_environment("TF_PROBE_HERO") if OS.get_environment("TF_PROBE_HERO") != "" else "rex"
 	var sz := OS.get_environment("TF_PROBE_SIZE").split("x")
 	root.size = Vector2i(int(sz[0]), int(sz[1])) if sz.size() == 2 else Vector2i(1280, 720)
@@ -47,6 +51,9 @@ func _process(dt: float) -> void:
 					_player = n
 		return
 	_clock += dt
+	if every > 0.0 and _clock >= _next_every:
+		_next_every = _clock + every
+		_save(film + "-t%05.1f" % _clock)
 	var i: int = _player._i
 	if i < 0 or i >= _player.shots.size():
 		return
