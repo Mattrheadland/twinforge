@@ -11,6 +11,7 @@
 #       the kid's arm (forearm, cuff, hand) is in front of every toy (nearer the camera), your toy
 #       is the front-most and no other toy covers it, its head clears the arm, and Spooky Tree is
 #       never hidden behind Battle Rex.
+#       The desk lamp on the nightstand (its bright shade) is never in frame in 32.
 # Also: the toys keep their roster sizes (the bed is one scale of the box, never resized).
 #   godot --headless --path godot res://tools/pillow_probe.tscn
 # (a probe scene, not a -s test: the film needs the game's autoloads)
@@ -69,6 +70,31 @@ func _rect(cam: Camera3D, a) -> Rect2:
 			r = r.expand(q)
 	return r
 
+## the bedroom's desk lamp on the nightstand right of the bed (the arena set): its shade and
+## bulb, and the box round its head and stem
+const LAMP_PTS := [Vector3(-5.305, 2.742, -5.24), Vector3(-6.0, 2.55, -5.75), Vector3(-5.925, 2.075, -5.725)]
+const LAMP_HEAD := AABB(Vector3(-5.92, 2.32, -5.80), Vector3(1.04, 1.05, 0.84))
+
+func _lamp_in_frame(host: Node) -> bool:
+	var cams := host.find_children("*", "Camera3D", true, false)
+	if cams.is_empty():
+		return false
+	var cam := cams[0] as Camera3D
+	var vs := cam.get_viewport().get_visible_rect().size
+	var pts: Array = LAMP_PTS.duplicate()
+	for c in 8:
+		pts.append(LAMP_HEAD.get_endpoint(c))
+	for q3 in pts:
+		if cam.is_position_behind(q3):
+			continue
+		var q := cam.unproject_position(q3)
+		# (with a margin of 8% of the width each side, for wider screens than the phone's)
+		if q.x > -0.08 * vs.x and q.x < 1.08 * vs.x and q.y > 0.0 and q.y < vs.y:
+			if OS.get_environment("TF_PROBE_DEBUG") != "":
+				print("lamp in frame: cam ", cam.global_position, " pt ", q3, " at ", q, " of ", vs)
+			return true
+	return false
+
 ## the share of a covered by b
 func _overlap(a: Rect2, b: Rect2) -> float:
 	var i := a.intersection(b)
@@ -124,6 +150,7 @@ func _run(hero: String) -> void:
 	var land_order := []     # bed indices in the order they appear on the pillow in 27
 	var sizes := {}
 	var hug := {}            # 32's last frame, seen through the film camera (see _hug_view)
+	var lamp_seen := -1.0    # the first moment in 32 the desk lamp is in frame
 	while not done[0] and Time.get_ticks_msec() - t0 < 90000:
 		await get_tree().process_frame
 		if pl == null or not is_instance_valid(pl):
@@ -163,6 +190,8 @@ func _run(hero: String) -> void:
 			quilt_end = st.hero_quilt.visible
 			sleeper_end = st.sleeper.visible
 			hug = _hug_view(host, st)
+			if lamp_seen < 0.0 and _lamp_in_frame(host):
+				lamp_seen = float(pl._t)
 		last = n
 	ok(done[0], hero + ": shots 27 and 32 played to the end")
 	ok(st != null, hero + ": the film built")
@@ -235,6 +264,13 @@ func _run(hero: String) -> void:
 			if dep[i] < dep[0]:
 				cover = maxf(cover, _overlap(hug.rect[0], hug.rect[i]))
 		ok(cover < 0.02, "%s: no toy covers yours in the hug (%.2f)" % [hero, cover])
+		var bi: int = ids.find("rex")
+		if ids.size() > 3:
+			# a four-toy run: Rex in the middle of the row behind, offset so the two never stack
+			var r0: Rect2 = hug.rect[0]
+			var rb: Rect2 = hug.rect[bi]
+			var off := absf(r0.get_center().x - rb.get_center().x) / maxf(1.0, minf(r0.size.x, rb.size.x))
+			ok(off > 0.3, "%s: Rex isn't stacked right behind your toy (offset %.2f of a toy's width)" % [hero, off])
 		ok((hug.rect[0] as Rect2).position.y < hug.arm_top - 0.12 * (hug.rect[0] as Rect2).size.y, "%s: your toy's head clears the kid's arm" % hero)
 		var ti: int = ids.find("tree")
 		var ri: int = ids.find("rex")
@@ -246,6 +282,7 @@ func _run(hero: String) -> void:
 			# (inside the film's letterbox bars: about an eighth of the height top and bottom)
 			on_screen = on_screen and r.position.x > 0.0 and r.end.x < hug.size.x and r.position.y > hug.size.y * 0.125
 		ok(on_screen, hero + ": every toy is fully in frame (sides and top) in the hug")
+	ok(lamp_seen < 0.0, "%s: the desk lamp is never in frame in 32 (seen at %.2f s)" % [hero, lamp_seen])
 	# sizes: the bed is one scale of the box, and the toys keep their roster order
 	var same := not sizes.is_empty()
 	for i in sizes:

@@ -79,7 +79,8 @@ const HUG_CAM := Vector3(-8.0, 2.36, -6.35)
 const HUG_LOOK := Vector3(-8.62, 2.07, -8.95)
 const HUG_FOV := 36.5
 const HUG_HERO := Vector2(0.0, 2.3)                # the hero: front and centre, on the quilt
-const HUG_BACK := [Vector2(-0.58, 3.08), Vector2(0.0, 3.3), Vector2(0.58, 3.08)]   # the row behind, on the pillow
+const HUG_BACK := [Vector2(-0.66, 3.08), Vector2(0.17, 3.3), Vector2(0.68, 3.08)]   # the row behind, on the pillow
+const HUG_HERO4 := -0.1                            # a four-toy run: your toy a touch left, Rex a touch right (never stacked)
 const HUG_BACK3 := 0.72                            # a three-toy run: the two behind sit wider (round a big hero)
 const HUG_TILT := 0.32                             # leaning back, snug (the hero sits up a touch more)
 const QUILT_Y := 1.49                              # where a toy's feet sit on the quilt / the pillow
@@ -259,8 +260,6 @@ func _build_kid() -> void:
 	sleeper.add_child(kid)
 	var skin = P.mat(Color("#E3AE8A"), Color("#F2C7A6"), 1.6, 2.5, 0.8)
 	skin.set_shader_parameter("facet", 0.12)
-	var hair = P.mat(Color("#6A4530"), Color("#8E6446"), 1.8, 2.5, 0.9)
-	hair.set_shader_parameter("facet", 0.2)
 	var pj = P.mat(Color("#5B7DD0"), Color("#8AA8EC"), 1.5, 2.4, 0.85)
 	pj.set_shader_parameter("facet", 0.12)
 	var cuff = P.mat(Color("#F1ECF8"), Color("#FFFFFF"), 1.5, 2.4, 0.85)
@@ -271,16 +270,16 @@ func _build_kid() -> void:
 	kid.add_child(kid_head)
 	var skull = P.add_ball(kid_head, Vector3.ZERO, 0.38, skin, 24)
 	skull.scale = Vector3(1.0, 1.04, 0.94)
-	var cap = P.add_ball(kid_head, Vector3(-0.055, 0.05, 0.0), 0.405, hair, 24)
-	cap.scale = Vector3(1.0, 1.02, 1.0)
-	var fringe = P.add_ball(kid_head, Vector3(0.2, 0.2, 0.0), 0.24, hair, 16)
-	fringe.scale = Vector3(0.8, 0.75, 1.35)
-	for t in [[Vector3(-0.12, 0.36, 0.1), 0.13], [Vector3(-0.3, 0.22, -0.12), 0.12], [Vector3(0.04, 0.38, -0.16), 0.11],
-			[Vector3(-0.32, 0.12, 0.18), 0.1], [Vector3(-0.36, -0.06, 0.08), 0.1], [Vector3(-0.33, -0.1, -0.14), 0.09],
-			[Vector3(-0.2, 0.3, 0.24), 0.1], [Vector3(-0.22, 0.28, -0.25), 0.1]]:
-		P.add_ball(kid_head, t[0], t[1], hair, 12)
+	# the hair: one smooth sculpted cap (fuller at the crown and the back, soft clumps running
+	# down from the crown, a nape hairline, tucked in over the face and under the ears) with a
+	# soft hair shader (strand streaks, a moonlit sheen along the strands)
+	var cap := MeshInstance3D.new()
+	cap.name = "kid_hair"
+	cap.mesh = _hair_mesh()
+	cap.material_override = _hair_mat()
+	kid_head.add_child(cap)
 	for z in [-1.0, 1.0]:
-		var ear = P.add_ball(kid_head, Vector3(0.02, -0.03, 0.37 * z), 0.075, skin, 12)
+		var ear = P.add_ball(kid_head, Vector3(0.02, -0.1, 0.372 * z), 0.072, skin, 16)
 		ear.scale = Vector3(1.0, 1.25, 0.55)
 	# the shoulder under the quilt, just below the head
 	kid_shoulder = P.add_ball(kid, KID_SHOULDER_HUG, 1.0, quilt, 20)
@@ -322,6 +321,107 @@ func _build_kid() -> void:
 	for n in kid.find_children("*", "MeshInstance3D", true, false):
 		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	kid_pose(1.0)
+
+## The hair cap's radius along head-local direction d (Y the crown, X the face): fuller at the
+## crown and the back, soft clumps down from the crown, a little notch at each ear, and tucked
+## in under the skull over the face and below the nape (the skin and the quilt show there).
+func _hair_r(d: Vector3) -> float:
+	var r := 0.402 * (1.0 + 0.075 * maxf(0.0, -d.x) + 0.04 * maxf(0.0, d.y))
+	var az := atan2(d.z, d.x)
+	var side := 1.0 - absf(d.y)
+	# soft clumps down from the crown, fuller toward the ends of the strands (the back, the nape)
+	var low := smoothstep(0.6, -0.4, d.y)
+	r += (0.006 + 0.012 * low) * sin(az * 11.0 + d.y * 2.5) * side
+	r += 0.004 * sin(az * 23.0 - d.y * 4.0) * side
+	# no hair over the face (it faces away from us) or under the jaw; a soft, uneven hairline
+	# at the nape where the clumps end at different lengths
+	var face := smoothstep(0.48, 0.74, d.x) * smoothstep(0.14, -0.12, d.y)
+	var edge := -0.74 + 0.03 * sin(az * 5.0) + 0.015 * sin(az * 11.0 + 1.3)
+	var under := smoothstep(edge + 0.07, edge - 0.12, d.y)
+	var ear := smoothstep(0.3, 0.12, Vector2(d.x, d.y + 0.2).length()) * smoothstep(0.75, 0.95, absf(d.z))
+	r = lerpf(r, 0.335, maxf(maxf(face, under), ear * 0.85))
+	return r
+
+## the hair cap: a fine sphere pushed out to _hair_r, with normals taken from that shape
+func _hair_mesh() -> ArrayMesh:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 96
+	sm.rings = 48
+	var arr: Array = sm.get_mesh_arrays()
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ns := PackedVector3Array()
+	ns.resize(vs.size())
+	var e := 0.01
+	for i in vs.size():
+		var d: Vector3 = vs[i].normalized()
+		var t1 := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
+		var t2 := d.cross(t1)
+		var p0 := d * _hair_r(d)
+		var d1 := (d + t1 * e).normalized()
+		var d2 := (d + t2 * e).normalized()
+		var n := (d1 * _hair_r(d1) - p0).cross(d2 * _hair_r(d2) - p0).normalized()
+		if n.dot(d) < 0.0:
+			n = -n
+		vs[i] = p0 + Vector3(-0.05, 0.045, 0.0)
+		ns[i] = n
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_NORMAL] = ns
+	arr[Mesh.ARRAY_TANGENT] = null
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return am
+
+const HAIR_SHADER := """
+shader_type spatial;
+uniform vec3 base : source_color = vec3(0.25, 0.15, 0.09);
+uniform vec3 tip : source_color = vec3(0.43, 0.28, 0.17);
+uniform vec3 sheen : source_color = vec3(0.95, 0.8, 0.62);
+varying vec3 hp;    // head-local position (Y the crown)
+varying vec3 flow;  // along the strands, down from the crown (view space)
+void vertex() {
+	hp = VERTEX - vec3(-0.05, 0.045, 0.0);
+	vec3 d = normalize(hp);
+	vec3 t = d * d.y - vec3(0.0, 1.0, 0.0);
+	t = length(t) > 0.0001 ? normalize(t) : vec3(1.0, 0.0, 0.0);
+	flow = normalize((MODELVIEW_MATRIX * vec4(t, 0.0)).xyz);
+}
+void fragment() {
+	vec3 d = normalize(hp);
+	float az = atan(d.z, d.x);
+	float side = 1.0 - abs(d.y);
+	// soft clumps and fine strands running down from the crown
+	float clump = 0.5 + 0.5 * sin(az * 11.0 + d.y * 2.5);
+	float fine = 0.5 + 0.5 * sin(az * 61.0 + sin(az * 9.0 + d.y * 6.0) * 1.6);
+	float shade = mix(0.72, 1.0, smoothstep(0.05, 0.95, clump)) * mix(0.86, 1.06, fine * side);
+	ALBEDO = mix(base, tip, smoothstep(-0.2, 0.9, d.y)) * shade;
+	ROUGHNESS = 0.6;
+	SPECULAR = 0.2;
+}
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float wrap = clamp((ndl + 0.4) / 1.4, 0.0, 1.0);
+	DIFFUSE_LIGHT += wrap * ATTENUATION * LIGHT_COLOR / PI;
+	// a sheen along the strands (Kajiya-Kay), the band broken up a little by the clumps
+	vec3 H = normalize(LIGHT + VIEW);
+	float th = dot(normalize(flow), H);
+	float band = 0.5 + 0.5 * sin(atan(hp.z, hp.x) * 11.0 + normalize(hp).y * 2.5);
+	float k = sqrt(max(0.0, 1.0 - th * th));
+	float spec = (pow(k, 36.0) * 0.12 + pow(k, 8.0) * 0.03) * (0.6 + 0.4 * band);
+	SPECULAR_LIGHT += spec * smoothstep(-0.1, 0.35, ndl) * ATTENUATION * LIGHT_COLOR * sheen / PI;
+	// a soft rim off the moon, so the shape reads against the dark
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	SPECULAR_LIGHT += rim * 0.05 * clamp(ndl + 0.5, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR * sheen / PI;
+}
+"""
+
+func _hair_mat() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = HAIR_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
 
 ## a unit-high cylinder along local Y, stretched between two points by _limb()
 func _limb_mesh(r_top: float, r_bot: float, m: Material) -> MeshInstance3D:
@@ -464,6 +564,8 @@ func land_state() -> void:
 ## middle), all facing the camera and leaning back, snug. Spooky Tree is never behind Rex.
 func _tuck_spot(i: int) -> Dictionary:
 	var hp: Vector2 = HUG_HERO
+	if bed_ids.size() > 3:
+		hp.x = HUG_HERO4
 	var row := 0.0
 	if i > 0:
 		var id := str(bed_ids[i])
@@ -1994,8 +2096,9 @@ func shots(pl) -> Array:
 			dress.mb_play = 0.0
 			land_state(),
 		"music": {"track": MUSICBOX, "fade": 3.5, "vol": 0.5},
-		# (from high on the left of the room, so the desk lamp never looms in the foreground)
-		"cam": {"from": {"pos": Vector3(-5.6, 3.7, -2.4), "look": Vector3(-7.9, 1.9, -8.6), "fov": 44.0},
+		# (from high over the foot of the bed, down the quilt to the pillow: the desk lamp on the
+		# nightstand stays out of frame the whole shot; pillow_probe checks every frame)
+		"cam": {"from": {"pos": Vector3(-9.6, 4.1, -2.0), "look": Vector3(-10.2, 1.9, -8.4), "fov": 44.0},
 			"to": {"pos": HUG_CAM, "look": HUG_LOOK, "fov": HUG_FOV},
 			"move": 5.6, "ease": "inout", "drift": Vector3(0.0, 0.0, 0.02)},
 		"ev": [
