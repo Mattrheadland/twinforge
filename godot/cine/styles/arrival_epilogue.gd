@@ -43,11 +43,13 @@ const BOX_SPOTS := {
 	"rockfish": Vector3(2.65, 0.24, -0.25),
 	"wolfgang": Vector3(1.85, 0.24, -1.2),
 	# Spooky Tree home too ("every toy was home"): beside the forge plinth's step, between Roo and
-	# Jack-Knife, so the box-wide opening sees it between Roo and Rex
-	"tree": Vector3(0.15, 0.24, -0.3),
+	# Jack-Knife, so the box-wide opening sees it between Roo and Rex; a step forward into the
+	# morning light, turned to the camera (TREE_LOOK) so its glowing face reads
+	"tree": Vector3(0.0, 0.24, -0.05),
 }
 const EXTRA_SPOT := Vector3(1.2, 0.24, -1.5)  # your toy, when it isn't one of the above (back row, seen past Rex)
-const SIZES := {"tree": 0.9, "rex": 0.9, "rockfish": 0.78, "crookhook": 0.7, "roo": 0.55, "witch": 0.72, "jackknife": 0.72,
+const TREE_LOOK := Vector3(2.4, 0.24, 1.9)   # box space: where Spooky Tree's face turns (the box-wide's camera)
+const SIZES := {"tree": 1.0, "rex": 0.9, "rockfish": 0.78, "crookhook": 0.7, "roo": 0.55, "witch": 0.72, "jackknife": 0.72,
 	"wolfgang": 0.82, "payne": 0.92, "nightwing": 0.95}
 const NEW_TOYS := ["arthur", "squire", "bass"]  # the brand new toy on the anvil (first one there)
 # the kid in the bed (the arena's bed: quilt top 1.47, pillow at z -9.4)
@@ -378,7 +380,7 @@ func toys_home() -> void:
 			put(a, WANDA_AT, ANVIL_TOP)
 		else:
 			var at := _id_at(id)
-			put(a, at, at + Vector3(-0.15, 0, 3.0))
+			put(a, at, BOX_AT + TREE_LOOK if id == "tree" else at + Vector3(-0.15, 0, 3.0))
 	if new_toy:
 		put(new_toy, ANVIL_TOP + Vector3(0, 0.02, 0), Vector3(0.1, 1.0, -4.7))
 
@@ -560,6 +562,12 @@ func shots(_pl) -> Array:
 			twinkle(hd + (cam_p - hd).normalized() * 0.18 + Vector3(0, 0.1, 0), 0.1)
 			p.sfx_file(SPARKLE, 1.6, 0.4)])
 	cut(s2, 5.4, FORGE_CAM)
+	# Spooky Tree's top branch poked into the forge close-up's corner: it steps out of that cut
+	# (it's back on its spot in shot 5)
+	s2.ev.append([5.4, func():
+		var tr = toys.get("tree")
+		if tr and tr != hero_a:
+			tr.visible = false])
 	if new_toy:
 		s2.ev.append([7.4, func():
 			twinkle(ANVIL_TOP + Vector3(0.0, 0.32, 0.12), 0.14)

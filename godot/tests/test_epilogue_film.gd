@@ -223,6 +223,22 @@ func _framing(st, shots: Array) -> void:
 			continue
 		var at: Vector3 = st._id_at(id) + Vector3(0, a.height() * 0.5, 0)
 		ok(_in_view(c2.from.pos, c2.from.look, c2.from.fov, at, 9.0), "shot 2: %s is well inside the box-wide opening" % id)
+	# Spooky Tree out of the back wall's shade and turned to the box-wide camera (its glowing face
+	# reads), clear of the forge plinth (centre box (-1.7, -0.4), step out to 1.56), and out of
+	# the forge close-up
+	var tr = st.toys.get("tree")
+	if tr:
+		var tp: Vector3 = st._id_at("tree") - st.BOX_AT
+		ok(tp.z > -0.2, "shot 2: Spooky Tree stands forward, out of the back wall's shade (z %.2f)" % tp.z)
+		ok(Vector2(tp.x + 1.7, tp.z + 0.4).length() > 1.56 + 0.15, "shot 2: Spooky Tree clear of the forge plinth's step")
+		var fwd := Vector3(cos(tr.yaw), 0, -sin(tr.yaw))
+		var to_cam: Vector3 = c2.from.pos - tr.at
+		to_cam.y = 0.0
+		ok(rad_to_deg(fwd.angle_to(to_cam.normalized())) < 40.0, "shot 2: Spooky Tree faces the box-wide camera (%.0f deg off)" % rad_to_deg(fwd.angle_to(to_cam.normalized())))
+		for e in s2.ev:
+			if absf(float(e[0]) - 5.4) < 0.001:
+				e[1].call()
+		ok(not tr.visible, "shot 2: Spooky Tree steps out of the forge close-up (its branch poked into the corner)")
 
 ## `q` inside a camera's frame (16:9, the letterbox's 0.75 of the height), with `margin` degrees
 ## to spare (a negative margin: a little outside still counts as out)
