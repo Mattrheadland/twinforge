@@ -127,6 +127,7 @@ func dress() -> void:
 	bass_eyes = glow_eyes_on_bone(sbass, "head", [Vector3(0.93, 0.69, -0.025), Vector3(0.63, 0.69, -0.465)], 0.045)
 	for e in bass_eyes:
 		e.scale = BASS_EYE
+	_tuck_far_halo()
 	pip.scale = Vector3.ONE * PIP_S
 	if not is_instance_valid(p):
 		return
@@ -638,3 +639,22 @@ func _sparkle_at(at: Vector3) -> void:
 	var t: Tween = s.create_tween()
 	t.tween_interval(0.45)
 	t.tween_callback(s.queue_free)
+
+## the far eye's halo (the bass's head is turned, so its second eye sits round the side): a
+## smaller glow sat right on the eye, not pushed out in front of it, so it never floats past
+## the head's edge in the close-up (tester, Dec 3); the head itself hides the part behind it
+func _tuck_far_halo() -> void:
+	if bass_eyes.size() < 2:
+		return
+	var far: MeshInstance3D = bass_eyes[1]
+	var quads: Array = []
+	for c in far.get_parent().get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is QuadMesh:
+			quads.append(c)
+	if quads.size() < 2:
+		return
+	var g: MeshInstance3D = quads[1]
+	var q := (g.mesh as QuadMesh).duplicate() as QuadMesh
+	q.size = q.size * 0.55
+	g.mesh = q
+	g.position = far.position
