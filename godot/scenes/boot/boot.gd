@@ -32,7 +32,7 @@ func _ready() -> void:
 	# first download finds the site's folder): do both here, behind the name, rather
 	# than as a hiccup on the title. Waits at most a second for the song to arrive.
 	Sound.prefetch_music(["title"])
-	if _query_value("scene") == "" and _query_value("cine") == "" and not Game.is_first_session():
+	if _query_value("scene") == "" and _query_value("cine") == "" and not _films() and not Game.is_first_session():
 		# The menus' toy stage and the title's rays and logo compile their shaders the
 		# first time they're drawn (a second-long draw on the test GPU, a visible
 		# freeze as a menu opened): draw them here, under the name (layer 0 sits below
@@ -51,7 +51,10 @@ func _ready() -> void:
 				await get_tree().process_frame
 			Sound.ready_music(["title"])
 	var jump := _query_value("scene")
-	if _query_value("cine") != "":
+	if _films():
+		# every story film in story order, played as story mode plays them (cine/films_screen.gd)
+		Game.goto("films", {"hero": _query_value("hero", "rex")})
+	elif _query_value("cine") != "":
 		# the Prologue cutscene on its own (cine/cine_screen.gd): ?cine=prologue (or the old
 		# ?cine=a), with &hero=<toy id> for the toy tucked in with the kid. Previews of a part:
 		# &from=5&to=9, &only=6,7,8; ?cine=entrance (v5 shots 10-16, the Hunter from deep space),
@@ -84,3 +87,7 @@ func _query_value(key: String, def := "") -> String:
 		if kv.size() == 2 and kv[0] == key:
 			return kv[1].uri_decode()
 	return def
+
+## ?films (or ?films=1): open the film list instead of the game
+func _films() -> bool:
+	return Game.query.contains("films")

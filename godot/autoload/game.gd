@@ -25,6 +25,7 @@ const SCENES := {
 	"gate": "res://scenes/grownup/gate.gd", "setup": "res://scenes/grownup/setup.gd",
 	"rest": "res://scenes/grownup/rest.gd", "more_time": "res://scenes/grownup/more_time.gd",
 	"cine": "res://cine/cine_screen.gd",   # dev screen for the Prologue cutscene (?cine=prologue); story plays it with Prologue.play
+	"films": "res://cine/films_screen.gd",   # every story film in story order (?films, the "watch the films" page)
 }
 
 const PlayTime := preload("res://core/play_time.gd")
@@ -187,7 +188,7 @@ func _needs_more_art(name: String, args: Dictionary) -> bool:
 			return not (Packs.has_art(str(args.get("hero", "rex"))) and Packs.has_art(str(args.get("foe", "tree"))))
 		"result":
 			return not Packs.has_art(str(args.get("hero", "rex")))
-		"toy_pick", "gallery", "gear", "zoo", "board", "profile_edit", "arcade", "ladder", "cine":
+		"toy_pick", "gallery", "gear", "zoo", "board", "profile_edit", "arcade", "ladder", "cine", "films":
 			return true
 	return false
 
