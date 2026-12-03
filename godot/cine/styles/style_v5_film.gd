@@ -10,7 +10,8 @@
 ## off into the rip (24: where the Shadow Twins come from); the rip zips shut over the box (31)
 ## but one stays open at the far end of the Star Bridge (seen through the door before it
 ## slams; Forest 4, Mountaintop 4 and 14, sealed in Finale 7).
-## The kid is never shown (only the quilt and the arm); the hero toy stays safe with the kid;
+## The kid's face is never shown (the back of the head and hair on the pillow, a shoulder under the
+## quilt, the pyjama arm and hand; second tester, Dec 2); the hero toy stays safe with the kid;
 ## the starters and the hero are never netted, tumbled or shadow-peeled.
 ## How they got to the kid (tester notes, Dec 2 15:55 UTC): in shot 27's third quick shot the
 ## blast flips Battle Rex, Ragin' Rockfish, Spooky Tree and your toy (if it's someone else) up
@@ -46,10 +47,21 @@ var _no_shadow: Array = []    # GeometryInstance3Ds whose shadow peeled off (res
 var peel_light: OmniLight3D   # a cool key on the felt for shot 24 only, so the black shadows read
 var peel_order: Array = []    # shot 24: sticker indices, the one nearest the camera's first look first
 var wanda_on_pillow := false  # a Wanda run: she is the toy the blast flips onto the pillow (27)
-var arm_pivot: Node3D         # the kid's arm turns about the shoulder (32: rolls over and hugs)
 var kid_k := 1.0              # 0 asleep turned away, arm under the quilt; 1 rolled over, hugging
+var hug_sq := 0.0             # 32: the squeeze at the end of the hug (the arm draws in a touch)
 var _mound0 := Vector3.ZERO
-var _head0 := Vector3.ZERO
+# The sleeping kid, built here from simple shapes (the Sleeper's own quilt head and stiff sleeve
+# are hidden): a head with hair on the pillow (the back of it to us: never the face), a shoulder
+# under the quilt, and a pyjama arm in two parts (elbow) with a white cuff and a small hand.
+var kid: Node3D
+var kid_head: Node3D
+var kid_shoulder: MeshInstance3D
+var arm_up: MeshInstance3D    # upper sleeve (shoulder to elbow)
+var arm_elbow: MeshInstance3D
+var arm_fore: MeshInstance3D  # forearm sleeve (elbow to cuff)
+var arm_cuff: MeshInstance3D
+var kid_hand: Node3D          # at the wrist: X along the fingers, Y the back of the hand
+var fingers: Array = []       # [knuckle pivot, middle pivot] per finger, then the thumb's
 
 ## Roster sizes (a factor of the toys' 1.9-tall models): the bedroom set's SIZES for the
 ## board-night five and the Hunter, the rest by the final lineup (Rex the tallest starter, then
@@ -59,9 +71,29 @@ const ROSTER := {"rex": 0.9, "rockfish": 0.78, "tree": 0.8, "crookhook": 0.7, "r
 	"witch": 0.72, "payne": 0.92, "arthur": 0.6, "bass": 0.5, "jackknife": 0.7, "wolfgang": 0.74,
 	"nightwing": 1.05}
 const BED_K := 0.555          # Battle Rex about 0.95 tall on the pillow, as before
-const KID_SHOULDER := Vector3(-9.6, 1.84, -8.1)   # the Sleeper's shoulder (style_a._props)
-const D_HUG := Vector3(1.12, -0.15, -0.23)        # shoulder to hand, over the toys (the built arm)
-const D_TUCK := Vector3(0.05, -0.29, 1.15)        # shoulder down along the kid's side, under the quilt
+# The hug (32's end and 36/37's tucked pose), laid out in the frame of 32's last camera
+# (HUG_CAM looking at HUG_LOOK): a spot is (right of centre, depth from the camera), so the
+# hero takes the front, the starters a row behind it up on the pillow, nobody behind anybody,
+# and the kid's arm comes round in front of them all.
+const HUG_CAM := Vector3(-8.0, 2.36, -6.35)
+const HUG_LOOK := Vector3(-8.62, 2.07, -8.95)
+const HUG_FOV := 36.5
+const HUG_HERO := Vector2(0.0, 2.3)                # the hero: front and centre, on the quilt
+const HUG_BACK := [Vector2(-0.58, 3.08), Vector2(0.0, 3.3), Vector2(0.58, 3.08)]   # the row behind, on the pillow
+const HUG_BACK3 := 0.72                            # a three-toy run: the two behind sit wider (round a big hero)
+const HUG_TILT := 0.32                             # leaning back, snug (the hero sits up a touch more)
+const QUILT_Y := 1.49                              # where a toy's feet sit on the quilt / the pillow
+const PILLOW_Y := 1.75
+# the kid: head on the pillow's left end, the shoulder just below it, toward the feet
+const KID_HEAD_AWAY := Vector3(-10.28, 2.07, -9.38)
+const KID_HEAD_HUG := Vector3(-10.08, 2.1, -9.32)
+const KID_SHOULDER_AWAY := Vector3(-10.02, 1.66, -8.78)
+const KID_SHOULDER_HUG := Vector3(-9.82, 1.72, -8.76)
+# the arm at the end of the hug, in the hug frame (right, depth) and height: the elbow in front
+# of the hero on the left, the forearm across the front of them all, the hand round the right
+const HUG_ELBOW := Vector3(-0.74, 2.0, 1.68)
+const HUG_WRIST := Vector3(0.3, 2.05, 1.68)
+const HUG_HAND := Vector3(0.6, 2.5, 1.86)          # where the fingers point (round the right-hand toy)
 # 27, the launch (box scale): where each toy cowers on the box floor by the left wall
 var FLIP_FROM := [Vector3(-2.55, 0.24, -4.9), Vector3(-3.1, 0.24, -5.6), Vector3(-2.7, 0.24, -6.35)]
 # the hero's spot when the hero isn't a starter (four in the box): in front, between Rex and Rockfish
@@ -74,6 +106,7 @@ var LAND := [Vector3(-8.8, 1.72, -8.7), Vector3(-8.4, 1.74, -9.0), Vector3(-8.02
 var LAND_SPIN := [1.0, 1.3, 1.35, 1.05]          # lying back where they landed (spin_z): flat on the pillow, or propped against it
 var LAND_LOOK_Z := 4.5                           # they face the foot of the bed (+Z), heads toward the headboard
 var pillow_light: OmniLight3D                    # 27's landing only: a soft moon key over the pillow
+var kid_light: OmniLight3D                       # 27's landing and 32: a soft cool light on the kid's head and arm
 
 var RIP_AT := Vector3(0.3, 5.35, -6.55)
 var RIP_SCALE := 2.25
@@ -180,10 +213,19 @@ func build(player) -> void:
 	pillow_light.visible = false
 	p.world.add_child(pillow_light)
 	pillow_light.global_position = Vector3(-7.6, 3.1, -7.7)
+	kid_light = OmniLight3D.new()
+	kid_light.light_color = Color(0.78, 0.84, 1.0)
+	kid_light.light_energy = 1.25
+	kid_light.omni_range = 3.0
+	kid_light.omni_attenuation = 1.4
+	kid_light.shadow_enabled = false
+	kid_light.visible = false
+	p.world.add_child(kid_light)
+	kid_light.global_position = Vector3(-9.3, 3.0, -8.2)
 	wanda_on_pillow = hero == "witch"
 	_bed_sizes()
 	_flip_twins()
-	_kid_arm()
+	_build_kid()
 
 ## The toys on the bed at their roster sizes (style_a sized them all alike, the hero a touch
 ## bigger; next to the box twins they launch from, that would read as a toy changing size).
@@ -204,19 +246,127 @@ func _flip_twins() -> void:
 		a.set_process(false)   # posed only while shot 27 shows them
 		arena._rim_layer(a, rim_c)
 
-## The kid's arm on a pivot at the shoulder, so 32 can roll the kid over into the hug (the
-## Sleeper builds its arm in place; its own breathing still moves the arm node).
-func _kid_arm() -> void:
-	arm_pivot = Node3D.new()
-	arm_pivot.name = "arm_pivot"
-	sleeper.arm.add_child(arm_pivot)
-	arm_pivot.global_position = KID_SHOULDER
-	for c in sleeper.arm.get_children():
-		if c != arm_pivot:
-			(c as Node3D).reparent(arm_pivot, true)
+## The sleeping kid (27's landing, 32, 36, 37), built from simple shapes under the Sleeper (so
+## it shows and hides with it). The Sleeper's own quilt-lump head and stiff sleeve are hidden.
+func _build_kid() -> void:
+	var P = Props
+	sleeper.head.visible = false
+	sleeper.arm.visible = false
 	_mound0 = sleeper.mound.position
-	_head0 = sleeper.head.position
+	var quilt: Material = sleeper.mound.material_override
+	kid = Node3D.new()
+	kid.name = "kid"
+	sleeper.add_child(kid)
+	var skin = P.mat(Color("#E3AE8A"), Color("#F2C7A6"), 1.6, 2.5, 0.8)
+	skin.set_shader_parameter("facet", 0.12)
+	var hair = P.mat(Color("#6A4530"), Color("#8E6446"), 1.8, 2.5, 0.9)
+	hair.set_shader_parameter("facet", 0.2)
+	var pj = P.mat(Color("#5B7DD0"), Color("#8AA8EC"), 1.5, 2.4, 0.85)
+	pj.set_shader_parameter("facet", 0.12)
+	var cuff = P.mat(Color("#F1ECF8"), Color("#FFFFFF"), 1.5, 2.4, 0.85)
+	cuff.set_shader_parameter("facet", 0.1)
+	# the head on the pillow: the back of it and the hair toward us, the face to the far side
+	kid_head = Node3D.new()
+	kid_head.name = "kid_head"
+	kid.add_child(kid_head)
+	var skull = P.add_ball(kid_head, Vector3.ZERO, 0.38, skin, 24)
+	skull.scale = Vector3(1.0, 1.04, 0.94)
+	var cap = P.add_ball(kid_head, Vector3(-0.055, 0.05, 0.0), 0.405, hair, 24)
+	cap.scale = Vector3(1.0, 1.02, 1.0)
+	var fringe = P.add_ball(kid_head, Vector3(0.2, 0.2, 0.0), 0.24, hair, 16)
+	fringe.scale = Vector3(0.8, 0.75, 1.35)
+	for t in [[Vector3(-0.12, 0.36, 0.1), 0.13], [Vector3(-0.3, 0.22, -0.12), 0.12], [Vector3(0.04, 0.38, -0.16), 0.11],
+			[Vector3(-0.32, 0.12, 0.18), 0.1], [Vector3(-0.36, -0.06, 0.08), 0.1], [Vector3(-0.33, -0.1, -0.14), 0.09],
+			[Vector3(-0.2, 0.3, 0.24), 0.1], [Vector3(-0.22, 0.28, -0.25), 0.1]]:
+		P.add_ball(kid_head, t[0], t[1], hair, 12)
+	for z in [-1.0, 1.0]:
+		var ear = P.add_ball(kid_head, Vector3(0.02, -0.03, 0.37 * z), 0.075, skin, 12)
+		ear.scale = Vector3(1.0, 1.25, 0.55)
+	# the shoulder under the quilt, just below the head
+	kid_shoulder = P.add_ball(kid, KID_SHOULDER_HUG, 1.0, quilt, 20)
+	# the arm: upper sleeve, elbow, forearm sleeve, cuff (posed every frame by _arm_pose)
+	arm_up = _limb_mesh(0.135, 0.125, pj)
+	arm_elbow = P.add_ball(kid, Vector3.ZERO, 0.128, pj, 16)
+	arm_fore = _limb_mesh(0.122, 0.108, pj)
+	arm_cuff = _limb_mesh(0.118, 0.118, cuff)
+	# the hand: a soft palm, four fingers in two parts each, and a thumb
+	kid_hand = Node3D.new()
+	kid_hand.name = "kid_hand"
+	kid.add_child(kid_hand)
+	var palm = P.add_ball(kid_hand, Vector3(0.085, 0.0, 0.0), 0.1, skin, 16)
+	palm.scale = Vector3(1.05, 0.5, 0.88)
+	var wrist = P.add_ball(kid_hand, Vector3(-0.01, 0.0, 0.0), 0.075, skin, 12)
+	wrist.scale = Vector3(1.0, 0.8, 1.0)
+	fingers.clear()
+	var lens := [0.105, 0.12, 0.112, 0.09]
+	for i in 4:
+		var f0 := Node3D.new()
+		kid_hand.add_child(f0)
+		f0.position = Vector3(0.165, 0.005, -0.063 + i * 0.042)
+		var L: float = lens[i]
+		_finger_seg(f0, L * 0.55, 0.026, skin)
+		var f1 := Node3D.new()
+		f0.add_child(f1)
+		f1.position = Vector3(L * 0.55, 0.0, 0.0)
+		_finger_seg(f1, L * 0.48, 0.024, skin)
+		fingers.append([f0, f1])
+	var t0 := Node3D.new()
+	kid_hand.add_child(t0)
+	t0.position = Vector3(0.05, -0.01, -0.085)
+	_finger_seg(t0, 0.075, 0.03, skin)
+	var t1 := Node3D.new()
+	t0.add_child(t1)
+	t1.position = Vector3(0.075, 0.0, 0.0)
+	_finger_seg(t1, 0.06, 0.027, skin)
+	fingers.append([t0, t1])
+	for n in kid.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	kid_pose(1.0)
+
+## a unit-high cylinder along local Y, stretched between two points by _limb()
+func _limb_mesh(r_top: float, r_bot: float, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = 1.0
+	c.radial_segments = 16
+	c.rings = 1
+	mi.mesh = c
+	mi.material_override = m
+	kid.add_child(mi)
+	return mi
+
+## one finger bone: a capsule along the pivot's +X
+func _finger_seg(pivot: Node3D, length: float, r: float, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = length + r * 2.0
+	c.radial_segments = 10
+	c.rings = 2
+	mi.mesh = c
+	mi.material_override = m
+	mi.transform = Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(length * 0.5, 0, 0))
+	pivot.add_child(mi)
+
+## a limb from a (bottom) to b (top)
+func _limb(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var L := maxf(0.001, d.length())
+	var y := d / L
+	var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
+	var z := x.cross(y)
+	mi.global_transform = Transform3D(Basis(x, y * L, z), (a + b) * 0.5)
+
+## a point in the hug frame (32's last camera): right of centre, depth from the camera, height
+func _hug3(v: Vector3) -> Vector3:
+	var f := HUG_LOOK - HUG_CAM
+	f.y = 0.0
+	f = f.normalized()
+	var r := Vector3(-f.z, 0.0, f.x)
+	var q := HUG_CAM + f * v.y + r * v.x
+	return Vector3(q.x, v.z, q.z)
 
 ## A toy's middle held at c while it turns (its pivot is at its feet), so a spin reads as a
 ## flip round the toy's own middle rather than a swing round its feet.
@@ -309,41 +459,129 @@ func land_state() -> void:
 		a.p_head = 0.0
 		a.p_arm_out = 0.35
 
-## bed toy i's place tucked under the kid's arm (the same spots and tilts as tuck_all)
+## bed toy i's place in the hug (32's end, 36 and 37): the hero front and centre on the quilt,
+## the starters in a row behind it, up on the pillow (on a three-toy run, either side of the
+## middle), all facing the camera and leaning back, snug. Spooky Tree is never behind Rex.
 func _tuck_spot(i: int) -> Dictionary:
-	var at: Vector3 = HERO_BED if i == 0 else BED_SPOTS[(i - 1) % BED_SPOTS.size()]
-	var spin: float = 0.42 if i == 0 else BED_TILT[(i - 1) % BED_TILT.size()]
-	var d := Vector3(-7.0, 1.6, -7.6) - at
-	return {"at": at, "yaw": atan2(-d.z, d.x), "spin": spin}
+	var hp: Vector2 = HUG_HERO
+	var row := 0.0
+	if i > 0:
+		var id := str(bed_ids[i])
+		if bed_ids.size() > 3:
+			# Rockfish left, Rex in the middle (the tallest, over the hero's head), Tree right
+			hp = HUG_BACK[{"rockfish": 0, "rex": 1, "tree": 2}.get(id, i - 1)]
+		else:
+			# a starter is the hero: the other two either side of the middle
+			var others := []
+			for s in SAFE:
+				if s != str(bed_ids[0]):
+					others.append(s)
+			var j := others.find(id)
+			hp = Vector2(-HUG_BACK3 if j <= 0 else HUG_BACK3, HUG_BACK[0].y)
+		row = 1.0
+	var w := _hug3(Vector3(hp.x, hp.y, 0.0))
+	var at := Vector3(w.x, PILLOW_Y if row > 0.0 else QUILT_Y, w.z)
+	var d := HUG_CAM - at
+	return {"at": at, "yaw": atan2(-d.z, d.x), "spin": HUG_TILT * (0.8 if i == 0 else 1.0)}
 
-## the hero and the starters tucked in under the kid's arm: the kid in the hug (k 1), the quilt
-## fold over their feet, and the bed toys walking again (36 hops the hero up)
+## the hero and the starters tucked in, hugged: the kid in the hug (k 1), the quilt fold by the
+## kid's shoulder, and the bed toys walking again (36 hops the hero up)
 func tuck_all(with_hero := true) -> void:
 	for i in bed_ids.size():
 		var a = _bed(i)
 		a.walk_anim = not a.proc
-	super(with_hero)
-	if arm_pivot:
+		if i == 0 and not with_hero:
+			continue
+		var to := _tuck_spot(i)
+		put(a, to.at)
+		a.yaw = float(to.yaw)
+		a.spin_z = float(to.spin)
+		a.p_head = -0.1
+	hug_sq = 0.6
+	if kid:
 		kid_pose(1.0)
-	hero_quilt.scale = Vector3(0.8, 0.18, 0.72)
+	_quilt_fold()
 
-## The kid under the quilt: k 0 asleep turned away (body rolled to the far side, arm down along
-## it under the quilt), k 1 rolled over toward the toys with the arm across them (the hug).
-## Between, the arm lifts in a soft arc over the toys before it comes down.
+## the fold of quilt round the kid's shoulder, the arm coming out from under it
+func _quilt_fold() -> void:
+	hero_quilt.position = Vector3(-9.62, 1.56, -8.42)
+	hero_quilt.scale = Vector3(0.62, 0.2, 0.62)
+
+## The kid under the quilt: k 0 asleep turned away (rolled to the far side, the back of the head
+## to us, the arm under the quilt), k 1 rolled over toward the toys, the arm round in front of
+## them all (the hug). Between, the arm comes up out of the quilt and over them in a soft arc.
+## The face is never shown: turned away, then tipped down into the pillow behind the toys.
 func kid_pose(k: float) -> void:
 	kid_k = k
 	var away := 1.0 - k
 	sleeper.mound.position = _mound0 + Vector3(-0.3 * away, 0.0, 0.0)
 	sleeper.mound.rotation = Vector3(0, 0, 0.18 * away)
-	sleeper.head.position = _head0 + Vector3(-0.24 * away, -0.04 * away, 0.0)
-	sleeper.head.rotation = Vector3(0, 0, 0.3 * away)
-	var q := Quaternion(D_HUG.normalized(), D_TUCK.normalized()).slerp(Quaternion.IDENTITY, k)
-	var dir: Vector3 = Basis(q) * D_HUG.normalized()
-	var ax := dir.cross(Vector3.UP)
-	var b := Basis(q)
-	if ax.length() > 0.001:
-		b = Basis(ax.normalized(), sin(k * PI) * 0.75) * b
-	arm_pivot.basis = b
+	kid_head.global_position = KID_HEAD_AWAY.lerp(KID_HEAD_HUG, k) + Vector3(0, 0.05 * sin(k * PI), 0)
+	var face := Vector3(-0.78, -0.22, -0.6).lerp(Vector3(0.32, -0.72, -0.62), k).normalized()
+	var crown := Vector3(0.5, 0.35, -0.8).lerp(Vector3(0.15, 0.55, -0.82), k)
+	crown = (crown - face * crown.dot(face)).normalized()
+	kid_head.global_basis = Basis(face, crown, face.cross(crown))
+	kid_shoulder.global_position = KID_SHOULDER_AWAY.lerp(KID_SHOULDER_HUG, k)
+	kid_shoulder.scale = Vector3(0.5, 0.28, 0.48).lerp(Vector3(0.52, 0.32, 0.5), k)
+	_arm_pose(k)
+
+## the arm for kid_pose: the wrist travels a soft arc (up out of the quilt, high over the toys,
+## down round the front of them), the elbow follows with the arm's own lengths (two-bone reach,
+## bending toward the camera's side), and the hand opens on the way up and curls round them
+func _arm_pose(k: float) -> void:
+	var show := k > 0.08
+	for n in [arm_up, arm_elbow, arm_fore, arm_cuff, kid_hand]:
+		n.visible = show
+	var S: Vector3 = KID_SHOULDER_HUG.lerp(KID_SHOULDER_AWAY, 1.0 - k) + Vector3(0.12, 0.1, 0.05)
+	var sq := Vector3(0.0, 0.05, 0.0) * hug_sq    # the squeeze draws the arm in, toward the toys
+	var E1 := _hug3(HUG_ELBOW + sq)
+	var W1 := _hug3(HUG_WRIST + sq)
+	var H1 := _hug3(HUG_HAND + sq * 0.5)
+	var LU := E1.distance_to(KID_SHOULDER_HUG + Vector3(0.12, 0.1, 0.05))
+	var LF := W1.distance_to(E1)
+	# the wrist: from by the shoulder (k 0.08, just out of the quilt) up over the toys (k 0.55)
+	# and down to the front of them (k 1)
+	var u := clampf((k - 0.08) / 0.92, 0.0, 1.0)
+	var W0 := S + Vector3(0.35, 0.05, 0.2)
+	var Wm := _hug3(Vector3(0.05, 2.5, 2.42))
+	var Wc := Wm * 2.0 - (W0 + W1) * 0.5
+	var W := W0 * (1.0 - u) * (1.0 - u) + Wc * 2.0 * u * (1.0 - u) + W1 * u * u
+	# the elbow: two-bone reach from the shoulder, bending toward the pole (up and toward us
+	# on the way over, then out to the front-left of the hero)
+	var pole := _hug3(Vector3(-1.0, 1.9, 2.25)).lerp(E1, smoothstep(0.45, 1.0, u))
+	var d := W - S
+	var dl := d.length()
+	if dl > LU + LF - 0.002:
+		W = S + d / dl * (LU + LF - 0.002)
+		d = W - S
+		dl = d.length()
+	var dir := d / maxf(0.001, dl)
+	var x := (LU * LU - LF * LF + dl * dl) / (2.0 * dl)
+	var h := sqrt(maxf(0.0, LU * LU - x * x))
+	var pv := pole - S
+	pv = (pv - dir * pv.dot(dir))
+	pv = pv.normalized() if pv.length() > 0.001 else Vector3.UP
+	var E := S + dir * x + pv * h
+	_limb(arm_up, S, E)
+	arm_elbow.global_position = E
+	var fd := (W - E).normalized()
+	_limb(arm_fore, E, W - fd * 0.06)
+	_limb(arm_cuff, W - fd * 0.075, W + fd * 0.0)
+	# the hand: along the forearm, palm down while it reaches over; at the end bent round the
+	# right-hand toy, the back of the hand toward us, fingers curled round
+	var wrap := smoothstep(0.55, 1.0, u)
+	var fwd := fd.lerp((H1 - W1).normalized(), wrap).normalized()
+	var cam := (HUG_CAM - W1)
+	cam.y = 0.0
+	var back := Vector3.UP.lerp((cam.normalized() + Vector3.UP * 0.6).normalized(), wrap)
+	back = (back - fwd * back.dot(fwd)).normalized()
+	kid_hand.global_transform = Transform3D(Basis(fwd, back, fwd.cross(back)).scaled_local(Vector3.ONE * 1.45), W + fd * 0.02)
+	var curl := lerpf(0.15, 0.95, wrap) + 0.15 * hug_sq
+	for i in fingers.size():
+		var f: Array = fingers[i]
+		var c := curl * (0.6 if i == 4 else 1.0)
+		(f[0] as Node3D).basis = Basis(Vector3.BACK, -c * 0.75)
+		(f[1] as Node3D).basis = Basis(Vector3.BACK, -c * 0.85)
 
 ## The world doors (shots 27, 35): small glowing doorways standing in painted door frames,
 ## not screen-filling swirls. Ring and swirl shrink into the frame, the glow drops so the bloom
@@ -670,6 +908,7 @@ func reset_all() -> void:
 	gloom_stage.visible = false
 	gloom_set_far_rip(0.0)
 	pillow_light.visible = false
+	kid_light.visible = false
 
 func clear_stage() -> void:
 	super()
@@ -677,11 +916,13 @@ func clear_stage() -> void:
 		s.visible = false
 	if pillow_light:
 		pillow_light.visible = false
+		kid_light.visible = false
 	for i in bed_ids.size():
 		var f = p.actor("flip%d" % i)
 		if f:
 			f.set_process(false)
-	if arm_pivot:
+	if kid:
+		hug_sq = 0.6
 		kid_pose(1.0)
 
 ## Previews that start mid-way: put the story where v5 shot n expects it.
@@ -1423,10 +1664,12 @@ func shots(pl) -> Array:
 		for i in launch:
 			p.actor("flip%d" % i).visible = false
 		sleeper.visible = true
+		hug_sq = 0.0
 		kid_pose(0.0)
 		hero_quilt.visible = true
-		hero_quilt.scale = Vector3(0.8, 0.18, 0.72)
+		_quilt_fold()
 		pillow_light.visible = true
+		kid_light.visible = true
 		for i in bed_ids.size():
 			_bed(i).visible = false])
 	for j in lands.size():
@@ -1728,8 +1971,9 @@ func shots(pl) -> Array:
 
 	# 32. Quiet. A slow pan across the dark room to the kid's pillow: Battle Rex, Ragin' Rockfish
 	#     and Spooky Tree (and your toy, if it's someone else) lie where they landed in 27. The
-	#     kid, still asleep, rolls over and hugs them in tight (only the quilt and the pyjama
-	#     arm; never a face). The music box comes back. Then, with the camera settled:
+	#     kid, still asleep, rolls over and hugs them in tight: the arm comes up out of the quilt,
+	#     over them, and round in front of them all, the hand curled round (never the face; the
+	#     camera pushes in for the hug, and your toy sits front and centre). The music box comes back. Then, with the camera settled:
 	#     NARRATOR: "A few toys stayed safe, tucked in tight with the kid. One of them was you."
 	var HUG_AT := 3.1
 	S.append({"n": 32, "in": {"kind": "dip", "dur": 1.4, "open": 1.6},
@@ -1742,15 +1986,18 @@ func shots(pl) -> Array:
 			arena.env.ambient_light_energy = 0.32
 			arena.sun.light_energy = 0.55
 			sleeper.visible = true
+			hug_sq = 0.0
 			kid_pose(0.0)
-			hero_quilt.visible = true   # the fold of quilt by the pillow (the toys lie on it)
-			hero_quilt.scale = Vector3(0.8, 0.18, 0.72)
+			hero_quilt.visible = true   # the fold of quilt round the kid's shoulder
+			_quilt_fold()
+			kid_light.visible = true
 			dress.mb_play = 0.0
 			land_state(),
 		"music": {"track": MUSICBOX, "fade": 3.5, "vol": 0.5},
-		"cam": {"from": {"pos": Vector3(-4.2, 3.4, -3.0), "look": Vector3(-7.4, 1.8, -8.4), "fov": 44.0},
-			"to": {"pos": Vector3(-7.0, 2.55, -7.3), "look": HERO_BED + Vector3(-0.15, 0.36, -0.3), "fov": 38.0},
-			"move": 5.0, "ease": "inout", "drift": Vector3(0.0, 0.0, 0.025)},
+		# (from high on the left of the room, so the desk lamp never looms in the foreground)
+		"cam": {"from": {"pos": Vector3(-5.6, 3.7, -2.4), "look": Vector3(-7.9, 1.9, -8.6), "fov": 44.0},
+			"to": {"pos": HUG_CAM, "look": HUG_LOOK, "fov": HUG_FOV},
+			"move": 5.6, "ease": "inout", "drift": Vector3(0.0, 0.0, 0.02)},
 		"ev": [
 			[HUG_AT, func():
 				# the kid stirs and rolls over toward the toys, the arm coming up out of the quilt
@@ -1773,7 +2020,14 @@ func shots(pl) -> Array:
 					t.tween_property(a, "p_arm_out", 0.0, 1.1)
 				p.sfx_file("whoosh", 0.6, 0.16)],
 			[HUG_AT + 2.2, func():
-				# a squeeze: the hug lands
+				# a squeeze: the hug lands (the arm draws in, the toys squish)
+				var sq: Tween = tw(kid)
+				sq.tween_method(func(v: float) -> void:
+					hug_sq = v
+					kid_pose(kid_k), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+				sq.tween_method(func(v: float) -> void:
+					hug_sq = v
+					kid_pose(kid_k), 1.0, 0.6, 0.6).set_trans(Tween.TRANS_SINE)
 				for i in bed_ids.size():
 					_bed(i).pose_to({"p_squash": 0.12}, 0.18, 0.25, 0.45)
 				p.sfx_file("res://cine/audio/sparkle.mp3", 1.7, 0.14)],
@@ -1940,7 +2194,7 @@ func shots(pl) -> Array:
 		"ev": [
 			[0.3, func():
 				tw(hero_a).tween_property(hero_a, "spin_z", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
-				hero_a.hop(0.3, 0.45, HERO_STAND)
+				hero_a.hop(0.45, 0.5, HERO_STAND)   # up over the kid's arm (the hug, 32) and out in front
 				p.sfx_file("jump", 1.3, 0.3)],
 			[0.9, func():
 				hero_a.face(Vector3(-6.75, 1.6, -6.75))
