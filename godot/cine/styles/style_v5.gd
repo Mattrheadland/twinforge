@@ -530,7 +530,10 @@ func shots(_pl) -> Array:
 			p.actor("crookhook").place(Vector3(0.2, 0, -3.0))
 			p.actor("rockfish").place(Vector3(4.4, 0, -2.9))
 			for id in ["rex", "roo", "crookhook", "rockfish"]:
-				p.actor(id).face(DOOR_FLOOR),
+				p.actor(id).face(DOOR_FLOOR)
+				# face() only sets yaw; place again so the cut's first frame draws (and grounds) the
+				# new turn, not the last shot's (that carried-over turn sank Remy at t 0 in remy_ground_probe)
+				p.actor(id).place(p.actor(id).at),
 		"cam": {"from": {"pos": Vector3(1.85, 2.45, 2.6), "look": DOOR_FLOOR + Vector3(0, 1.1, 0), "fov": 30.0},
 			"to": {"pos": Vector3(2.15, 1.8, 0.6), "look": DOOR_FLOOR + Vector3(0, 1.25, 0), "fov": 23.0},
 			"move": 6.4, "ease": "inout"},
