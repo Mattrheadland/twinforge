@@ -37,6 +37,16 @@ var p_dizzy := 0.0
 var talking := 0.0         # 0..1: jaw flaps (a line is being said)
 var laughing := 0.0        # 0..1: shoulders shake, jaw open, little bounces
 
+# Optional grounding (a film opts in with set_ground; off by default, so other films are as before):
+# `ground` maps a world point to the height of the solid surface there (-INF: leave the toy alone).
+# Each frame the toy is lifted just enough that no part of its posed body is under that surface:
+# its feet sit on a raised mat instead of inside it, and a toy that tips over (spin_x / spin_z,
+# a lean) flops onto the floor round its own body instead of swinging through it.
+var ground := Callable()
+var lift := 0.0            # how far the grounding lifted the toy this frame (read-only)
+var _hull := PackedVector3Array()   # a few support points of the toy's body, in the Fighter's space
+var _posed_hold := 0.0     # seconds more to ground by the posed body (just after a tip-over)
+
 var _odo := 0.0
 var _prev_at := Vector3.ZERO
 var _t := 0.0
@@ -56,6 +66,158 @@ static func make(toy_id: String, sz: float, blob_tex: Texture2D = null) -> Node3
 		var aabb: AABB = a.f.mesh.get_aabb() if a.f.mesh else AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1.9, 1))
 		a.f.add_blob(clampf(aabb.size.x * 0.55, 0.6, 1.3) * sz, blob_tex)
 	return a
+
+## Turn grounding on: `fn(point: Vector3) -> float` is the surface height under a world point
+## (-INF where the toy should be left as it is: inside the box, on the bed).
+func set_ground(fn: Callable) -> void:
+	ground = fn
+	_hull = body_hull(f)
+	_apply_position()
+
+## Support points of a toy's body in its Fighter's space: for a rigged toy the vertices furthest
+## out along 42 directions (a fine sample of its mesh at rest); for a code-built toy the corners
+## of its body box. Cached per model, so twins of a toy share one hull.
+static var _hulls := {}
+static func body_hull(fi: Fighter) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if fi == null or fi.mesh == null or fi.mesh.mesh == null:
+		return out
+	if fi is ProcFighter:
+		var bb: AABB = fi.mesh.get_aabb()
+		for c in 8:
+			out.append(fi.mesh.transform * bb.get_endpoint(c))
+		return out
+	var key := str(fi.mesh.mesh.get_rid().get_id())
+	if _hulls.has(key):
+		return _hulls[key]
+	var rel := fi.global_transform.affine_inverse() * fi.mesh.global_transform
+	var vs: PackedVector3Array = fi.mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var dirs: Array = []
+	var gr := (1.0 + sqrt(5.0)) * 0.5
+	for i in 42:   # a Fibonacci sphere of directions, a few more near the bottom
+		var y := 1.0 - 2.0 * (float(i) + 0.5) / 42.0
+		var r := sqrt(maxf(0.0, 1.0 - y * y))
+		var a := TAU * float(i) / gr
+		dirs.append(Vector3(cos(a) * r, y, sin(a) * r))
+	var best: Array = []
+	var bd: Array = []
+	for d in dirs:
+		best.append(Vector3.ZERO)
+		bd.append(-INF)
+	var step := maxi(1, vs.size() / 4000)
+	var lowest := Vector3(0, INF, 0)
+	for i in range(0, vs.size(), step):
+		var v: Vector3 = rel * vs[i]
+		if v.y < lowest.y:
+			lowest = v
+		for j in dirs.size():
+			var dd: float = v.dot(dirs[j])
+			if dd > bd[j]:
+				bd[j] = dd
+				best[j] = v
+	for v in best:
+		if not out.has(v):
+			out.append(v)
+	if lowest.y < INF:
+		out.append(lowest)
+	_hulls[key] = out
+	return out
+
+## A rigged toy's body as it is posed now, in world space: a sample of its skinned vertices,
+## each carried by its heaviest bone (empty for a code-built toy). The sample is picked once
+## per model.
+static var _skin_sets := {}
+func _posed_points() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var mi: MeshInstance3D = f.mesh
+	var sk: Skeleton3D = f.skel
+	if f is ProcFighter or mi == null or mi.mesh == null or sk == null or mi.skin == null:
+		return out
+	var key := str(mi.mesh.get_rid().get_id())
+	if not _skin_sets.has(key):
+		var sv := PackedVector3Array()
+		var sb := PackedInt32Array()
+		var arrs: Array = mi.mesh.surface_get_arrays(0)
+		var vs: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+		var bones = arrs[Mesh.ARRAY_BONES]
+		var wts = arrs[Mesh.ARRAY_WEIGHTS]
+		if bones != null and wts != null and not vs.is_empty():
+			var per: int = bones.size() / vs.size()
+			for i in range(0, vs.size(), maxi(1, vs.size() / 1200)):
+				var bw := -1.0
+				var bb := 0
+				for j in per:
+					if wts[i * per + j] > bw:
+						bw = wts[i * per + j]
+						bb = bones[i * per + j]
+				sv.append(vs[i])
+				sb.append(bb)
+		_skin_sets[key] = [sv, sb]
+	var sv: PackedVector3Array = _skin_sets[key][0]
+	var sb: PackedInt32Array = _skin_sets[key][1]
+	if sv.is_empty():
+		return out
+	var skin: Skin = mi.skin
+	var sg := sk.global_transform
+	var mats: Array[Transform3D] = []
+	for b in skin.get_bind_count():
+		var bi := skin.get_bind_bone(b)
+		if bi < 0:
+			bi = sk.find_bone(skin.get_bind_name(b))
+		mats.append(sg * sk.get_bone_global_pose(maxi(0, bi)) * skin.get_bind_pose(b))
+	out.resize(sv.size())
+	for i in sv.size():
+		out[i] = mats[mini(sb[i], mats.size() - 1)] * sv[i]
+	return out
+
+## How far to lift the pivot so the posed body clears the surface (0 if it already does); also
+## puts the soft contact blob on that surface.
+func _ground_lift() -> float:
+	if not ground.is_valid() or f == null or _hull.is_empty() or not visible:
+		return 0.0
+	var par := get_parent() as Node3D
+	var m := (par.global_transform if par else Transform3D.IDENTITY) * transform * f.transform
+	var pts := PackedVector3Array()
+	pts.resize(_hull.size())
+	var low := INF
+	for i in _hull.size():
+		pts[i] = m * _hull[i]
+		low = minf(low, pts[i].y)
+	# tipped over (a flop, a tumble) and near the ground, a rigged toy's posed limbs, not its
+	# rest shape, decide what touches it (in the air, as in 27's flips, there's nothing to do)
+	# (and for a moment after, while it gets up out of the pose it fell in)
+	if absf(spin_x) > 0.15 or absf(spin_z) > 0.15:
+		_posed_hold = 0.8
+	if _posed_hold > 0.0:
+		var s0: float = ground.call(m.origin)
+		if s0 != -INF and low < s0 + 0.35:
+			var pp := _posed_points()
+			if not pp.is_empty():
+				pts = pp
+				low = INF
+				for q in pts:
+					low = minf(low, q.y)
+	var piv := m.origin
+	var surf: float = ground.call(piv)
+	var need := 0.0
+	var found := surf != -INF
+	if found:
+		need = surf + 0.003 - low
+	# every low point of the body against the surface right under it (a foot or a tail over a
+	# raised marker, the mat's edge or the rim while the toy's pivot is beside it)
+	var near := 0.12 if pts.size() < 100 else 0.05
+	for q in pts:
+		if q.y > low + near:
+			continue
+		var s2: float = ground.call(q)
+		if s2 != -INF:
+			need = maxf(need, s2 + 0.003 - q.y)
+			found = true
+	if not found:
+		return 0.0
+	if f.blob and surf != -INF:
+		f.blob.global_position.y = surf + 0.025
+	return maxf(0.0, need)
 
 func height() -> float:
 	var top := 1.9
@@ -242,6 +404,7 @@ func _process(dt: float) -> void:
 	if f == null:
 		return
 	_t += dt
+	_posed_hold = maxf(0.0, _posed_hold - dt)
 	# travel: a rigged toy turns distance moved along its facing into hop-steps
 	var fwd := Vector3(cos(yaw), 0.0, -sin(yaw))
 	var moved := Vector3(at.x - _prev_at.x, 0.0, at.z - _prev_at.z)
@@ -254,7 +417,7 @@ func _process(dt: float) -> void:
 		_bob_ph += moved.length() * 5.0
 		bob = absf(sin(_bob_ph)) * 0.05
 	rotation = Vector3(spin_x, yaw, spin_z)
-	_apply_position()
+	_apply_position(false)   # (grounded toys are lifted once the pose is in, below)
 	# pose values into the Fighter
 	var flap := 0.0
 	if talking > 0.0:
@@ -276,11 +439,19 @@ func _process(dt: float) -> void:
 	f.offset = Vector3(_odo if walk_anim else 0.0, hop_y + bob + lg * 0.06, 0.0)
 	f.pose(dt)
 	f.scale *= size * shrink
+	if ground.is_valid():
+		_apply_position()
 
-func _apply_position() -> void:
+func _apply_position(grounded := true) -> void:
 	var fwd := Vector3(cos(yaw), 0.0, -sin(yaw))
 	if walk_anim:
 		# the Fighter adds the odometer along its facing; the pivot takes it back off
 		position = at - fwd * _odo
 	else:
 		position = at
+	if grounded and ground.is_valid():
+		# the turn as it is now (a cut's place() comes between frames; the lift needs the pose
+		# the frame will draw, not last frame's tumble)
+		rotation = Vector3(spin_x, yaw, spin_z)
+		lift = _ground_lift()
+		position.y += lift

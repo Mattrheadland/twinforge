@@ -7,6 +7,8 @@ extends Node
 ## TF_PROBE_SIZE=WxH sets the window (default 1560x720, about the phone's landscape shape).
 ## TF_PROBE_FILM=<id> renders an arrival film (cine/arrival.gd) instead of the opening.
 ## TF_PROBE_V5=1 plays the locked v5 script (style_v5.gd); TF_PROBE_RIFT=1 adds the rift shot (101).
+## TF_PROBE_FAST=1 draws the 3D at a sixth of the size between the frames it saves (full size from
+## half a second before each one), so a slow software renderer gets to them sooner.
 var _want := []
 var _player: Node
 var _out := ""
@@ -64,6 +66,13 @@ func _watch() -> void:
 		if n == 0:
 			continue
 		var t: float = _player._t
+		if OS.get_environment("TF_PROBE_FAST") != "":
+			var near := false
+			for w in _want:
+				near = near or (w[0] == n and t >= w[1] - 0.5)
+			var vp := _player.get_viewport() as SubViewport
+			if vp:
+				vp.scaling_3d_scale = 1.0 if near else 0.17
 		for w in _want.duplicate():
 			if w[0] == n and t >= w[1]:
 				_want.erase(w)

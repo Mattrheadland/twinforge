@@ -227,6 +227,67 @@ func build(player) -> void:
 	_bed_sizes()
 	_flip_twins()
 	_build_kid()
+	_ground_toys()
+
+## Every toy stands on what is really under it (owner, Dec 3: Remy "falls into the floor"): the
+## board-night mat is 8 cm thick, so a toy whose mark is on the room floor inside the mat stood
+## with its feet in it (Remy's small feet vanished), and a toy that tips over (Remy's flop in 9,
+## Rockfish's in 8) swung round its feet through the floor. cine_actor's grounding lifts each toy
+## just clear of the surface under it, all through the film.
+var _marks: Array = []        # the board's raised space markers (world centres)
+func _ground_toys() -> void:
+	_marks.clear()
+	for i in 14:
+		var a := TAU * i / 14.0
+		_marks.append(game.to_global(Vector3(cos(a) * 2.45, 0.0, sin(a) * 2.45)))
+	var fn := Callable(self, "floor_at")
+	for k in p.actors:
+		var a = p.actors[k]
+		# toys only (Pip's spark is an actor too, with no body to stand)
+		if a.get_script() == preload("res://cine/cine_actor.gd") and a.f != null and not str(k).begins_with("sil"):
+			a.set_ground(fn)
+
+## The solid surface under a world point in the bedroom: the floor, and on the board-night mat
+## its top (0.08), its gold rim, the gold star in the middle and the raised space markers (the
+## board's own build, cine_props.gd BoardNight; the dress's rim, toybox_dress.gd _board), and the
+## toy box's floor and the cap of its front wall. On the bed, on the other walls and off in the
+## other worlds (deep space, the cockpit, the Gloom) it is -INF: those shots stand their toys by hand.
+func floor_at(q: Vector3) -> float:
+	if q.y < -1.5 or q.y > 5.0 or absf(q.x) > 16.0 or absf(q.z) > 16.0:
+		return -INF
+	if q.x > -4.9 and q.x < 4.9 and q.z > -9.2 and q.z < -3.6:
+		# inside the toy box: its floor (0.24) is the lowest anything stands (the forge's plinth,
+		# the hills and the rim stand higher, and those shots place their toys on them); its walls
+		# and the bridge out of the door are left alone
+		var bq: Vector3 = q - box.global_position
+		# the front wall's gilt cap (FRONT_H 1.4 and its trim, top 1.51): 25 and 28 stand toys
+		# up on it; only for a point up there, so a toy on the floor by the wall stays on the floor
+		if q.y > 1.0 and absf(bq.x) < 4.5 and bq.z > 2.0 and bq.z < 2.36:
+			return 1.51
+		if absf(bq.x) < 4.26 and absf(bq.z) < 2.06:
+			# the forge's round plinth (top 0.73, radius 1.3): Wanda's spot
+			var fq: Vector3 = q - box.forge.global_position
+			if Vector2(fq.x, fq.z).length() < 1.3:
+				return 0.73
+			return 0.24
+		return -INF
+	if q.x < -6.8 and q.z < -2.9:
+		return -INF
+	if game == null or not game.is_visible_in_tree():
+		return 0.0
+	var c: Vector3 = game.global_position
+	var d := Vector2(q.x - c.x, q.z - c.z).length()
+	if d > 3.07:
+		return 0.0
+	if d > 2.99:
+		return 0.097
+	if d < 0.36:
+		return 0.13
+	if d > 2.1 and d < 2.8:
+		for m in _marks:
+			if Vector2(q.x - m.x, q.z - m.z).length() < 0.33:
+				return 0.125
+	return 0.08
 
 ## The toys on the bed at their roster sizes (style_a sized them all alike, the hero a touch
 ## bigger; next to the box twins they launch from, that would read as a toy changing size).
@@ -774,6 +835,27 @@ func _cut_inside_box(mi: MeshInstance3D, inv: Transform3D) -> void:
 	if cut > 0:
 		mi.mesh = out
 
+## style_a's drag along two legs (through `via`), at one even pace along the whole path
+func drag_via(net, toys: Array, via: Vector3, to: Vector3, dur: float, ease_kind := Tween.EASE_IN_OUT) -> void:
+	var from: Vector3 = net.global_position
+	var l1 := from.distance_to(via)
+	var l2 := via.distance_to(to)
+	var offs := []
+	for a in toys:
+		offs.append(a.at - from)
+	var step := func(k: float) -> void:
+		var d := k * (l1 + l2)
+		var q := from.lerp(via, d / maxf(0.001, l1)) if d < l1 else via.lerp(to, (d - l1) / maxf(0.001, l2))
+		net.global_position = q
+		var thru := clampf((q.z + 8.35) / 0.9, 0.0, 1.0)   # 1 in the box .. 0 through the door
+		net.scale = Vector3.ONE * maxf(0.001, thru)
+		net.visible = thru > 0.02
+		for i in toys.size():
+			toys[i].at = q + offs[i]
+			toys[i].shrink = maxf(0.001, thru)
+			toys[i].visible = thru > 0.02
+	tw(net).tween_method(step, 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(ease_kind)
+
 ## The rigged Hunter has no hand node; the end of his front arm is the hand.
 func _hand(h) -> Vector3:
 	if arm_att and is_instance_valid(arm_att) and h == p.actor("payne"):
@@ -1134,7 +1216,7 @@ func shots(pl) -> Array:
 	strike(0.35, ev7)
 	strike(1.25, ev7)
 	strike(2.15, ev7, true)
-	var nt_by := Vector3(-0.98, 0.73, -6.38)
+	var nt_by := Vector3(-0.86, 0.73, -6.3)   # clear of the right anvil's front (its tail was in it)
 	ev7.append([2.8, func():
 		ingot.visible = false
 		p.flash(0.25, 0.4, Color(1.0, 0.8, 0.5))
@@ -1265,8 +1347,16 @@ func shots(pl) -> Array:
 	ev9.append([5.45, func():
 		roo.bonk(0.7)
 		roo.pose_to({"p_dizzy": 1.0, "p_lean": -0.4}, 0.15, 1.0, 0.4)
+		# she flops over onto her side (a roll about her facing, spin_x; spin_z pitched her
+		# onto her back, and her tail went down through the rug); the grounding keeps her
+		# side on the rug
 		roo.spin_z = 0.0
-		tw(roo).tween_property(roo, "spin_z", 1.35, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		roo.spin_x = 0.0
+		tw(roo).tween_property(roo, "spin_x", 1.35, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		# lying down she reaches off to the right (her head): the close-up eases over and out a
+		# touch so all of her stays in frame on a 16:9 screen too
+		p.recam({"to": {"pos": SPOTS.roo + Vector3(0.55, 0.85, 2.1), "look": SPOTS.roo + Vector3(0.3, 0.26, 0), "fov": 37.0},
+			"move": 0.7, "ease": "inout"}, "glide")
 		p.sfx_file("res://audio/moves/dizzy.mp3", 1.0, 0.5)
 		p.sfx_file("res://audio/moves/giggle.mp3", 1.1, 0.6)])
 	S.append({"n": 9, "in": DIP,
@@ -1283,6 +1373,7 @@ func shots(pl) -> Array:
 			ladle.visible = true
 			aim.call(-1.1)
 			roo.spin_z = 0.0
+			roo.spin_x = 0.0
 			for c in game.coins:
 				c.scale = Vector3.ONE,
 		"cam": {"from": {"pos": Vector3(-0.2, 1.55, 3.6), "look": Vector3(-1.0, 0.6, 1.2), "fov": 38.0},
@@ -1649,7 +1740,8 @@ func shots(pl) -> Array:
 				t.tween_property(hand, "flick_k", -0.6, 0.08).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 				t.tween_property(hand, "flick_k", 0.0, 0.5)],
 			[0.92, func():
-				p.flash(1.0, 1.5, Color(1, 1, 1))
+				# the white flash: bright, but not a full-white frame in a dark film on a phone
+				p.flash(0.82, 1.5, Color(1.0, 0.97, 0.92))
 				p.music_stop(0.02)
 				p.sfx_file("res://audio/moves/minnow-flick.mp3", 0.5, 0.9)],
 			[2.5, func():
@@ -1869,7 +1961,7 @@ func shots(pl) -> Array:
 				h.pose_to({"p_arm_f": ha(1.6), "p_lean": -0.1, "p_head": 0.2}, 0.35)
 				var hold := func(_k: float) -> void:
 					big_shard.global_position = _hand(h) + Vector3(0, 0.12, 0)
-				tw(big_shard).tween_method(hold, 0.0, 1.0, 6.0)
+				tw(big_shard).tween_method(hold, 0.0, 1.0, 7.5)   # to the shot's end (the line ends at 9.3, the hold at 10.3)
 				p.sfx("star", 1.0)],
 		], "line_at": 4.9})
 
@@ -1971,7 +2063,9 @@ func shots(pl) -> Array:
 			toys1.append(roo)
 		for i in pile.size():
 			toys1.append(_pile_actor(i))
-		drag(net1, toys1, DOOR_IN + Vector3(0, 0, -1.3), 2.4, Tween.EASE_IN)
+		# round the right of the felt hill by the door (box-local (0.55, -1.62)): straight to
+		# the door, the toys and the net went through it
+		drag_via(net1, toys1, n1_at + Vector3(0.75, 0, -0.4), DOOR_IN + Vector3(0, 0, -1.3), 2.4, Tween.EASE_IN)
 		p.sfx_file("whoosh", 0.55, 0.5)])
 	ev30.append([6.1, func():
 		h.visible = false

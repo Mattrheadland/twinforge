@@ -336,6 +336,11 @@ func shots(_pl) -> Array:
 			hunter_look(0.0, 0.0)
 			h.visible = false
 			cape.visible = false
+			# Remy back on her feet: no tilt or dizzy lean carried over from her flop in 9
+			var roo = p.actor("roo")
+			for k in ["spin_x", "spin_z", "p_lean", "p_dizzy"]:
+				roo.set(k, 0.0)
+			roo.rotation = Vector3(0.0, roo.yaw, 0.0)
 			p.actor("rex").laugh(2.4)
 			p.actor("crookhook").laugh(1.8),
 		"cam": {"from": {"pos": Vector3(-1.2, 0.62, 2.6), "look": Vector3(-0.4, 0.75, -1.2), "fov": 44.0},
@@ -610,8 +615,15 @@ func shots(_pl) -> Array:
 				rx.walk_to(SPOTS.rex + Vector3(-1.2, 0, 1.5), 0.75, false)
 				rx.pose_to({"p_lean": 0.35, "p_arm_f": 1.1, "p_arm_b": 1.1, "p_jaw": 0.6}, 0.15, 0.7, 0.3)
 				var ckk = p.actor("crookhook")
-				ckk.turn_toward(game.position + Vector3(-1.3, 0, 1.6), 0.15)
-				ckk.walk_to(game.position + Vector3(-1.05, 0, 1.75), 0.8, false)
+				# round the coin pile's right side, then in behind it (straight there, he ran
+				# through the coins)
+				var ck_wp: Vector3 = game.position + Vector3(-0.3, 0, 1.7)
+				var ck_to: Vector3 = game.position + Vector3(-1.05, 0, 1.85)
+				ckk.turn_toward(ck_wp, 0.15)
+				var tc: Tween = tw(ckk)
+				tc.tween_property(ckk, "at", ck_wp, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+				tc.tween_callback(func(): ckk.turn_toward(ck_to, 0.12))
+				tc.tween_property(ckk, "at", ck_to, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 				ckk.pose_to({"p_lean": 0.4, "p_arm_out": 1.0, "p_jaw": 0.6}, 0.15, 0.8, 0.3)
 				p.sfx_file("res://audio/moves/crookhook-oof.mp3", 1.3, 0.4)
 				for i in pile.size():
