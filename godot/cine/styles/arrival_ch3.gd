@@ -640,21 +640,15 @@ func _sparkle_at(at: Vector3) -> void:
 	t.tween_interval(0.45)
 	t.tween_callback(s.queue_free)
 
-## the far eye's halo (the bass's head is turned, so its second eye sits round the side): a
-## smaller glow sat right on the eye, not pushed out in front of it, so it never floats past
-## the head's edge in the close-up (tester, Dec 3); the head itself hides the part behind it
+## the far eye's halo (the bass's head is turned, so its second eye sits round the side, right
+## behind the silhouette from the close-up's camera): hidden, so it never floats past the head's
+## edge (tester, Dec 3). From this camera its glow adds nothing; the near eye's halo carries it.
 func _tuck_far_halo() -> void:
 	if bass_eyes.size() < 2:
 		return
-	var far: MeshInstance3D = bass_eyes[1]
 	var quads: Array = []
-	for c in far.get_parent().get_children():
+	for c in bass_eyes[1].get_parent().get_children():
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh is QuadMesh:
 			quads.append(c)
-	if quads.size() < 2:
-		return
-	var g: MeshInstance3D = quads[1]
-	var q := (g.mesh as QuadMesh).duplicate() as QuadMesh
-	q.size = q.size * 0.55
-	g.mesh = q
-	g.position = far.position
+	if quads.size() >= 2:
+		(quads[1] as MeshInstance3D).visible = false

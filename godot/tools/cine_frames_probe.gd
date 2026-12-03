@@ -38,7 +38,11 @@ func _main() -> void:
 	if OS.get_environment("TF_PROBE_RIFT") != "":
 		opts["rift"] = true
 	var film := OS.get_environment("TF_PROBE_FILM")   # an arrival film id (ch1..epilogue, finale); empty: the opening
-	var skipped: bool = await (Arrival.play(host, film, opts) if film != "" else Prologue.play(host, opts))
+	var skipped: bool
+	if film != "":
+		skipped = await Arrival.play(host, film, opts)
+	else:
+		skipped = await Prologue.play(host, opts)
 	print("film done in %d ms, skipped %s" % [Time.get_ticks_msec() - t0, skipped])
 	get_tree().quit(0)
 
