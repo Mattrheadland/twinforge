@@ -104,6 +104,17 @@ def czernobog(text):
     y = ff(y, SR, 'aecho=0.9:0.7:420|820:0.32|0.16')
     y = trim_tail(conv(y, ir(SR, 2.4, 6.0 / 2.4, pre=0.05), 0.22))
     return np.concatenate([np.zeros(int(0.04 * SR), np.float32), y.astype(np.float32)])
+def wanda(text):
+    """Wicked Wanda's own voice (Matt, Dec 3: she sounded like the narrator; she should sound like a
+    wicked witch). Isabella (not Emma) a touch slow, three semitones up with the formants kept (higher
+    and pinched, not a chipmunk), a nasal crone EQ, a slow warble and a little grit, in a small room."""
+    x = synth(text, 'bf_isabella', 'en-gb', 0.9)
+    y = ff(x, SR, f'rubberband=pitch={2 ** (3 / 12):.5f}:formant=preserved:transients=crisp')
+    y = ff(y, SR, 'highpass=f=220,equalizer=f=1400:t=q:w=1.0:g=6,equalizer=f=3200:t=q:w=1.4:g=3,'
+           'equalizer=f=500:t=q:w=1:g=-4,vibrato=f=5.5:d=0.10,asoftclip=type=tanh:threshold=0.7,'
+           'acompressor=threshold=-22dB:ratio=3:attack=5:release=110:makeup=2')
+    y = conv(y, ir(SR, 0.6, 9.0, seed=7), 0.12)
+    return np.concatenate([np.zeros(int(0.03 * SR), np.float32), (y / np.abs(y).max() * 0.8).astype(np.float32)])
 
 
 def jobs_for(scene):
@@ -126,10 +137,14 @@ def record(jobs, out, name, only=()):
     os.makedirs(out, exist_ok=True)
     for j in jobs:
         n = int(j['shot']); txt = j.get('say_as') or j['text']
-        if only and j['voice'] not in only:
-            continue
         path = os.path.join(out, name(j))
-        if j['voice'] == 'emma':
+        v = 'wanda' if j.get('who') == 'witch' else j['voice']   # Wanda has her own voice (Dec 3)
+        if only and v not in only:
+            continue
+        if v == 'wanda':
+            # mastered to Emma's level (about -22.7 LUFS), since the film plays the witch's lines untrimmed
+            mp3(wanda(txt), path, 'loudnorm=I=-22.7:TP=-2:LRA=11', '96k')
+        elif j['voice'] == 'emma':
             mp3(emma(txt), path)
         elif j['voice'] == 'hunter':
             mp3(hunter(txt), path, 'loudnorm=I=-18:TP=-1.5:LRA=11', '96k')
@@ -138,11 +153,11 @@ def record(jobs, out, name, only=()):
         else:
             continue
         d = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout)
-        print(os.path.basename(path), j['voice'], round(d, 2), txt, flush=True)
+        print(os.path.basename(path), v, round(d, 2), txt, flush=True)
 
 if __name__ == '__main__':
     scene = sys.argv[1]
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    out = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] not in ('emma', 'pip', 'hunter', 'czernobog') else os.path.join(here, 'godot', 'cine', 'voice', scene)
-    only = set(a for a in sys.argv[2:] if a in ('emma', 'pip', 'hunter', 'czernobog'))
+    out = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] not in ('emma', 'pip', 'hunter', 'czernobog', 'wanda') else os.path.join(here, 'godot', 'cine', 'voice', scene)
+    only = set(a for a in sys.argv[2:] if a in ('emma', 'pip', 'hunter', 'czernobog', 'wanda'))
     record(jobs_for(scene), out, scene_name, only)
