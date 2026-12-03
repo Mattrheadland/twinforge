@@ -224,6 +224,7 @@ func clear_stage() -> void:
 		e.scale = Vector3(0.55, 1.1, 0.88)
 	for e in bass_eyes:
 		e.scale = BASS_EYE
+		e.visible = true
 
 func _bubble_reset(b) -> void:
 	b.visible = false
@@ -575,6 +576,10 @@ func shots(_pl) -> Array:
 			put(sbass, BA, BA + Vector3(6.0, 0, 1.2))
 			sbass.pose_to({"p_head": 0.0}, 0.01)
 			bass_eyes_flicker()
+			# the close-up's turn leaves the head three-quarters on, and the far eye (on the far side
+			# of the sculpted, turned head) would peek past the silhouette as a purple dot; the near
+			# eye carries the close-up, and the far one comes back for the cut away (tester, Dec 3)
+			_far_eye(false)
 			end_lamp.sway = 0.6,
 		"music": {"track": MUSIC, "fade": 2.0, "vol": 0.42, "at": 0.0},
 		"cam": {"from": {"pos": Vector3(-1.05, 1.05, -3.2), "look": Vector3(-0.6, 1.25, -14.0), "fov": 44.0},
@@ -605,6 +610,7 @@ func shots(_pl) -> Array:
 	# TWO-SHOT on your toy and Pip
 	cut_after_line(s5, 0.3, {"from": {"pos": two(HERO5) + Vector3(0.9 * KF, -0.15, -2.2 * KF), "look": two(HERO5), "fov": 38.0},
 		"to": {"pos": two(HERO5) + Vector3(0.8 * KF, -0.15, -2.0 * KF), "look": two(HERO5), "fov": 36.0}, "move": 2.4, "ease": "inout"})
+	after_line(s5, 0.3, func(): _far_eye(true))
 	after_line(s5, 0.5, func():
 		hero_a.face(pip.global_position)
 		pip_turn(HERO5 + Vector3(0, HH * 0.8, 0)))
@@ -639,6 +645,10 @@ func _sparkle_at(at: Vector3) -> void:
 	var t: Tween = s.create_tween()
 	t.tween_interval(0.45)
 	t.tween_callback(s.queue_free)
+
+func _far_eye(on: bool) -> void:
+	if bass_eyes.size() >= 2:
+		(bass_eyes[1] as Node3D).visible = on
 
 ## the far eye's halo (the bass's head is turned, so its second eye sits round the side, right
 ## behind the silhouette from the close-up's camera): hidden, so it never floats past the head's
