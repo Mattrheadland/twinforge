@@ -1845,8 +1845,10 @@ func shots(pl) -> Array:
 		ev27.append([LAUNCH_AT + LAUNCH_GAP * j, func():
 			var a = p.actor("flip%d" % i)
 			var from: Vector3 = a.at
-			# out over the left wall and down behind it, toward the bed
-			flip_out(a, Vector3(-5.75, 0.35, from.z - 0.5), FLY)
+			# out over the left wall and down behind it, toward the bed (Rockfish's arc aims further back,
+			# so it clears the desk lamp's head showing above the wall)
+			var back: float = 1.3 if str(bed_ids[i]) == "rockfish" else 0.5
+			flip_out(a, Vector3(-5.75, 0.35, from.z - back), FLY)
 			p.sfx_file("jump", 0.85 + 0.1 * j, 0.7)
 			p.sfx_file("whoosh", 1.2 + 0.1 * j, 0.45)])
 	# the landing: the pillow, the kid asleep turned away; they drop in, bump, bump, bump

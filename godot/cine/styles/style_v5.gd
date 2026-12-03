@@ -524,7 +524,9 @@ func shots(_pl) -> Array:
 			# over the toys' shoulders: Rex and Remy at the foot of the box in the bottom corners,
 			# heads and shoulders only, the door clear between them over the front wall
 			p.actor("rex").place(Vector3(1.0, 0, -3.3))
-			p.actor("roo").place(Vector3(3.55, 0, -3.25))
+			# 0.25 m left of the bedroom's litter sock at (3.67, -3.32): at 3.55 her idle pose dipped
+			# 7 cm into its toe (off frame, but remy_ground_probe catches it)
+			p.actor("roo").place(Vector3(3.3, 0, -3.25))
 			p.actor("crookhook").place(Vector3(0.2, 0, -3.0))
 			p.actor("rockfish").place(Vector3(4.4, 0, -2.9))
 			for id in ["rex", "roo", "crookhook", "rockfish"]:
