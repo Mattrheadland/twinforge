@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="cache-control" content="no-cache">
+<title>TwinForge films</title>
+<style>body{margin:0;background:#14111a;color:#ffd24f;font:600 18px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh}</style>
+<script>
+// opens the newest build straight on the film list (?films): latest.json names it, fetched fresh
+(function(){var go=function(v){location.replace('../'+v+'/?films=1');};
+fetch('../latest.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();})
+.then(function(j){go(/^v\d+$/.test(j.v)?j.v:'v80');}).catch(function(){go('v80');});})();
+</script>
+</head><body><a href="../v80/?films=1" style="color:#ffd24f">Watch the TwinForge films</a></body></html>
