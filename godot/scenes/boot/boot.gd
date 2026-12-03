@@ -90,4 +90,7 @@ func _query_value(key: String, def := "") -> String:
 
 ## ?films (or ?films=1): open the film list instead of the game
 func _films() -> bool:
-	return Game.query.contains("films")
+	for part in Game.query.trim_prefix("?").split("&"):
+		if part == "films" or part.begins_with("films="):
+			return true
+	return false

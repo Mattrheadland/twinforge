@@ -36,7 +36,7 @@ const GROWN_UP := ["settings", "report", "profile_edit", "setup", "more_time"]
 # they show the rest screen instead (the fight already under way still finishes).
 const PLAY_SCREENS := ["modes", "toy_pick", "vs", "battle", "ladder", "arcade", "board"]
 # Screens where the play clock doesn't run (menus, grown-up screens, resting).
-const NO_CLOCK := ["", "title", "profiles", "gate", "rest"]
+const NO_CLOCK := ["", "title", "profiles", "gate", "rest", "films"]   # films: a grown-up watching the film list (?films) on the family phone doesn't use up the day's play time
 const IDLE_S := 90.0   # no touch for this long: not playing, so the clock stops
 const FLUSH_S := 10.0
 

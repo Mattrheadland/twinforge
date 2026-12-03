@@ -20,6 +20,10 @@ const FILMS := [
 ]
 const HEROES := ["rex", "rockfish", "tree", "bass", "roo", "crookhook", "arthur", "payne", "nightwing", "witch"]
 
+const FILM_START_S := 30.0
+const FILM_MAX_S := 420.0
+signal _film_over
+
 var hero := "rex"
 var seen := {}
 var next_i := 0
@@ -107,10 +111,36 @@ func _play(i: int) -> void:
 	var id: String = FILMS[i][0]
 	_ui.visible = false
 	await get_tree().process_frame
-	if id == "prologue":
-		await Prologue.play(self, {"hero": hero, "v5": true})   # as board_game.gd plays it
-	else:
-		await Arrival.play(self, id, {"hero": hero})   # as board_game.gd plays it
+	var layer := "PrologueFilm" if id == "prologue" else Arrival.layer_name(id)
+	# Watchdog, as board_game.gd _story_film: a film still building after FILM_START_S, or
+	# running past FILM_MAX_S, is taken down and the list comes back, so nobody is left on a
+	# black screen
+	var over := [false]
+	var end_film := func():
+		if not over[0]:
+			over[0] = true
+			_film_over.emit()
+	var run := func():
+		if id == "prologue":
+			await Prologue.play(self, {"hero": hero, "v5": true})   # as board_game.gd plays it
+		else:
+			await Arrival.play(self, id, {"hero": hero})   # as board_game.gd plays it
+		end_film.call()
+	run.call()
+	get_tree().create_timer(FILM_START_S).timeout.connect(func():
+		var f := get_node_or_null(layer)
+		if f and f.get_node_or_null("Cover"):
+			push_warning("films: %s still building after %d s, skipped" % [id, int(FILM_START_S)])
+			end_film.call())
+	get_tree().create_timer(FILM_MAX_S).timeout.connect(func():
+		if not over[0]:
+			push_warning("films: %s ran past %d s, skipped" % [id, int(FILM_MAX_S)])
+		end_film.call())
+	if not over[0]:
+		await _film_over
+	var film := get_node_or_null(layer)
+	if film:
+		film.queue_free()
 	seen[id] = true
 	next_i = mini(i + 1, FILMS.size() - 1)
 	_playing = false
