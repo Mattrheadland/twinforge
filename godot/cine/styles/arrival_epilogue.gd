@@ -36,14 +36,18 @@ const ANVIL_TOP := Vector3(-0.92, 1.25, -6.7)   # the right anvil's face, at its
 # the forge and the Star Bridge door's path
 const BOX_SPOTS := {
 	"rex": Vector3(1.45, 0.24, 0.15),
-	"roo": Vector3(0.45, 0.24, 1.15),
+	# Roo a step in from the front-left corner (the box-wide opening had it cut off at the left)
+	"roo": Vector3(0.8, 0.24, 0.5),
 	"jackknife": Vector3(0.75, 0.24, -0.75),
 	"crookhook": Vector3(3.15, 0.24, 0.85),
 	"rockfish": Vector3(2.65, 0.24, -0.25),
 	"wolfgang": Vector3(1.85, 0.24, -1.2),
+	# Spooky Tree home too ("every toy was home"): beside the forge plinth's step, between Roo and
+	# Jack-Knife, so the box-wide opening sees it between Roo and Rex
+	"tree": Vector3(0.15, 0.24, -0.3),
 }
 const EXTRA_SPOT := Vector3(1.2, 0.24, -1.5)  # your toy, when it isn't one of the above (back row, seen past Rex)
-const SIZES := {"rex": 0.9, "rockfish": 0.78, "crookhook": 0.7, "roo": 0.55, "witch": 0.72, "jackknife": 0.72,
+const SIZES := {"tree": 0.9, "rex": 0.9, "rockfish": 0.78, "crookhook": 0.7, "roo": 0.55, "witch": 0.72, "jackknife": 0.72,
 	"wolfgang": 0.82, "payne": 0.92, "nightwing": 0.95}
 const NEW_TOYS := ["arthur", "squire", "bass"]  # the brand new toy on the anvil (first one there)
 # the kid in the bed (the arena's bed: quilt top 1.47, pillow at z -9.4)
@@ -51,6 +55,7 @@ const LUMP := Vector3(-9.95, 1.5, -7.0)
 const HEAD := Vector3(-9.85, 1.96, -9.0)
 const QUILT_AT := Vector3(-9.6, 1.55, -7.6)
 const WIN := Vector3(5.5, 5.2, -9.95)
+const SUNRISE_CAM := Vector3(5.6, 4.75, -6.7)   # shot 1's opener: inside the room, under the window
 const SUN_POOL := """shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_back, fog_disabled;
 uniform vec3 col = vec3(1.0, 0.7, 0.38);
@@ -355,6 +360,7 @@ func clear_stage() -> void:
 	jar.wobble = 0.0
 	jar.light.light_energy = 0.0
 	sleeper.visible = false
+	box.lid.visible = true
 	sleeper.mound.rotation = Vector3.ZERO
 	sleeper.head.position = HEAD
 	pip.visible = false
@@ -499,13 +505,20 @@ func shots(_pl) -> Array:
 
 	# 1. Sunrise through the window (birds), the title. CUT to the bed: the sun across the quilt,
 	#    the blanket stirs. "In the morning, every toy was home." The blanket rolls over.
+	# (the second tester, Dec 2: from across the room the open toy-box lid filled the left of the
+	# frame as a blurry polka-dot panel and the block castle's red roofs poked in at the bottom
+	# right. Now the camera stands well inside the room, close under the window at its height, so
+	# the panes, the hills and the rising sun fill the frame from curtain to curtain; the castle
+	# sits out of frame below and right, and the lid, which still crossed the left edge, is
+	# hidden for this shot only)
 	var s1 := {"n": 1, "in": {"kind": "dip", "dur": 0.5, "open": 1.6},
 		"setup": func():
 			clear_stage()
+			box.lid.visible = false
 			arena.set_sun(0.0)
 			sleeper.visible = true,
 		"music": {"track": MUSIC, "fade": 3.0, "vol": 0.35},
-		"cam": shot(Vector3(4.9, 4.6, -3.4), WIN + Vector3(0.05, -0.35, 0), 44.0, 0.12, 3.2),
+		"cam": shot(SUNRISE_CAM, WIN + Vector3(0.2, -0.45, 0), 46.0, 0.12, 3.2),
 		"ev": [
 			[0.1, func(): p.sfx_file(BIRDS, 1.0, 0.55)],
 			[0.25, func(): tw(arena).tween_method(arena.set_birds, 0.0, 1.0, 5.6)],

@@ -13,7 +13,10 @@
 # window (the porch rail is broken there); Pip small and soft on the shoulder; Shadow Wanda's eyes
 # on her face, dark until they flare; the green cracks show only once the shutters are shut; the
 # night lit enough to read (moon, ambient, the shack's green spill); the frog's firefly only in
-# shot 1.
+# shot 1. Second tester (Dec 2, kept true): from behind the team (the over-the-shoulder and the
+# closing wide) your toy's head sits in the lower third with Remy whole beside it, and a cool,
+# shadowless fill lights the shack's front (never in the telephoto); in the growl close-up your
+# toy stands aside out of the frame (Rex excepted) and is back on its mark for the two-shot.
 extends SceneTree
 
 const SCENE := "ch4"
@@ -174,6 +177,52 @@ func _film(hero: String) -> void:
 		if hero != "roo":
 			var want: Vector3 = st.REMY_AT + st.STEP + st.F * 0.95 - st.RIGHT * 0.25 + Vector3(0, 0.2, 0)
 			ok(low.from.pos.distance_to(want) < 0.01, "[%s] Remy's growl shot is the one framed from renders" % hero)
+		# the second tester (Dec 2): your toy, a step ahead of Remy, filled the close-up's left
+		# third (Wanda's sleeve). For the cut it stands aside, out of the frame, and is back on its
+		# mark (and Pip on its shoulder) for the two-shot. Rex's corner edge was fine: he stays.
+		if hero != "roo":
+			var s3: Dictionary = shots[2]
+			s3.setup.call()
+			var mark: Vector3 = st.hero_a.at
+			var pip0: Vector3 = st.pip.at
+			var away := []
+			var back := []
+			for e in s3.ev:   # (the cuts at those times come along: harmless here)
+				if absf(float(e[0]) - 3.4) < 0.001:
+					away.append(e[1])
+				elif absf(float(e[0]) - 5.9) < 0.001:
+					back.append(e[1])
+			var aside_n := 0
+			for f in away:
+				var before: Vector3 = st.hero_a.at
+				f.call()
+				if st.hero_a.at.distance_to(before) > 0.3:
+					aside_n += 1
+			if hero == "rex":
+				ok(aside_n == 0, "[rex] Rex keeps his mark in the growl close-up (his corner edge reads fine)")
+			else:
+				ok(aside_n == 1, "[%s] your toy stands aside for the growl close-up" % hero)
+				var hd: Vector3 = st.hero_a.at + Vector3(0, st.hero_a.height() * 0.5, 0)
+				ok(not _in_view(low.from.pos, low.from.look, low.from.fov, hd, -8.0) and not _in_view(low.from.pos, low.from.look, low.from.fov, st.pip.at, -6.0), "[%s] neither your toy nor Pip is in the growl close-up" % hero)
+				for f in back:
+					f.call()
+				ok(st.hero_a.at.distance_to(mark) < 0.01 and st.pip.at.distance_to(pip0) < 0.01, "[%s] your toy and Pip are back on their marks for the two-shot" % hero)
+	# the set-ups from behind the team (shot 2's over-the-shoulder, shot 3's closing wide): Remy
+	# whole in the frame, your toy's head in the lower third (not on the edge), the cool fill on
+	# the shack's front on for them (and off for the telephoto: Wanda's silhouette)
+	for cu in [shots[1].cuts_after_line[0][1], shots[2].cuts_after_line[0][1]]:
+		var step: Vector3 = Vector3.ZERO if cu == shots[1].cuts_after_line[0][1] else st.STEP
+		var c: Dictionary = cu.from
+		var head: Vector3 = st.HERO_AT + step + Vector3(0, st.hero_a.height() * 0.95, 0)
+		var vy := _frame_y(c.pos, c.look, c.fov, head)
+		ok(vy > 0.55 and vy < 0.8, "[%s] from behind: your toy's head sits in the lower third (%.2f down the frame)" % [hero, vy])
+		if st.remy_a != st.hero_a:
+			var rm: Vector3 = st.REMY_AT + step
+			var rh: float = st.remy_a.height()
+			ok(_in_view(c.pos, c.look, c.fov, rm + Vector3(0, rh * 0.8, 0) + st.F * 0.25, 1.0) and _in_view(c.pos, c.look, c.fov, rm + Vector3(0, rh * 0.8, 0) - st.F * 0.25, 1.0), "[%s] from behind: Remy whole in the frame, head to tail" % hero)
+	ok(not st.wall_fill.shadow_enabled and st.wall_fill.omni_range < 4.0, "[%s] the shack's cool fill casts no shadows and stays short" % hero)
+	shots[2].setup.call()
+	ok(st.wall_fill.light_energy < 0.01, "[%s] no cool fill on the shack's front for the telephoto" % hero)
 	# the cast
 	var keys: Array = player.actors.keys()
 	keys.sort()
@@ -206,6 +255,29 @@ func _film(hero: String) -> void:
 	ok(res[0] and res[1], "[%s] SKIP ends the film (returned %s, skipped %s)" % [hero, res[0], res[1]])
 	ok(host.get_node_or_null(layer) == null, "[%s] film stage freed after SKIP" % hero)
 	host.queue_free()
+
+## `q` inside a camera's frame (16:9, the letterbox's 0.75 of the height), with `margin` degrees
+## to spare (a negative margin: a little outside still counts as out)
+func _in_view(pos: Vector3, look: Vector3, fov: float, q: Vector3, margin: float) -> bool:
+	var f := (look - pos).normalized()
+	var r := f.cross(Vector3.UP).normalized()
+	var u := r.cross(f)
+	var d := q - pos
+	var z := d.dot(f)
+	if z <= 0.0:
+		return false
+	var hv := rad_to_deg(atan(tan(deg_to_rad(fov) * 0.5) * 0.75))
+	var hh := rad_to_deg(atan(tan(deg_to_rad(fov) * 0.5) * 16.0 / 9.0))
+	return rad_to_deg(atan(absf(d.dot(r)) / z)) < hh - margin and rad_to_deg(atan(absf(d.dot(u)) / z)) < hv - margin
+
+## how far down the letterboxed frame `q` sits (0 top .. 1 bottom)
+func _frame_y(pos: Vector3, look: Vector3, fov: float, q: Vector3) -> float:
+	var f := (look - pos).normalized()
+	var r := f.cross(Vector3.UP).normalized()
+	var u := r.cross(f)
+	var d := q - pos
+	var t := tan(deg_to_rad(fov) * 0.5) * 0.75
+	return 0.5 - (d.dot(u) / maxf(0.001, d.dot(f))) / t * 0.5
 
 func _pacing(player, shots: Array) -> void:
 	var ncuts := 0

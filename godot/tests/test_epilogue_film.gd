@@ -119,9 +119,10 @@ func _film(hero: String) -> void:
 	if hero == "rex":
 		_pacing(player, shots)
 		_check_room(st)
-	# the cast: every box toy home, yours among them
+		_framing(st, shots)
+	# the cast: every box toy home, yours among them (Spooky Tree too: "every toy was home")
 	var keys: Array = player.actors.keys()
-	var box_ids := ["rex", "roo", "jackknife", "crookhook", "rockfish", "wolfgang", "witch"]
+	var box_ids := ["rex", "roo", "jackknife", "crookhook", "rockfish", "wolfgang", "tree", "witch"]
 	for id: String in box_ids:
 		if st._can(id):
 			ok(keys.has(id), "[%s] %s is home in the toy box" % [hero, id])
@@ -131,6 +132,18 @@ func _film(hero: String) -> void:
 	ok(st.new_toy != null and st.new_id != hero and not box_ids.has(st.new_id), "[%s] a brand new toy on the anvil (%s), not you and not a box toy" % [hero, st.new_id])
 	if st.new_toy:
 		ok(st.new_toy.height() < st.wanda.height(), "[%s] the new toy is small on the anvil" % hero)
+	_new_toy_rule(st, hero)
+	# no crowding: every toy on its own spot, a toy's width apart (your toy too, where it has one)
+	var spots := []
+	for id in st.toys:
+		if st.toys[id] != st.wanda:
+			spots.append([id, st._id_at(id)])
+	var close := []
+	for i in spots.size():
+		for j in range(i + 1, spots.size()):
+			if (spots[i][1] as Vector3).distance_to(spots[j][1]) < 0.6:
+				close.append("%s/%s" % [spots[i][0], spots[j][0]])
+	ok(close.is_empty(), "[%s] every toy in the box has room (too close: %s)" % [hero, close])
 	if hero == "nightwing":
 		ok(st.tiny == null and not keys.has("tiny_czernobog"), "[nightwing] the jar is empty when you are Czernobog")
 		ok(st.glint_jar != null, "[nightwing] the empty jar has its purple glint")
@@ -152,6 +165,80 @@ func _film(hero: String) -> void:
 	ok(res[0] and res[1], "[%s] SKIP ends the film (returned %s, skipped %s)" % [hero, res[0], res[1]])
 	ok(host.get_node_or_null(layer) == null, "[%s] film stage freed after SKIP" % hero)
 	host.queue_free()
+
+## The brand new toy on the anvil must read as NEW: a roster toy the player hasn't met in any
+## cutscene (every film in Arrival.FILMS, and the opening), never your own toy. When every roster
+## toy has already been on screen (as now: the Finale's group shot has them all), the film keeps
+## its first pick from NEW_TOYS that loads and isn't you.
+func _new_toy_rule(st, hero: String) -> void:
+	ok(st.new_id != "" and st.new_id != hero, "[%s] the new toy is not your toy (%s)" % [hero, st.new_id])
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/characters.json"))
+	var roster: Array = d.get("roster", []) if d is Dictionary else []
+	ok(roster.size() >= 10, "the toy roster loads (%d toys)" % roster.size())
+	var srcs := ["res://cine/prologue.gd", "res://cine/styles/style_v5_film.gd", "res://cine/styles/style_v5.gd"]
+	for id in Arr.FILMS:
+		if id != SCENE and not srcs.has(Arr.FILMS[id]):
+			srcs.append(Arr.FILMS[id])
+	var met := {}
+	for path in srcs:
+		var src := FileAccess.get_file_as_string(path)
+		for r in roster:
+			if src.contains("\"%s\"" % r):
+				met[r] = true
+	var unseen := []
+	for r in roster:
+		if not met.has(r) and r != hero and st._can(r):
+			unseen.append(r)
+	if not unseen.is_empty():
+		ok(unseen.has(st.new_id), "[%s] the new toy (%s) is one the player hasn't met in a film (unseen: %s)" % [hero, st.new_id, unseen])
+	else:
+		var want := ""
+		for id in st.NEW_TOYS:
+			if id != hero and st._can(id) and not st.toys.has(id):
+				want = id
+				break
+		ok(st.new_id == want, "[%s] every roster toy has been in a film already: the new toy keeps the first NEW_TOYS pick (%s)" % [hero, want])
+
+## The second tester's framing notes (Dec 2), kept true: the sunrise opener is all window (the
+## toy-box lid hidden for it, the camera inside the room under the window, the block castle out of
+## frame), Roo and Spooky Tree inside the box-wide opening.
+func _framing(st, shots: Array) -> void:
+	var s1: Dictionary = shots[0]
+	s1.setup.call()
+	ok(not st.box.lid.visible, "shot 1: the toy-box lid is out of the sunrise")
+	var c1: Dictionary = s1.cam
+	var lid_x: float = st.BOX_AT.x + 4.6   # the lid's right edge (the box is 8.9 wide)
+	ok(c1.from.pos.z < -6.0 and c1.from.pos.x > lid_x + 0.5, "shot 1: the camera stands past the box, under the window (%s)" % c1.from.pos)
+	ok(_in_view(c1.from.pos, c1.from.look, c1.from.fov, st.WIN + Vector3(0.67, -0.95, 0.0), 2.0), "shot 1: the low sun is in the frame")
+	# the block castle's red roof (bedroom.gd _fortress: about (7.66, 3.6..4.7, -8.0)) stays out
+	for q in [Vector3(7.0, 4.6, -8.0), Vector3(6.4, 4.0, -8.4)]:
+		ok(not _in_view(c1.from.pos, c1.from.look, c1.from.fov, q, -3.0) and not _in_view(c1.to.pos, c1.to.look, c1.to.fov, q, -3.0), "shot 1: the castle's roofs stay out of the frame (%s)" % q)
+	var s2: Dictionary = shots[1]
+	s2.setup.call()
+	ok(st.box.lid.visible, "shot 2: the lid is back (open) for the toy box")
+	var c2: Dictionary = s2.cam
+	for id in ["roo", "tree"]:
+		var a = st.toys.get(id)
+		if a == null:
+			continue
+		var at: Vector3 = st._id_at(id) + Vector3(0, a.height() * 0.5, 0)
+		ok(_in_view(c2.from.pos, c2.from.look, c2.from.fov, at, 9.0), "shot 2: %s is well inside the box-wide opening" % id)
+
+## `q` inside a camera's frame (16:9, the letterbox's 0.75 of the height), with `margin` degrees
+## to spare (a negative margin: a little outside still counts as out)
+func _in_view(pos: Vector3, look: Vector3, fov: float, q: Vector3, margin: float) -> bool:
+	var f := (look - pos).normalized()
+	var r := f.cross(Vector3.UP).normalized()
+	var u := r.cross(f)
+	var d := q - pos
+	var z := d.dot(f)
+	if z <= 0.0:
+		return false
+	var hv := rad_to_deg(atan(tan(deg_to_rad(fov) * 0.5) * 0.75))
+	var hh := rad_to_deg(atan(tan(deg_to_rad(fov) * 0.5) * 16.0 / 9.0))
+	var ax := rad_to_deg(atan(absf(d.dot(r)) / z))
+	var ay := rad_to_deg(atan(absf(d.dot(u)) / z))
+	return ax < hh - margin and ay < hv - margin
 
 func _check_room(st) -> void:
 	var a = st.arena
