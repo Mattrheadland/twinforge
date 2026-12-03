@@ -127,14 +127,19 @@ func _play(i: int) -> void:
 			await Arrival.play(self, id, {"hero": hero})   # as board_game.gd plays it
 		end_film.call()
 	run.call()
-	get_tree().create_timer(FILM_START_S).timeout.connect(func():
+	# Timer nodes on this screen (not tree timers), so they go away with it: the list is rebuilt
+	# after every film, and an old timer must never fire into a freed screen
+	_watch(FILM_START_S, func():
+		if over[0]:
+			return
 		var f := get_node_or_null(layer)
 		if f and f.get_node_or_null("Cover"):
 			push_warning("films: %s still building after %d s, skipped" % [id, int(FILM_START_S)])
 			end_film.call())
-	get_tree().create_timer(FILM_MAX_S).timeout.connect(func():
-		if not over[0]:
-			push_warning("films: %s ran past %d s, skipped" % [id, int(FILM_MAX_S)])
+	_watch(FILM_MAX_S, func():
+		if over[0]:
+			return
+		push_warning("films: %s ran past %d s, skipped" % [id, int(FILM_MAX_S)])
 		end_film.call())
 	if not over[0]:
 		await _film_over
@@ -146,3 +151,14 @@ func _play(i: int) -> void:
 	_playing = false
 	# rebuild the list fresh (the film freed its own world) with the next one lit up
 	Game.goto("films", {"hero": hero, "seen": seen, "next": next_i})
+
+## a one-shot Timer owned by this screen, freed with it
+func _watch(secs: float, fn: Callable) -> void:
+	var t := Timer.new()
+	t.one_shot = true
+	t.wait_time = secs
+	add_child(t)
+	t.timeout.connect(func():
+		fn.call()
+		t.queue_free())
+	t.start()
