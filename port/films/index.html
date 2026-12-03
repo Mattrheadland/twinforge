@@ -7,6 +7,6 @@
 // opens the newest build straight on the film list (?films): latest.json names it, fetched fresh
 (function(){var go=function(v){location.replace('../'+v+'/?films=1');};
 fetch('../latest.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();})
-.then(function(j){go(/^v\d+$/.test(j.v)?j.v:'v84');}).catch(function(){go('v84');});})();
+.then(function(j){go(/^v\d+$/.test(j.v)?j.v:'v85');}).catch(function(){go('v85');});})();
 </script>
-</head><body><a href="../v84/?films=1" style="color:#ffd24f">Watch the TwinForge films</a></body></html>
+</head><body><a href="../v85/?films=1" style="color:#ffd24f">Watch the TwinForge films</a></body></html>
