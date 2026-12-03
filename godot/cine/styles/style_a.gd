@@ -470,7 +470,9 @@ func drag(net, toys: Array, to: Vector3, dur: float, ease_kind := Tween.EASE_IN_
 	tw(net).tween_method(step, 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(ease_kind)
 
 ## Wanda kicking and wriggling in the net
-func wriggle(t0: float, until: float, ev: Array) -> void:
+## head_lo: how far her head dips on the off beat (shot 30 keeps it up, so her face stays out
+## from under the hat brim while she shouts)
+func wriggle(t0: float, until: float, ev: Array, head_lo := -0.1) -> void:
 	var w = p.actor("witch")
 	ev.append([t0, func():
 		net2.wobble = 1.0
@@ -480,7 +482,7 @@ func wriggle(t0: float, until: float, ev: Array) -> void:
 	while t < until:
 		var odd := i % 2 == 1
 		ev.append([t, func():
-			w.pose_to({"p_arm_out": 1.0 if odd else 0.4, "p_arm_f": 1.4 if odd else 0.3, "p_arm_b": 0.3 if odd else 1.4, "p_jaw": 0.6, "p_head": 0.2 if odd else -0.1}, 0.14)
+			w.pose_to({"p_arm_out": 1.0 if odd else 0.4, "p_arm_f": 1.4 if odd else 0.3, "p_arm_b": 0.3 if odd else 1.4, "p_jaw": 0.6, "p_head": 0.2 if odd else head_lo}, 0.14)
 			w.hop(0.1, 0.26)])
 		t += 0.42
 		i += 1

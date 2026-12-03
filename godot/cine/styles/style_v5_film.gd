@@ -540,6 +540,18 @@ const BUMP_SOUND := {"rex": "rex-grunt", "rockfish": "rockfish-blub", "tree": "t
 	"roo": "remy-yelp", "arthur": "arthur-oof", "crookhook": "crookhook-oof", "bass": "bass-squeak",
 	"jackknife": "jackknife-bonk", "wolfgang": "wolf-yowl", "payne": "hunter-clank", "nightwing": "czernobog-huff"}
 
+## Wanda's net in shot 30: the net's cords, finer and at 60% so her face shows through them
+func _see_through_net() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = Props.NET_SHADER.replace("render_mode cull_disabled, unshaded, blend_mix, depth_draw_opaque;",
+		"render_mode cull_disabled, unshaded, blend_mix, depth_draw_never;").replace(
+		"ALBEDO = cord.rgb * energy * shade;", "ALBEDO = cord.rgb * energy * shade;\n\tALPHA = 0.6;")
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("cells", Vector2(26.0, 9.0))
+	m.set_shader_parameter("width", 0.06)
+	return m
+
 ## 27, the launch: the blast flips a box twin from where it cowers up over the box's left rim
 ## in one slow cartwheel, and down out of sight behind the wall (toward the bed).
 func flip_out(a, to: Vector3, dur: float) -> void:
@@ -1262,8 +1274,10 @@ func shots(pl) -> Array:
 			box.crack.visible = false
 			box.crack_light.visible = false
 			box.star.bright = 1.0,
-		"cam": {"from": {"pos": Vector3(0.45, 1.8, -4.45), "look": Vector3(-1.0, 1.3, -6.8), "fov": 36.0},
-			"to": {"pos": Vector3(0.15, 1.6, -4.65), "look": Vector3(-0.9, 1.15, -6.6), "fov": 34.0},
+		# framed up and back a touch so Wanda's face and hat stay in the picture all shot (it's her
+		# first close shot, and she speaks in it), with the anvil and the new toy below her (tester, Dec 3)
+		"cam": {"from": {"pos": Vector3(0.5, 1.95, -4.2), "look": Vector3(-0.95, 1.55, -6.8), "fov": 40.0},
+			"to": {"pos": Vector3(0.2, 1.8, -4.35), "look": Vector3(-0.85, 1.6, -6.7), "fov": 38.0},
 			"move": 2.4, "ease": "inout", "drift": Vector3(0.0, 0.0, 0.03)},
 		"ev": ev7, "line_at": 4.6, "hold": 0.8, "min_len": 7.2})
 
@@ -2049,7 +2063,7 @@ func shots(pl) -> Array:
 	#     little door. WANDA: "Let go of me, you big tin can!"
 	var n1_at := Vector3(1.0, 0.24, -6.9)
 	var ev30 := []
-	wriggle(0.1, 6.6, ev30)
+	wriggle(0.1, 6.6, ev30, 0.12)
 	ev30.append([3.6, func():
 		h.pose_to({"p_lean": -0.35, "p_arm_f": ha(0.9)}, 0.2, 0.25, 0.3)
 		p.sfx_file("whoosh", 0.7, 0.4)
@@ -2089,11 +2103,14 @@ func shots(pl) -> Array:
 			space_door(1.0)
 			hunter_look(0.0, 0.8)
 			cape.visible = true
-			put(w, w_net, Vector3(0.6, 0.24, -4.6))
+			put(w, w_net, Vector3(-0.6, 0.24, -4.45))   # turned to us, so we see her face as she shouts
 			ladle.visible = false   # lost under the net in 29
 			net2.visible = true
 			net2.global_position = w_net
 			net2.scale = Vector3.ONE
+			# her net is finer and a little see-through for this close shot, so her face reads through
+			# the cords while she shouts (tester, Dec 3); the net goes out of the film after this shot
+			net2.dome.material_override = _see_through_net()
 			net1.visible = true
 			net1.global_position = n1_at
 			net1.scale = Vector3.ONE
@@ -2111,8 +2128,10 @@ func shots(pl) -> Array:
 			h.p_arm_f = ha(0.9)
 			rope1.visible = true
 			rope2.visible = true,
-		"cam": {"from": {"pos": Vector3(-0.75, 1.88, -4.3), "look": w_net + Vector3(0.1, 0.92, 0), "fov": 45.0},
-			"to": {"pos": Vector3(-0.6, 1.8, -4.45), "look": w_net + Vector3(0.08, 0.88, 0), "fov": 42.0},
+		# aimed higher and a touch wider, so Wanda's face and hat sit inside the frame with room above
+		# while she shouts, not jammed against the top edge (tester, Dec 3)
+		"cam": {"from": {"pos": Vector3(-0.75, 1.88, -4.3), "look": w_net + Vector3(0.1, 1.2, 0), "fov": 46.0},
+			"to": {"pos": Vector3(-0.6, 1.8, -4.45), "look": w_net + Vector3(0.08, 1.16, 0), "fov": 44.0},
 			"move": 0.6, "ease": "inout"},
 		"ev": ev30, "line_at": 1.2, "hold": 1.8, "min_len": 8.8})
 
