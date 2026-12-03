@@ -7,12 +7,16 @@
 #       run's Remy was already bounced out in 26, so he isn't launched, he only lands, first.
 #   32  they start where they landed, the kid turned away; by the end the kid has rolled over
 #       and hugged them, and each sits tucked in its place under the arm.
+#       The hug reads (second tester, Dec 2): on 32's last frame, through the shot's own camera,
+#       the kid's arm (forearm, cuff, hand) is in front of every toy (nearer the camera), your toy
+#       is the front-most and no other toy covers it, its head clears the arm, and Spooky Tree is
+#       never hidden behind Battle Rex.
 # Also: the toys keep their roster sizes (the bed is one scale of the box, never resized).
 #   godot --headless --path godot res://tools/pillow_probe.tscn
 # (a probe scene, not a -s test: the film needs the game's autoloads)
 extends Node
 
-const HEROES := ["rex", "witch", "roo", "payne", "arthur"]
+var HEROES := ["rex", "witch", "roo", "payne", "arthur"]
 const STARTERS := ["rex", "rockfish", "tree"]
 
 var passed := 0
@@ -29,6 +33,9 @@ func ok(cond: bool, what: String) -> void:
 		print("FAIL: ", what)
 
 func _main() -> void:
+	if OS.get_environment("TF_PROBE_HEROES") != "":
+		HEROES = Array(OS.get_environment("TF_PROBE_HEROES").split(","))
+	get_tree().root.size = Vector2i(1560, 720)   # the phone's landscape shape (the film's frame)
 	Engine.time_scale = 3.0   # film time runs 3x (the voice clip still plays in real time)
 	for hero in HEROES:
 		await _run(hero)
@@ -43,6 +50,55 @@ func _player(host: Node):
 		if n.get_script() == preload("res://cine/cine_player.gd"):
 			return n
 	return null
+
+## the screen rect of a toy through camera cam: the corners of a box round it (its height, a
+## little over half as wide and deep), posed as the toy is (feet, turn, lean)
+func _rect(cam: Camera3D, a) -> Rect2:
+	var H: float = a.height()
+	var w := H * 0.28
+	var bs := Basis.from_euler(Vector3(a.spin_x, a.yaw, a.spin_z))
+	var r := Rect2()
+	var first := true
+	for c in 8:
+		var lp := Vector3(w if c & 1 else -w, H if c & 2 else 0.0, w if c & 4 else -w)
+		var q: Vector2 = cam.unproject_position(a.at + bs * lp)
+		if first:
+			r = Rect2(q, Vector2.ZERO)
+			first = false
+		else:
+			r = r.expand(q)
+	return r
+
+## the share of a covered by b
+func _overlap(a: Rect2, b: Rect2) -> float:
+	var i := a.intersection(b)
+	return 0.0 if a.get_area() <= 0.0 else i.get_area() / a.get_area()
+
+## 32's last frame through the film camera: each toy's depth (its middle) and screen rect, how
+## deep the kid's forearm and hand are, and how high on screen the arm's top edge comes
+func _hug_view(host: Node, st) -> Dictionary:
+	var cams := host.find_children("*", "Camera3D", true, false)
+	if cams.is_empty():
+		return {}
+	var cam := cams[0] as Camera3D
+	var fw := -cam.global_basis.z
+	var dep := []
+	var rects := []
+	for i in st.bed_ids.size():
+		var b = st._bed(i)
+		var mid: Vector3 = b.at + Basis.from_euler(Vector3(b.spin_x, b.yaw, b.spin_z)) * Vector3(0, b.height() * 0.5, 0)
+		dep.append(snappedf((mid - cam.global_position).dot(fw), 0.01))
+		rects.append(_rect(cam, b))
+	var arm_top := INF
+	for n in [st.arm_fore, st.arm_cuff]:
+		var tf: Transform3D = n.global_transform
+		for e in [-0.5, 0.0, 0.5]:
+			var q: Vector2 = cam.unproject_position(tf.origin + tf.basis.y * e + Vector3(0, 0.13, 0))
+			arm_top = minf(arm_top, q.y)
+	return {"depth": dep, "rect": rects, "arm_top": arm_top,
+		"arm_depth": (st.arm_fore.global_position - cam.global_position).dot(fw),
+		"hand_depth": (st.kid_hand.global_position - cam.global_position).dot(fw),
+		"size": host.get_viewport().get_visible_rect().size}
 
 func _run(hero: String) -> void:
 	var host := Node.new()
@@ -67,6 +123,7 @@ func _run(hero: String) -> void:
 	var flip_first := {}     # flip key -> where it was first seen
 	var land_order := []     # bed indices in the order they appear on the pillow in 27
 	var sizes := {}
+	var hug := {}            # 32's last frame, seen through the film camera (see _hug_view)
 	while not done[0] and Time.get_ticks_msec() - t0 < 90000:
 		await get_tree().process_frame
 		if pl == null or not is_instance_valid(pl):
@@ -105,6 +162,7 @@ func _run(hero: String) -> void:
 			kid_end = st.kid_k
 			quilt_end = st.hero_quilt.visible
 			sleeper_end = st.sleeper.visible
+			hug = _hug_view(host, st)
 		last = n
 	ok(done[0], hero + ": shots 27 and 32 played to the end")
 	ok(st != null, hero + ": the film built")
@@ -158,6 +216,36 @@ func _run(hero: String) -> void:
 			"%s: 32 ends with %s tucked in under the kid's arm" % [hero, ids[i]])
 	ok(kid_start == 0.0, hero + ": 32 starts with the kid turned away")
 	ok(absf(kid_end - 1.0) < 0.001 and sleeper_end and quilt_end, hero + ": 32 ends with the kid rolled over, hugging them")
+	# the hug reads: arm in front, your toy front and clear, Tree not behind Rex
+	if OS.get_environment("TF_PROBE_DEBUG") != "":
+		print(hero, " hug ", hug)
+	ok(not hug.is_empty(), hero + ": 32's last frame seen through the film camera")
+	if not hug.is_empty():
+		var dep: Array = hug.depth
+		var arm_ok := true
+		for i in ids.size():
+			arm_ok = arm_ok and hug.arm_depth < dep[i] - 0.05 and hug.hand_depth < dep[i] + 0.25
+		ok(arm_ok, "%s: the kid's arm comes round in front of the toys (arm %.2f, hand %.2f, toys %s)" % [hero, hug.arm_depth, hug.hand_depth, dep])
+		var front := true
+		for i in range(1, ids.size()):
+			front = front and dep[0] < dep[i] - 0.2
+		ok(front, "%s: your toy is the front-most in the hug (%s)" % [hero, dep])
+		var cover := 0.0
+		for i in range(1, ids.size()):
+			if dep[i] < dep[0]:
+				cover = maxf(cover, _overlap(hug.rect[0], hug.rect[i]))
+		ok(cover < 0.02, "%s: no toy covers yours in the hug (%.2f)" % [hero, cover])
+		ok((hug.rect[0] as Rect2).position.y < hug.arm_top - 0.12 * (hug.rect[0] as Rect2).size.y, "%s: your toy's head clears the kid's arm" % hero)
+		var ti: int = ids.find("tree")
+		var ri: int = ids.find("rex")
+		var tc := _overlap(hug.rect[ti], hug.rect[ri]) if dep[ri] < dep[ti] else 0.0
+		ok(tc < 0.12, "%s: Spooky Tree isn't hidden behind Battle Rex in the hug (%.2f of Tree covered)" % [hero, tc])
+		var on_screen := true
+		for i in ids.size():
+			var r: Rect2 = hug.rect[i]
+			# (inside the film's letterbox bars: about an eighth of the height top and bottom)
+			on_screen = on_screen and r.position.x > 0.0 and r.end.x < hug.size.x and r.position.y > hug.size.y * 0.125
+		ok(on_screen, hero + ": every toy is fully in frame (sides and top) in the hug")
 	# sizes: the bed is one scale of the box, and the toys keep their roster order
 	var same := not sizes.is_empty()
 	for i in sizes:
