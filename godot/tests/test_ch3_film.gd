@@ -11,8 +11,8 @@
 # the villain look with glowing eyes; SKIP ends the film and frees it.
 extends SceneTree
 
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
-const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/cutscenes-locked-2026-12-01.json"   # these films are still the v5 cut
+const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/as-variants.json"
 const STYLE := "res://cine/styles/arrival_ch3.gd"
 const ID := "ch3"
 const SPOKEN := [2, 3, 4, 5]

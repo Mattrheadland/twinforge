@@ -20,8 +20,8 @@
 extends SceneTree
 
 const SCENE := "ch4"
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
-const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/cutscenes-locked-2026-12-01.json"   # these films are still the v5 cut
+const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/as-variants.json"
 const VILLAIN_SHADER := "res://cine/shaders/shadow_villain.gdshader"
 
 var Arr

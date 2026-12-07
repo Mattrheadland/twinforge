@@ -14,8 +14,8 @@
 extends SceneTree
 
 const ID := "lore_wanda"
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
-const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/cutscenes-locked-2026-12-01.json"   # these films are still the v5 cut
+const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/as-variants.json"
 const MIN_S := 83.0
 const LAYER_NAME := "ArrivalFilm_lore_wanda"   # Arrival.layer_name(ID) (not named here: cine/arrival.gd needs the autoloads)
 

@@ -10,8 +10,8 @@
 # the film builds, never touches the Forge Star, and SKIP ends it and frees it.
 extends SceneTree
 
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
-const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/cutscenes-locked-2026-12-01.json"   # these films are still the v5 cut
+const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/as-variants.json"
 const HEROES := ["rex", "tree", "rockfish", "arthur", "witch", "nightwing", "roo", "bass", "crookhook", "jackknife", "wolfgang", "payne"]
 const MIN_TOTAL := 85.0
 

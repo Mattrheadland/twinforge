@@ -92,6 +92,14 @@ def pip(text):
     y = ff(x, SR, f'asetrate={int(SR * rate)},aresample={SR}')
     y = ff(y, SR, 'highpass=f=160,equalizer=f=5500:t=q:w=1:g=1.5,acompressor=threshold=-22dB:ratio=2.5:attack=6:release=120:makeup=2')
     return np.concatenate([np.zeros(int(0.03 * SR), np.float32), y.astype(np.float32)])
+def radio(y):
+    """Czernobog over the Hunter's radio (v5 opening shot 12, "over the radio, filtered"): his dry,
+    clear voice through a phone-band filter (300-3400 Hz) with a little presence, then level it to
+    his other lines (-18.4 LUFS). Clear, never echoey (Matt, Dec 6). The V6 opening has no radio line."""
+    return ff(y, SR, 'highpass=f=300,highpass=f=300,lowpass=f=3400,lowpass=f=3400,'
+              'equalizer=f=1800:t=q:w=1.2:g=3,acompressor=threshold=-20dB:ratio=3:attack=5:release=120:makeup=2')
+
+
 def czernobog(text):
     """Czernobog B, "mountain echo", made clear (Matt, Dec 6: it was too echoey and choppy to
     understand). The two 420/820 ms echo repeats and the 2.4 s hall are gone: they repeated each word

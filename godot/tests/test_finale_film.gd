@@ -9,8 +9,8 @@
 # ends the film and frees it.
 extends SceneTree
 
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
-const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/as-variants.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/cutscenes-locked-2026-12-01.json"   # these films are still the v5 cut
+const VARIANTS := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/as-variants.json"
 const MIN_TOTAL := 43.0
 const WORDLESS_MIN := 2.5
 const LAST_HOLD := 2.0

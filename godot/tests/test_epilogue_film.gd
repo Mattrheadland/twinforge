@@ -11,7 +11,7 @@
 extends SceneTree
 
 const SCENE := "epilogue"
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/cutscenes-locked-2026-12-01.json"   # these films are still the v5 cut
 
 var Arr
 var passed := 0
