@@ -93,16 +93,18 @@ def pip(text):
     y = ff(y, SR, 'highpass=f=160,equalizer=f=5500:t=q:w=1:g=1.5,acompressor=threshold=-22dB:ratio=2.5:attack=6:release=120:makeup=2')
     return np.concatenate([np.zeros(int(0.03 * SR), np.float32), y.astype(np.float32)])
 def czernobog(text):
-    """Round 3 "B, mountain echo"."""
+    """Czernobog B, "mountain echo", made clear (Matt, Dec 6: it was too echoey and choppy to
+    understand). The two 420/820 ms echo repeats and the 2.4 s hall are gone: they repeated each word
+    over the next one. He keeps his size from the three-semitone drop and a lighter sub-octave rumble,
+    with the mud cut and the consonants lifted, in a short stone room that stops under half a second."""
     x = synth(text, 'bm_george', 'en-gb', 0.8)
     lead = shift(x, -3, 'preserved')
-    sub = ff(shift(x, -15, 'shifted'), SR, 'lowpass=f=260,lowpass=f=260') * 0.45
+    sub = ff(shift(x, -15, 'shifted'), SR, 'lowpass=f=220,lowpass=f=220') * 0.3
     y = pad_mix([lead, sub])
-    y = ff(y / np.abs(y).max() * 0.7, SR, 'highpass=f=40,equalizer=f=320:t=q:w=1.2:g=-3,equalizer=f=2600:t=q:w=1.2:g=4,'
-           'acompressor=threshold=-20dB:ratio=3:attack=8:release=160:makeup=3')
-    y = np.pad(y, (0, int(SR * 1.6)))
-    y = ff(y, SR, 'aecho=0.9:0.7:420|820:0.32|0.16')
-    y = trim_tail(conv(y, ir(SR, 2.4, 6.0 / 2.4, pre=0.05), 0.22))
+    y = ff(y / np.abs(y).max() * 0.7, SR, 'highpass=f=45,equalizer=f=320:t=q:w=1.2:g=-5,equalizer=f=2600:t=q:w=1.2:g=5,'
+           'equalizer=f=4200:t=q:w=1.4:g=2,acompressor=threshold=-20dB:ratio=3:attack=8:release=160:makeup=3')
+    y = np.pad(y, (0, int(SR * 0.6)))
+    y = trim_tail(conv(y, ir(SR, 0.7, 7.5, pre=0.02), 0.12))
     return np.concatenate([np.zeros(int(0.04 * SR), np.float32), y.astype(np.float32)])
 def wanda(text):
     """Wicked Wanda's own voice (Matt, Dec 3: she sounded like the narrator; she should sound like a
