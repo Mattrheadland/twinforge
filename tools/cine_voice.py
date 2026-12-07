@@ -109,13 +109,14 @@ def czernobog(text):
 def wanda(text):
     """Wicked Wanda's own voice (Matt, Dec 3: she sounded like the narrator; she should sound like a
     wicked witch). Isabella (not Emma) a touch slow, three semitones up with the formants kept (higher
-    and pinched, not a chipmunk), a nasal crone EQ, a slow warble and a little grit, in a small room."""
+    and pinched, not a chipmunk) and a nasal crone EQ. Dec 6 (Matt: too echoey, choppy, hard to
+    understand): no room at all, the warble cut to a faint shimmer and the grit taken out, so every
+    word lands dry and smooth while she still sounds like a witch."""
     x = synth(text, 'bf_isabella', 'en-gb', 0.9)
-    y = ff(x, SR, f'rubberband=pitch={2 ** (3 / 12):.5f}:formant=preserved:transients=crisp')
-    y = ff(y, SR, 'highpass=f=220,equalizer=f=1400:t=q:w=1.0:g=6,equalizer=f=3200:t=q:w=1.4:g=3,'
-           'equalizer=f=500:t=q:w=1:g=-4,vibrato=f=5.5:d=0.10,asoftclip=type=tanh:threshold=0.7,'
-           'acompressor=threshold=-22dB:ratio=3:attack=5:release=110:makeup=2')
-    y = conv(y, ir(SR, 0.6, 9.0, seed=7), 0.12)
+    y = ff(x, SR, f'rubberband=pitch={2 ** (3 / 12):.5f}:formant=preserved:transients=smooth')
+    y = ff(y, SR, 'highpass=f=180,equalizer=f=1400:t=q:w=1.0:g=5,equalizer=f=3200:t=q:w=1.4:g=3,'
+           'equalizer=f=500:t=q:w=1:g=-3,vibrato=f=5.0:d=0.03,'
+           'acompressor=threshold=-22dB:ratio=2.5:attack=6:release=120:makeup=2')
     return np.concatenate([np.zeros(int(0.03 * SR), np.float32), (y / np.abs(y).max() * 0.8).astype(np.float32)])
 
 
