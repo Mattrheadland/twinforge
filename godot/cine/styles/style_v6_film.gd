@@ -36,7 +36,7 @@ func jump_state(n: int) -> void:
 
 ## One segment: v5 shot `old` as part of V6 shot `n`, with overrides:
 ##   line (false: no words here), line_at, hold, len, min_len, settle, in, music, tap_after
-##   cam_move / cam_delay   the camera move's length / start
+##   cam_move / cam_delay / cam_ease   the camera move's length / start / easing
 ##   ev_scale k             every timed event at k times its time (ev_line_scale for line events)
 ##   ev_set [[old, new]]    one event moved (matched by its time)
 ##   ev_line_set            the same for events timed from the line
@@ -49,12 +49,14 @@ func _seg(S5: Dictionary, old: int, n: int, o := {}) -> Dictionary:
 	d["tag"] = "v5 %d" % old
 	d["ev"] = _retime(d.get("ev", []), o, "ev_scale", "ev_set")
 	d["ev_line"] = _retime(d.get("ev_line", []), o, "ev_line_scale", "ev_line_set")
-	if o.has("cam_move") or o.has("cam_delay"):
+	if o.has("cam_move") or o.has("cam_delay") or o.has("cam_ease"):
 		var c: Dictionary = (d.get("cam", {}) as Dictionary).duplicate()
 		if o.has("cam_move"):
 			c["move"] = float(o.cam_move)
 		if o.has("cam_delay"):
 			c["delay"] = float(o.cam_delay)
+		if o.has("cam_ease"):
+			c["ease"] = str(o.cam_ease)
 		d["cam"] = c
 	for k in ["line", "line_at", "hold", "len", "min_len", "settle", "in", "music", "tap_after"]:
 		if o.has(k):
@@ -151,7 +153,7 @@ func shots(pl) -> Array:
 	add.call(17, 9, {"in": CUT, "line_at": 0.4, "hold": 0.2})
 	# 10. The jar pops, the air rips, push into the rip (was 18 and 19).
 	add.call(18, 10, {"in": CUT, "len": 1.8})
-	add.call(19, 10, {"in": CUT, "len": 2.0, "ev_set": [[2.2, 0.5], [3.9, 1.2]]})
+	add.call(19, 10, {"in": CUT, "len": 2.0, "cam_move": 1.9, "cam_ease": "inout", "ev_set": [[2.2, 0.5], [3.9, 1.2]]})
 	# 11. The storm, the eyes, the hand; his eyes on the Forge Star (was 20 to 23).
 	#     CZERNOBOG: "Mine."
 	add.call(20, 11, {"in": CUT, "line": false, "len": 1.5,
@@ -188,5 +190,5 @@ func shots(pl) -> Array:
 		"ev_line_set": [[3.6, 1.5], [4.4, 1.7], [9.4, 4.5], [10.5, 5.0]]})
 	add.call(36, 22, {"in": CUT, "line_at": 0.9, "hold": 0.4, "ev_scale": 0.6, "cam_move": 1.4})
 	# 23. Title (was 37).
-	add.call(37, 23, {"in": QUICK, "len": 3.8, "cam_move": 3.8, "ev_set": [[0.6, 0.3], [6.0, 2.3]]})
+	add.call(37, 23, {"in": QUICK, "pre": func(): p._hide_sub(0.2), "len": 3.8, "cam_move": 3.8, "ev_set": [[0.6, 0.3], [6.0, 2.3]]})
 	return S
