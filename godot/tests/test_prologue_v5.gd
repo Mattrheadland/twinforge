@@ -19,7 +19,7 @@ func ok(cond: bool, what: String) -> void:
 		failed += 1
 		print("FAIL: ", what)
 
-const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/cutscenes-locked-2026-12-01.json"
+const LOCKED := "/mnt/project-files/twinforge/story/scripts/locked/v5-before-v6/cutscenes-locked-2026-12-01.json"   # v5 as locked (the locked file is V6 now)
 
 func _fresh():
 	var p = load("res://cine/cine_player.gd").new()

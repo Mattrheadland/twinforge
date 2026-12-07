@@ -28,7 +28,9 @@ func _main() -> void:
 	root.size = sz
 	for t in OS.get_environment("TF_FRAMES").split(",", false):
 		var kv := t.split(":")
-		_want.append([int(kv[0]), float(kv[1])])
+		# "s23:1.5" names a segment by the v5 shot it was cut from (its tag "v5 23"), for films
+		# where one shot number spans several segments (the V6 short cut)
+		_want.append([kv[0] if kv[0].begins_with("s") else int(kv[0]), float(kv[1])])
 	var hero := OS.get_environment("TF_PROBE_HERO") if OS.get_environment("TF_PROBE_HERO") != "" else "rex"
 	var host := Node.new()
 	add_child(host)
@@ -65,19 +67,23 @@ func _watch() -> void:
 		var n := int(_player._shot.get("n", 0))
 		if n == 0:
 			continue
+		var seg := "s" + str(_player._shot.get("tag", "")).trim_prefix("v5 ")
 		var t: float = _player._t
 		if OS.get_environment("TF_PROBE_FAST") != "":
 			var near := false
 			for w in _want:
-				near = near or (w[0] == n and t >= w[1] - 0.5)
+				near = near or (_is(w[0], n, seg) and t >= w[1] - 0.5)
 			var vp := _player.get_viewport() as SubViewport
 			if vp:
 				vp.scaling_3d_scale = 1.0 if near else 0.17
 		for w in _want.duplicate():
-			if w[0] == n and t >= w[1]:
+			if _is(w[0], n, seg) and t >= w[1]:
 				_want.erase(w)
 				await RenderingServer.frame_post_draw
 				var img := get_tree().root.get_texture().get_image()
-				var nm := "%02d-%04.1f" % [n, w[1]]
+				var nm := "%02d-%s-%04.1f" % [n, seg, w[1]] if w[0] is String else "%02d-%04.1f" % [n, w[1]]
 				img.save_png(_out + "/" + nm + ".png")
 				print("saved ", nm, " (t %.2f)" % t)
+
+func _is(key, n: int, seg: String) -> bool:
+	return (key is int and key == n) or (key is String and key == seg)

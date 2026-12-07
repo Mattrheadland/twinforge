@@ -24,6 +24,7 @@ extends RefCounted
 const PLAYER := preload("res://cine/cine_player.gd")
 const STYLE := "res://cine/styles/style_a.gd"
 const STYLE_V5 := "res://cine/styles/style_v5_film.gd"   # the locked v5 script (Czernobog shown, the Gloom; style_v5_film extends style_v5)
+const STYLE_V6 := "res://cine/styles/style_v6_film.gd"   # the V6 short cut (Dec 7: 23 shots, 2:00 max; v5's pictures re-cut)
 const LAYER := 80
 
 static func play(host: Node, opts = {}) -> bool:
@@ -41,8 +42,10 @@ static func play(host: Node, opts = {}) -> bool:
 	var player = PLAYER.new()
 	vp.add_child(player)
 	var v5 := bool(o.get("v5", false))
-	player.load_scene("prologue_v5" if v5 else "prologue")
-	var st = load(STYLE_V5 if v5 else STYLE).new()
+	# "v5": true plays the current locked script, now the V6 short cut; "cut": "v5" keeps the long one
+	var long_cut := v5 and str(o.get("cut", "")) == "v5"
+	player.load_scene(("prologue_v5" if long_cut else "prologue_v6") if v5 else "prologue")
+	var st = load((STYLE_V5 if long_cut else STYLE_V6) if v5 else STYLE).new()
 	st.hero = hero
 	st.remy_on_pillow = bool(o.get("remy_on_pillow", hero == "roo"))
 	st.preview_rift = bool(o.get("rift", false))   # the shadow rift set piece (?cine=rift)
