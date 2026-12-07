@@ -127,6 +127,20 @@ func _main() -> void:
 			else:
 				total += float(sh.get("len", 2.0))
 			ok(str(sh.get("tag", "")).begins_with("v5 "), "%s: shot %d says which v5 shot it came from" % [hero, n])
+			# every timed event fires before its segment ends (events past the end never run)
+			var c: Dictionary = sh.get("cam", {})
+			var la := float(sh.get("line_at", float(c.get("move", 0.0)) + float(sh.get("settle", 0.6))))
+			var end: float = la + pl._voice_len(n, 3.0) + float(sh.get("hold", 1.0)) if talk else float(sh.get("len", 2.0))
+			end = maxf(end, float(sh.get("min_len", 0.0)))
+			var late := []
+			for e in sh.get("ev", []):
+				if float(e[0]) >= end:
+					late.append(snappedf(float(e[0]), 0.01))
+			if talk:
+				for e in sh.get("ev_line", []):
+					if la + float(e[0]) >= end:
+						late.append("line+%.2f" % float(e[0]))
+			ok(late.is_empty(), "%s: shot %d (%s) events all fire before it ends at %.2f %s" % [hero, n, sh.tag, end, str(late)])
 		var want := _plays(hero)
 		ok(seen.keys().size() == want.size(), "%s: every shot it should play is built (%d)" % [hero, want.size()])
 		var once := true
